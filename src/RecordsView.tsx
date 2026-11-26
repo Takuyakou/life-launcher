@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from "react";
 import { motion } from "motion/react";
 import { springSnappy } from "./motion";
 import { ProjectIdentity } from "./components/ProjectIdentity";
+import { TodayActivitySection } from "./components/TodayActivitySection";
 import { UiIcon } from "./components/UiIcon";
 import { WeeklyPlanning } from "./components/WeeklyPlanning";
 import type {
@@ -26,6 +27,9 @@ type RecordsViewProps = {
   filteredSessions: SessionEntriesResponse | null;
   weekSessions: SessionEntryRow[];
   allSessions: SessionEntryRow[];
+  /** V165 PR 2.5: the sessions the timer recorded today ("今日やったこと"). */
+  todayActivityCount: number;
+  todayActivityEntries: SessionEntryRow[];
   notesHistory: NotesHistoryResponse | null;
   sessionSearch: string;
   sessionProjectFilter: string;
@@ -80,6 +84,8 @@ export function RecordsView({
   filteredSessions,
   weekSessions,
   allSessions,
+  todayActivityCount,
+  todayActivityEntries,
   notesHistory,
   sessionSearch,
   sessionProjectFilter,
@@ -150,6 +156,12 @@ export function RecordsView({
             <div><span>今週</span><strong>{sessionSummary?.weekMinutes ?? 0}分</strong></div>
             <div><span>活動日数</span><strong>{sessionSummary?.activeDays ?? 0}日</strong></div>
           </div>
+
+          <TodayActivitySection
+            count={todayActivityCount}
+            entries={todayActivityEntries}
+            projects={config.projects}
+          />
 
           <section className="recordsSection">
             <div className="sectionHeading">

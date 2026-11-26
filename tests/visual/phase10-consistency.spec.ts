@@ -46,7 +46,6 @@ test("P10-14e 12-1 every status pill uses the 20px / 11px / 700 base", async ({ 
     ".timerStateBadge",
     ".doNowProjectChip",
     ".nextStepTodayStatus",
-    ".todayActivityAutoBadge",
     ".todayHereBadge",
   ];
   for (const selector of selectors) {
@@ -104,7 +103,6 @@ test("P10-14e 12-4 the Phase 10 weights are only 400, 500 or 700", async ({ page
     [".sectionAddButton", "700"],
     [".todayRow .projectIdentityName", "400"],
     [".wishlistGroupHeader .projectIdentityName", "700"],
-    [".todayActivityAutoBadge", "700"],
     [".todayInstructionButton", "700"],
     [".todayRemoveButton", "700"],
     [".todayCompletedLabel", "700"],

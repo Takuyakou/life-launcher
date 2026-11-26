@@ -140,12 +140,16 @@ test("Today total, execution list and selection roll over together at local midn
   await page.goto("/");
   await waitForBundledFonts(page);
   await expect(page.locator(".timerTodaySummary")).toHaveCount(0);
-  await page.locator(".todayActivityBand .disclosure").click();
-  await expect(page.locator(".todayActivityRow")).toHaveCount(1);
+  // V165 PR 2.5: today's sessions are shown in the Records "ふりかえり" tab, not on the main screen.
+  await page.getByRole("button", { name: "記録ビューを開く" }).click();
+  const activity = page.getByRole("region", { name: "今日やったこと" });
+  await expect(activity.locator(".todayActivityRow")).toHaveCount(1);
   await page.clock.runFor(2_000);
-  await expect(page.locator(".topTitle")).toContainText("8月14日");
-  await expect(page.locator(".todayActivityRow")).toHaveCount(0);
-  await expect(page.locator(".todayActivityBody")).toContainText("今日はまだ実行記録がありません");
+  // The Records view names itself in the top title, so the rollover is read from the saved config.
+  await expect(page.locator(".topTitle")).toContainText("記録");
+  await expect.poll(async () => (await currentConfig(page)).today.date).toBe("2026-08-14");
+  await expect(activity.locator(".todayActivityRow")).toHaveCount(0);
+  await expect(activity).toContainText("今日はまだ実行記録がありません");
   const saved = await currentConfig(page);
   expect(saved.today.date).toBe("2026-08-14");
   expect(saved.today.items).toHaveLength(0);

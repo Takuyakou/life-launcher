@@ -91,7 +91,6 @@ test("P9-07 frames that carry no role are gone", async ({ page }) => {
     ".focusBand",
     ".projectsBand",
     ".inboxBand",
-    ".todayActivityBand",
     ...BORDERLESS_BUTTONS.map((entry) => entry.selector),
     ".todayTriggerButton--empty",
   ]) {
@@ -101,7 +100,7 @@ test("P9-07 frames that carry no role are gone", async ({ page }) => {
   // The top menu frame and the section bars are plain too (no tinted background).
   expect((await look(page, ".topPills")).background).toBe("rgba(0, 0, 0, 0)");
   // P10-14d (M4): the four section headers lost their frame and stay plain until hover.
-  for (const selector of [".todaySectionBar", ".projectsBand .disclosureHeader", ".inboxBand .disclosureHeader", ".todayActivityBand .disclosureHeader"]) {
+  for (const selector of [".todaySectionBar", ".projectsBand .disclosureHeader", ".inboxBand .disclosureHeader"]) {
     const found = await look(page, selector);
     expect(found.visibleBorder, `${selector} border`).toBe(false);
     expect(found.background, selector).toBe("rgba(0, 0, 0, 0)");
@@ -232,7 +231,6 @@ test("P9-07 hit areas never get smaller than before", async ({ page }) => {
   }
   expect((await look(page, ".todaySectionBar")).height).toBeGreaterThanOrEqual(47.5);
   expect((await look(page, ".projectsBand .disclosureHeader")).height).toBeGreaterThanOrEqual(47.5);
-  expect((await look(page, ".todayActivityBand .disclosureHeader")).height).toBeGreaterThanOrEqual(41.5);
 });
 
 for (const [name, options] of [

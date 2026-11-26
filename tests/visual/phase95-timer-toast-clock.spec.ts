@@ -378,14 +378,14 @@ test("P95-01 Records headings: the right text lines up with the text inside the 
   await openRecords(page);
   const sections = page.locator(".recordsView .recordsSection");
 
-  // プロジェクト別（今週）: the date ends at the frame's inner edge (1px border + 12px row padding).
-  const weekSection = sections.nth(0);
+  // V165 PR 2.5: 「今日やったこと」 is now the first section, so pick the two by their headings.
+  const weekSection = sections.filter({ has: page.getByRole("heading", { name: "プロジェクト別（今週）" }) });
   const weekDate = await weekSection.locator(".sectionHeading > span").evaluate((el) => el.getBoundingClientRect().right);
   const weekFrameRight = await weekSection.locator(".recordsAccordionList").evaluate((el) => el.getBoundingClientRect().right);
   expect(Math.abs(weekFrameRight - 13 - weekDate), "week heading vs the frame's inner edge").toBeLessThanOrEqual(1);
 
   // プロジェクト別累計: "すべての記録" vs the minutes.
-  const cumulative = sections.nth(1);
+  const cumulative = sections.filter({ has: page.getByRole("heading", { name: "プロジェクト別累計" }) });
   const allText = await cumulative.locator(".sectionHeading > span").evaluate((el) => el.getBoundingClientRect().right);
   const allMinutes = await cumulative
     .locator(".recordsAccordionSummary > strong")
@@ -442,12 +442,11 @@ const BARS = [
   ".todaySectionBar",
   ".projectsBand .disclosureHeader",
   ".inboxBand .disclosureHeader",
-  ".todayActivityBand .disclosureHeader",
 ];
 const BAR_HEIGHTS: Record<Display, number[]> = {
-  standard: [48, 48, 48, 42],
-  large: [53, 53, 53, 53],
-  xlarge: [57, 57, 57, 57],
+  standard: [48, 48, 48],
+  large: [53, 53, 53],
+  xlarge: [57, 57, 57],
 };
 
 /** Left edge of the count, right edge of the name text (not its box), left edge of the description, bar height. */
@@ -471,7 +470,7 @@ const barGeometry = (page: Page, selector: string) =>
   });
 
 for (const display of ["standard", "xlarge"] as const) {
-  test(`P95-01 the four section bars start their counts at the same x (${display})`, async ({ page }) => {
+  test(`P95-01 the section bars start their counts at the same x (${display})`, async ({ page }) => {
     await open(page, createFullTodayFixture(), display);
     const geometry = [];
     for (const selector of BARS) {

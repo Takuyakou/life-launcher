@@ -131,6 +131,13 @@ export async function installTauriMock(
         if (!cleanStartState) return;
         window.sessionStorage.setItem(cleanStartStorageKey, JSON.stringify(cleanStartState));
       };
+      // V165 PR 2.5: the manual add and the session delete change the list the records read, so a
+      // test can see the change without a reload (the fixture object itself is a clone in the page).
+      const liveSessions: typeof fixture.sessionEntries.entries = clone(fixture.sessionEntries.entries);
+      const sessionRows = () => (cleanStartState ? cleanStartState.sessions : liveSessions);
+      const persistSessions = () => {
+        if (cleanStartState) persistCleanStartState();
+      };
       const dateKeyAt = (isoNow: string, dayStartHour: number) => {
         const offsetMatch = isoNow.match(/([+-])(\d{2}):(\d{2})$/);
         const instant = new Date(isoNow);
@@ -617,8 +624,34 @@ export async function installTauriMock(
                   path: paths.sessions,
                 };
               }
-              case "record_manual_session":
+              case "record_manual_session": {
+                const input = args.session as
+                  | {
+                      projectId?: string | null;
+                      label: string;
+                      date: string;
+                      startedAt: string;
+                      minutes: number;
+                      note?: string;
+                    }
+                  | undefined;
+                if (input && Number.isFinite(input.minutes)) {
+                  const id = `manual-${sessionRows().length + 1}-${input.startedAt}`;
+                  sessionRows().push({
+                    rowKey: id,
+                    id,
+                    date: input.date,
+                    projectId: input.projectId ?? null,
+                    label: input.label,
+                    startedAt: input.startedAt,
+                    minutes: input.minutes,
+                    note: input.note ?? "",
+                    manual: true,
+                  });
+                  persistSessions();
+                }
                 return fixture.sessionSummary;
+              }
               case "load_do_now_candidates":
                 return {
                   date: currentConfig.today.date,
@@ -664,7 +697,7 @@ export async function installTauriMock(
                   | { dateScope?: string; projectId?: string | null; query?: string | null }
                   | undefined;
                 const query = filter?.query?.trim().toLocaleLowerCase("ja-JP") ?? "";
-                const sourceEntries = cleanStartState?.sessions ?? fixture.sessionEntries.entries;
+                const sourceEntries = sessionRows();
                 const entries = sourceEntries.filter((entry) => {
                   if (filter?.dateScope === "today" && entry.date !== currentConfig.today.date) {
                     return false;
@@ -685,8 +718,20 @@ export async function installTauriMock(
                 };
               }
               case "update_session_entry":
-              case "delete_session_entry":
                 return fixture.sessionEntries;
+              case "delete_session_entry": {
+                const input = args.input as { rowKey?: string } | undefined;
+                const rowKey = input?.rowKey ?? (args as { rowKey?: string }).rowKey;
+                const rows = sessionRows();
+                const index = rows.findIndex((entry) => entry.rowKey === rowKey);
+                if (index >= 0) rows.splice(index, 1);
+                persistSessions();
+                return {
+                  ...fixture.sessionEntries,
+                  date: currentConfig.today.date,
+                  entries: clone(rows),
+                };
+              }
               case "load_weekly_review":
                 return fixture.weeklyReview;
               case "load_next_step_suggestions":

@@ -2145,3 +2145,31 @@ button.mainActionButton:is(
   padding-inline-end: 10px;
 }
 
+/* V165 PR 2.5: "今日やったこと" — the timer records of today. It used to be the collapsible band on
+   the main screen; it is now the first section of the Records "ふりかえり" tab and is always open. */
+.todayActivitySection {
+  --today-activity-end-inset: 0px;
+}
+
+.todayActivitySection .todayActivityList {
+  padding-inline: 12px;
+}
+
+.todayActivitySection .todayActivityRow:last-child {
+  border-bottom: 0;
+}
+
+.todayActivitySection .quietText {
+  margin: 0;
+  color: var(--text-muted-readable);
+  font-size: 12px;
+}
+
+.todayActivitySummaryLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--dashboard-font-meta);
+}

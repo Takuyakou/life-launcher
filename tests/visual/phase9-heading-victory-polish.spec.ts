@@ -11,7 +11,6 @@ const BARS = [
   ".todaySectionBar",
   ".projectsBand .disclosureHeader",
   ".inboxBand .disclosureHeader",
-  ".todayActivityBand .disclosureHeader",
 ];
 
 async function open(page: Page, fixture: VisualQaFixture, display: Display = "standard") {
@@ -71,7 +70,7 @@ test("P9-14 the four section bars are frameless and the lines between sections s
     // P10-14d (M4): the frame stays gone on hover; only the background changes.
     await expect(bar, `${selector} hover`).toHaveCSS("border-top-width", "0px");
   }
-  for (const selector of [".doNowBand", ".focusBand", ".projectsBand", ".inboxBand", ".todayActivityBand"]) {
+  for (const selector of [".doNowBand", ".focusBand", ".projectsBand", ".inboxBand"]) {
     await expect(page.locator(selector).first(), selector).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
   }
 });
@@ -90,7 +89,6 @@ test("P9-14 keyboard focus on a bar's toggle shows one square: the bar's ring on
     ".todaySectionDisclosure",
     ".projectsBand .disclosureHeader .disclosure",
     ".inboxBand .disclosureHeader .disclosure",
-    ".todayActivityBand .disclosureHeader .disclosure",
   ];
   for (const [index, toggleSelector] of toggles.entries()) {
     const toggle = page.locator(toggleSelector).first();

@@ -49,7 +49,7 @@ test("Today header collapses and dashboard metadata keeps one vertical rhythm", 
   await expect(page.locator(".todayGridRegion")).toBeVisible();
 
   const offsets = await page
-    .locator(".projectsBand, .inboxBand, .todayActivityBand")
+    .locator(".projectsBand, .inboxBand")
     .evaluateAll((bands) =>
       bands.map((band) => {
         const header = band.querySelector(".disclosureHeader")!.getBoundingClientRect();
@@ -69,7 +69,7 @@ test("Today header collapses and dashboard metadata keeps one vertical rhythm", 
     .forEach((offset) => expect(Math.abs(offset - offsets[0][0])).toBeLessThanOrEqual(3));
 
   const horizontalColumns = await page
-    .locator(".todaySectionBar, .projectsBand, .inboxBand, .todayActivityBand")
+    .locator(".todaySectionBar, .projectsBand, .inboxBand")
     .evaluateAll((bands) =>
       bands.map((band) => {
         const title = band.querySelector(".todaySectionDisclosure h2, .disclosureLabel strong")!;
