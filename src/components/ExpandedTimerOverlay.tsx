@@ -1,14 +1,19 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { timerClockText, timerPercent, useTimerNow } from "../app/timerClockStore";
+import type { ActiveTimer } from "../app/dashboardTypes";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 
 type ExpandedTimerOverlayProps = {
-  clock: string;
+  /** Only a fallback: while a timer runs the overlay draws the live clock itself. */
+  clock?: string;
+  /** V165 PR 2.7: the overlay draws the running clock itself instead of App re-rendering. */
+  activeTimer?: ActiveTimer | null;
   identity?: ReactNode;
   label: string;
   complete: boolean;
   paused: boolean;
-  progressPercent: number | null;
+  progressPercent?: number | null;
   onClose: () => void;
   onFinish: () => void;
   onPause: () => void;
@@ -23,12 +28,13 @@ type ExpandedTimerOverlayProps = {
 };
 
 export function ExpandedTimerOverlay({
-  clock,
+  clock = "00:00",
+  activeTimer = null,
   identity,
   label,
   complete,
   paused,
-  progressPercent,
+  progressPercent = null,
   onClose,
   onFinish,
   onPause,
@@ -39,6 +45,10 @@ export function ExpandedTimerOverlay({
 }: ExpandedTimerOverlayProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  // V165 PR 2.7: subscribe here so a tick redraws the clock and the bar, not the dashboard.
+  const now = useTimerNow();
+  const liveClock = activeTimer ? timerClockText(activeTimer, now, clock) : clock;
+  const liveProgressPercent = activeTimer ? timerPercent(activeTimer, now) : progressPercent;
 
   useEffect(() => {
     closeRef.current?.focus({ preventScroll: true });
@@ -143,16 +153,16 @@ export function ExpandedTimerOverlay({
           <p className="expandedTimerTask" title={label}>{label}</p>
 
           <strong className={paused || complete ? "expandedTimerClock expandedTimerClock--paused" : "expandedTimerClock"}>
-            {clock}
+            {liveClock}
           </strong>
           {/* P10-08 (§7.2): plan line under the clock. */}
           {!complete && planLabel !== "" && (
             <p className="expandedTimerPlan">{planLabel}</p>
           )}
           {/* D12: there is no "あとで" column here. */}
-          {progressPercent !== null && (
+          {liveProgressPercent !== null && (
             <div aria-hidden="true" className="expandedTimerProgress">
-              <span style={{ width: `${progressPercent}%` }} />
+              <span style={{ width: `${liveProgressPercent}%` }} />
             </div>
           )}
           {!complete && <div className="expandedTimerActions">

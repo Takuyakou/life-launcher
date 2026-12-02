@@ -1,6 +1,8 @@
 import type { PointerEventHandler, ReactNode, Ref } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { springSnappy } from "../motion";
+import { timerClockText, timerPercent, useTimerNow } from "../app/timerClockStore";
+import type { ActiveTimer } from "../app/dashboardTypes";
 import { UiIcon } from "./UiIcon";
 
 export type TimerPanelVariant = "sidebar" | "mini";
@@ -13,7 +15,9 @@ type TimerPanelProps = {
   status: string;
   state: TimerPanelState;
   clock: string;
-  progressPercent: number | null;
+  /** V165 PR 2.7: while a timer runs this panel draws the live clock itself. */
+  activeTimer?: ActiveTimer | null;
+  progressPercent?: number | null;
   active: boolean;
   paused: boolean;
   onPause: () => void;
@@ -76,7 +80,8 @@ export function TimerPanel({
   status,
   state,
   clock,
-  progressPercent,
+  activeTimer = null,
+  progressPercent = null,
   active,
   paused,
   onPause,
@@ -98,6 +103,10 @@ export function TimerPanel({
   onClockPointerMove,
   onClockPointerUp,
 }: TimerPanelProps) {
+  // V165 PR 2.7: subscribe here instead of in App, so a tick only redraws this panel.
+  const now = useTimerNow();
+  const liveClock = activeTimer ? timerClockText(activeTimer, now, clock) : clock;
+  const liveProgressPercent = activeTimer ? timerPercent(activeTimer, now) : progressPercent;
   // The idle mini is only a heading, a badge and a hint: no second "waiting" word, no clock.
   const idleMini = variant === "mini" && !active;
   const stateClass =
@@ -115,7 +124,7 @@ export function TimerPanel({
    * the Project colour (the frame colour when there is no Project or the timer is idle).
    */
   if (variant === "mini") {
-    const displayClock = state === "complete" ? "00:00" : clock;
+    const displayClock = state === "complete" ? "00:00" : liveClock;
 
     return (
       <section
@@ -129,9 +138,9 @@ export function TimerPanel({
         data-project-color={projectColorId ?? undefined}
         onPointerDownCapture={() => window.getSelection()?.removeAllRanges()}
       >
-        {!idleMini && progressPercent !== null && (
+        {!idleMini && liveProgressPercent !== null && (
           <div className="timerProgress timerProgress--mini" aria-hidden="true">
-            <span style={{ width: `${progressPercent ?? 0}%` }} />
+            <span style={{ width: `${liveProgressPercent ?? 0}%` }} />
           </div>
         )}
         {idleMini ? (
@@ -346,16 +355,16 @@ export function TimerPanel({
             clockEditContent
           ) : clockAdjustable ? (
             <span aria-hidden="true">
-              <RollingClock clock={clock} />
+              <RollingClock clock={liveClock} />
             </span>
           ) : (
-            clock
+            liveClock
           )}
         </div>
       )}
-      {!idleMini && variant === "sidebar" && progressPercent !== null && (
+      {!idleMini && variant === "sidebar" && liveProgressPercent !== null && (
         <div className="timerProgress" aria-hidden="true">
-          <span style={{ width: `${progressPercent ?? 0}%` }} />
+          <span style={{ width: `${liveProgressPercent ?? 0}%` }} />
         </div>
       )}
       {active ? (

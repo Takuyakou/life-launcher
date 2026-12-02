@@ -42,11 +42,6 @@
   color: var(--good);
 }
 
-.uiPill--muted {
-  border-color: #4a4639;
-  color: var(--muted);
-}
-
 /* P10-14e (12-2): one key cap for the shortcut hints. */
 .uiKey {
   display: inline-flex;

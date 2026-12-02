@@ -14,7 +14,6 @@ import {
   reapplyDashboardSettings,
   restoreBackup,
   resumeDashboardShortcuts,
-  saveConfig,
   selectBackupFolder,
   selectBackupZip,
   softwareReset,
@@ -61,6 +60,7 @@ import type {
   ToastTone,
 } from "../app/dashboardTypes";
 import type { AppConfig, SoftwareResetStorageSnapshot } from "../types";
+import type { PersistResult } from "../app/saveQueue";
 
 // V164-A5: the settings centre, the maintenance actions and the software reset, moved out of
 // App.tsx. The body is the same code in the same order; every input arrives in one deps object.
@@ -68,16 +68,20 @@ import type { AppConfig, SoftwareResetStorageSnapshot } from "../types";
 
 export type SettingsMaintenanceDeps = {
   actions: {
+    /** V165 PR 2.7: a whole config returned by the server outside a save is a committed config too. */
+    commitServerConfig: (config: AppConfig) => void;
     persistConfig: (
       nextConfig: AppConfig,
       applySettingsAfterSave?: boolean,
       options?: { errorToastMessage?: string },
-    ) => Promise<boolean>;
+    ) => Promise<PersistResult>;
     refreshRecords: () => Promise<void>;
     refreshSessions: () => Promise<void>;
     refreshTodayActivity: () => Promise<void>;
     requestConfirmation: (request: ConfirmDialogRequest) => void;
     requestDiscardConfirmation: (onConfirm: () => void | boolean | Promise<void | boolean>) => void;
+    /** V165 PR 2.7: the apply-failed compensation write, through the same queue and sequence guard. */
+    rollbackSettingsSave: (previousConfig: AppConfig) => Promise<PersistResult>;
     saveDefaultTimerMinutes: (rawValue: string | number) => Promise<void>;
     showToast: (tone: ToastTone, message: string) => void;
   };
@@ -152,12 +156,14 @@ export type SettingsMaintenanceDeps = {
 export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   const { actions, refs, setters, state } = deps;
   const {
+    commitServerConfig,
     persistConfig,
     refreshRecords,
     refreshSessions,
     refreshTodayActivity,
     requestConfirmation,
     requestDiscardConfirmation,
+    rollbackSettingsSave,
     saveDefaultTimerMinutes,
     showToast,
   } = actions;
@@ -188,7 +194,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setButtonIconSources,
     setCompletionExtendDraft,
     setCompletionPrompt,
-    setConfig,
     setConfigSaveBlocked,
     setContextMenu,
     setDefaultTimerDraft,
@@ -529,7 +534,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
             const response = await loadConfig();
             configSaveBlockedRef.current = response.saveBlocked;
             setConfigSaveBlocked(response.saveBlocked);
-            setConfig(response.config);
+            commitServerConfig(response.config);
           }
           setSettingsDraft((current) =>
             current
@@ -751,7 +756,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
                 backupFolder,
               },
             });
-            if (!saved) throw new Error("バックアップ保存先を保存できませんでした");
+            if (saved !== "ok") throw new Error("バックアップ保存先を保存できませんでした");
             setSettingsDraft((draft) => (draft ? { ...draft, backupFolder } : draft));
           }
 
@@ -894,10 +899,17 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         },
         hotkeysChanged,
       );
-      if (!saved) {
+      if (saved === "apply_failed") {
+        // V165 PR 2.7: the write itself succeeded but applying it failed, so the previous settings
+        // go back through the same queue. The queue itself refuses once a newer save is queued
+        // behind this one ("stale"), so a later save is never overwritten by the old settings.
+        const restored = await rollbackSettingsSave(previousConfig);
+        if (restored === "stale") return;
+        if (restored !== "ok") {
+          showToast("error", "以前の設定へ戻せません: 保存に失敗しました");
+          return;
+        }
         try {
-          const restored = await saveConfig(previousConfig);
-          setConfig(restored.config);
           await reapplyDashboardSettings();
           setShortcutRegistration(await loadShortcutRegistrationStatus().catch(() => null));
           setBanner(null);
@@ -910,6 +922,10 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
             }`,
           );
         }
+        return;
+      }
+      if (saved !== "ok") {
+        // save_failed: App already put the last committed config back, so nothing is written here.
         return;
       }
       let windowWarning: string | null = null;
@@ -973,7 +989,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     iconRefreshGenerationRef.current += 1;
     iconRequestIdsRef.current.clear();
     setButtonIconSources({});
-    setConfig(response.config);
+    commitServerConfig(response.config);
     setMorningVictorySuggestion(response.morningVictorySuggestion ?? null);
     setBackupPath(response.backupPath);
     setBanner(response.error ?? null);

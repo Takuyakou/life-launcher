@@ -833,13 +833,6 @@
   line-height: 1.3;
 }
 
-.todayPickerDestinationHelp {
-  margin: 0;
-  color: var(--text-muted-readable);
-  font-size: var(--today-picker-font-meta);
-  line-height: 1.35;
-}
-
 /* P9-08: the slot band keeps the height of a filled slot, so adding a candidate does not move the list. */
 .todayPickerSlots {
   min-height: 61px;
@@ -958,30 +951,6 @@
   font-weight: 700;
 }
 
-.todayPickerSourceTabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-}
-
-.todayPickerSourceTab {
-  min-width: 0;
-  min-height: 40px;
-  display: grid;
-  align-content: center;
-  gap: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 5px 10px;
-  background: var(--surface-soft);
-  color: var(--text-muted-readable);
-  text-align: left;
-  transition:
-    background 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
-}
-
 .todayPickerSourceTab:hover,
 .todayPickerSourceTab:focus-visible {
   border-color: var(--line-strong);
@@ -1011,22 +980,6 @@
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.todayPickerSourcePanel {
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  border-top: 1px solid var(--line);
-  padding: 4px 4px 0 0;
-}
-
-.todayPickerPanelHeading {
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 3px;
 }
 
 .todayPickerPanelHeading strong {
@@ -1083,11 +1036,6 @@
   -webkit-line-clamp: 2;
 }
 
-.todayPickerRow--groupedWishlist {
-  grid-template-columns: minmax(0, 1fr) 96px !important;
-  padding-left: 28px !important;
-}
-
 .todayPickerRow--groupedWishlist .todayPickerCopy {
   display: contents;
 }
@@ -1117,10 +1065,6 @@
 
 .todayPickerWishlistGroups {
   display: grid;
-}
-
-.todayPickerWishlistGroup {
-  border-bottom: 1px solid var(--line-soft);
 }
 
 .todayPickerWishlistGroupHeader {
@@ -1155,15 +1099,6 @@
   white-space: nowrap;
 }
 
-.todayPickerWishlistGroupCount {
-  grid-column: 3;
-  justify-self: end;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .todayPickerWishlistGroupBody .todayPickerRow:last-child {
   border-bottom: 0;
 }
@@ -1176,15 +1111,6 @@
   padding-inline: 4px;
   color: var(--text-muted-readable);
   font-size: var(--today-picker-font-meta);
-}
-
-.todayPickerActions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 8px calc(24px + var(--scrollbar-size)) 8px 14px;
-  border-top: 1px solid var(--line);
 }
 
 .todayPickerConfirmButton {
@@ -1227,11 +1153,6 @@
     padding-inline: 12px;
   }
 
-  .todayPickerActions {
-    padding-right: calc(22px + var(--scrollbar-size));
-    padding-left: 12px;
-  }
-
   .todayPickerSlots {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1243,10 +1164,6 @@
 
   .todayPickerWishlistGroupHeader {
     grid-template-columns: 16px minmax(0, 1fr) auto;
-  }
-
-  .todayPickerWishlistGroupCount {
-    grid-column: 3;
   }
 
   .todayPickerCopy,

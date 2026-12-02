@@ -25,6 +25,7 @@ import type {
 } from "../app/dashboardTypes";
 import type { ConfirmDialogRequest } from "../components/ConfirmDialog";
 import type { AppConfig, LauncherButton, OverlayPage } from "../types";
+import type { PersistResult } from "../app/saveQueue";
 
 // V164-A5: the drop registration, the button and group edits, moved out of App.tsx.
 // The body is the same code in the same order; every input arrives in one deps object.
@@ -38,7 +39,7 @@ export type LauncherButtonsDeps = {
       nextConfig: AppConfig,
       applySettingsAfterSave?: boolean,
       options?: { errorToastMessage?: string },
-    ) => Promise<boolean>;
+    ) => Promise<PersistResult>;
     refreshButtonIcon: (button: LauncherButton, force?: boolean) => Promise<void>;
     requestConfirmation: (request: ConfirmDialogRequest) => void;
     showToast: (tone: ToastTone, message: string) => void;
@@ -93,7 +94,6 @@ export function useLauncherButtons(deps: LauncherButtonsDeps) {
     setButtonEditInitialDraft,
     setButtonIconSources,
     setCollapsedGroups,
-    setConfig,
     setContextMenu,
     setDropDraft,
     setGroupDraft,
@@ -188,7 +188,7 @@ const confirmDropRegistration = async () => {
         : config.groups,
     buttons: [...config.buttons, button],
   });
-  if (!saved) return;
+  if (saved !== "ok") return;
   setDropDraft(null);
   setBuilderKind(null);
   setBuilderModeDrafts({});
@@ -234,8 +234,8 @@ const deleteButton = (button: LauncherButton) => {
             : {}),
         })),
       });
-      if (!saved) {
-        setConfig(config);
+      if (saved !== "ok") {
+        // V165 PR 2.7: persistConfig already restored the last committed config.
         return false;
       }
       void deleteButtonIconCache(button.id);
@@ -381,8 +381,7 @@ const deleteGroup = (groupName: string) => {
       );
       const nextGroups = config.groups.filter((name) => name.trim() !== cleanGroupName);
       const saved = await persistConfig({ ...config, groups: nextGroups, buttons: nextButtons });
-      if (!saved) {
-        setConfig(config);
+      if (saved !== "ok") {
         return false;
       }
       setCollapsedGroups((current) => {
@@ -452,7 +451,6 @@ const confirmGroupRename = () => {
 
 const moveSidebarButtonToDictionary = async (button: LauncherButton) => {
   if (!config || !showButtonInSidebar(button)) return;
-  const previousConfig = config;
   setContextMenu(null);
   const dictionaryOrder =
     config.dictionaryOrder ?? config.buttons.filter(showButtonInOverlay).map((item) => item.id);
@@ -466,8 +464,7 @@ const moveSidebarButtonToDictionary = async (button: LauncherButton) => {
       item.id === button.id ? { ...item, showInSidebar: false, showInOverlay: true } : item,
     ),
   });
-  if (!saved) {
-    setConfig(previousConfig);
+  if (saved !== "ok") {
     return;
   }
   showToast("ok", `${button.label} を辞書に移動しました`);
@@ -574,7 +571,7 @@ const saveButtonEdit = async () => {
     buttons: nextButtons,
     projects: nextProjects,
   });
-  if (!saved) return;
+  if (saved !== "ok") return;
   setButtonEditDraft(null);
   setButtonEditInitialDraft(null);
   const updatedButton = nextButtons.find((button) => button.id === buttonEditDraft.id);

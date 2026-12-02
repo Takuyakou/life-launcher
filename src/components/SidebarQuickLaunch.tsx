@@ -95,8 +95,6 @@ export type SidebarQuickLaunchProps = {
     shortcutRegistration: ShortcutRegistrationStatus | null;
     sidebarGroupPointerDrag: SidebarGroupDragPreview | null;
     sidebarPointerDrag: SidebarDragPreview | null;
-    timerClock: string;
-    timerProgressPercent: number | null;
     timerStatus: string;
     visibleGroups: Array<{ name: string; buttons: LauncherButton[] }>;
   };
@@ -145,8 +143,6 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
     shortcutRegistration,
     sidebarGroupPointerDrag,
     sidebarPointerDrag,
-    timerClock,
-    timerProgressPercent,
     timerStatus,
     visibleGroups: visibleSidebarButtonGroups,
   } = data;
@@ -464,13 +460,12 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
   ) : null}
   <TimerPanel
     active={Boolean(activeTimer)}
+    activeTimer={activeTimer}
     expandButtonRef={expandTimerButtonRef}
     clock={
-      activeTimer
-        ? timerClock
-        : String(
-            Number.parseInt(defaultTimerDraft, 10) || config.settings.defaultTimerMinutes,
-          ) + "分"
+      String(
+        Number.parseInt(defaultTimerDraft, 10) || config.settings.defaultTimerMinutes,
+      ) + "分"
     }
     clockAdjustable={!activeTimer}
     clockDragging={numberInputDragging === "timer"}
@@ -503,7 +498,6 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
     onClockPointerUp={!activeTimer ? finishNumberInputDrag : undefined}
     onPause={togglePause}
     paused={Boolean(activeTimer?.paused)}
-    progressPercent={timerProgressPercent}
     state={
       completionPrompt
         ? "complete"

@@ -77,7 +77,7 @@ export function useTimerCompletion(deps: Deps) {
             showToast("warn", "元のやりたいことが見つかりません");
             return false;
           }
-          return persistConfig(next);
+          return (await persistConfig(next)) === "ok";
         },
       });
     };
@@ -149,7 +149,8 @@ export function useTimerCompletion(deps: Deps) {
             createStableId(),
           );
           const completedSourceKey = prepared.config === current ? null : pending.sourceKey;
-          const saved = prepared.config === current ? true : await persistConfig(prepared.config);
+          const saved =
+            prepared.config === current ? true : (await persistConfig(prepared.config)) === "ok";
           if (saved && completedSourceKey) {
             showTimerCompletionFeedback(
               pending.timer,
@@ -272,7 +273,7 @@ export function useTimerCompletion(deps: Deps) {
               createStableId(),
             )
           : { config: current, source: null };
-        if (prepared.config !== current && !(await persistConfig(prepared.config))) return false;
+        if (prepared.config !== current && (await persistConfig(prepared.config)) !== "ok") return false;
 
         showTimerCompletionFeedback(
           completedTimer,
@@ -375,11 +376,11 @@ export function useTimerCompletion(deps: Deps) {
           : project,
       ),
     });
-    if (saved) {
+    if (saved === "ok") {
       setStaleNextStepProjectIds((ids: any) => ids.filter((id: any) => id !== projectId));
     }
     setNextStepReviewBusy(null);
-    return saved;
+    return saved === "ok";
   };
 
   return {

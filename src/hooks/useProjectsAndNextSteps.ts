@@ -347,7 +347,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
     sourceEditBusyRef.current = projectSource;
     try {
       const saved = await persistConfig(nextConfig);
-      if (saved) {
+      if (saved === "ok") {
         showToast(
           "ok",
           project.nextStep?.text.trim() ? "次の一手を変更しました" : "次の一手に設定しました",
@@ -358,7 +358,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
           },
         );
       }
-      return saved;
+      return saved === "ok";
     } finally {
       sourceEditBusyRef.current = null;
     }
@@ -594,7 +594,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
     sourceEditBusyRef.current = projectSourceKey;
     setSourceEditSaving(true);
     try {
-      if (!(await persistConfig(nextConfig))) return;
+      if ((await persistConfig(nextConfig)) !== "ok") return;
       closeNextStepEditDialog(true);
       showToast("ok", promotingWishlist ? "次の一手にしました" : "次の一手を保存しました", {
         detail: replacingExisting ? "元の次の一手はやりたいことへ戻しました" : undefined,
@@ -627,14 +627,14 @@ export function useProjectsAndNextSteps(deps: Deps) {
       return false;
     }
     const saved = await persistConfig(nextConfig);
-    if (saved) {
+    if (saved === "ok") {
       setContextMenu(null);
       showToast(
         "neutral",
         choice === "return" ? "やりたいことへ戻しました" : "次の一手を未設定にしました",
       );
     }
-    return saved;
+    return saved === "ok";
   }
 
   const clearProjectNextStep = (project: LauncherProject) => {
@@ -689,7 +689,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
       createId: createStableId,
     });
     if (!nextConfig) return false;
-    if (!(await persistConfig(nextConfig))) return false;
+    if ((await persistConfig(nextConfig)) !== "ok") return false;
 
     if (projectEditDraft?.id === projectId) closeProjectEditDialog(true);
     showToast(
@@ -774,7 +774,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
     projectEditSavingRef.current = true;
     setProjectEditSaving(true);
     try {
-      if (!(await persistConfig({ ...config, projects }))) return;
+      if ((await persistConfig({ ...config, projects })) !== "ok") return;
       closeProjectEditDialog(true);
       if (projectEditDraft.isNew) {
         showToast("ok", `${name} を追加しました`);

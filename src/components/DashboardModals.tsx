@@ -8,6 +8,9 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { DropRegisterDialog } from "./DropRegisterDialog";
 import { ExitPresence } from "./ExitPresence";
 import { ExpandedTimerOverlay } from "./ExpandedTimerOverlay";
+import type { ActiveTimer, TimerCompletionPrompt } from "../app/dashboardTypes";
+import type { LauncherProject } from "../types";
+import type { Dispatch, RefObject, SetStateAction } from "react";
 import { GroupNameDialog } from "./GroupNameDialog";
 import { HelpGuideDialog } from "./HelpGuideDialog";
 import { ImportDialog } from "./ImportDialog";
@@ -49,10 +52,25 @@ type SessionEditBoundaryProps = {
   setSessionEditDraft: (next: SessionEditDialogProps["draft"] | null) => void;
 };
 
+// V165 PR 2.7: the timer / mini window boundary the clock isolation touches. The overlay draws its
+// own live clock, so it needs the timer itself and no longer a clock string.
+type TimerBoundaryProps = {
+  activeTimer: ActiveTimer | null;
+  activeTimerProject: LauncherProject | undefined;
+  completionPrompt: TimerCompletionPrompt | null;
+  expandTimerButtonRef: RefObject<HTMLButtonElement>;
+  expandedTimerOpen: boolean;
+  expandedTimerPlanLabel: string;
+  finishActiveTimer: (timer: ActiveTimer) => void;
+  setExpandedTimerOpen: Dispatch<SetStateAction<boolean>>;
+  toggleMiniMode: () => Promise<void>;
+};
+
 type Props = Record<string, any> &
   SettingsBoundaryProps &
   ManualSessionBoundaryProps &
-  SessionEditBoundaryProps;
+  SessionEditBoundaryProps &
+  TimerBoundaryProps;
 
 // V165 (C5): the surfaces below keep the document order they had in App.tsx.
 // ConfirmDialog closes on Escape only while it is the last aria-modal dialog in the DOM, so the
@@ -196,7 +214,6 @@ export function DashboardModals(props: Props) {
     runSearchItem,
     closeSearchPalette,
     expandedTimerOpen,
-    timerClock,
     completionPrompt,
     activeTimerProject,
     setExpandedTimerOpen,
@@ -205,7 +222,6 @@ export function DashboardModals(props: Props) {
     toggleMiniMode,
     togglePause,
     expandedTimerPlanLabel,
-    timerProgressPercent,
     completionFollowup,
     completionFollowupChoice,
     setCompletionFollowupChoice,
@@ -583,8 +599,8 @@ export function DashboardModals(props: Props) {
           <ExitPresence key="expanded-timer">
             {(exiting, exitProps) => (
               <ExpandedTimerOverlay
+                activeTimer={activeTimer}
                 exitProps={exitProps}
-                clock={timerClock}
                 complete={Boolean(completionPrompt)}
                 identity={activeTimerProject ? (
                   <ProjectIdentity
@@ -612,7 +628,6 @@ export function DashboardModals(props: Props) {
                 onPause={togglePause}
                 paused={activeTimer.paused}
                 planLabel={expandedTimerPlanLabel}
-                progressPercent={timerProgressPercent}
                 status={
                   activeTimer.paused
                     ? "一時停止中"

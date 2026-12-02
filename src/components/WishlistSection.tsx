@@ -26,6 +26,7 @@ import type { AppConfig, LauncherProject } from "../types";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SectionCollapse } from "./SectionCollapse";
 import { UiIcon } from "./UiIcon";
+import { probeRender } from "../app/renderProbe";
 
 // V164-A4: the 「やりたいこと」 band, moved out of App.tsx (same DOM, text and handlers).
 
@@ -106,6 +107,7 @@ export function WishlistSection({
   wishlistGroupViews,
   wishlistItemIsCurrentNextStep,
 }: WishlistSectionProps) {
+  probeRender("WishlistSection");
   const {
     beginInboxEdit,
     cancelInboxPointerDrag,

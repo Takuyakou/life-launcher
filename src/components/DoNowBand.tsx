@@ -12,6 +12,7 @@ import { resolveProjectColorId } from "../projectIdentity";
 import type { DoNowCandidate, LauncherButton, LauncherProject } from "../types";
 import type { NextStepEditorOptions } from "./CompletionNextStepDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
+import { MeasureElapsedClock } from "./TimerLiveParts";
 import { UiIcon } from "./UiIcon";
 
 // V164-A2: the 「今やる一手」 band, moved out of App.tsx (same DOM, text and handlers).
@@ -62,7 +63,6 @@ export type DoNowBandProps = {
     missingButtonIds: Set<string>;
     missingInstructionProjectIds: Set<string>;
     nextStepSetupProject: LauncherProject | undefined;
-    timerClock: string;
   };
 };
 
@@ -101,7 +101,6 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
     missingButtonIds,
     missingInstructionProjectIds,
     nextStepSetupProject,
-    timerClock,
   } = data;
   return (
 <section
@@ -320,7 +319,7 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
           {isDoNowRunning && activeTimer ? (
             <>
               {activeTimer.mode === "measure" && (
-                <span className="measureElapsedClock">{timerClock}</span>
+                <MeasureElapsedClock timer={activeTimer} />
               )}
               <button
                 aria-label={

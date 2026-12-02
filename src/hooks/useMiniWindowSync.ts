@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect } from "react";
 import type { MiniTimerCommand } from "../app/dashboardTypes";
-import { emit, listen } from "@tauri-apps/api/event";
+import { emit, listen, type Event as TauriEvent } from "@tauri-apps/api/event";
 import {
   MINI_READY_EVENT,
   MINI_RETURN_EVENT,
@@ -25,13 +25,25 @@ export function useMiniWindowSync(deps: Deps) {
 
   useEffect(() => {
     let disposed = false;
-    let cleanup: Array<() => void> = [];
+    // V165 PR 2.7: every listener is collected the moment it resolves, so a failure halfway
+    // through the setup (or an early dispose) can never leave one registered behind.
+    const cleanups: Array<() => void> = [];
+
+    const register = async <T,>(event: string, onEvent: (event: TauriEvent<T>) => void) => {
+      const unlisten = await listen<T>(event, onEvent);
+      if (disposed) {
+        unlisten();
+        return;
+      }
+      cleanups.push(unlisten);
+    };
 
     const setup = async () => {
-      const unlistenReady = await listen(MINI_READY_EVENT, () => {
-        void emit(MINI_TIMER_SNAPSHOT_EVENT, miniSnapshotRef.current);
+      await register(MINI_READY_EVENT, () => {
+        // The ref always holds the newest clock, including the ticks that no longer re-render App.
+        void emit(MINI_TIMER_SNAPSHOT_EVENT, miniSnapshotRef.current).catch(() => undefined);
       });
-      const unlistenCommand = await listen<MiniTimerCommand>(MINI_TIMER_COMMAND_EVENT, (event) => {
+      await register<MiniTimerCommand>(MINI_TIMER_COMMAND_EVENT, (event) => {
         if (event.payload.action === "pause") {
           togglePause();
           return;
@@ -40,36 +52,32 @@ export function useMiniWindowSync(deps: Deps) {
           finishActiveTimerRef.current(activeTimer);
         }
       });
-      const unlistenReturn = await listen(MINI_RETURN_EVENT, () => {
+      await register(MINI_RETURN_EVENT, () => {
         void returnToMain().catch((error: any) =>
           console.error("[mini-mode] メイン復帰に失敗しました", error),
         );
       });
-
-      if (disposed) {
-        unlistenReady();
-        unlistenCommand();
-        unlistenReturn();
-      } else {
-        cleanup = [unlistenReady, unlistenCommand, unlistenReturn];
-      }
     };
 
-    void setup();
+    void setup().catch((error: any) => {
+      console.error("[mini-mode] ミニ窓の同期を始められませんでした", error);
+      // V165 PR 2.7: release whatever did register before the failure right away, not on unmount.
+      cleanups.splice(0).forEach((dispose) => dispose());
+    });
 
     return () => {
       disposed = true;
-      cleanup.forEach((dispose) => dispose());
+      cleanups.forEach((dispose) => dispose());
+      cleanups.length = 0;
     };
   }, [activeTimer, finishActiveTimerRef, miniSnapshotRef, returnToMain, togglePause]);
 
   useEffect(() => {
-    void emit(MINI_TIMER_SNAPSHOT_EVENT, miniSnapshot);
+    void emit(MINI_TIMER_SNAPSHOT_EVENT, miniSnapshot).catch(() => undefined);
   }, [miniSnapshot]);
 
   useEffect(() => {
     if (config?.settings.miniMode !== false) return;
     void hideMiniWindow().catch(() => undefined);
   }, [hideMiniWindow, config?.settings.miniMode]);
-
 }
