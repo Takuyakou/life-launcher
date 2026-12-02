@@ -319,28 +319,8 @@
   font-weight: 700;
 }
 
-.projectTimerControl {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 34px;
-  gap: 6px;
-}
-
-.projectTimerStepButton {
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 18px;
-  font-weight: 700;
-}
-
 .projectTimerStepButton:hover {
   border-color: var(--muted);
-}
-
-.projectTimerInput {
-  min-width: 0;
 }
 
 .projectTimerInput .numberDragInput,

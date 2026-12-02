@@ -145,7 +145,7 @@ import { MINI_TIMER_SNAPSHOT_EVENT, MINI_WINDOW_HEIGHT_PX, MINI_WINDOW_LABEL, MI
 import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogState, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, SHORTCUT_DRAFT_FIELDS, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
-import { buttonGroupName, buttonHasIconCacheSource, createStableId, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, normalizeTimerMinutes, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, uniqueSuggestions, writeCollapsedGroups } from "./app/helpers";
+import { buttonGroupName, buttonHasIconCacheSource, createStableId, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, normalizeTimerMinutes, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, uniqueSuggestions, writeCollapsedGroups } from "./app/helpers";
 import { clearMiniPosition, createMiniReadyWaiter, inactiveMiniSnapshot, isDictionaryView, isFiniteMiniPosition, isInstructionView, isMiniModeView, readMiniPosition, resolveSafeMiniPosition, sameMiniPosition, timerActionText, waitForMiniWindowCreated, writeMiniPosition } from "./app/miniWindow";
 import { notifyTimerComplete } from "./app/dropTargets";
 import { useWishlistAndSources } from "./hooks/useWishlistAndSources";
@@ -159,6 +159,15 @@ import { useBootstrapAndSubscriptions } from "./hooks/useBootstrapAndSubscriptio
 import { useTimerRuntime } from "./hooks/useTimerRuntime";
 import { useTimerCompletion } from "./hooks/useTimerCompletion";
 import { shouldSkipFocusRestore } from "./app/focusRestore";
+import { ConfigSaveQueue } from "./app/configSaveQueue";
+import type { PersistResult } from "./app/saveQueue";
+import {
+  publishTimerNow,
+  subscribeTimerNow,
+  timerNowSnapshot,
+} from "./app/timerClockStore";
+import { WindowTimerLine } from "./components/TimerLiveParts";
+import { probeRender } from "./app/renderProbe";
 
 const InstructionViewer = lazy(() =>
   import("./components/InstructionViewer").then((module) => ({
@@ -191,6 +200,8 @@ export default function App() {
 }
 
 function DashboardApp() {
+  // V165 PR 2.7: counted only when a test installs the probe. The timer tick must not reach here.
+  probeRender("DashboardApp");
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [shortcutRegistration, setShortcutRegistration] = useState<ShortcutRegistrationStatus | null>(null);
   const configRef = useRef<AppConfig | null>(null);
@@ -393,7 +404,6 @@ function DashboardApp() {
   const [completionFollowup, setCompletionFollowup] = useState<CompletionFollowup | null>(null);
   // P10-09 (§8.1): which choice is selected in the completion dialog.
   const [completionFollowupChoice, setCompletionFollowupChoice] = useState("");
-  const [now, setNow] = useState(Date.now());
   const [collapsedGroups, setCollapsedGroups] =
     useState<Record<string, boolean>>(readCollapsedGroups);
   const [dropDraft, setDropDraft] = useState<DropDialogState | null>(null);
@@ -479,6 +489,9 @@ function DashboardApp() {
   const [configSaveBlocked, setConfigSaveBlocked] = useState(false);
   const resetInProgressRef = useRef(false);
   const writeGenerationRef = useRef(0);
+  // V165 PR 2.7: every config write goes through one queue (see ConfigSaveQueue). It keeps the
+  // last committed config (S) as the restore target for a failed save.
+  const configSaverRef = useRef<ConfigSaveQueue | null>(null);
   const softwareResetChoiceOpenerRef = useRef<HTMLElement | null>(null);
   const softwareResetProgressRef = useRef<HTMLElement | null>(null);
   const confirmDialogRef = useRef<ConfirmDialogRequest | null>(null);
@@ -780,7 +793,6 @@ function DashboardApp() {
     return buttonGroups.map((group) => group.name);
   }, [buttonGroups]);
 
-  const currentTimerMetrics = activeTimer ? timerMetrics(activeTimer, now) : null;
   useEffect(() => {
     if (!expandedTimerOpen) return;
     // 背景を操作できないようにする。窓のボタンがあるヘッダーは含めない
@@ -851,60 +863,47 @@ function DashboardApp() {
     const ends = endsAt.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
     return `${total}分のうち ・ ${ends} に終わります`;
   })();
-  const timerProgressPercent =
-    activeTimer?.mode === "countdown" && activeTimer.targetMinutes !== null && currentTimerMetrics
-      ? Math.min(
-          100,
-          Math.max(
-            0,
-            (currentTimerMetrics.elapsedSeconds / (activeTimer.targetMinutes * 60)) * 100,
-          ),
-        )
-      : null;
-  // P96-02: 窓の上端のタイマーの線。予定時間のあるタイマー(countdown)が実行中か一時停止中の間だけ出す。
-  // 長さは上の timerProgressPercent をそのまま使い、線のためだけの時計は持たない。
-  // 予定時間が変わったとき(開始・「続ける(+15分)」)は resetKey が変わり、動きなしで今の値になる。
-  const windowTimerLine =
-    activeTimer?.mode === "countdown" &&
-    activeTimer.targetMinutes !== null &&
-    timerProgressPercent !== null
-      ? {
-          percent: timerProgressPercent,
-          paused: activeTimer.paused,
-          resetKey: `${activeTimer.instanceId}:${activeTimer.targetMinutes}`,
-        }
-      : null;
-  const miniSnapshot = useMemo<MiniTimerSnapshot>(() => {
-    if (!activeTimer) return inactiveMiniSnapshot();
-    const project = activeTimer.projectId
-      ? config?.projects.find((item) => item.id === activeTimer.projectId)
-      : undefined;
-    const metrics = timerMetrics(activeTimer, now);
-    const progressPercent =
-      activeTimer.mode === "countdown" && activeTimer.targetMinutes !== null
-        ? Math.min(
-            100,
-            Math.max(0, (metrics.elapsedSeconds / (activeTimer.targetMinutes * 60)) * 100),
-          )
-        : null;
-
-    return {
-      active: true,
-      label: activeTimer.label,
-      actionText: timerActionText(activeTimer),
-      mode: activeTimer.mode,
-      remainingClock: formatClock(
-        activeTimer.mode === "measure"
-          ? metrics.elapsedSeconds
-          : Math.max(0, metrics.remainingSeconds ?? 0),
-      ),
-      paused: activeTimer.paused,
-      progressPercent,
-      projectId: project?.id ?? null,
-      projectName: project?.name ?? "",
-      projectColorId: project?.colorId ?? null,
-    };
-  }, [activeTimer, config?.projects, now]);
+  // V165 PR 2.7: the mini window snapshot is rebuilt from a tick without re-rendering the
+  // dashboard. Starting, pausing and changing the project still rebuild it here.
+  const buildMiniSnapshot = useCallback(
+    (timer: ActiveTimer | null, nowValue: number): MiniTimerSnapshot => {
+      if (!timer) return inactiveMiniSnapshot();
+      const projects = configRef.current?.projects ?? [];
+      const project = timer.projectId
+        ? projects.find((item) => item.id === timer.projectId)
+        : undefined;
+      const metrics = timerMetrics(timer, nowValue);
+      const progressPercent =
+        timer.mode === "countdown" && timer.targetMinutes !== null
+          ? Math.min(
+              100,
+              Math.max(0, (metrics.elapsedSeconds / (timer.targetMinutes * 60)) * 100),
+            )
+          : null;
+      return {
+        active: true,
+        label: timer.label,
+        actionText: timerActionText(timer),
+        mode: timer.mode,
+        remainingClock: formatClock(
+          timer.mode === "measure"
+            ? metrics.elapsedSeconds
+            : Math.max(0, metrics.remainingSeconds ?? 0),
+        ),
+        paused: timer.paused,
+        progressPercent,
+        projectId: project?.id ?? null,
+        projectName: project?.name ?? "",
+        projectColorId: project?.colorId ?? null,
+      };
+    },
+    [],
+  );
+  const miniSnapshot = useMemo<MiniTimerSnapshot>(
+    () => buildMiniSnapshot(activeTimer, timerNowSnapshot()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeTimer, buildMiniSnapshot, config?.projects],
+  );
   miniSnapshotRef.current = miniSnapshot;
 
   const refreshButtonIcon = useCallback(async (button: LauncherButton, force = false) => {
@@ -1117,6 +1116,7 @@ function DashboardApp() {
         configSaveBlockedRef.current = response.saveBlocked;
         setConfigSaveBlocked(response.saveBlocked);
         setShortcutRegistration(registration);
+        configSaverRef.current?.noteCommitted(response.config);
         setConfig(response.config);
         setMorningVictorySuggestion(response.morningVictorySuggestion ?? null);
         setBackupPath(response.backupPath);
@@ -1247,9 +1247,17 @@ function DashboardApp() {
   const activeTimerInstanceId = activeTimer?.instanceId ?? null;
   useEffect(() => {
     if (activeTimerInstanceId === null) return undefined;
-    const timer = window.setInterval(() => setNow(Date.now()), TIMER_TICK_MS);
+    const timer = window.setInterval(() => {
+      const value = Date.now();
+      // V165 PR 2.7: the tick goes to the external store (clock parts and the expiry controller),
+      // never through setState, so the dashboard does not re-render once a second.
+      publishTimerNow(value);
+      const snapshot = buildMiniSnapshot(activeTimerRef.current, value);
+      miniSnapshotRef.current = snapshot;
+      void emit(MINI_TIMER_SNAPSHOT_EVENT, snapshot).catch(() => undefined);
+    }, TIMER_TICK_MS);
     return () => window.clearInterval(timer);
-  }, [activeTimerInstanceId]);
+  }, [activeTimerInstanceId, buildMiniSnapshot]);
 
   useEffect(() => {
     if (!config) return;
@@ -1273,32 +1281,35 @@ function DashboardApp() {
     });
   }, [buttonIconSources, config, refreshButtonIcon]);
 
-  const persistConfig = useCallback(
-    async (
-      nextConfig: AppConfig,
-      applySettingsAfterSave = false,
-      options?: { errorToastMessage?: string },
-    ) => {
-      if (resetInProgressRef.current) return false;
-      if (configSaveBlockedRef.current) {
-        const message = "設定ファイルに問題があるため、元データを保護して保存を停止しています";
+  // V165 PR 2.7: the save queue owns the ordering and the failure fallback; this component only
+  // supplies the real write, the React state and the toasts.
+  if (configSaverRef.current === null) {
+    const saver = new ConfigSaveQueue({
+      save: (next) => saveConfig(next),
+      applySettings: () => reapplyDashboardSettings(),
+      readCurrent: () => configRef.current,
+      commit: (next) => {
+        configRef.current = next;
+        setConfig(next);
+      },
+      generation: () => writeGenerationRef.current,
+      resetInProgress: () => resetInProgressRef.current,
+      onSaveFailed: (message, overrideMessage) => {
         setBanner(message);
-        showToast("error", options?.errorToastMessage ?? message);
-        return false;
-      }
-      const safeConfig = limitToday(nextConfig);
-      const previousConfig = configRef.current;
-      const writeGeneration = writeGenerationRef.current;
-      configRef.current = safeConfig;
-      setConfig(safeConfig);
-      let response: Awaited<ReturnType<typeof saveConfig>>;
-      try {
-        response = await saveConfig(safeConfig);
-        if (resetInProgressRef.current || writeGeneration !== writeGenerationRef.current) {
-          return false;
+        showToast("error", overrideMessage ?? `保存できません: ${message}`);
+      },
+      onApplyFailed: (message) => {
+        const warning = `保存しましたが、ショートカットを登録できません: ${message}`;
+        setBanner(warning);
+        if (message !== lastSettingsApplyErrorRef.current) {
+          lastSettingsApplyErrorRef.current = message;
+          showToast("warn", warning);
         }
-        configRef.current = response.config;
-        setConfig(response.config);
+      },
+      onApplied: () => {
+        lastSettingsApplyErrorRef.current = null;
+      },
+      onCommitted: () => {
         setBanner(null);
         // V163-C8: the Dictionary window keeps its own copy, so it is told about every save here.
         void notifyDictionaryConfigChanged();
@@ -1307,45 +1318,32 @@ function DashboardApp() {
         void loadNextStepFreshness()
           .then((freshness) => setStaleNextStepProjectIds(freshness.staleProjectIds))
           .catch(() => undefined);
-      } catch (error) {
-        if (resetInProgressRef.current || writeGeneration !== writeGenerationRef.current) {
-          return false;
-        }
-        if (configRef.current === safeConfig) {
-          configRef.current = previousConfig;
-          setConfig(previousConfig);
-        }
-        const message = error instanceof Error ? error.message : String(error);
+      },
+      afterApply: () => {
+        void loadShortcutRegistrationStatus()
+          .then((registration) => setShortcutRegistration(registration))
+          .catch(() =>
+            setShortcutRegistration({ main: false, launcher: false, mini: false, instruction: false }),
+          );
+      },
+    });
+    if (configRef.current) saver.noteCommitted(configRef.current);
+    configSaverRef.current = saver;
+  }
+
+  const persistConfig = useCallback(
+    (
+      nextConfig: AppConfig,
+      applySettingsAfterSave = false,
+      options?: { errorToastMessage?: string },
+    ): Promise<PersistResult> => {
+      if (configSaveBlockedRef.current) {
+        const message = "設定ファイルに問題があるため、元データを保護して保存を停止しています";
         setBanner(message);
-        showToast("error", options?.errorToastMessage ?? `保存できません: ${message}`);
-        return false;
+        showToast("error", options?.errorToastMessage ?? message);
+        return Promise.resolve("save_failed");
       }
-
-      if (!applySettingsAfterSave) {
-        return true;
-      }
-
-      try {
-        await reapplyDashboardSettings();
-        lastSettingsApplyErrorRef.current = null;
-        return true;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        const warning = `保存しましたが、ショートカットを登録できません: ${message}`;
-        setBanner(warning);
-        if (message !== lastSettingsApplyErrorRef.current) {
-          lastSettingsApplyErrorRef.current = message;
-          showToast("warn", warning);
-        }
-        return false;
-      } finally {
-        setShortcutRegistration(await loadShortcutRegistrationStatus().catch(() => ({
-          main: false,
-          launcher: false,
-          mini: false,
-          instruction: false,
-        })));
-      }
+      return configSaverRef.current!.persist(limitToday(nextConfig), applySettingsAfterSave, options);
     },
     [showToast],
   );
@@ -1601,8 +1599,7 @@ function DashboardApp() {
         miniWindowPosition: null,
       },
     });
-    if (!saved) {
-      setConfig(config);
+    if (saved !== "ok") {
       return false;
     }
     clearMiniPosition();
@@ -2030,7 +2027,6 @@ function DashboardApp() {
     closeProjectEditDialog,
     config,
     configRef,
-    now,
     persistConfig,
     projectsById,
     refreshInstructionChoicesRef,
@@ -2524,46 +2520,50 @@ function DashboardApp() {
     }
   }, [completionFollowup]);
 
+  // V165 PR 2.7: the expiry controller listens to the tick store instead of the render cycle, so
+  // it still fires exactly once at the planned end while Records is open or the expanded timer and
+  // the mini window are in any state. No display component's mount state takes part in it.
   useEffect(() => {
-    if (
-      !activeTimer ||
-      activeTimer.mode !== "countdown" ||
-      activeTimer.targetMinutes === null ||
-      activeTimer.paused ||
-      !currentTimerMetrics ||
-      finishingTimerRef.current !== null ||
-      plannedCommitRef.current
-    )
-      return;
-    if (
-      currentTimerMetrics.remainingSeconds !== null &&
-      currentTimerMetrics.remainingSeconds <= 0
-    ) {
+    if (!activeTimer) return;
+    const timer = activeTimer;
+    const check = (nowValue: number) => {
       if (
-        completionPrompt?.sourceId === activeTimer.sourceId &&
-        completionPrompt.targetMinutes === activeTimer.targetMinutes
+        timer.mode !== "countdown" ||
+        timer.targetMinutes === null ||
+        timer.paused ||
+        finishingTimerRef.current !== null ||
+        plannedCommitRef.current
+      )
+        return;
+      const metrics = timerMetrics(timer, nowValue);
+      if (metrics.remainingSeconds === null || metrics.remainingSeconds > 0) return;
+      if (
+        completionPrompt?.sourceId === timer.sourceId &&
+        completionPrompt.targetMinutes === timer.targetMinutes
       ) {
         return;
       }
 
       // V151-S7: stop counting at the planned end while the prompt waits for an answer.
-      const expiredAtMs = plannedEndAtMs(activeTimer);
-      if (expiredAtMs !== null && activeTimer.expiredAtMs == null) {
-        const frozen = { ...activeTimer, expiredAtMs };
+      const expiredAtMs = plannedEndAtMs(timer);
+      if (expiredAtMs !== null && timer.expiredAtMs == null) {
+        const frozen = { ...timer, expiredAtMs };
         activeTimerRef.current = frozen;
         setActiveTimer(frozen);
       }
       setCompletionPrompt({
-        sourceId: activeTimer.sourceId,
-        projectId: activeTimer.projectId,
-        targetMinutes: activeTimer.targetMinutes,
-        label: activeTimer.label,
-        actionText: activeTimer.actionText,
+        sourceId: timer.sourceId,
+        projectId: timer.projectId,
+        targetMinutes: timer.targetMinutes,
+        label: timer.label,
+        actionText: timer.actionText,
       });
       void focusDashboardWindow().catch(() => undefined);
-      void notifyTimerComplete(activeTimer.label).catch(() => undefined);
-    }
-  }, [activeTimer, completionPrompt, currentTimerMetrics]);
+      void notifyTimerComplete(timer.label).catch(() => undefined);
+    };
+    check(timerNowSnapshot());
+    return subscribeTimerNow(() => check(timerNowSnapshot()));
+  }, [activeTimer, completionPrompt]);
 
   const refreshMissingLaunchTargets = useCallback(async () => {
     const requestId = ++missingTargetsRequestRef.current;
@@ -2619,8 +2619,8 @@ function DashboardApp() {
     useTimerRuntime({
       activeTimer, activeTimerRef, config, configRef, expandedTimerOpen,
       finishCompletedTimer: () => finishCompletedTimerRef.current(),
-      finishingTimerRef, now, persistConfig, plannedCommitRef, setActiveTimer,
-      setCompletionPrompt, setExpandedTimerOpen, setNow, showToast, setTodaySessionDate,
+      finishingTimerRef, persistConfig, plannedCommitRef, setActiveTimer,
+      setCompletionPrompt, setExpandedTimerOpen, setNow: publishTimerNow, showToast, setTodaySessionDate,
       setTodaySessionMinutes, refreshDoNow, refreshTodayActivity, refreshRecords, earlyStopRef,
       setEarlyStop, sourceEditBusyRef, timerStartRequestRef, setDoNowCompletionHold, runActions,
       returnToMain, nextStepReviewBusy, setNextStepReviewBusy, setStaleNextStepProjectIds,
@@ -2905,7 +2905,7 @@ function DashboardApp() {
     plannedCommitRef, setActiveTimer, setCompletionPrompt, setCompletionFollowup,
     setCompletionExtendDraft, setCompletionResumeSaving, setEarlyStop, setDoNowCompletionHold,
     setTimerResumeDraft, showToast, persistConfig, requestConfirmation, startTimer, finishTimer,
-    recordTimerSession, refreshDoNow, refreshTodayActivity, refreshRecords, setNow,
+    recordTimerSession, refreshDoNow, refreshTodayActivity, refreshRecords, setNow: publishTimerNow,
     showCompletionFeedback, setDoNowExcludedProjectId, setDoNowPickedProjectId,
     setDoNowCompletionSaving, setEarlyStopSaving, queuedCompletionFollowupsRef,
     completionFollowupTimerRef, confirmDialogRef, completionExtendDraft, completionPrompt,
@@ -3128,8 +3128,7 @@ function DashboardApp() {
       : nextStep.text.trim() === item.text.trim();
   };
 
-  const allTodayItemsCompleted =
-    config.today.items.length === TODAY_ITEM_LIMIT && config.today.items.every((item) => item.done);
+  const allTodayItemsCompleted = todayBatchComplete(config.today.items);
   const displayedDayKey = topMenuDayKey;
   // P10-14d (M1): the date and the victory band share the first row of the main content.
   const headerDateLabel = formatDateKeyForHeader(displayedDayKey);
@@ -3157,13 +3156,6 @@ function DashboardApp() {
           ? "計測中"
           : "実行中"
       : "待機中";
-  const timerClock = currentTimerMetrics
-    ? formatClock(
-        activeTimer?.mode === "measure"
-          ? currentTimerMetrics.elapsedSeconds
-          : Math.max(0, currentTimerMetrics.remainingSeconds ?? 0),
-      )
-    : "00:00";
   const activeTimerProject = activeTimer?.projectId
     ? config.projects.find((project) => project.id === activeTimer.projectId)
     : undefined;
@@ -3337,23 +3329,7 @@ function DashboardApp() {
       onDragOver={handleDomDragOver}
       onDrop={handleDomDrop}
     >
-      {windowTimerLine && (
-        <div
-          aria-hidden="true"
-          className={
-            windowTimerLine.paused
-              ? "windowTimerLine windowTimerLine--paused"
-              : "windowTimerLine windowTimerLine--running"
-          }
-        >
-          <div className="windowTimerLineGroove" />
-          <div
-            className="windowTimerLineFill"
-            key={windowTimerLine.resetKey}
-            style={{ width: `${windowTimerLine.percent}%` }}
-          />
-        </div>
-      )}
+      <WindowTimerLine timer={activeTimer} />
       {jsonDrop && (
         <div aria-hidden="true" className="importDropOverlay">
           <motion.div
@@ -3482,8 +3458,6 @@ function DashboardApp() {
           shortcutRegistration,
           sidebarGroupPointerDrag,
           sidebarPointerDrag,
-          timerClock,
-          timerProgressPercent,
           timerStatus,
           visibleGroups: visibleSidebarButtonGroups,
         }}
@@ -3634,7 +3608,6 @@ function DashboardApp() {
                     missingButtonIds,
                     missingInstructionProjectIds,
                     nextStepSetupProject,
-                    timerClock,
                   }}
                 />
 
@@ -3672,7 +3645,6 @@ function DashboardApp() {
                     doNowSelection,
                     isTimerOnTodayItem,
                     projectsById,
-                    timerClock,
                     todayAllCompleted,
                     todayCompletedCount,
                     todayOpen,
@@ -3969,7 +3941,6 @@ function DashboardApp() {
         runSearchItem={runSearchItem}
         closeSearchPalette={closeSearchPalette}
         expandedTimerOpen={expandedTimerOpen}
-        timerClock={timerClock}
         completionPrompt={completionPrompt}
         activeTimerProject={activeTimerProject}
         setExpandedTimerOpen={setExpandedTimerOpen}
@@ -3978,7 +3949,6 @@ function DashboardApp() {
         toggleMiniMode={toggleMiniMode}
         togglePause={togglePause}
         expandedTimerPlanLabel={expandedTimerPlanLabel}
-        timerProgressPercent={timerProgressPercent}
         completionFollowup={completionFollowup}
         completionFollowupChoice={completionFollowupChoice}
         setCompletionFollowupChoice={setCompletionFollowupChoice}

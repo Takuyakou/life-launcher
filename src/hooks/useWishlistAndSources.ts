@@ -18,11 +18,12 @@ import {
 } from "../sourceEdit";
 import { legacyWishlistSourceKey, wishlistSourceKey } from "../todayCandidates";
 import { shouldSkipFocusRestore } from "../app/focusRestore";
+import type { PersistResult } from "../app/saveQueue";
 
 type WishlistDeps = {
   config: AppConfig | null;
   configRef: MutableRefObject<AppConfig | null>;
-  persistConfig: (next: AppConfig) => Promise<boolean>;
+  persistConfig: (next: AppConfig) => Promise<PersistResult>;
   showToast: (tone: ToastTone, message: string, options?: ToastOptions) => void;
   activeTimer: ActiveTimer | null;
   activeTimerRef: MutableRefObject<ActiveTimer | null>;
@@ -107,7 +108,7 @@ export function useWishlistAndSources({
     });
     inboxAddSavingRef.current = false;
     setInboxAddSaving(false);
-    if (!saved) {
+    if (saved !== "ok") {
       setInboxAddError("保存できませんでした。内容を残したまま、もう一度お試しください");
       return;
     }
@@ -150,7 +151,7 @@ export function useWishlistAndSources({
     try {
       const resnapshot = resnapshotSource(previous, next, key);
       const todayUpdated = resnapshot.today !== next.today;
-      return (await persistConfig(resnapshot)) ? { todayUpdated } : null;
+      return (await persistConfig(resnapshot)) === "ok" ? { todayUpdated } : null;
     } catch (error) {
       showToast("error", error instanceof Error ? error.message : String(error));
       return null;
@@ -275,12 +276,12 @@ export function useWishlistAndSources({
           ...(project ? { projectId: project.id, projectNameSnapshot: project.name } : {}),
           completedAt: new Date().toISOString(),
         };
-        return persistConfig({
+        return (await persistConfig({
           ...config,
           today: withoutSourceFromToday(config, sourceKeys),
           inbox: config.inbox.filter((_, itemIndex) => itemIndex !== index),
           sourceCompletions: [...config.sourceCompletions, completion],
-        });
+        })) === "ok";
       },
     });
   };
@@ -309,11 +310,11 @@ export function useWishlistAndSources({
       processingLabel: "削除しています…",
       tone: "danger",
       onConfirm: async () =>
-        persistConfig({
+        (await persistConfig({
           ...config,
           today: withoutSourceFromToday(config, sourceKeys),
           inbox: config.inbox.filter((_, itemIndex) => itemIndex !== index),
-        }),
+        })) === "ok",
     });
   };
 

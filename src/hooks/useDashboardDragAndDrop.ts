@@ -41,6 +41,7 @@ import {
 } from "../app/helpers";
 import { reorderWishlistGroups, wishlistGroupKey } from "../nextStepWishlist";
 import { todayCandidateFromConfig, type TodayCandidate } from "../todayCandidates";
+import type { PersistResult } from "../app/saveQueue";
 import type {
   ActiveTimer,
   ContextMenuState,
@@ -88,7 +89,7 @@ export type DashboardDragAndDropDeps = {
       nextConfig: AppConfig,
       applySettingsAfterSave?: boolean,
       options?: { errorToastMessage?: string },
-    ) => Promise<boolean>;
+    ) => Promise<PersistResult>;
     promoteWishlistToProject: (wishlistId: string) => Promise<unknown>;
     removeProjectNextStep: (
       project: LauncherProject,
@@ -739,7 +740,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
     const nextButtons = [...withoutButton];
     nextButtons.splice(targetIndex + (offset === 1 ? 1 : 0), 0, button);
 
-    if (!(await persistConfig({ ...config, buttons: nextButtons }))) return;
+    if ((await persistConfig({ ...config, buttons: nextButtons })) !== "ok") return;
     announceReorder(button.label, index + offset + 1);
     focusAfterReorder(() => {
       const wrapper = Array.from(
@@ -761,7 +762,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
       nextGroups[index],
     ];
 
-    if (!(await persistConfig({ ...config, groups: nextGroups }))) return;
+    if ((await persistConfig({ ...config, groups: nextGroups })) !== "ok") return;
     announceReorder(groupName, index + offset + 1);
     focusAfterReorder(() => {
       const header = Array.from(
@@ -779,7 +780,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
     const items = [...config.today.items];
     [items[index], items[targetIndex]] = [items[targetIndex], items[index]];
 
-    if (!(await persistConfig({ ...config, today: { ...config.today, items } }))) return;
+    if ((await persistConfig({ ...config, today: { ...config.today, items } })) !== "ok") return;
     announceReorder(item.text || "未入力", targetIndex + 1);
     focusAfterReorder(() => {
       document.querySelector<HTMLElement>(`[data-today-index="${targetIndex}"]`)?.focus();
@@ -801,7 +802,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
     const inbox = [...config.inbox];
     [inbox[index], inbox[targetIndex]] = [inbox[targetIndex], inbox[index]];
 
-    if (!(await persistConfig({ ...config, inbox }))) return;
+    if ((await persistConfig({ ...config, inbox })) !== "ok") return;
     setContextMenu(null);
     announceReorder(item.text, targetIndex + 1);
     focusAfterReorder(() => {

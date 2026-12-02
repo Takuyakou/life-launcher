@@ -14,7 +14,6 @@ import {
   reapplyDashboardSettings,
   restoreBackup,
   resumeDashboardShortcuts,
-  saveConfig,
   selectBackupFolder,
   selectBackupZip,
   softwareReset,
@@ -61,6 +60,7 @@ import type {
   ToastTone,
 } from "../app/dashboardTypes";
 import type { AppConfig, SoftwareResetStorageSnapshot } from "../types";
+import type { PersistResult } from "../app/saveQueue";
 
 // V164-A5: the settings centre, the maintenance actions and the software reset, moved out of
 // App.tsx. The body is the same code in the same order; every input arrives in one deps object.
@@ -72,7 +72,7 @@ export type SettingsMaintenanceDeps = {
       nextConfig: AppConfig,
       applySettingsAfterSave?: boolean,
       options?: { errorToastMessage?: string },
-    ) => Promise<boolean>;
+    ) => Promise<PersistResult>;
     refreshRecords: () => Promise<void>;
     refreshSessions: () => Promise<void>;
     refreshTodayActivity: () => Promise<void>;
@@ -751,7 +751,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
                 backupFolder,
               },
             });
-            if (!saved) throw new Error("バックアップ保存先を保存できませんでした");
+            if (saved !== "ok") throw new Error("バックアップ保存先を保存できませんでした");
             setSettingsDraft((draft) => (draft ? { ...draft, backupFolder } : draft));
           }
 
@@ -894,10 +894,17 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         },
         hotkeysChanged,
       );
-      if (!saved) {
+      if (saved === "apply_failed") {
+        // V165 PR 2.7: the write itself succeeded but applying it failed, so the previous settings
+        // go back through the same queue and generation check. "stale" means a newer save or a
+        // reset owns the state now, and this compensation must not write over it.
+        const restored = await persistConfig(previousConfig);
+        if (restored === "stale") return;
+        if (restored !== "ok") {
+          showToast("error", "以前の設定へ戻せません: 保存に失敗しました");
+          return;
+        }
         try {
-          const restored = await saveConfig(previousConfig);
-          setConfig(restored.config);
           await reapplyDashboardSettings();
           setShortcutRegistration(await loadShortcutRegistrationStatus().catch(() => null));
           setBanner(null);
@@ -910,6 +917,10 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
             }`,
           );
         }
+        return;
+      }
+      if (saved !== "ok") {
+        // save_failed: App already put the last committed config back, so nothing is written here.
         return;
       }
       let windowWarning: string | null = null;

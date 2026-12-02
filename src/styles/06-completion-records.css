@@ -791,7 +791,6 @@
 }
 
 @media (max-width: 920px) {
-  .weeklyReviewBlockHeading,
   .sectionHeading {
     align-items: flex-start;
   }
@@ -2138,10 +2137,6 @@ button.mainActionButton:is(
 }
 
 .recordsSection.sourceCompletionSection > .sectionHeading {
-  padding-inline-end: 10px;
-}
-
-.weeklyReviewBlockHeading {
   padding-inline-end: 10px;
 }
 

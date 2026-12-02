@@ -1070,14 +1070,6 @@
   font-weight: 700;
 }
 
-.timerMetaMiniHead {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-}
-
 /* P10-10 (§6.1): the Picker is candidates on the left, numbered Today3 slots on the right. */
 .todayPickerDialog {
   width: min(980px, calc(100vw - 24px));
@@ -1109,18 +1101,6 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding-right: 4px;
-}
-
-.todayPickerSourceHeading {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding-block: 2px;
-  background: var(--dialog-surface);
-}
-
-.todayPickerSourcePanel {
-  padding-bottom: 6px;
 }
 
 .todayPickerDestination {
@@ -1256,15 +1236,6 @@
 
 .todayPickerSlot--empty .todayPickerSlotIndex {
   grid-area: auto;
-}
-
-.todayPickerActions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  align-items: center;
-  justify-content: initial;
-  padding: 10px 16px 12px;
 }
 
 .todayPickerActions > button {

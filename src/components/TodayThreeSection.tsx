@@ -24,6 +24,7 @@ import type {
 } from "../types";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SectionCollapse } from "./SectionCollapse";
+import { MeasureElapsedClock } from "./TimerLiveParts";
 import { UiIcon } from "./UiIcon";
 
 // V164-A3: the 「今日の3件」 band, moved out of App.tsx (same DOM, text and handlers).
@@ -90,7 +91,6 @@ export type TodayThreeSectionProps = {
     doNowSelection: { candidate: DoNowCandidate; project: LauncherProject };
     isTimerOnTodayItem: (item: TodayItem, index: number) => boolean;
     projectsById: Map<string, LauncherProject>;
-    timerClock: string;
     todayAllCompleted: boolean;
     todayCompletedCount: number;
     todayOpen: boolean;
@@ -139,7 +139,6 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
     doNowSelection,
     isTimerOnTodayItem,
     projectsById,
-    timerClock,
     todayAllCompleted,
     todayCompletedCount,
     todayOpen,
@@ -504,7 +503,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                         }
                       >
                         {activeTimer.mode === "measure" && (
-                          <span className="measureElapsedClock">{timerClock}</span>
+                          <MeasureElapsedClock timer={activeTimer} />
                         )}
                         <button
                           aria-label={
