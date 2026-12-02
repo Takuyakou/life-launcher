@@ -7,6 +7,11 @@ import { installTauriMock } from "./tauriMock";
 const PROJECT = "サンプル学習";
 const NEXT_STEP = "資料を1ページ読む";
 
+// V165 PR 3 (§3-2): the T2 heading tests step the paused page clock frame by frame. Capturing a
+// trace snapshot on every action slows that measurement enough to change the sampled frames, so
+// this file runs without a trace (failure screenshots are still kept by the global setting).
+test.use({ trace: "off" });
+
 async function open(
   page: Page,
   fixture: VisualQaFixture,

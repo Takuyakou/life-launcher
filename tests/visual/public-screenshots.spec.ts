@@ -1,10 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createPublicFixture, FIXTURE_NOW } from "./fixtures";
 import { installTauriMock } from "./tauriMock";
 
-const SCREENSHOT_DIR = resolve("docs/screenshots");
+// V165 PR 3 (§3-2): PR 3 verification must not overwrite the published screenshots, so the output
+// directory can be pointed somewhere else. The real release run uses docs/screenshots.
+const SCREENSHOT_DIR = resolve(process.env.PUBLIC_SCREENSHOT_DIR ?? "docs/screenshots");
+mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 test.describe.configure({ mode: "serial" });
 
