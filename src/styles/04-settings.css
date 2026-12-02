@@ -17,6 +17,19 @@
   color: var(--good);
 }
 
+/* V165 PR 2.6: with nothing to save the button keeps its place but drops the green emphasis, so
+   "保存" only lights up when the draft really differs from the saved settings. */
+.settingsSaveButton--inactive,
+.settingsSaveButton--inactive:hover {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text-muted-readable);
+}
+
+.settingsSaveButton:disabled {
+  cursor: not-allowed;
+}
+
 .settingsSaveButton:hover:not(:disabled),
 .importDialogCommitButton:hover:not(:disabled) {
   border-color: var(--control-positive-hover-border);
@@ -56,6 +69,34 @@
   }
 }
 
+/* V165 PR 2.6: the section is the panel's only scroll container. The wrapper gives it a bottom
+   fade that is only painted while there is more below, and the section keeps enough bottom
+   padding that the last row never hides under the footer or under that fade. */
+.settingsSections {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  /* One row exactly as tall as the panel slot: the section inside scrolls, the panel never grows. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.settingsSections::after {
+  content: "";
+  position: absolute;
+  inset: auto 12px 0 0;
+  height: 22px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--dialog-surface), transparent);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.settingsSections--more::after {
+  opacity: 1;
+}
+
 .settingsSection {
   min-height: 0;
   display: grid;
@@ -63,7 +104,17 @@
   gap: 12px;
   overflow-y: auto;
   border-top: 1px solid var(--line);
-  padding: 14px 6px 14px 0;
+  padding: 14px 6px 26px 0;
+  scrollbar-gutter: stable;
+  scrollbar-color: rgba(210, 205, 190, 0.44) transparent;
+}
+
+.settingsSection::-webkit-scrollbar-thumb {
+  background: rgba(210, 205, 190, 0.44);
+}
+
+.settingsSection::-webkit-scrollbar-thumb:hover {
+  background: rgba(210, 205, 190, 0.6);
 }
 
 .settingsSection--hidden {

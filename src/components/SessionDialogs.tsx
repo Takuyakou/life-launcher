@@ -52,7 +52,7 @@ function SessionProjectField({
   );
 }
 
-type ManualSessionDialogProps = {
+export type ManualSessionDialogProps = {
   draft: ManualSessionDraft;
   projects: LauncherProject[];
   projectsById: Map<string, LauncherProject>;
@@ -164,7 +164,7 @@ export function ManualSessionDialog({
   );
 }
 
-type SessionEditDialogProps = {
+export type SessionEditDialogProps = {
   draft: SessionEditDraft;
   projects: LauncherProject[];
   projectsById: Map<string, LauncherProject>;

@@ -31,12 +31,13 @@ test("Timer stepper retains focus without highlighting Do Now", async ({ page })
   await nextStepCard.focus();
   const timer = page.locator(".timerDock");
   await expect(timer).toHaveCSS("user-select", "none");
-  await expect(timer.getByRole("spinbutton", { name: "通常タイマーの分数" })).toHaveCSS(
-    "user-select", "none",
-  );
+  // V165 PR 2.6: the minute input lives in the clock and only while it is being edited, so the idle
+  // dock has no spinbutton at rest; the big value itself is the read-out.
+  await expect(timer.locator(".timerClock")).toHaveCSS("user-select", "none");
+  await expect(timer.getByRole("spinbutton", { name: "通常タイマーの分数" })).toHaveCount(0);
   const plus = timer.locator(".timerPresetButton").last();
   await plus.click();
-  await expect(page.locator(".timerDock .timerPresetInputWrap input")).toHaveValue("30");
+  await expect(page.locator(".timerDock .timerClock")).toHaveText("30分");
   await expect(plus).toBeFocused();
   await expect(page.getByText(/通常タイマーを\d+分にしました/)).toHaveCount(0);
   await expect(nextStepCard).not.toBeFocused();
@@ -45,7 +46,7 @@ test("Timer stepper retains focus without highlighting Do Now", async ({ page })
   const minus = page.locator(".timerDock .timerPresetButton").first();
   await nextStepCard.focus();
   await minus.click();
-  await expect(page.locator(".timerDock .timerPresetInputWrap input")).toHaveValue("25");
+  await expect(page.locator(".timerDock .timerClock")).toHaveText("25分");
   await expect(minus).toBeFocused();
 
   const inboxDisclosure = page.locator(".inboxBand .disclosure");

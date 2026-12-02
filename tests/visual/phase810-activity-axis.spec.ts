@@ -143,3 +143,95 @@ test("the settings copy still reads today's activity", async ({ page }) => {
   );
   expect(calls).toBeGreaterThan(0);
 });
+
+// V165 PR 2.6: the "今日やったこと" rows now share the "すべての記録" paths — a click / Enter edits,
+// and ⋯ / right click / Shift+F10 open only the menu. Editing or deleting moves both this list and
+// the "今日 ○分" stat.
+async function prepareTwoTodaySessions(page: import("@playwright/test").Page) {
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  const fixture = createPublicFixture();
+  const base = fixture.sessionEntries.entries[0];
+  fixture.sessionEntries.entries = [5, 13].map((minutes, index) => ({
+    ...base,
+    id: `edit-${index}`,
+    rowKey: `edit-${index}`,
+    minutes,
+    startedAt: `${String(8 + index).padStart(2, "0")}:10`,
+  }));
+  await page.setViewportSize({ width: 1180, height: 760 });
+  await installTauriMock(page, fixture, "main");
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  await page.getByRole("button", { name: "記録ビューを開く" }).click();
+  const section = page.getByRole("region", { name: "今日やったこと" });
+  await expect(section.locator(".todayActivityRow")).toHaveCount(2);
+  return section;
+}
+
+const todayStat = (page: import("@playwright/test").Page) =>
+  page.locator(".recordsStats > div").first().locator("strong");
+
+test("a today activity row edits in place and both the list and 今日 ○分 follow the edit", async ({
+  page,
+}) => {
+  const section = await prepareTwoTodaySessions(page);
+  const rows = section.locator(".todayActivityRow");
+  await expect(todayStat(page)).toHaveText("18分");
+
+  await rows.first().click();
+  const dialog = page.getByRole("dialog", { name: "実行記録を編集" });
+  await expect(dialog).toBeVisible();
+  await dialog.locator('input[type="number"]').fill("40");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator("strong")).toHaveText("40分");
+  await expect(rows.nth(1).locator("strong")).toHaveText("13分");
+  await expect.poll(async () => todayStat(page).innerText()).toBe("53分");
+
+  // Enter on the focused row is the same direct edit.
+  await rows.first().focus();
+  await page.keyboard.press("Enter");
+  const enterDialog = page.getByRole("dialog", { name: "実行記録を編集" });
+  await expect(enterDialog).toBeVisible();
+  await enterDialog.getByRole("button", { name: "キャンセル", exact: true }).click();
+  await expect(enterDialog).toHaveCount(0);
+});
+
+test("⋯, right click and Shift+F10 open only the menu, and a cancelled delete keeps the row", async ({
+  page,
+}) => {
+  const section = await prepareTwoTodaySessions(page);
+  const rows = section.locator(".todayActivityRow");
+  const editDialog = page.getByRole("dialog", { name: "実行記録を編集" });
+  const menu = page.getByRole("menu");
+
+  await rows.first().hover();
+  await rows.first().locator(".todayActivityMenuButton").click();
+  await expect(menu).toBeVisible();
+  await expect(editDialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await rows.first().click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await expect(editDialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await rows.first().focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(menu).toBeVisible();
+  await expect(editDialog).toHaveCount(0);
+
+  // Delete asks first; cancelling leaves the same row and the same totals.
+  await page.getByRole("menuitem", { name: "削除", exact: true }).click();
+  const confirmation = page.getByRole("dialog", { name: "実行記録を削除しますか？" });
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "キャンセル", exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator("strong")).toHaveText("5分");
+  await expect(todayStat(page)).toHaveText("18分");
+});

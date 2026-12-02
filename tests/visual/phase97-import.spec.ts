@@ -332,8 +332,13 @@ test("import dialog footer uses the same cancel and save colors as settings", as
   const settings = page.getByRole("dialog", { name: "設定" });
   const settingsCancel = settings.getByRole("button", { name: "キャンセル" });
   const settingsSave = settings.getByRole("button", { name: "保存", exact: true });
+  // V165 PR 2.6: 変更がないと 保存 は無効で緑ではない。1 つ変えてから色を読む。
+  await settings.getByRole("checkbox", { name: "常に手前" }).click();
+  await expect(settingsSave).toBeEnabled();
   const cancelColors = await readColors(settingsCancel);
   const saveColors = await readColors(settingsSave);
+  // 元に戻すと未変更に戻るので、キャンセルは確認なしで閉じる。
+  await settings.getByRole("checkbox", { name: "常に手前" }).click();
   await settingsCancel.click();
   await expect(settings).not.toBeVisible();
 

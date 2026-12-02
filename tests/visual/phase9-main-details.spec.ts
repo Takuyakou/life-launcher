@@ -52,8 +52,16 @@ test("P9-09 the waiting sidebar Timer clock is neutral, the label shows once, an
   await expect(dock.getByText("通常タイマー", { exact: true })).toHaveCount(1);
   await expect(dock.locator(".timerHint")).toHaveCount(0);
   // The group and its input keep their accessible name.
-  await expect(dock.locator('[aria-label="通常タイマーの分数"]')).toHaveCount(2);
+  // V165 PR 2.6: the big "25分" is the main display and the way into that input; the input only
+  // exists while it is being edited.
+  await expect(dock.locator('[aria-label="通常タイマーの分数"]')).toHaveCount(0);
+  await expect(dock.getByRole("spinbutton", { name: "通常タイマーの分数" })).toHaveCount(0);
+  const clockButton = dock.getByRole("button", { name: "通常タイマーの分数を編集" });
+  await expect(clockButton).toBeVisible();
+  await clockButton.click();
   await expect(dock.getByRole("spinbutton", { name: "通常タイマーの分数" })).toBeVisible();
+  await expect(dock.locator('[aria-label="通常タイマーの分数"]')).toHaveCount(1);
+  await page.keyboard.press("Escape");
 
   expect(await colorOf(clock)).toBe(await token(page, "--text-muted-readable"));
   // The size does not change.
@@ -192,7 +200,7 @@ test("P9-09 an open sidebar group without buttons shows a guide, and a button ca
   await expect(empty.locator(".quickGroupHeader")).toContainText("リンク");
   await expect(empty.locator(".quickGroupHeader small")).toHaveText("0");
   const guide = empty.locator(".quickGroupEmpty");
-  await expect(guide).toHaveText("見出しを右クリックしてボタンを追加");
+  await expect(guide).toHaveText("見出しの ＋ からボタンを追加");
   // It fits on one line (the text height is one line of the 12px / 1.4 style).
   const guideLines = await guide.evaluate((el) => {
     const range = document.createRange();

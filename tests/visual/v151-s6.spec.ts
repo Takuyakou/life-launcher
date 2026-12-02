@@ -167,8 +167,10 @@ test("V151-S6 T1 a long action and project name stay inside the dialog at the mi
 // T2. sidebar heading collapse ------------------------------------------------------------
 
 const GROUP = "ショートカット";
-const groupSel = `.sidebar .quickGroup:has(> .quickGroupHeader[title="${GROUP}"])`;
-const nextHeaderSel = `${groupSel} + .quickGroup > .quickGroupHeader`;
+// V165 PR 2.6: the heading sits in its own row next to the group's "+" button, so the spacing
+// contracts measure that row and still address the heading button inside it.
+const groupSel = `.sidebar .quickGroup:has(> .quickGroupHeadingRow > .quickGroupHeader[title="${GROUP}"])`;
+const nextHeaderSel = `${groupSel} + .quickGroup > .quickGroupHeadingRow`;
 const PRE_V151 =
   ".sidebar .quickGroup{gap:10px!important}.sidebar .quickGroupItems::before{display:none!important}";
 
@@ -177,7 +179,7 @@ async function nextHeaderTop(page: Page) {
 }
 
 async function toggle(page: Page, expanded: "true" | "false") {
-  const header = page.locator(`${groupSel} > .quickGroupHeader`);
+  const header = page.locator(`${groupSel} > .quickGroupHeadingRow > .quickGroupHeader`);
   await header.click();
   await expect(header).toHaveAttribute("aria-expanded", expanded);
   if (expanded === "false") {
@@ -190,8 +192,8 @@ test("V151-S6 T2 at rest the heading-to-button gap is 10px and the layout is unc
   await open(page, createFullTodayFixture());
   await expect(page.locator(groupSel)).toHaveCSS("row-gap", "0px");
   const first = `${groupSel} .quickButton`;
-  const rects = await waitForStableRects(page, [`${groupSel} > .quickGroupHeader`, first, nextHeaderSel]);
-  expect(Math.abs(rects[first].top - rects[`${groupSel} > .quickGroupHeader`].bottom - 10)).toBeLessThanOrEqual(0.5);
+  const rects = await waitForStableRects(page, [`${groupSel} > .quickGroupHeadingRow`, first, nextHeaderSel]);
+  expect(Math.abs(rects[first].top - rects[`${groupSel} > .quickGroupHeadingRow`].bottom - 10)).toBeLessThanOrEqual(0.5);
 
   const openTop = rects[nextHeaderSel].top;
   await toggle(page, "false");
@@ -230,7 +232,7 @@ async function recordFrames(page: Page, frames: number) {
 
 test("V151-S6 T2 closing and opening a sidebar heading has no 10px jump", async ({ page }) => {
   await open(page, createFullTodayFixture());
-  const header = page.locator(`${groupSel} > .quickGroupHeader`);
+  const header = page.locator(`${groupSel} > .quickGroupHeadingRow > .quickGroupHeader`);
   await expect(header).toHaveAttribute("aria-expanded", "true");
   await waitForStableRects(page, [nextHeaderSel]);
 
@@ -268,8 +270,48 @@ test("V151-S6 T2 closing and opening a sidebar heading has no 10px jump", async 
   expect(opening[opening.length - 1].top - beforeOpen).toBeGreaterThan(20);
 });
 
-// T2b / T2c. Do Now running buttons -------------------------------------------------------
+// T2d. The heading row's own "+" ---------------------------------------------------------
 
+test("V165-PR2.6 the heading + opens the builder for that group, without collapsing or starting a drag", async ({
+  page,
+}) => {
+  await open(page, createFullTodayFixture());
+  const group = page.locator(groupSel);
+  const header = page.locator(`${groupSel} > .quickGroupHeadingRow > .quickGroupHeader`);
+  const add = page.locator(`${groupSel} > .quickGroupHeadingRow > .quickGroupAddButton`);
+  await expect(add).toHaveAttribute("aria-label", `${GROUP}にボタンを追加`);
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  // The "+" is a sibling of the heading button, never a button inside it.
+  expect(await header.evaluate((node) => node.querySelectorAll("button").length)).toBe(0);
+  expect(
+    await page.evaluate(
+      ({ groupSelector }) =>
+        document.querySelector(`${groupSelector} > .quickGroupHeadingRow > .quickGroupAddButton`)
+          ?.parentElement?.querySelectorAll(":scope > button").length ?? 0,
+      { groupSelector: groupSel },
+    ),
+  ).toBe(2);
+
+  await add.click();
+  const builder = page.getByRole("dialog", { name: "Button Builder" });
+  await expect(builder).toBeVisible();
+  await expect(builder.getByRole("combobox", { name: "既存のグループ" })).toHaveValue(GROUP);
+  // Collapse, group drag and the context menu all stayed quiet.
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(`${groupSel} > .quickGroupItems`)).toHaveCount(1);
+  await expect(page.locator(".sidebarGroupDragGhost")).toHaveCount(0);
+  await expect(page.locator(".contextMenu")).toHaveCount(0);
+  await expect(group).toBeVisible();
+  await builder.getByRole("button", { name: "キャンセル", exact: true }).click();
+  await expect(builder).toHaveCount(0);
+
+  // A right click on the "+" does not open the group menu either.
+  await add.click({ button: "right" });
+  await expect(page.locator(".contextMenu")).toHaveCount(0);
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+});
+
+// T2b / T2c. Do Now running buttons -------------------------------------------------------
 const pause = (page: Page) => page.locator(".doNowActions .runningPauseButton");
 const stop = (page: Page) => page.locator(".doNowActions .runningStopButton");
 

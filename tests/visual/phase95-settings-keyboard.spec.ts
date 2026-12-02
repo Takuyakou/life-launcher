@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { waitForBundledFonts } from "./bundledFonts";
 import { createPublicFixture, FIXTURE_NOW, type VisualQaFixture } from "./fixtures";
 import { installTauriMock } from "./tauriMock";
 
@@ -12,6 +13,7 @@ async function openSettings(page: Page) {
   await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
   await installTauriMock(page, createPublicFixture(), "main");
   await page.goto("/");
+  await waitForBundledFonts(page);
   await expect(page.locator(".sidebar")).toBeVisible();
   await page.getByRole("button", { name: "設定を開く" }).click();
   const settings = page.getByRole("dialog", { name: "設定" });
@@ -46,6 +48,19 @@ async function walkDown(page: Page) {
   throw new Error(`ArrowDown never reached キャンセル: ${visited.join(" > ")}`);
 }
 
+/** Press ArrowDown until the focused item is 保存 (or キャンセル ends the walk). */
+async function walkToSave(page: Page) {
+  const visited: string[] = [];
+  for (let step = 0; step < 40; step += 1) {
+    await page.keyboard.press("ArrowDown");
+    const item = await focused(page);
+    visited.push(item);
+    if (item === "button:保存") return visited;
+    if (item === "button:キャンセル") throw new Error(`ArrowDown skipped 保存: ${visited.join(" > ")}`);
+  }
+  throw new Error(`ArrowDown never reached 保存: ${visited.join(" > ")}`);
+}
+
 const editing = (field: Locator) => field.evaluate((el) => (el as HTMLElement).dataset.editing === "true");
 
 test("ArrowDown alone walks every item of the Basic tab without changing a number", async ({ page }) => {
@@ -64,8 +79,10 @@ test("ArrowDown alone walks every item of the Basic tab without changing a numbe
     "checkbox:Windows自動起動",
     "checkbox:ミニタイマーを使う",
   ]);
-  expect(visited).toEqual(expect.arrayContaining(["radio:標準", "radio:大", "radio:特大", "button:保存"]));
-  expect(visited.slice(-2)).toEqual(["button:保存", "button:キャンセル"]);
+  expect(visited).toEqual(expect.arrayContaining(["radio:標準", "radio:大", "radio:特大"]));
+  // V165 PR 2.6: nothing changed, so the disabled 保存 is skipped by the arrows.
+  expect(visited).not.toContain("button:保存");
+  expect(visited.slice(-1)).toEqual(["button:キャンセル"]);
   await expect(settings.getByRole("spinbutton", { name: "短時間タイマー分数" })).toHaveValue(String(before.shortTimerMinutes));
   await expect(settings.getByRole("spinbutton", { name: "通常タイマー分数" })).toHaveValue(String(before.defaultTimerMinutes));
   await expect(settings.getByRole("spinbutton", { name: "延長タイマー分数" })).toHaveValue(
@@ -74,7 +91,7 @@ test("ArrowDown alone walks every item of the Basic tab without changing a numbe
   await expect(settings.getByRole("spinbutton", { name: "日付切替時刻" })).toHaveValue(String(before.dayStartHour));
   // ArrowUp walks back through the same fields without changing them either.
   await page.keyboard.press("ArrowUp");
-  await expect.poll(() => focused(page)).toBe("button:保存");
+  await expect.poll(() => focused(page)).not.toBe("button:キャンセル");
   expect(await settingsConfig(page)).toEqual(before);
 });
 
@@ -93,10 +110,67 @@ test("Every other tab can be walked to its last item with ArrowDown after ArrowR
     await expect(settings.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
     const visited = await walkDown(page);
     expect(visited, tab).toContain(expected);
-    expect(visited.slice(-2), tab).toEqual(["button:保存", "button:キャンセル"]);
+    expect(visited, tab).not.toContain("button:保存");
+    expect(visited.slice(-1), tab).toEqual(["button:キャンセル"]);
     // Back on the tab row, ready for the next ArrowRight.
     await settings.getByRole("tab", { name: tab }).focus();
   }
+});
+
+test("A changed setting makes the disabled 保存 reachable, and Enter saves it", async ({ page }) => {
+  const settings = await openSettings(page);
+  const save = settings.getByRole("button", { name: "保存", exact: true });
+  const before = (await settingsConfig(page)).shortTimerMinutes;
+  await expect(save).toBeDisabled();
+  expect(await save.evaluate((element) => element.className)).toContain("settingsSaveButton--inactive");
+
+  const short = settings.getByRole("spinbutton", { name: "短時間タイマー分数" });
+  await short.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type(String(before + 1));
+  await page.keyboard.press("Enter");
+  await expect(save).toBeEnabled();
+  expect(await save.evaluate((element) => element.className)).not.toContain("--inactive");
+
+  await settings.getByRole("tab", { name: "基本" }).focus();
+  const visited = await walkToSave(page);
+  expect(visited).not.toContain("button:キャンセル");
+  await expect(save).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(settings).toHaveCount(0);
+  expect((await settingsConfig(page)).shortTimerMinutes).toBe(before + 1);
+});
+
+test("A low window can scroll the last Settings item fully above the footer, with a fade while more is below", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 470 });
+  const settings = await openSettings(page);
+  const section = settings.locator(".settingsSection:not(.settingsSection--hidden)");
+  const sections = settings.locator(".settingsSections");
+  await expect
+    .poll(() => section.evaluate((element) => element.scrollHeight > element.clientHeight + 2))
+    .toBe(true);
+  // A visible thin scrollbar and the bottom room of the real scroller.
+  expect(await section.evaluate((element) => getComputedStyle(element).scrollbarColor)).toBe(
+    "rgba(210, 205, 190, 0.44) rgba(0, 0, 0, 0)",
+  );
+  expect(await section.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingBottom))).toBeGreaterThanOrEqual(20);
+  // More below: the fade sits over the last visible row.
+  await expect(sections).toHaveClass(/settingsSections--more/);
+
+  await section.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => section.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  // Scrolled to the end: the fade goes away, and the last row is above the footer with room to spare.
+  await expect(sections).not.toHaveClass(/settingsSections--more/);
+  const geometry = await section.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const last = element.lastElementChild!.getBoundingClientRect();
+    const footer = element.closest(".settingsDialog")!.querySelector(".dialogActions")!.getBoundingClientRect();
+    return { lastBottom: last.bottom, sectionBottom: box.bottom, footerTop: footer.top };
+  });
+  expect(geometry.lastBottom).toBeLessThanOrEqual(geometry.sectionBottom - 12);
+  expect(geometry.sectionBottom).toBeLessThanOrEqual(geometry.footerTop + 1);
 });
 
 test("Enter edits a number: all selected, arrows step it, Enter commits and arrows move again", async ({ page }) => {
@@ -238,6 +312,7 @@ test("Arrows outside the Settings dialog are unchanged (a text field keeps its c
   await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
   await installTauriMock(page, createPublicFixture(), "main");
   await page.goto("/");
+  await waitForBundledFonts(page);
   await expect(page.locator(".sidebar")).toBeVisible();
   await page.locator(".topBrand").click({ button: "right" });
   await page.getByRole("menuitem", { name: "ボタンを追加" }).click();

@@ -38,9 +38,13 @@ test("Today timers follow global settings only when the source has no timer over
   await expect(rows.nth(1).getByRole("button", { name: "通常タイマー42分で開始" })).toBeVisible();
   await expect(rows.nth(2).getByRole("button", { name: "通常タイマー20分で開始" })).toBeVisible();
 
+  // V165 PR 2.6: the big waiting clock is the way into the minute input, and the typed value is
+  // what the timer actually starts with.
+  await page.getByRole("button", { name: "通常タイマーの分数を編集" }).click();
   const globalTimer = page.getByRole("spinbutton", { name: "通常タイマーの分数" });
   await globalTimer.fill("39");
   await globalTimer.blur();
+  await expect(page.getByRole("spinbutton", { name: "通常タイマーの分数" })).toHaveCount(0);
   await expect(rows.nth(0).getByRole("button", { name: "通常タイマー39分で開始" })).toBeVisible();
 
   await page.reload();

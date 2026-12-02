@@ -151,6 +151,25 @@ test("P9-06 the three maintenance buttons are neutral and 'restore from backup' 
 test("P9-06 save stays green and cancel stays red in the settings dialog", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "設定を開く" }).click();
+  // V165 PR 2.6: nothing changed yet, so 保存 is disabled and has no green role.
+  const saveButton = page.locator(".settingsSaveButton");
+  await expect(saveButton).toBeDisabled();
+  const idle = await styleOf(page, ".settingsSaveButton");
+  expect(idle.color).not.toBe(await token(page, "--good"));
+  expect(idle.background).not.toBe(await token(page, "--control-positive-bg", "backgroundColor"));
+
+  // A real change turns it green and enabled.
+  await page.getByRole("spinbutton", { name: "短時間タイマー分数" }).fill("17");
+  await expect(saveButton).toBeEnabled();
+  await expectStyle(
+    page,
+    ".settingsSaveButton",
+    {
+      color: await token(page, "--good"),
+      background: await token(page, "--control-positive-bg", "backgroundColor"),
+    },
+    "save after a change",
+  );
   const save = await styleOf(page, ".settingsSaveButton");
   const cancel = await styleOf(page, ".settingsCancelButton");
   expect(save.color).toBe(await token(page, "--good"));

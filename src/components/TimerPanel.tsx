@@ -29,6 +29,10 @@ type TimerPanelProps = {
   projectColorId?: string | null;
   clockAdjustable?: boolean;
   clockDragging?: boolean;
+  /** V165 PR 2.6: the waiting clock itself opens a same-position minute input. */
+  clockEditing?: boolean;
+  clockEditContent?: ReactNode;
+  onClockActivate?: () => void;
   onClockPointerCancel?: PointerEventHandler<HTMLDivElement>;
   onClockPointerDown?: PointerEventHandler<HTMLDivElement>;
   onClockPointerMove?: PointerEventHandler<HTMLDivElement>;
@@ -86,6 +90,9 @@ export function TimerPanel({
   projectColorId,
   clockAdjustable = false,
   clockDragging = false,
+  clockEditing = false,
+  clockEditContent,
+  onClockActivate,
   onClockPointerCancel,
   onClockPointerDown,
   onClockPointerMove,
@@ -301,22 +308,43 @@ export function TimerPanel({
       </div>
       {!idleMini && (
         <div
+          aria-label={clockAdjustable && !clockEditing ? "通常タイマーの分数を編集" : undefined}
           className={[
             "timerClock",
             paused ? "timerClock--paused" : "",
             clockAdjustable ? "timerClock--adjustable" : "",
             clockDragging ? "timerClock--dragging" : "",
+            clockEditing ? "timerClock--editing" : "",
           ]
             .filter(Boolean)
             .join(" ")}
-          onPointerCancel={onClockPointerCancel}
-          onPointerDown={onClockPointerDown}
-          onPointerMove={onClockPointerMove}
-          onPointerUp={onClockPointerUp}
-          title={clockAdjustable ? "上下にドラッグして分数を変更" : undefined}
-          aria-label={clockAdjustable ? clock : undefined}
+          onClick={clockAdjustable && !clockEditing ? onClockActivate : undefined}
+          onKeyDown={
+            clockAdjustable && !clockEditing
+              ? (event) => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  onClockActivate?.();
+                }
+              : undefined
+          }
+          onPointerCancel={clockEditing ? undefined : onClockPointerCancel}
+          onPointerDown={clockEditing ? undefined : onClockPointerDown}
+          onPointerMove={clockEditing ? undefined : onClockPointerMove}
+          onPointerUp={clockEditing ? undefined : onClockPointerUp}
+          role={clockAdjustable && !clockEditing ? "button" : undefined}
+          tabIndex={clockAdjustable && !clockEditing ? 0 : undefined}
+          title={
+            clockAdjustable && !clockEditing
+              ? "上下にドラッグして分数を変更。クリックで入力"
+              : clockAdjustable
+                ? "分数を入力して Enter で決定"
+                : undefined
+          }
         >
-          {clockAdjustable ? (
+          {clockEditing && clockEditContent ? (
+            clockEditContent
+          ) : clockAdjustable ? (
             <span aria-hidden="true">
               <RollingClock clock={clock} />
             </span>

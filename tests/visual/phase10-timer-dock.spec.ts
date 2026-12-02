@@ -67,11 +67,20 @@ for (const size of ["standard"] as const) {
     expect(Math.abs(sample.height - 192)).toBeLessThanOrEqual(2);
     await expect(dock(page).locator(".timerTodaySummary")).toHaveCount(0);
     await expect(dock(page).locator(".timerProgress")).toHaveCount(0);
-    const presetButton = (await dock(page).locator(".timerPresetButton").first().boundingBox())!;
-    expect(Math.round(presetButton.width)).toBe(32);
+    // V165 PR 2.6: the idle row is the compact -5分 / +5分 pair; the minute input moved into the
+    // big clock and only appears while it is being edited.
+    const presetButtons = dock(page).locator(".timerPresetButton");
+    await expect(presetButtons).toHaveCount(2);
+    const presetButton = (await presetButtons.first().boundingBox())!;
     expect(Math.round(presetButton.height)).toBe(32);
-    const input = (await dock(page).locator(".timerPresetInputWrap").boundingBox())!;
-    expect(Math.round(input.height)).toBe(32);
+    expect(Math.round(presetButton.width)).toBeGreaterThanOrEqual(32);
+    await dock(page).getByRole("button", { name: "通常タイマーの分数を編集" }).click();
+    const input = (await dock(page).locator(".timerClock--editing input").boundingBox())!;
+    expect(Math.round(input.height)).toBeLessThanOrEqual(40);
+    // The input sits in the clock's place, so the dock keeps its short shape while editing.
+    const editingSample = await measure(page);
+    expect(Math.abs(editingSample.height - sample.height)).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
   });
 }
 
@@ -135,7 +144,7 @@ test("P10-07 the idle minutes roll to the new value without leaving an old digit
     await page.emulateMedia({ reducedMotion });
     const clock = dock(page).locator(".timerClock");
     const before = Number((await clock.textContent())!.replace(/\D/g, ""));
-    await dock(page).getByRole("button", { name: "+", exact: true }).click();
+    await dock(page).getByRole("button", { name: "+5分", exact: true }).click();
     // Wait for the digit moves to finish; then only one redraw removes the old digit.
     await clock.evaluate((node) =>
       Promise.allSettled(

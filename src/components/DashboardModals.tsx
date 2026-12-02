@@ -14,17 +14,45 @@ import { ImportDialog } from "./ImportDialog";
 import { InboxEditDialog } from "./InboxEditDialog";
 import { InboxAddDialog } from "./InboxAddDialog";
 import { ManualSessionDialog, SessionEditDialog } from "./SessionDialogs";
+import type { ManualSessionDialogProps, SessionEditDialogProps } from "./SessionDialogs";
 import { NextStepEditDialog } from "./NextStepEditDialog";
 import { ProjectEditDialog } from "./ProjectEditDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SearchPalette } from "./SearchPalette";
 import { SettingsDialog } from "./SettingsDialog";
+import type { SettingsDialogProps } from "./SettingsDialog";
 import {
   SoftwareResetChoiceDialog,
   SoftwareResetProgressDialog,
 } from "./SoftwareResetDialogs";
 import { TodayPickerDialog } from "./TodayPickerDialog";
-type Props = Record<string, any>;
+// V165 PR 2.6: the Settings and session dialog boundaries are typed from the child components
+// themselves, so a prop that stops being passed is a compile error here instead of a dialog that
+// silently loses a value. The rest of the surface keeps the gradual Record<string, any>.
+type SettingsBoundaryProps = Pick<SettingsDialogProps, "config"> &
+  Omit<SettingsDialogProps["data"], "settingsDraft"> &
+  SettingsDialogProps["actions"] &
+  SettingsDialogProps["maintenance"] & {
+    /** Null while the dialog is closed; the gate below reads it. */
+    settingsDraft: SettingsDialogProps["data"]["settingsDraft"] | null;
+  };
+
+type ManualSessionBoundaryProps = {
+  manualSessionDraft: ManualSessionDialogProps["draft"] | null;
+  saveManualSession: ManualSessionDialogProps["onSave"];
+  setManualSessionDraft: (next: ManualSessionDialogProps["draft"] | null) => void;
+};
+
+type SessionEditBoundaryProps = {
+  saveSessionEdit: SessionEditDialogProps["onSave"];
+  sessionEditDraft: SessionEditDialogProps["draft"] | null;
+  setSessionEditDraft: (next: SessionEditDialogProps["draft"] | null) => void;
+};
+
+type Props = Record<string, any> &
+  SettingsBoundaryProps &
+  ManualSessionBoundaryProps &
+  SessionEditBoundaryProps;
 
 // V165 (C5): the surfaces below keep the document order they had in App.tsx.
 // ConfirmDialog closes on Escape only while it is the last aria-modal dialog in the DOM, so the
@@ -115,6 +143,7 @@ export function DashboardModals(props: Props) {
     setTodayPickerDragIndex,
     todayPickerCandidateSelected,
     settingsDraft,
+    settingsHaveUnsavedChanges,
     settingsSection,
     dailyActivityCopying,
     instructionSettingsBusy,
@@ -341,6 +370,7 @@ export function DashboardModals(props: Props) {
                   instructionSettingsBusy,
                   numberInputDragging,
                   settingsDraft,
+                  settingsHaveUnsavedChanges,
                   settingsSection,
                   shortcutConflicts,
                   shortcutRecordingField,

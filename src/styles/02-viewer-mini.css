@@ -1191,6 +1191,43 @@ h3 {
   background: rgba(231, 185, 77, 0.1);
 }
 
+/* V165 PR 2.6: the waiting clock switches to the minute input in the same place. */
+.timerClock--editing,
+.timerClock--editing:hover {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: rgba(231, 185, 77, 0.08);
+  cursor: text;
+}
+
+.timerClock--editing input {
+  width: 3.1em;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  caret-color: var(--accent);
+}
+
+.timerClock--editing input:focus {
+  outline: none;
+}
+
+.timerClock--editing input::-webkit-outer-spin-button,
+.timerClock--editing input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
 .timerProgress {
   height: 3px;
   overflow: hidden;
@@ -1219,13 +1256,13 @@ h3 {
 
 .timerPresetRow {
   display: grid;
-  grid-template-columns: 32px minmax(58px, 1fr) 32px;
-  gap: 5px;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
   align-items: center;
 }
 
 .timerPresetButton {
-  width: 32px;
+  min-width: 32px;
   height: 32px;
   display: grid;
   place-items: center;
@@ -1233,8 +1270,9 @@ h3 {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
-  font-size: 18px;
+  font-size: 12px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .timerPresetButton:hover {
