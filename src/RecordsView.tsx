@@ -46,6 +46,7 @@ type RecordsViewProps = {
   onDone: () => void;
   onCopyError: () => void;
   onAddSession: () => void;
+  onOpenSessionEdit: (session: SessionEntryRow) => void;
   onOpenSessionMenu: (session: SessionEntryRow, x: number, y: number, opener: HTMLElement) => void;
   onHistoryNoteChange: (date: string, index: number, value: string) => void;
   onHistoryNoteBlur: (date: string) => void;
@@ -101,6 +102,7 @@ export function RecordsView({
   onDone,
   onCopyError,
   onAddSession,
+  onOpenSessionEdit,
   onOpenSessionMenu,
   onHistoryNoteChange,
   onHistoryNoteBlur,
@@ -160,6 +162,8 @@ export function RecordsView({
           <TodayActivitySection
             count={todayActivityCount}
             entries={todayActivityEntries}
+            onOpenSessionEdit={onOpenSessionEdit}
+            onOpenSessionMenu={onOpenSessionMenu}
             projects={config.projects}
           />
 
@@ -362,7 +366,7 @@ export function RecordsView({
                     ) : <strong>{session.label}</strong>}
                     <span className="recordsCompactAction" title={actionSnapshot(session)}>{actionSnapshot(session)}</span>
                     <strong>{session.minutes}分</strong>
-                    <button aria-label={`${session.date} ${session.label}の操作`} className="sourceRowMenu recordsSessionMenuButton" onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); onOpenSessionMenu(session, rect.left, rect.bottom, event.currentTarget); }} type="button">⋯</button>
+                    <button aria-label={`${session.date} ${session.label}の操作`} className="sourceRowMenu recordsSessionMenuButton" onClick={(event) => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); onOpenSessionMenu(session, rect.left, rect.bottom, event.currentTarget); }} onPointerDown={(event) => event.stopPropagation()} type="button">⋯</button>
                   </article>
                 ))}
               </div>

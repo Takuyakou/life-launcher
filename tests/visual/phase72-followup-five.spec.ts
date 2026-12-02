@@ -77,56 +77,66 @@ test("follow-up: Today3 body is a drag surface and editing stays in canonical ac
   await expect(page.getByRole("dialog", { name: "次の一手を編集", exact: true })).toBeVisible();
 });
 
-test("follow-up: waiting clock shares vertical drag state and is disabled once active", async ({
+test("follow-up: the waiting clock opens the minute input, and a drag only confirms the number", async ({
   page,
 }) => {
-  await prepare(page);
+  const fixture = createPublicFixture();
+  // No per-step override, so the timer that starts from Today takes the global default typed below.
+  delete fixture.config.projects[0].nextStep!.defaultTimerMinutes;
+  await prepare(page, fixture);
   const clock = page.locator(".timerDock .timerClock");
   const input = page.getByRole("spinbutton", { name: "通常タイマーの分数" });
   await expect(clock).toHaveText("25分");
-  await expect(clock).toHaveAttribute("title", "上下にドラッグして分数を変更");
+  await expect(clock).toHaveAttribute("title", "上下にドラッグして分数を変更。クリックで入力");
   await expect(clock).toHaveCSS("cursor", "ns-resize");
   await expect(clock).toHaveCSS("user-select", "none");
+  // V165 PR 2.6: the input is not always on screen any more; the big value is the display.
+  await expect(input).toHaveCount(0);
 
+  // (a) a click opens the same input in the same place, and Escape closes it unchanged.
   const beforeClick = await saveCount(page);
   await clock.click();
   expect(await saveCount(page)).toBe(beforeClick);
   await expect(input).toHaveValue("25");
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveCount(0);
+  await expect(clock).toHaveText("25分");
+  expect((await currentConfig(page)).settings.defaultTimerMinutes).toBe(25);
 
-  const box = await clock.boundingBox();
+  // (b) a drag confirms the value only: the click that follows the pointer-up must not open it.
+  const box = (await clock.boundingBox())!;
   expect(box).not.toBeNull();
-  const x = box!.x + box!.width / 2;
-  const y = box!.y + box!.height / 2;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y - 16);
   await expect(clock).toHaveText("27分");
-  await expect(input).toHaveValue("27");
+  await expect(input).toHaveCount(0);
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
   expect(await saveCount(page)).toBe(beforeClick);
   await page.mouse.up();
   await expect.poll(() => saveCount(page)).toBe(beforeClick + 1);
   expect((await currentConfig(page)).settings.defaultTimerMinutes).toBe(27);
+  await expect(input).toHaveCount(0);
+  await expect(clock).toHaveText("27分");
 
-  const updatedBox = await clock.boundingBox();
-  expect(updatedBox).not.toBeNull();
-  const updatedX = updatedBox!.x + updatedBox!.width / 2;
-  const updatedY = updatedBox!.y + updatedBox!.height / 2;
-  await page.mouse.move(updatedX, updatedY);
-  await page.mouse.down();
-  await page.mouse.move(updatedX, updatedY + 16);
-  await expect(clock).toHaveText("25分");
-  await expect(input).toHaveValue("25");
-  expect(await saveCount(page)).toBe(beforeClick + 1);
-  await page.mouse.up();
-  await expect.poll(() => saveCount(page)).toBe(beforeClick + 2);
-  expect((await currentConfig(page)).settings.defaultTimerMinutes).toBe(25);
-
+  // (c) Enter on the clock opens it, and a typed value is what the timer starts with.
+  await clock.focus();
+  await page.keyboard.press("Enter");
+  await expect(input).toBeVisible();
+  await input.fill("39");
+  await page.keyboard.press("Enter");
+  await expect(input).toHaveCount(0);
+  await expect(clock).toHaveText("39分");
+  await expect.poll(async () => (await currentConfig(page)).settings.defaultTimerMinutes).toBe(39);
   await page
     .locator(".todayRow")
     .first()
-    .getByRole("button", { name: /通常タイマー25分で開始/ })
+    .getByRole("button", { name: /通常タイマー39分で開始/ })
     .click();
+  await expect(page.locator(".timerDock .timerClock")).toHaveText(/^39:/);
   await expect(clock).not.toHaveClass(/timerClock--adjustable/);
   await expect(clock).not.toHaveAttribute("title");
   await page.locator(".timerDock").getByRole("button", { name: "一時停止" }).click();

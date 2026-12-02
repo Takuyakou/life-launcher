@@ -633,6 +633,8 @@ test.describe("P96-01 dialogs and the window controls", () => {
     await expect(band).toHaveAttribute("data-tauri-drag-region", "");
     await expect(band).toHaveCSS("height", "58px");
     // キーボードはダイアログの中に閉じ込められたまま(窓のボタンは Tab に入らない)
+    // V165 PR 2.6: 未変更の 保存 は disabled なので、変更を 1 つ入れて有効にしてから Tab する。
+    await dialog.getByRole("checkbox", { name: "常に手前" }).click();
     await dialog.getByRole("button", { name: "保存", exact: true }).focus();
     await page.keyboard.press("Tab");
     const activeLabel = await page.evaluate(() => {
@@ -642,6 +644,8 @@ test.describe("P96-01 dialogs and the window controls", () => {
         : "(outside dialog)";
     });
     expect(activeLabel).toBe("キャンセル");
+    // Put the draft back so Escape closes without a discard confirmation.
+    await dialog.getByRole("checkbox", { name: "常に手前" }).click();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
   });

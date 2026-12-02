@@ -1734,6 +1734,7 @@ function DashboardApp() {
     chooseBackupFolder,
     chooseBackupZipForRestore,
     closeSoftwareResetChoice,
+    consumeTimerClockClickSuppression,
     continueSoftwareReset,
     finishNumberInputDrag,
     finishShortcutRecording,
@@ -1745,6 +1746,7 @@ function DashboardApp() {
     requestInstructionWindowPositionReset,
     requestSoftwareReset,
     saveSettingsCenter,
+    settingsHaveUnsavedChanges,
     startNumberInputDrag,
     updateNumberInputDrag,
   } = useSettingsAndMaintenance({
@@ -3443,12 +3445,14 @@ function DashboardApp() {
           cancelNumberInputDrag,
           cancelSidebarGroupPointerDrag,
           cancelSidebarPointerDrag,
+          consumeTimerClockClickSuppression,
           finishActiveTimer,
           finishNumberInputDrag,
           finishSidebarGroupPointerDrag,
           finishSidebarPointerDrag,
           openContextMenu,
           openContextMenuFromKeyboard,
+          openButtonBuilder,
           openDictionaryManually,
           renderSidebarButtonIcon,
           runActions,
@@ -3539,6 +3543,7 @@ function DashboardApp() {
                 onCopyError={() => showToast("warn", "プロンプトをコピーできませんでした")}
                 onDone={() => setActiveView("main")}
                 onOpenImport={() => openImportDialog("")}
+                onOpenSessionEdit={openSessionEditDialog}
                 onOpenSessionMenu={(session, x, y, opener) =>
                   openContextMenu({ kind: "session", session }, x, y, opener)
                 }
@@ -3911,6 +3916,7 @@ function DashboardApp() {
         setTodayPickerDragIndex={setTodayPickerDragIndex}
         todayPickerCandidateSelected={todayPickerCandidateSelected}
         settingsDraft={settingsDraft}
+        settingsHaveUnsavedChanges={settingsHaveUnsavedChanges}
         settingsSection={settingsSection}
         dailyActivityCopying={dailyActivityCopying}
         instructionSettingsBusy={instructionSettingsBusy}

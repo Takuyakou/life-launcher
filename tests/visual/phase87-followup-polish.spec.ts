@@ -141,7 +141,12 @@ test("Dictionary entry aligns with item rows and Guide footer stays inside its d
         initialRects[".quickButton span:last-child"].x,
     ),
   ).toBeLessThanOrEqual(11);
-  await expect(launcherIcon.locator("circle")).toHaveCount(1);
+  // V165 PR 2.6: the launcher opens the Dictionary, so its icon is the four-cell grid, not the
+  // magnifier that belongs to the top bar search.
+  await expect(launcherIcon).toHaveAttribute("data-icon", "grid");
+  await expect(launcherIcon.locator("rect")).toHaveCount(4);
+  await expect(launcherIcon.locator("circle")).toHaveCount(0);
+  await expect(page.locator(".topBar .uiIcon[data-icon='search']")).toHaveCount(1);
 
   // P10-02: the Guide opens from Settings now (the top bar button is gone).
   await page.getByRole("button", { name: "設定を開く" }).click();

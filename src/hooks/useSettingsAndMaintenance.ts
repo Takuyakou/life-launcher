@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type PointerEvent, type SetStateAction } from "react";
+import { useCallback, useRef, type Dispatch, type PointerEvent, type SetStateAction } from "react";
 import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -330,6 +330,16 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setSettingsDraft(null);
   }, [requestDiscardConfirmation, setSettingsDraft, settingsHaveUnsavedChanges]);
 
+  // V165 PR 2.6: the waiting timer's big "25分" is now the way into the minute input. A drag that
+  // changed the number still ends with a click in the same task, and that click must not open the
+  // input, so the drag leaves a one-shot mark and the click handler takes it away.
+  const timerClockClickSuppressedRef = useRef(false);
+  const consumeTimerClockClickSuppression = useCallback(() => {
+    if (!timerClockClickSuppressedRef.current) return false;
+    timerClockClickSuppressedRef.current = false;
+    return true;
+  }, []);
+
   const setNumberDragValue = (field: NumberInputDragField, value: number) => {
     if (field === "timer") {
       setDefaultTimerDraft(String(value));
@@ -406,6 +416,14 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setNumberInputDragging(null);
     event.currentTarget.releasePointerCapture(event.pointerId);
     if (!drag.moved) return;
+
+    if (drag.field === "timer") {
+      timerClockClickSuppressedRef.current = true;
+      // The click after this pointer-up belongs to the same task, so this only clears a stale mark.
+      window.setTimeout(() => {
+        timerClockClickSuppressedRef.current = false;
+      }, 0);
+    }
 
     // V163-C11: a drag that changed the number must not leave the focus (and its yellow ring)
     // behind. The click that follows this pointer-up puts the focus back into the field, so the
@@ -1002,6 +1020,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     chooseBackupFolder,
     chooseBackupZipForRestore,
     closeSoftwareResetChoice,
+    consumeTimerClockClickSuppression,
     continueSoftwareReset,
     finishNumberInputDrag,
     finishShortcutRecording,
@@ -1013,6 +1032,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     requestInstructionWindowPositionReset,
     requestSoftwareReset,
     saveSettingsCenter,
+    settingsHaveUnsavedChanges,
     startNumberInputDrag,
     updateNumberInputDrag,
   };

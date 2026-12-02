@@ -232,6 +232,43 @@ export async function installTauriMock(
           path: paths.sessions,
         };
       };
+      // V165 PR 2.6: the normal (outside clean start) summary now follows the same list the add /
+      // edit / delete commands change, so "今日 ○分" and the project totals move with an edit.
+      // Only today's slice is known to the fixture, so week and project totals take its delta.
+      const liveSessionSummary = () => {
+        const base = fixture.sessionSummary;
+        const today = currentConfig.today.date;
+        const rows = sessionRows();
+        const sessionsOnToday = (entries: typeof rows) =>
+          entries.filter((entry) => entry.date === today);
+        const minutesOf = (entries: typeof rows) =>
+          entries.reduce((total, entry) => total + entry.minutes, 0);
+        const baseline = fixture.sessionEntries.entries;
+        const todayDelta = minutesOf(sessionsOnToday(rows)) - minutesOf(sessionsOnToday(baseline));
+        const projectDelta = (projectId?: string | null, label?: string) => {
+          const inProject = (entry: (typeof rows)[number]) =>
+            projectId ? entry.projectId === projectId : !entry.projectId && entry.label === label;
+          return (
+            minutesOf(sessionsOnToday(rows).filter(inProject)) -
+            minutesOf(sessionsOnToday(baseline).filter(inProject))
+          );
+        };
+        const adjust = (totals: typeof base.projects) =>
+          totals.map((project) => ({
+            ...project,
+            totalMinutes: project.totalMinutes + projectDelta(project.projectId, project.label),
+          }));
+        return {
+          ...base,
+          date: today,
+          todayMinutes: minutesOf(sessionsOnToday(rows)),
+          weekMinutes: base.weekMinutes + todayDelta,
+          projects: adjust(base.projects),
+          allTimeProjects: adjust(base.allTimeProjects),
+          recentSessions: clone(rows),
+          path: paths.sessions,
+        };
+      };
       let callbackId = 1;
       let eventId = 1;
       let executeMode: "success" | "failure" | "delayed" = "success";
@@ -650,7 +687,7 @@ export async function installTauriMock(
                   });
                   persistSessions();
                 }
-                return fixture.sessionSummary;
+                return cleanStartState ? cleanStartSessionSummary() : liveSessionSummary();
               }
               case "load_do_now_candidates":
                 return {
@@ -691,7 +728,7 @@ export async function installTauriMock(
               case "save_notes_for_date":
                 return { entries: fixture.notesHistory, path: paths.notes };
               case "load_session_summary":
-                return cleanStartSessionSummary();
+                return cleanStartState ? cleanStartSessionSummary() : liveSessionSummary();
               case "load_session_entries": {
                 const filter = args.filter as
                   | { dateScope?: string; projectId?: string | null; query?: string | null }
@@ -717,8 +754,42 @@ export async function installTauriMock(
                   entries: clone(entries),
                 };
               }
-              case "update_session_entry":
-                return fixture.sessionEntries;
+              case "update_session_entry": {
+                const input = args.input as
+                  | {
+                      rowKey?: string;
+                      projectId?: string | null;
+                      label?: string;
+                      date?: string;
+                      startedAt?: string;
+                      minutes?: number;
+                      note?: string;
+                    }
+                  | undefined;
+                const rows = sessionRows();
+                const index = rows.findIndex((entry) => entry.rowKey === input?.rowKey);
+                if (input && index >= 0) {
+                  const row = rows[index];
+                  rows[index] = {
+                    ...row,
+                    projectId: "projectId" in input ? (input.projectId ?? null) : row.projectId,
+                    label: input.label ?? row.label,
+                    date: input.date ?? row.date,
+                    startedAt: input.startedAt ?? row.startedAt,
+                    minutes:
+                      input.minutes !== undefined && Number.isFinite(input.minutes)
+                        ? input.minutes
+                        : row.minutes,
+                    note: input.note ?? row.note,
+                  };
+                  persistSessions();
+                }
+                return {
+                  ...fixture.sessionEntries,
+                  date: currentConfig.today.date,
+                  entries: clone(rows),
+                };
+              }
               case "delete_session_entry": {
                 const input = args.input as { rowKey?: string } | undefined;
                 const rowKey = input?.rowKey ?? (args as { rowKey?: string }).rowKey;

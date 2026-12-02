@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { waitForBundledFonts } from "./bundledFonts";
 import { createPublicFixture, FIXTURE_NOW } from "./fixtures";
 import { installTauriMock } from "./tauriMock";
 
@@ -10,6 +11,7 @@ async function prepare(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTauriMock(page, createPublicFixture(), "main");
   await page.goto("/");
+  await waitForBundledFonts(page);
   await expect(page.locator(".doNowBand")).toBeVisible();
 }
 
@@ -83,4 +85,51 @@ test("V165-PR0 cancelling the discard confirmation keeps the parent dialog focus
   await twoFrames(page);
   await expect(closeButton).toBeFocused();
   await expect(dialog.getByRole("menu", { name: "足す物" })).toBeVisible();
+});
+
+// V165 PR 2.6: the dashboard hands the focus return of the context menu to ContextMenu itself
+// (dismissContextMenu(false)). That delayed return needs the same overlay guard, so the click that
+// dismisses the menu and opens a new dialog cannot steal the new dialog's focus.
+test("V165-PR2.6 a menu dismissed by the click that opens a dialog keeps the new dialog's focus, and Esc still returns to the opener", async ({
+  page,
+}) => {
+  await prepare(page);
+  const group = page.locator(".quickGroupHeadingRow > .quickGroupHeader").first();
+  await group.click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+
+  // One task: the pointer-down outside the menu dismisses it, the click that follows opens Settings.
+  await page.evaluate(() => {
+    const opener = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => (button.getAttribute("aria-label") ?? "") === "設定を開く",
+    );
+    if (!opener) throw new Error("settings button not found");
+    const box = opener.getBoundingClientRect();
+    opener.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+      }),
+    );
+    opener.click();
+  });
+
+  const settings = page.getByRole("dialog", { name: "設定" });
+  await expect(settings).toBeVisible();
+  await twoFrames(page);
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".settingsDialog")))).toBe(true);
+  await expect(group).not.toBeFocused();
+
+  // The usual Esc route still returns the menu focus to its opener when no other overlay is open.
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+
+  await group.click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await twoFrames(page);
+  await expect(group).toBeFocused();
 });

@@ -28,6 +28,7 @@ jobs:
       - run: npm.cmd run lint
       - run: npm.cmd run build
       - run: npm.cmd run test:fast
+      - run: npx.cmd tsc -p tsconfig.vitest.json --noEmit
       - run: npm.cmd run test:public-safety
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
       - run: cargo check --manifest-path src-tauri/Cargo.toml

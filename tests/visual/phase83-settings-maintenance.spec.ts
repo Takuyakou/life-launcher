@@ -59,6 +59,11 @@ test("P83-01 Settings footer preserves behavior with Save left and Cancel right"
   expect(saveBox!.x).toBeLessThan(cancelBox!.x);
   await expect(save).toHaveClass(/settingsSaveButton/);
   await expect(cancel).toHaveClass(/settingsCancelButton/);
+  // V165 PR 2.6: nothing is changed yet, so 保存 is disabled and not the green role.
+  await expect(save).toBeDisabled();
+
+  await settings.getByRole("tab", { name: "基本" }).click();
+  await settings.getByRole("checkbox", { name: "常に手前" }).click();
   await expect(save).toBeEnabled();
 
   await settings.getByRole("tab", { name: "ショートカット" }).click();
@@ -67,8 +72,6 @@ test("P83-01 Settings footer preserves behavior with Save left and Cancel right"
   await page.keyboard.press("Escape");
   await expect(save).toBeEnabled();
 
-  await settings.getByRole("tab", { name: "基本" }).click();
-  await settings.getByRole("checkbox", { name: "常に手前" }).click();
   await cancel.click();
   await expect(
     page.getByRole("dialog", { name: "入力内容を破棄して閉じますか？" }),
@@ -171,7 +174,7 @@ test("P83-01 Maintenance controls follow a complete keyboard tab sequence", asyn
     "手順書一覧を再読み込み",
     "ソフトウェアリセット...",
     "リリースページを開く",
-    "保存",
+    // V165 PR 2.6: 未変更の 保存 は disabled なので Tab の列から外れ、次は キャンセル。
     "キャンセル",
   ];
 

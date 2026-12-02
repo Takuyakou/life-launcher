@@ -2173,3 +2173,33 @@ button.mainActionButton:is(
   color: var(--muted);
   font-size: var(--dashboard-font-meta);
 }
+
+/* V165 PR 2.6: every "今日やったこと" row opens the edit dialog on click / Enter, and its ⋯ opens
+   only the menu. The row is the same shape as the "すべての記録" rows, one column wider for ⋯. */
+.todayActivitySection .todayActivityRow {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.todayActivitySection .todayActivityRow:hover {
+  background: rgba(190, 181, 164, 0.06);
+}
+
+.todayActivitySection .todayActivityRow:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -2px;
+}
+
+.todayActivitySection .todayActivityMenuButton {
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+}
+
+.todayActivitySection .todayActivityRow:hover .todayActivityMenuButton,
+.todayActivitySection .todayActivityRow:focus-within .todayActivityMenuButton,
+.todayActivitySection .todayActivityMenuButton:focus-visible {
+  opacity: 1;
+}

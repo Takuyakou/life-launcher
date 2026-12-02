@@ -144,7 +144,9 @@ test("active lower-left Timer actions have an Arrow path and disappear after End
   await prepare(page);
   await page.locator(".doNowStartPrimary").click();
   const timer = page.locator(".timerDock");
-  const lastGroup = page.locator(".quickGroupHeader").last();
+  // V165 PR 2.6: each group heading now has its own "+" after it, so the last sidebar item is that
+  // "+" rather than the heading button.
+  const lastGroup = page.locator(".quickGroupHeadingRow .quickGroupAddButton").last();
   await lastGroup.focus();
   await page.keyboard.press("ArrowDown");
   await expect(timer.getByRole("button", { name: "一時停止" })).toBeFocused();

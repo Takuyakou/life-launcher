@@ -181,8 +181,19 @@ test("shortcut conflict names every action and clears when the duplicate is remo
   await expect(dialog.getByRole("alert")).toContainText("辞書");
   await expect(dialog.getByRole("alert")).toContainText("ミニタイマー切替");
   await expect(dialog.locator(".shortcutCaptureField--conflict")).toHaveCount(3);
-  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  // V165 PR 2.6: with nothing changed 保存 is disabled, so make one change on another tab first;
+  // the conflict must still block the save and keep the dialog open.
+  await dialog.getByRole("tab", { name: "基本" }).click();
+  await dialog.getByRole("checkbox", { name: "常に手前" }).click();
+  await dialog.getByRole("tab", { name: "ショートカット" }).click();
+  const save = dialog.getByRole("button", { name: "保存", exact: true });
+  await expect(save).toBeEnabled();
+  await save.click();
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: "ショートカット" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await dialog.getByRole("button", { name: "ミニタイマー切替のショートカットを解除" }).click();
   await expect(dialog.locator(".shortcutCaptureField--conflict")).toHaveCount(2);
   await dialog.getByRole("button", { name: "メイン呼び出しのショートカットを解除" }).click();
