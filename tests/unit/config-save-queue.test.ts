@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { ConfigSaveQueue } from "../../src/app/configSaveQueue";
 import type { AppConfig } from "../../src/types";
-import { createPublicFixture } from "../visual/fixtures";
+import { createPublicFixture } from "../e2e/support/fixtures";
 
 // V165 PR 2.7: the config save queue. Two quick writes must never finish out of order, a failed
 // save falls back to the last committed config (S) and not to an optimistic value, a reset makes

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { buildTodayCandidates, todayCandidateFromConfig } from "../../src/todayCandidates";
 import type { AppConfig, InboxItem, LauncherProject } from "../../src/types";
-import { createPublicFixture } from "../visual/fixtures";
+import { createPublicFixture } from "../e2e/support/fixtures";
 
 // V165 PR 2: the candidate list is what the Today picker and the Do Now offer read, and it is a
 // pure function of the config. These cases cover the states the app can reach: a project without a

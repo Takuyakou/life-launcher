@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { AppConfigSchema } from "../../src/types";
-import { createPublicFixture } from "../visual/fixtures";
+import { createPublicFixture } from "../e2e/support/fixtures";
 
 test("legacy configuration loads defaults without changing saved choices", () => {
   const config = createPublicFixture().config;

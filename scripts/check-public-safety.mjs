@@ -32,7 +32,6 @@ const allowedUserPathFragments = new Map([
 ]);
 const allowedInternalArtifactPaths = new Set([
   "docs/archive/phases/phase6/00-visual-baseline.md",
-  "tests/visual/phase6-baseline.spec.ts",
   "docs/archive/phases/phase7.2/00-baseline.md",
   "docs/archive/phases/phase7.2/00-timer-size-baseline.md",
   "docs/archive/phases/phase8.2/00-baseline-audit.md",
