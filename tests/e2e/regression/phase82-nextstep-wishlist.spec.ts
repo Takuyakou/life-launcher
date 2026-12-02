@@ -1,0 +1,511 @@
+import { expect, test, type Page } from "@playwright/test";
+import { groupWishlistForDisplay } from "../../../src/nextStepWishlist";
+import type { AppConfig } from "../../../src/types";
+import { createPublicFixture, FIXTURE_NOW, type VisualQaFixture } from "../support/fixtures";
+import { waitForStableRects } from "../support/helpers";
+import { installTauriMock } from "../support/tauriMock";
+import { waitForBundledFonts } from "../support/bundledFonts";
+
+type VisualQaControl = {
+  currentConfig: () => AppConfig;
+  invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
+  setSaveConfigFailure: (failed: boolean) => void;
+  updateConfig: (config: AppConfig) => void;
+};
+
+async function prepare(page: Page, fixture: VisualQaFixture = createPublicFixture()) {
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installTauriMock(page, fixture, "main");
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  await expect(page.locator(".inboxBand")).toBeVisible();
+  const disclosure = page.locator(".inboxBand .disclosure");
+  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  await expect(page.locator(".inboxBody")).toBeVisible();
+  await page.evaluate(async () => document.fonts.ready);
+  await waitForStableRects(page, [".inboxBody"]);
+}
+
+async function currentConfig(page: Page): Promise<AppConfig> {
+  return page.evaluate(() =>
+    (
+      window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: VisualQaControl }
+    ).__LIFE_LAUNCHER_VISUAL_QA__.currentConfig(),
+  );
+}
+
+async function openPromotion(page: Page, itemId = "sample-weekend") {
+  await page.locator(`[data-inbox-id="${itemId}"]`).click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "＋ 今日へ", exact: true })).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: "次の一手にする" }).click();
+  return page.getByRole("dialog", { name: /次の一手を(設定|入れ替える)/ });
+}
+
+test("P82-01 promotion cancel and save failure leave both sources unchanged", async ({ page }) => {
+  const fixture = createPublicFixture();
+  fixture.config.today.items = [];
+  const initial = structuredClone(fixture.config);
+  await prepare(page, fixture);
+
+  let dialog = await openPromotion(page);
+  await dialog.getByRole("button", { name: "やりたいことへ戻す" }).click();
+  await dialog.getByRole("button", { name: "キャンセル", exact: true }).click();
+  await page.getByRole("button", { name: "破棄して閉じる" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await currentConfig(page)).toEqual(initial);
+
+  dialog = await openPromotion(page);
+  await dialog.getByRole("button", { name: "やりたいことへ戻す" }).click();
+  await page.evaluate(() =>
+    (
+      window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: VisualQaControl }
+    ).__LIFE_LAUNCHER_VISUAL_QA__.setSaveConfigFailure(true),
+  );
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  expect(await currentConfig(page)).toEqual(initial);
+});
+
+test("P82-01 Wishlist renders Project groups, collapse, Today and excluded states", async ({
+  page,
+}) => {
+  const fixture = createPublicFixture();
+  fixture.config.inbox.push({
+    id: "wish-selected",
+    text: "今日に選ばれたやりたいこと",
+    projectId: "sample-stretch",
+  });
+  fixture.config.inbox.push({
+    id: "wish-selected-second",
+    text: "同じプロジェクトのもう一件",
+    projectId: "sample-stretch",
+  });
+  fixture.config.inbox.push({ id: "wish-excluded", text: "候補から外したやりたいこと" });
+  fixture.config.today.items.push({
+    text: "今日に選ばれたやりたいこと",
+    done: false,
+    sourceKey: "wishlist:wish-selected",
+    projectId: "sample-stretch",
+  });
+  fixture.config.today.candidateExcludedSourceKeys.push("wishlist:wish-excluded");
+  await prepare(page, fixture);
+
+  const groups = page.locator(".wishlistGroup");
+  await expect(groups).toHaveCount(3);
+  const expectedGroupNames = groupWishlistForDisplay(fixture.config).map(({ name }) => name);
+  for (const [index, name] of expectedGroupNames.entries()) {
+    await expect(groups.nth(index).locator(".wishlistGroupHeader")).toContainText(name);
+  }
+  const stretchGroup = page.locator('[data-wishlist-group="project:sample-stretch"]');
+  await expect(stretchGroup.locator(".wishlistGroupHeader")).toContainText("2件");
+  await expect(stretchGroup.locator(".inboxRow")).toHaveCount(2);
+  await expect(page.locator('[data-inbox-id="wish-selected"] .wishlistTodayStatus')).toHaveText(
+    "✓ 今日の3件に設定済み",
+  );
+  await expect(
+    page.locator('[data-inbox-id="wish-excluded"]').getByRole("button", { name: "候補に戻す" }),
+  ).toHaveCount(0);
+
+  const firstHeader = groups.nth(0).locator(".wishlistGroupHeader");
+  await firstHeader.click();
+  await expect(firstHeader).toHaveAttribute("aria-expanded", "false");
+  await expect(groups.nth(0).locator(".inboxRow")).toHaveCount(0);
+  await firstHeader.click();
+  await expect(firstHeader).toHaveAttribute("aria-expanded", "true");
+  await page.setViewportSize({ width: 860, height: 900 });
+});
+
+test("P82-01 promotion rejects a source removed after the form opened", async ({ page }) => {
+  const fixture = createPublicFixture();
+  fixture.config.today.items = [];
+  await prepare(page, fixture);
+  const dialog = await openPromotion(page);
+  await dialog.getByRole("button", { name: "やりたいことへ戻す" }).click();
+  await page.evaluate(() => {
+    const control = (window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: VisualQaControl })
+      .__LIFE_LAUNCHER_VISUAL_QA__;
+    const config = structuredClone(control.currentConfig());
+    config.projects[0].nextStep = undefined;
+    control.updateConfig(config);
+  });
+  await expect(page.locator('[data-project-id="sample-learning"]')).toContainText(
+    "まだ次の一手がありません",
+  );
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  expect((await currentConfig(page)).projects[0].nextStep).toBeUndefined();
+  expect((await currentConfig(page)).inbox.some(({ id }) => id === "sample-weekend")).toBe(true);
+});
+
+test("P82-01 group D&D saves only on drop, persists order and rolls back failure", async ({
+  page,
+}) => {
+  const fixture = createPublicFixture();
+  fixture.config.inbox = [
+    { id: "wish-one", text: "同じ文言", projectId: "sample-learning" },
+    { id: "wish-two", text: "同じ文言", projectId: "sample-learning" },
+    { id: "wish-three", text: "三番目", projectId: "sample-learning" },
+    { id: "wish-other", text: "別Project", projectId: "sample-stretch" },
+  ];
+  await prepare(page, fixture);
+  const saveCount = () =>
+    page.evaluate(
+      () =>
+        (
+          window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: VisualQaControl }
+        ).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(({ command }) => command === "save_config")
+          .length,
+    );
+  const drag = async (sourceId: string, targetId: string, after = true) => {
+    const sourceSelector = `[data-inbox-id="${sourceId}"]`;
+    const targetSelector = `[data-inbox-id="${targetId}"]`;
+    const source = page.locator(sourceSelector);
+    await source.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    const rects = await waitForStableRects(page, [sourceSelector, targetSelector]);
+    const from = rects[sourceSelector];
+    const to = rects[targetSelector];
+    await page.mouse.move(from.x + 40, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 52, from.y + from.height / 2, { steps: 2 });
+    await page.mouse.move(to.x + 40, to.y + to.height * (after ? 0.9 : 0.1), { steps: 6 });
+  };
+
+  await drag("wish-one", "wish-two");
+  await expect(page.locator(".inboxDropIndicator")).toBeVisible();
+  expect(await saveCount()).toBe(0);
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await currentConfig(page)).inbox.map(({ id }) => id))
+    .toEqual(["wish-two", "wish-one", "wish-three", "wish-other"]);
+  expect(await saveCount()).toBe(1);
+  await page.reload();
+  const disclosure = page.locator(".inboxBand .disclosure");
+  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  await expect(page.locator(".inboxBody")).toBeVisible();
+  await page.evaluate(async () => document.fonts.ready);
+  await waitForStableRects(page, [".inboxBody"]);
+  await expect(
+    page.locator('[data-wishlist-group="project:sample-learning"] .inboxRow').first(),
+  ).toHaveAttribute("data-inbox-id", "wish-two");
+
+  await page.evaluate(() =>
+    (
+      window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: VisualQaControl }
+    ).__LIFE_LAUNCHER_VISUAL_QA__.setSaveConfigFailure(true),
+  );
+  await drag("wish-three", "wish-two", false);
+  await page.mouse.up();
+  await expect(page.locator(".inboxDragGhost")).toHaveCount(0);
+  expect((await currentConfig(page)).inbox.map(({ id }) => id)).toEqual([
+    "wish-two",
+    "wish-one",
+    "wish-three",
+    "wish-other",
+  ]);
+
+  const beforeCross = await saveCount();
+  await drag("wish-one", "wish-other");
+  await expect(page.locator(".inboxDropIndicator")).toHaveCount(0);
+  await page.mouse.up();
+  expect(await saveCount()).toBe(beforeCross);
+});
+
+test("Phase 8.4 NextStep menu offers edit, change and unset without legacy registration", async ({
+  page,
+}) => {
+  const fixture = createPublicFixture();
+  fixture.config.today.items = fixture.config.today.items.map((item) => ({ ...item, done: true }));
+  fixture.config.today.candidateExcludedSourceKeys.push("project:sample-learning");
+  await prepare(page, fixture);
+  const row = page.locator('[data-project-id="sample-learning"]');
+
+  await row.getByRole("button", { name: "サンプル学習の次の一手の操作" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  for (const name of [
+    /プロジェクトを編集/,
+    /次の一手を編集/,
+    /別の行動に入れ替える/,
+    /次の一手を未設定にする/,
+    /今日の3件に入れる/,
+    /プロジェクトを削除/,
+  ]) {
+    await expect(menu.getByRole("menuitem", { name })).toBeVisible();
+  }
+  await menu.getByRole("menuitem", { name: "次の一手を未設定にする" }).click();
+  const dialog = page.getByRole("dialog", { name: "次の一手を未設定にしますか？" });
+  await expect(dialog.getByRole("button")).toHaveText([
+    "",
+    "やりたいことへ戻す",
+    "削除して未設定にする",
+    "キャンセル",
+  ]);
+  await dialog.getByRole("button", { name: "やりたいことへ戻す" }).click();
+  await expect(dialog).toBeHidden();
+  const saved = await currentConfig(page);
+  expect(saved.projects.find(({ id }) => id === "sample-learning")?.nextStep).toBeUndefined();
+  expect(saved.inbox.some(({ text }) => text === fixture.config.projects[0].nextStep?.text)).toBe(
+    true,
+  );
+});
+
+test("v1.3 dragging a NextStep to Wishlist highlights the target and returns it atomically", async ({
+  page,
+}) => {
+  const fixture = createPublicFixture();
+  fixture.config.today.items = fixture.config.today.items.map((item) => ({ ...item, done: true }));
+  const originalToday = structuredClone(fixture.config.today);
+  const sourceText = fixture.config.projects[0].nextStep!.text;
+  await prepare(page, fixture);
+  const source = page.locator('[data-project-id="sample-learning"]');
+  const target = page.locator(".inboxBand .disclosureHeader");
+  const from = (await source.boundingBox())!;
+  const to = (await target.boundingBox())!;
+
+  await page.mouse.move(from.x + 260, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 272, from.y + from.height / 2, { steps: 2 });
+  await expect(page.locator(".inboxBand.sourceReturnBand--target")).toBeVisible();
+  await expect(page.locator(".inboxBand .sourceReturnDropZone")).toContainText(
+    "ここにドロップしてやりたいことへ戻す",
+  );
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+  await expect(page.locator(".inboxBand.sourceReturnBand--active")).toBeVisible();
+  await page.mouse.up();
+
+  await expect
+    .poll(
+      async () =>
+        (await currentConfig(page)).projects.find(({ id }) => id === "sample-learning")?.nextStep,
+    )
+    .toBeUndefined();
+  const saved = await currentConfig(page);
+  expect(
+    saved.inbox.some(
+      ({ text, projectId }) => text === sourceText && projectId === "sample-learning",
+    ),
+  ).toBe(true);
+  expect(saved.today).toEqual(originalToday);
+});
+
+test("v1.3 NextStep uses a compact 3x2 grid with aligned actions and six-item expansion", async ({
+  page,
+}) => {
+  const fixture = createPublicFixture();
+  fixture.config.today.items[0].sourceGenerationId = "older-generation";
+  const template = fixture.config.projects[0];
+  while (fixture.config.projects.length < 8) {
+    const index = fixture.config.projects.length;
+    fixture.config.projects.push({
+      ...template,
+      id: `project-card-${index}`,
+      weeklyFocus: false,
+      name:
+        index === 6
+          ? "とても長いプロジェクト名でもカードの横幅を押し広げない"
+          : `カードプロジェクト${index}`,
+      nextStep:
+        index % 2 === 0
+          ? undefined
+          : {
+              ...template.nextStep!,
+              text: "長い次の一手でも二行以内に収まり、操作ボタンの位置を変えないことを確認する",
+            },
+    });
+  }
+  await prepare(page, fixture);
+
+  const cards = page.locator(".nextStepCard");
+  await expect(cards).toHaveCount(6);
+  // P10-05 (§4.4): one Project per row now.
+  expect(
+    await page
+      .locator(".projectGrid")
+      .evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length),
+  ).toBe(1);
+  const configuredAction = page
+    .locator(".nextStepCard", { hasText: template.nextStep!.text })
+    .getByRole("button", { name: "編集" });
+  const unsetAction = page
+    .locator(".nextStepCard", { hasText: "まだ次の一手がありません" })
+    .getByRole("button", { name: "次の一手を設定" })
+    .first();
+  const configuredBox = (await configuredAction.boundingBox())!;
+  const unsetBox = (await unsetAction.boundingBox())!;
+  const unsetPlaceholder = page
+    .locator(".nextStepCard", { hasText: "まだ次の一手がありません" })
+    .locator(".projectNextStepPlaceholder")
+    .first();
+  await expect(unsetPlaceholder).toBeVisible();
+  const placeholderBox = await unsetPlaceholder.boundingBox();
+  expect(placeholderBox).not.toBeNull();
+  // P10-14 (§4.4): the placeholder and the set button sit on one horizontal line.
+  expect(placeholderBox!.x + placeholderBox!.width).toBeLessThanOrEqual(unsetBox.x + 1);
+  // P10-05 (§4.4): rows are one per Project and grow with their own text, so the bottoms no
+  // longer line up across cards. The placeholder still sits inside its own card.
+  expect(configuredBox.height).toBeGreaterThan(0);
+  const configuredCard = page.locator(".nextStepCard", { hasText: template.nextStep!.text });
+  const cardBox = (await configuredCard.boundingBox())!;
+  for (const part of [configuredAction, configuredCard.locator(".nextStepProjectRegion"), configuredCard.locator(".nextStepActionRegion p"), configuredCard.locator(".nextStepRegionMenu")]) {
+    const box = await part.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(cardBox.x);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 1);
+  }
+  await expect(page.getByRole("button", { name: "＋ 残り2件を表示" })).toBeVisible();
+  await page.getByRole("button", { name: "＋ 残り2件を表示" }).click();
+  await expect(cards).toHaveCount(8);
+  await page.getByRole("button", { name: "− 折りたたむ" }).click();
+  await expect(cards).toHaveCount(6);
+
+  await page.setViewportSize({ width: 1000, height: 900 });
+  // P10-05 (§4.4): the Next Step list stays one row per Project at every width.
+  expect(
+    await page
+      .locator(".projectGrid")
+      .evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length),
+  ).toBe(1);
+  await page.setViewportSize({ width: 620, height: 900 });
+  expect(
+    await page
+      .locator(".projectGrid")
+      .evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length),
+  ).toBe(1);
+});
+
+test("v1.3 Wishlist project groups reorder independently and expose Project edit", async ({
+  page,
+}) => {
+  const fixture = createPublicFixture();
+  const first = fixture.config.projects[0];
+  const second = fixture.config.projects[1];
+  fixture.config.inbox = [
+    { id: "group-first", text: "一番目の項目", projectId: first.id },
+    { id: "group-second", text: "二番目の項目", projectId: second.id },
+  ];
+  await prepare(page, fixture);
+  const firstSelector = `[data-wishlist-group="project:${first.id}"] .wishlistGroupHeader`;
+  const secondSelector = `[data-wishlist-group="project:${second.id}"] .wishlistGroupHeader`;
+  await page.locator(".wishlistGroup").first().scrollIntoViewIfNeeded();
+  await page.mouse.move(700, 500);
+  await page.mouse.wheel(0, 120);
+  await page.evaluate(async () => document.fonts.ready);
+  const rects = await waitForStableRects(page, [firstSelector, secondSelector]);
+  const from = rects[secondSelector];
+  const to = rects[firstSelector];
+
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2, { steps: 2 });
+  await expect(page.locator(".wishlistGroupDragGhost")).toBeVisible();
+  await page.mouse.move(to.x + to.width / 2, to.y + 3, { steps: 5 });
+  await expect(page.locator(".wishlistGroupDropIndicator")).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(async () => (await currentConfig(page)).inbox[0]?.id).toBe("group-second");
+  expect((await currentConfig(page)).projects.map(({ id }) => id)).toEqual(
+    fixture.config.projects.map(({ id }) => id),
+  );
+
+  await page.locator(".wishlistGroupHeader", { hasText: second.name }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "プロジェクトを編集" }).click();
+  await expect(page.getByRole("dialog", { name: "プロジェクトを編集" })).toBeVisible();
+});
+
+test("v1.3 Wishlist D&D always promotes to the source Project", async ({ page }) => {
+  const fixture = createPublicFixture();
+  fixture.config.today.items = fixture.config.today.items.map((item) => ({ ...item, done: true }));
+  const sourceProject = fixture.config.projects[0];
+  const otherProject = fixture.config.projects[1];
+  const otherNextStepBefore = structuredClone(otherProject.nextStep);
+  fixture.config.inbox = [
+    {
+      id: "source-project-locked-drop",
+      text: "所属プロジェクトにだけ登録する",
+      projectId: sourceProject.id,
+      buttonIds: [],
+    },
+  ];
+  await prepare(page, fixture);
+
+  const source = page.locator('[data-inbox-id="source-project-locked-drop"]');
+  const sourceCard = page.locator(`.nextStepCard[data-project-id="${sourceProject.id}"]`);
+  const otherCard = page.locator(`.nextStepCard[data-project-id="${otherProject.id}"]`);
+  await source.scrollIntoViewIfNeeded();
+  const from = (await source.boundingBox())!;
+  const to = (await otherCard.boundingBox())!;
+
+  await page.mouse.move(from.x + 20, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 32, from.y + from.height / 2, { steps: 2 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+  await expect(sourceCard).toHaveClass(/nextStepCard--dropTarget/);
+  await expect(otherCard).not.toHaveClass(/nextStepCard--dropTarget/);
+  await page.mouse.up();
+
+  await expect
+    .poll(
+      async () =>
+        (await currentConfig(page)).projects.find(({ id }) => id === sourceProject.id)?.nextStep
+          ?.text,
+    )
+    .toBe("所属プロジェクトにだけ登録する");
+  const saved = await currentConfig(page);
+  expect(saved.projects.find(({ id }) => id === otherProject.id)?.nextStep).toEqual(
+    otherNextStepBefore,
+  );
+  expect(saved.inbox.some(({ id }) => id === "source-project-locked-drop")).toBe(true);
+  expect(
+    saved.projects.find(({ id }) => id === sourceProject.id)?.nextStep?.sourceWishlistId,
+  ).toBe("source-project-locked-drop");
+});
+
+test("v1.3 Wishlist item drop sets or replaces a NextStep and returns the old one", async ({
+  page,
+}) => {
+  const fixture = createPublicFixture();
+  fixture.config.today.items = fixture.config.today.items.map((item) => ({ ...item, done: true }));
+  const project = fixture.config.projects[0];
+  const oldText = project.nextStep!.text;
+  fixture.config.inbox = [
+    {
+      id: "drop-to-next-step",
+      text: "ドロップして設定する次の一手",
+      projectId: project.id,
+      buttonIds: ["sample-button"],
+    },
+  ];
+  await prepare(page, fixture);
+  const source = page.locator('[data-inbox-id="drop-to-next-step"]');
+  const target = page.locator(`.nextStepCard[data-project-id="${project.id}"]`);
+  await source.scrollIntoViewIfNeeded();
+  const from = (await source.boundingBox())!;
+  const to = (await target.boundingBox())!;
+
+  await page.mouse.move(from.x + 20, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 32, from.y + from.height / 2, { steps: 2 });
+  await expect(page.locator(".projectsBand.sourceReturnBand--target")).toBeVisible();
+  await expect(page.locator(".projectsBand .sourceReturnDropZone")).toContainText(
+    "ここにドロップして次の一手を設定する",
+  );
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+  await expect(target).toHaveClass(/nextStepCard--dropTarget/);
+  await page.mouse.up();
+
+  await expect
+    .poll(
+      async () =>
+        (await currentConfig(page)).projects.find(({ id }) => id === project.id)?.nextStep?.text,
+    )
+    .toBe("ドロップして設定する次の一手");
+  const saved = await currentConfig(page);
+  expect(saved.inbox.some(({ id }) => id === "drop-to-next-step")).toBe(true);
+  expect(saved.projects[0].nextStep?.sourceWishlistId).toBe("drop-to-next-step");
+  expect(
+    saved.inbox.some(({ text, projectId }) => text === oldText && projectId === project.id),
+  ).toBe(true);
+  expect(saved.projects[0].nextStep?.buttonIds).toEqual(["sample-button"]);
+});

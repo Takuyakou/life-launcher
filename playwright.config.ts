@@ -24,14 +24,24 @@ if (!outputDir) {
 const localWorkers = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2)));
 
 export default defineConfig({
-  testDir: "./tests/visual",
-  globalSetup: "./tests/visual/global-setup.ts",
+  // V165 PR 3 E2: three layers under tests/e2e (core / visual / regression) plus the @manual specs.
+  // CORE (every PR) runs core + visual; FULL adds regression; manual is the published screenshots.
+  testDir: "./tests/e2e",
+  globalSetup: "./tests/e2e/support/global-setup.ts",
+  // V165 PR 3 E2: with several projects Playwright would append "-<project>" to every snapshot
+  // name. The 27 approved baselines keep their names, so the template is pinned to the old shape.
+  snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}{-snapshotSuffix}{ext}",
   outputDir,
   fullyParallel: true,
   // CI (windows-latest, 4 vCPU) runs two workers. Measured on that runner: see PR #166.
   workers: process.env.CI ? 2 : localWorkers,
   // An explicit project keeps --workers from inheriting a per-project cap.
-  projects: [{}],
+  projects: [
+    { name: "core", testDir: "./tests/e2e/core" },
+    { name: "visual", testDir: "./tests/e2e/visual" },
+    { name: "regression", testDir: "./tests/e2e/regression" },
+    { name: "manual", testDir: "./tests/e2e/manual" },
+  ],
   use: {
     baseURL,
     viewport: { width: 1366, height: 768 },

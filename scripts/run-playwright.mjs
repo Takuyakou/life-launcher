@@ -28,8 +28,15 @@ function log(message) {
 function run(command, args, options = {}) {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(command, args, { cwd: repoRoot, stdio: "inherit", ...options });
-    child.on("error", reject);
-    child.on("exit", (code, signal) => resolvePromise({ code: code ?? 1, signal }));
+    runningChild = child;
+    child.on("error", (error) => {
+      runningChild = null;
+      reject(error);
+    });
+    child.on("exit", (code, signal) => {
+      runningChild = null;
+      resolvePromise({ code: code ?? 1, signal });
+    });
   });
 }
 
@@ -92,6 +99,7 @@ async function startServer() {
 
 let cleanupDone = false;
 let runningServer = null;
+let runningChild = null;
 
 async function cleanup() {
   if (cleanupDone) return;
@@ -124,6 +132,17 @@ async function cleanup() {
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     log(`${signal} received; stopping the server`);
+    // V165 PR 3 E2: forward the signal to the running Playwright child first, so it can stop the
+    // browsers it owns before this process removes the build directory.
+    if (runningChild && runningChild.exitCode === null) {
+      try {
+        runningChild.kill(signal);
+      } catch (error) {
+        log(
+          `could not forward ${signal}: ${error instanceof Error ? error.message : error}`,
+        );
+      }
+    }
     void cleanup().then(() => process.exit(signal === "SIGINT" ? 130 : 143));
   });
 }

@@ -14,10 +14,12 @@
     "lint": "eslint . --ext ts,tsx --max-warnings=0",
     "format": "prettier --write .",
     "test:visual": "node scripts/run-playwright.mjs --grep-invert \"@manual\"",
+    "test:e2e:core": "node scripts/run-playwright.mjs --project=core --project=visual --grep-invert \"@manual\"",
+    "test:e2e:full": "node scripts/run-playwright.mjs --grep-invert \"@manual\"",
     "test:unit": "vitest run",
     "test:fast": "vitest run",
     "test:public-safety": "node --test scripts/check-public-safety.test.mjs",
-    "screenshot:public": "node scripts/run-playwright.mjs tests/visual/public-screenshots.spec.ts --grep \"@manual\"",
+    "screenshot:public": "node scripts/run-playwright.mjs tests/e2e/manual/public-screenshots.spec.ts --project=manual --grep \"@manual\"",
     "public:check": "node scripts/check-public-safety.mjs"
   },
   "dependencies": {
