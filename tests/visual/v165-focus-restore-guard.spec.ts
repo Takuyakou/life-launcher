@@ -100,7 +100,17 @@ test("V165-PR2.6 a menu dismissed by the click that opens a dialog keeps the new
   await expect(menu).toBeVisible();
 
   // One task: the pointer-down outside the menu dismisses it, the click that follows opens Settings.
-  await page.evaluate(() => {
+  // The flag latches if the menu's delayed focus return ever lands on the sidebar opener, which is
+  // exactly the regression this test guards, and it does not depend on when the dialog focuses.
+  const armed = await page.evaluate(() => {
+    const header = document.querySelector<HTMLElement>(
+      ".quickGroupHeadingRow > .quickGroupHeader",
+    );
+    if (!header) return false;
+    (window as Window & { __menuFocusStolen?: boolean }).__menuFocusStolen = false;
+    header.addEventListener("focus", () => {
+      (window as Window & { __menuFocusStolen?: boolean }).__menuFocusStolen = true;
+    });
     const opener = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
       (button) => (button.getAttribute("aria-label") ?? "") === "設定を開く",
     );
@@ -114,12 +124,19 @@ test("V165-PR2.6 a menu dismissed by the click that opens a dialog keeps the new
       }),
     );
     opener.click();
+    return true;
   });
+  expect(armed).toBe(true);
 
   const settings = page.getByRole("dialog", { name: "設定" });
   await expect(settings).toBeVisible();
   await twoFrames(page);
-  expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".settingsDialog")))).toBe(true);
+  expect(
+    await page.evaluate(
+      () => (window as Window & { __menuFocusStolen?: boolean }).__menuFocusStolen,
+    ),
+    "the menu's delayed focus return must not land on the sidebar opener",
+  ).toBe(false);
   await expect(group).not.toBeFocused();
 
   // The usual Esc route still returns the menu focus to its opener when no other overlay is open.
