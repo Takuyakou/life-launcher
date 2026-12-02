@@ -196,8 +196,11 @@
     transform 120ms ease;
 }
 
-.doNowContent[data-project-color],
-.doNowContent[data-project-color]:hover {
+/* V165 PR 3.5: no :hover here. A hover selector at this specificity outranked the 大 / 特大
+   padding rule in 06-completion-records.css, so the card jumped from 17px/19px to 32px on hover.
+   The hover look (border colour, background, 1px lift) lives in 09-ui-parts-book.css and never
+   touches the padding. */
+.doNowContent[data-project-color] {
   border: 1px solid #4a4639;
   padding-left: 32px;
   padding-right: 32px;
