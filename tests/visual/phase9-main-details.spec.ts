@@ -104,7 +104,8 @@ test("P9-09 the other sections keep their own count displays", async ({ page }) 
   await open(page);
   await expect(page.locator(".projectsBand .disclosureCount")).toBeVisible();
   await expect(page.locator(".inboxBand .disclosureCount")).toBeVisible();
-  await expect(page.locator(".todayActivityBand .disclosureCount")).toBeVisible();
+  // V165 PR 2.5: the today activity list left the main screen; its count now lives in Records.
+  await expect(page.locator(".todayActivityBand")).toHaveCount(0);
 });
 
 // 3 & 4. Next Step card names and menu ------------------------------------------------------

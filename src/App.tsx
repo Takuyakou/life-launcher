@@ -84,7 +84,6 @@ import { TodayThreeSection } from "./components/TodayThreeSection";
 import { NextStepsSection } from "./components/NextStepsSection";
 import { WishlistSection } from "./components/WishlistSection";
 import { DashboardContextMenu } from "./components/DashboardContextMenu";
-import { TodayActivitySection } from "./components/TodayActivitySection";
 import { ToastStack } from "./components/ToastStack";
 import { useToasts } from "./hooks/useToasts";
 import { useSearchPalette } from "./hooks/useSearchPalette";
@@ -337,7 +336,6 @@ function DashboardApp() {
   // V163-B7: wishes added in the Picker stay here until 決定 saves them with Today3 (one save point).
   const [todayPickerAddedWishes, setTodayPickerAddedWishes] = useState<InboxItem[]>([]);
   const [todayPickerQuickText, setTodayPickerQuickText] = useState("");
-  const [todayActivityOpen, setTodayActivityOpen] = useState(false);
   const [, setNotesSaveStatus] = useState<NotesSaveStatus>("saved");
   const [buttonIconSources, setButtonIconSources] = useState<Record<string, string>>({});
   const [sessionSummary, setSessionSummary] = useState<SessionSummaryResponse | null>(null);
@@ -1040,7 +1038,7 @@ function DashboardApp() {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      showToast("error", `今日の実行を読み込めません: ${message}`);
+      showToast("error", `今日やったことを読み込めません: ${message}`);
     }
   }, [showToast]);
 
@@ -1212,8 +1210,11 @@ function DashboardApp() {
   useEffect(() => {
     if (activeView === "records") {
       void refreshRecords();
+      // V165 PR 2.5: the records tab shows "今日やったこと", so opening it (or crossing midnight
+      // while it is open) reads today's sessions again.
+      void refreshTodayActivity();
     }
-  }, [activeView, refreshRecords]);
+  }, [activeView, config?.today.date, refreshRecords, refreshTodayActivity]);
 
   useEffect(() => {
     if (config?.today.date) {
@@ -3550,6 +3551,8 @@ function DashboardApp() {
                 sessionSummary={sessionSummary}
                 staleNextStepProjects={staleNextStepProjects}
                 staleNextStepDays={staleNextStepMap}
+                todayActivityCount={todayActivityCount}
+                todayActivityEntries={todayActivityEntries}
                 weekSessions={recordsWeekSessions}
                 weeklyReview={weeklyReview}
               />
@@ -3747,15 +3750,6 @@ function DashboardApp() {
                   wishlistGroups={wishlistGroups}
                   wishlistGroupViews={wishlistGroupViews}
                   wishlistItemIsCurrentNextStep={wishlistItemIsCurrentNextStep}
-                />
-
-                <TodayActivitySection
-                  count={todayActivityCount}
-                  dragActive={dragActive}
-                  entries={todayActivityEntries}
-                  onToggle={() => setTodayActivityOpen((open) => !open)}
-                  open={todayActivityOpen}
-                  projects={config.projects}
                 />
               </>
             )}
