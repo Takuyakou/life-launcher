@@ -84,6 +84,8 @@ export type DashboardDragAndDropDeps = {
       candidate: TodayCandidate,
       insertionIndex?: number,
     ) => Promise<unknown>;
+    /** V165 PR 2.7: a whole config that came back from the server, also a committed config. */
+    commitServerConfig: (config: AppConfig) => void;
     isTimerActiveForSource: (sourceKeys: string[], projectId?: string) => boolean;
     persistConfig: (
       nextConfig: AppConfig,
@@ -151,6 +153,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
   const { actions, refs, setters, state } = deps;
   const {
     addCandidateToToday,
+    commitServerConfig,
     isTimerActiveForSource,
     persistConfig,
     promoteWishlistToProject,
@@ -182,7 +185,6 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
   const {
     setActionDragId,
     setBuilderKind,
-    setConfig,
     setContextMenu,
     setDragActive,
     setDropDraft,
@@ -288,7 +290,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
 
   const handleImported = useCallback(
     (response: ImportCommitResponse) => {
-      setConfig(response.config);
+      commitServerConfig(response.config);
       closeImportDialog();
       const counts = response.preview.counts;
       const total =
@@ -299,7 +301,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
         onAction: async () => {
           try {
             const undone = await undoImport(response.importId, response.fingerprint);
-            setConfig(undone.config);
+            commitServerConfig(undone.config);
             return true;
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
@@ -309,7 +311,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
         },
       });
     },
-    [closeImportDialog, setConfig, showToast],
+    [closeImportDialog, commitServerConfig, showToast],
   );
 
   const claimDrop = useCallback((paths: string[]) => {

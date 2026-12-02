@@ -4,8 +4,9 @@ import type { AppConfig } from "../../src/types";
 import { createPublicFixture } from "../visual/fixtures";
 
 // V165 PR 2.7: the config save queue. Two quick writes must never finish out of order, a failed
-// save falls back to the last committed config (S) and not to an optimistic value, and a reset
-// (write generation) makes every in-flight task stale.
+// save falls back to the last committed config (S) and not to an optimistic value, a reset makes
+// every queued task stale before it reaches the disk, and the settings compensation refuses to run
+// once a newer save is queued behind it.
 
 type PendingSave = {
   config: AppConfig;
@@ -23,6 +24,7 @@ function harness(initial: AppConfig) {
   let generation = 0;
   let resetInProgress = false;
   let applyFails = false;
+  let applySettlement: { resolve: () => void; reject: (error: Error) => void } | null = null;
   const saves: PendingSave[] = [];
   const committed: string[] = [];
   const commit = (config: AppConfig) => {
@@ -34,8 +36,11 @@ function harness(initial: AppConfig) {
       new Promise((resolve, reject) => {
         saves.push({ config, resolve, reject });
       }),
-    applySettings: async () => {
-      if (applyFails) throw new Error("shortcut registration failed");
+    applySettings: () => {
+      if (!applyFails) return Promise.resolve();
+      return new Promise<void>((resolve, reject) => {
+        applySettlement = { resolve, reject };
+      });
     },
     readCurrent: () => current,
     commit,
@@ -60,6 +65,12 @@ function harness(initial: AppConfig) {
     },
     setApplyFails: (value: boolean) => {
       applyFails = value;
+    },
+    rejectApply: (error: Error) => {
+      applySettlement?.reject(error);
+    },
+    resolveApply: () => {
+      applySettlement?.resolve();
     },
   };
 }
@@ -139,7 +150,51 @@ describe("ConfigSaveQueue", () => {
     expect(h.queue.committedConfig?.today.victory.text).toBe("A");
   });
 
-  test("the settings compensation write cannot overwrite a newer save", async () => {
+  test("a task still waiting when the reset came never reaches the disk", async () => {
+    const s = configWithVictory("S");
+    const a = configWithVictory("A");
+    const b = configWithVictory("B");
+    const h = harness(s);
+
+    const first = h.queue.persist(a);
+    const second = h.queue.persist(b);
+    await flush();
+    // Only A started; B is still waiting behind it.
+    expect(h.saves).toHaveLength(1);
+
+    // A software reset bumps the generation while B waits.
+    h.bumpGeneration();
+    h.saves[0].resolve({ config: a });
+    await expect(first).resolves.toBe("stale");
+    await expect(second).resolves.toBe("stale");
+    // B must not have written anything to disk.
+    expect(h.saves).toHaveLength(1);
+    expect(h.queue.committedConfig?.today.victory.text).toBe("S");
+  });
+
+  test("the settings compensation puts the previous settings back when nothing newer was queued", async () => {
+    const s = configWithVictory("S");
+    const changed = configWithVictory("changed");
+    const h = harness(s);
+
+    h.setApplyFails(true);
+    const settings = h.queue.persist(changed, true);
+    await flush();
+    h.saves[0].resolve({ config: changed });
+    await flush();
+    h.rejectApply(new Error("shortcut registration failed"));
+    await expect(settings).resolves.toBe("apply_failed");
+    expect(h.queue.committedConfig?.today.victory.text).toBe("changed");
+
+    const restored = h.queue.rollbackAfterApplyFailure(s);
+    await flush();
+    h.saves[1].resolve({ config: s });
+    await expect(restored).resolves.toBe("ok");
+    expect(h.current()?.today.victory.text).toBe("S");
+    expect(h.queue.committedConfig?.today.victory.text).toBe("S");
+  });
+
+  test("a save queued while the settings apply failed is never overwritten by the compensation", async () => {
     const s = configWithVictory("S");
     const changed = configWithVictory("changed");
     const c = configWithVictory("C");
@@ -149,28 +204,32 @@ describe("ConfigSaveQueue", () => {
     const settings = h.queue.persist(changed, true);
     await flush();
     h.saves[0].resolve({ config: changed });
-    await expect(settings).resolves.toBe("apply_failed");
-    expect(h.queue.committedConfig?.today.victory.text).toBe("changed");
+    await flush();
 
-    // The settings screen puts the previous settings back, and a newer save is queued right after.
-    h.setApplyFails(false);
-    const compensation = h.queue.persist(s);
+    // A newer save is queued while the apply is still pending.
     const later = h.queue.persist(c);
     await flush();
-    h.saves[1].resolve({ config: s });
-    await expect(compensation).resolves.toBe("ok");
+
+    h.rejectApply(new Error("shortcut registration failed"));
+    await expect(settings).resolves.toBe("apply_failed");
+
+    // The compensation must stand down: C owns the state now.
+    await expect(h.queue.rollbackAfterApplyFailure(s)).resolves.toBe("stale");
     await flush();
-    h.saves[2].resolve({ config: c });
+    h.saves[1].resolve({ config: c });
     await expect(later).resolves.toBe("ok");
     expect(h.current()?.today.victory.text).toBe("C");
+    expect(h.queue.committedConfig?.today.victory.text).toBe("C");
+  });
 
-    // A compensation started while a reset is in progress is stale at once: it writes nothing.
+  test("a compensation started while a reset is in progress writes nothing", async () => {
+    const s = configWithVictory("S");
+    const h = harness(s);
     h.setReset(true);
     h.bumpGeneration();
+    await expect(h.queue.rollbackAfterApplyFailure(s)).resolves.toBe("stale");
     await expect(h.queue.persist(s)).resolves.toBe("stale");
-    expect(h.current()?.today.victory.text).toBe("C");
-    expect(h.queue.committedConfig?.today.victory.text).toBe("C");
-    h.setReset(false);
+    expect(h.saves).toHaveLength(0);
   });
 
   test("a reset makes an in-flight save stale: its server answer is never committed", async () => {

@@ -6,7 +6,8 @@
 //  - A failure falls back to the last config the server accepted (S), never to an optimistic value
 //    that was itself never saved. If a newer optimistic write is already on screen it keeps its
 //    place, and that write's own result decides the final state.
-//  - A generation bump (software reset) makes every in-flight task stale: it must not write state.
+//  - A generation bump (software reset) makes every in-flight task stale: it must not write state,
+//    and a task that is still waiting in the queue must not even reach the disk.
 
 import type { AppConfig } from "../types";
 import { SaveQueue, type PersistResult } from "./saveQueue";
@@ -35,6 +36,10 @@ export type ConfigSaveQueueDeps = {
 export class ConfigSaveQueue {
   private readonly queue = new SaveQueue();
   private committed: AppConfig | null = null;
+  /** How many `persist()` calls have been made, so a rollback can prove nothing newer was queued. */
+  private enqueued = 0;
+  /** The sequence of the settings save whose apply failed, waiting for its rollback. */
+  private failedApplySequence: number | null = null;
 
   constructor(private readonly deps: ConfigSaveQueueDeps) {}
 
@@ -48,6 +53,18 @@ export class ConfigSaveQueue {
     this.committed = config;
   }
 
+  /**
+   * V165 PR 2.7: puts the previous settings back after a failed apply, but only while the failed
+   * settings save is still the newest thing that was queued. As soon as another save is queued
+   * (even one that has not run yet), that save owns the state and this returns "stale".
+   */
+  rollbackAfterApplyFailure(nextConfig: AppConfig): Promise<PersistResult> {
+    const sequence = this.failedApplySequence;
+    this.failedApplySequence = null;
+    if (sequence === null || this.enqueued !== sequence) return Promise.resolve("stale");
+    return this.persist(nextConfig);
+  }
+
   persist(
     nextConfig: AppConfig,
     applySettingsAfterSave = false,
@@ -56,9 +73,13 @@ export class ConfigSaveQueue {
     const { commit, generation, resetInProgress } = this.deps;
     if (resetInProgress()) return Promise.resolve("stale");
     const writeGeneration = generation();
+    const sequence = ++this.enqueued;
     commit(nextConfig);
     return this.queue.enqueue(async (): Promise<PersistResult> => {
       const { applySettings, onApplyFailed, onCommitted, onSaveFailed, readCurrent } = this.deps;
+      // V165 PR 2.7: the task can wait behind another save. If a reset (or a newer generation)
+      // happened while it waited, it must not write the old optimistic value to disk at all.
+      if (resetInProgress() || writeGeneration !== generation()) return "stale";
       let response: { config: AppConfig };
       try {
         response = await this.deps.save(nextConfig);
@@ -88,6 +109,9 @@ export class ConfigSaveQueue {
         return "ok";
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        // Remember which save this was, so the rollback can refuse to run once a newer save is
+        // queued behind it.
+        this.failedApplySequence = sequence;
         onApplyFailed(message);
         return "apply_failed";
       } finally {

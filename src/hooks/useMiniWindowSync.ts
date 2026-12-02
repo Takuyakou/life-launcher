@@ -61,6 +61,8 @@ export function useMiniWindowSync(deps: Deps) {
 
     void setup().catch((error: any) => {
       console.error("[mini-mode] ミニ窓の同期を始められませんでした", error);
+      // V165 PR 2.7: release whatever did register before the failure right away, not on unmount.
+      cleanups.splice(0).forEach((dispose) => dispose());
     });
 
     return () => {

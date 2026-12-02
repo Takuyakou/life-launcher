@@ -36,8 +36,8 @@ export function useTodayAndVictory(deps: Deps) {
     victoryInputRef,
     victoryNavigationRef,
     victorySaveRef,
-    setConfig,
     setBanner,
+    commitServerConfig,
     resetInProgressRef,
     notesSaveTimersRef,
     writeGenerationRef,
@@ -176,8 +176,7 @@ export function useTodayAndVictory(deps: Deps) {
     }
     try {
       const response = await undoTodaySelection(input);
-      configRef.current = response.config;
-      setConfig(response.config);
+      commitServerConfig(response.config);
       setBanner(null);
       return true;
     } catch (error) {

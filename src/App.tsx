@@ -1348,6 +1348,21 @@ function DashboardApp() {
     [showToast],
   );
 
+  // V165 PR 2.7: commands other than a save can also return a whole config (import / undo / backup
+  // restore / reload). They are committed configs too, so the queue's fallback target stays exact.
+  const commitServerConfig = useCallback((next: AppConfig) => {
+    configRef.current = next;
+    configSaverRef.current?.noteCommitted(next);
+    setConfig(next);
+  }, []);
+
+  // The settings screen's compensation write after a failed apply, through the same queue.
+  const rollbackSettingsSave = useCallback(
+    (previousConfig: AppConfig): Promise<PersistResult> =>
+      configSaverRef.current!.rollbackAfterApplyFailure(previousConfig),
+    [],
+  );
+
   const configuredMiniPosition = useCallback((): MiniWindowPosition | null => {
     return config?.settings.miniWindowPosition ?? readMiniPosition();
   }, [config?.settings.miniWindowPosition]);
@@ -1748,12 +1763,14 @@ function DashboardApp() {
     updateNumberInputDrag,
   } = useSettingsAndMaintenance({
     actions: {
+      commitServerConfig,
       persistConfig,
       refreshRecords,
       refreshSessions,
       refreshTodayActivity,
       requestConfirmation,
       requestDiscardConfirmation,
+      rollbackSettingsSave,
       saveDefaultTimerMinutes,
       showToast,
     },
@@ -2103,6 +2120,7 @@ function DashboardApp() {
     moveTodayPickerItemToIndex,
     startNextTodayBatch,
   } = useTodayAndVictory({
+    commitServerConfig,
     setBanner,
     setConfig,
     todayPickerDraftItems,
@@ -2376,6 +2394,7 @@ function DashboardApp() {
   } = useDashboardDragAndDrop({
     actions: {
       addCandidateToToday,
+      commitServerConfig,
       isTimerActiveForSource,
       persistConfig,
       promoteWishlistToProject,
@@ -2526,7 +2545,11 @@ function DashboardApp() {
   useEffect(() => {
     if (!activeTimer) return;
     const timer = activeTimer;
+    // V165 PR 2.7: two ticks can arrive before the prompt state re-renders the effect. The latch
+    // keeps the completion dialog, the focus and the notification to one firing per timer.
+    let fired = false;
     const check = (nowValue: number) => {
+      if (fired) return;
       if (
         timer.mode !== "countdown" ||
         timer.targetMinutes === null ||
@@ -2544,6 +2567,7 @@ function DashboardApp() {
         return;
       }
 
+      fired = true;
       // V151-S7: stop counting at the planned end while the prompt waits for an answer.
       const expiredAtMs = plannedEndAtMs(timer);
       if (expiredAtMs !== null && timer.expiredAtMs == null) {
