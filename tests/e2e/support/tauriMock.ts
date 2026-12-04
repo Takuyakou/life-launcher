@@ -42,6 +42,8 @@ export async function installTauriMock(
     testProfile?: boolean;
     /** load_config が「保存を止めている」を返す（P10-11 のはじめての案内の条件用）。 */
     saveBlocked?: boolean;
+    /** V165 PR 3.9: yesterday's unachieved victory condition, as load_config reports it. */
+    morningVictorySuggestion?: string | null;
   } = {},
 ): Promise<void> {
   recordQaNetwork(page);
@@ -500,7 +502,7 @@ export async function installTauriMock(
                   backupError: null,
                   changed: false,
                   saveBlocked: options.saveBlocked ?? false,
-                  morningVictorySuggestion: null,
+                  morningVictorySuggestion: options.morningVictorySuggestion ?? null,
                 };
               case "shortcut_registration_status":
                 return {

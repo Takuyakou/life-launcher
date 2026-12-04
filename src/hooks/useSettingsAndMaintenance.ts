@@ -862,12 +862,19 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     );
     if (saved !== "ok") throw new Error("タスクを初期化できませんでした");
     TASK_RESET_STORAGE_KEYS.forEach((key) => window.localStorage.removeItem(key));
+    // V165 PR 3.9: yesterday's unachieved victory condition is remembered since launch; without
+    // this it stayed in the victory suggestions until the next launch.
+    setMorningVictorySuggestion(null);
+    // V165 PR 3.9: the open settings still held this week's focus of the Projects just removed,
+    // so closing them asked 「入力内容を破棄して閉じますか？」 for a change nobody made.
+    setSettingsDraft((draft) => (draft ? { ...draft, weeklyFocusProjectIds: [] } : draft));
     showToast("ok", "タスクを初期化しました。初期化の前のデータはバックアップに保存しました");
     return true;
   }, [
     configRef,
     persistConfig,
     rejectTaskResetForTimer,
+    setMorningVictorySuggestion,
     setSettingsDraft,
     settingsDraft?.backupFolder,
     showToast,
