@@ -42,6 +42,21 @@ type TimerPanelProps = {
   onClockPointerDown?: PointerEventHandler<HTMLDivElement>;
   onClockPointerMove?: PointerEventHandler<HTMLDivElement>;
   onClockPointerUp?: PointerEventHandler<HTMLDivElement>;
+  /**
+   * V165 PR 3.8: the idle mini shows the Do Now step in the running layout (Project + quiet clock
+   * on top, the step + a start button below), so starting does not move anything.
+   */
+  idleDoNow?: {
+    identity: ReactNode;
+    projectColorId: string | null;
+    actionText: string;
+    clock: string;
+    startLabel: string;
+    startDescription: string;
+    onStart: () => void;
+  } | null;
+  /** V165 PR 3.8: the idle mini's quiet line when there is no step to show. */
+  idleHint?: string;
 };
 
 /**
@@ -103,6 +118,8 @@ export function TimerPanel({
   onClockPointerDown,
   onClockPointerMove,
   onClockPointerUp,
+  idleDoNow = null,
+  idleHint = "開始ボタンから計測できます",
 }: TimerPanelProps) {
   // V165 PR 2.7: subscribe here instead of in App, so a tick only redraws this panel.
   const now = useTimerNow();
@@ -126,17 +143,19 @@ export function TimerPanel({
    */
   if (variant === "mini") {
     const displayClock = state === "complete" ? "00:00" : liveClock;
+    const idleStep = idleMini ? idleDoNow : null;
 
     return (
       <section
         className={[
           "timerPanel timerPanel--mini",
           active ? "timerPanel--active" : "",
-          idleMini ? "timerPanel--idle" : "",
+          idleMini && !idleStep ? "timerPanel--idle" : "",
+          idleStep ? "timerPanel--idleStep" : "",
         ]
           .filter(Boolean)
           .join(" ")}
-        data-project-color={projectColorId ?? undefined}
+        data-project-color={(idleStep ? idleStep.projectColorId : projectColorId) ?? undefined}
         onPointerDownCapture={() => window.getSelection()?.removeAllRanges()}
       >
         {!idleMini && liveProgressPercent !== null && (
@@ -144,7 +163,45 @@ export function TimerPanel({
             <span style={{ width: `${liveProgressPercent ?? 0}%` }} />
           </div>
         )}
-        {idleMini ? (
+        {idleStep ? (
+          <>
+            <div className="miniRow miniRow--top">
+              <span className="miniProjectLine">{idleStep.identity}</span>
+              <div className="timerClock timerClock--idle" aria-hidden="true">
+                {idleStep.clock}
+              </div>
+              <span className={`${stateClass} visuallyHidden`}>{status}</span>
+            </div>
+            <div className="miniRow miniRow--bottom">
+              <strong className="timerActionText" {...tip(idleStep.actionText, { overflow: true })}>
+                {idleStep.actionText}
+              </strong>
+              <div className="timerControls">
+                <button
+                  aria-label={idleStep.startDescription}
+                  className="miniStartButton"
+                  onClick={idleStep.onStart}
+                  {...tip(idleStep.startDescription)}
+                  type="button"
+                >
+                  <UiIcon name="play" size={12} />
+                  {idleStep.startLabel}
+                </button>
+                {onExpand && (
+                  <button
+                    aria-label="タイマーを大きく表示"
+                    className="miniIconButton miniIconButton--expand"
+                    onClick={onExpand}
+                    {...tip("タイマーを大きく表示")}
+                    type="button"
+                  >
+                    <UiIcon name="maximize" size={16} />
+                  </button>
+                )}
+              </div>
+            </div>
+          </>
+        ) : idleMini ? (
           <>
             <div className="miniRow miniRow--top">
               <span className="miniIdleHead">
@@ -153,7 +210,7 @@ export function TimerPanel({
               </span>
             </div>
             <div className="miniRow miniRow--bottom">
-              <span className="miniQuietText">開始ボタンから計測できます</span>
+              <span className="miniQuietText">{idleHint}</span>
               {onExpand && (
                 <button
                   aria-label="タイマーを大きく表示"

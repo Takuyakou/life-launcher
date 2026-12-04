@@ -13,6 +13,8 @@ import { testProfileWebviewDataDir } from "./tauri";
 export const DICTIONARY_WINDOW_LABEL = "dictionary";
 export const DICTIONARY_READY_EVENT = "dictionary-ready";
 export const DICTIONARY_SHOWN_EVENT = "dictionary-shown";
+/** V165 PR 3.8: sent after the window is hidden, so the page can wait faded for the next show. */
+export const DICTIONARY_HIDDEN_EVENT = "dictionary-hidden";
 export const DICTIONARY_VISIBILITY_EVENT = "dictionary-visibility-changed";
 export const DICTIONARY_LOCK_EVENT = "dictionary-lock-changed";
 
@@ -240,6 +242,9 @@ export async function hideDictionaryWindow(): Promise<void> {
   await saveDictionaryWindowBounds();
   await dictionaryWindow.hide();
   await setDictionaryMainDimmed(false);
+  // V165 PR 3.8: after the hide (Windows' own close motion has the last frame), the page goes to
+  // its faded state so the next show can fade in instead of popping in.
+  await emitTo(DICTIONARY_WINDOW_LABEL, DICTIONARY_HIDDEN_EVENT).catch(() => undefined);
 }
 
 export function setDictionaryMainDimmed(dimmed: boolean): Promise<void> {
@@ -301,4 +306,8 @@ export async function announceDictionaryReady(): Promise<void> {
 
 export function listenForDictionaryShown(onShown: () => void): Promise<() => void> {
   return listen(DICTIONARY_SHOWN_EVENT, onShown);
+}
+
+export function listenForDictionaryHidden(onHidden: () => void): Promise<() => void> {
+  return listen(DICTIONARY_HIDDEN_EVENT, onHidden);
 }

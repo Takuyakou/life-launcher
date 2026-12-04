@@ -68,6 +68,8 @@ export type SettingsDialogProps = {
     requestInstructionWindowPositionReset: () => void;
     requestMiniWindowPositionReset: () => void;
     requestSoftwareReset: () => void;
+    /** V165 PR 3.8: empties the tasks and keeps the sidebar, dictionary, settings and records. */
+    requestTaskReset: () => void;
   };
   /** V164 (E1): attributes for the close motion; the backdrop is removed when it ends. */
   exitProps?: ExitPresenceAttributes;
@@ -115,6 +117,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
     requestInstructionWindowPositionReset,
     requestMiniWindowPositionReset,
     requestSoftwareReset,
+    requestTaskReset,
   } = maintenance;
 
   // V165 PR 2.6: the save button is only emphasised and enabled while the draft differs from the
@@ -773,15 +776,33 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 className="maintenanceGroup maintenanceGroup--reset"
               >
                 <h4 id="maintenance-reset-heading">初期化</h4>
-                <p>Life Launcherを初回起動時の状態へ戻します。</p>
-                <button
-                  className="dangerButton settingsButton--danger softwareResetButton"
-                  disabled={softwareResetStage !== "idle"}
-                  onClick={requestSoftwareReset}
-                  type="button"
-                >
-                  ソフトウェアリセット...
-                </button>
+                {/* V165 PR 3.8: 「タスクを初期化」 sits beside the software reset. */}
+                <dl className="maintenanceResetList">
+                  <dt>タスクを初期化</dt>
+                  <dd>
+                    プロジェクト・次の一手・今日の3件・勝利条件・やりたいことを消します。サイドバーのボタン・辞書・設定・記録は残ります。
+                  </dd>
+                  <dt>ソフトウェアリセット</dt>
+                  <dd>Life Launcherを初回起動時の状態へ戻します。</dd>
+                </dl>
+                <div className="settingsButtonRow maintenanceResetButtons">
+                  <button
+                    className="dangerButton settingsButton--danger taskResetButton"
+                    disabled={softwareResetStage !== "idle"}
+                    onClick={requestTaskReset}
+                    type="button"
+                  >
+                    タスクを初期化...
+                  </button>
+                  <button
+                    className="dangerButton settingsButton--danger softwareResetButton"
+                    disabled={softwareResetStage !== "idle"}
+                    onClick={requestSoftwareReset}
+                    type="button"
+                  >
+                    ソフトウェアリセット...
+                  </button>
+                </div>
               </section>
             </div>
             <p className="quietText quietText--small settingsVersion">

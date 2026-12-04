@@ -1751,7 +1751,10 @@
   background: transparent;
 }
 
-.recordsTab:hover .recordsTabFace {
+/* V165 PR 3.8: the face stays drawn while the pointer is on the tab (it used to vanish there, so
+   the slide could not be seen); the hovered chosen tab drops its own background instead. */
+.recordsTab--active:hover,
+.recordsTab--active:focus-visible {
   background: transparent;
 }
 

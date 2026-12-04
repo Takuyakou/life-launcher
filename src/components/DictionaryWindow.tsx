@@ -18,6 +18,7 @@ import {
   announceDictionaryReady,
   setDictionaryMainLocked,
   hideDictionaryWindow,
+  listenForDictionaryHidden,
   listenForDictionaryShown,
 } from "../dictionaryWindow";
 import {
@@ -42,6 +43,7 @@ import { useDictionaryFeatureParity } from "./DictionaryFeatureParity";
 import { DictionaryFeatureParityUi } from "./DictionaryFeatureParityUi";
 import { UiIcon } from "./UiIcon";
 import { AnimatePresence, motion } from "motion/react";
+import { SlidingFace } from "./SlidingFace";
 import { springSnappy } from "../motion";
 import { tip } from "../tooltip/tooltip";
 
@@ -218,6 +220,14 @@ export function DictionaryWindow() {
   const dictionaryWindow = useMemo(() => (isTauri() ? getCurrentWindow() : null), []);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
+  // V165 PR 3.8: the open motion. "resting" = faded while hidden (set after a hide, or when the
+  // page is first drawn in the still-hidden window); the next show turns it into "entering".
+  const [presence, setPresence] = useState<"shown" | "resting" | "entering">(() =>
+    typeof document !== "undefined" && document.visibilityState === "hidden" ? "resting" : "shown",
+  );
+  const enterFromRest = useCallback(() => {
+    setPresence((current) => (current === "resting" ? "entering" : current));
+  }, []);
   const [selectedPageKey, setSelectedPageKey] = useState(OVERLAY_ALL_PAGE_KEY);
   const [focusedPageKey, setFocusedPageKey] = useState(OVERLAY_ALL_PAGE_KEY);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1250,6 +1260,7 @@ export function DictionaryWindow() {
     let disposed = false;
     const unlistenPromise = listenForDictionaryShown(() => {
       dictionaryVisibleRef.current = true;
+      enterFromRest();
       // V163-C4: every time the dictionary comes forward, tell the main window the lock state.
       void setDictionaryMainLocked(focusLockedRef.current);
       // V163-C8: read the config again first, then put the focus back — a re-render between the
@@ -1269,7 +1280,32 @@ export function DictionaryWindow() {
         })
         .catch(() => undefined);
     };
-  }, [dictionaryWindow, refreshConfig, resetSearchAndFocus]);
+  }, [dictionaryWindow, enterFromRest, refreshConfig, resetSearchAndFocus]);
+
+  // V165 PR 3.8: wait faded after a hide; come back in on the show, a focus or the page turning
+  // visible (the last two are only a safety net, so the window can never stay blank).
+  useEffect(() => {
+    let disposed = false;
+    const unlistenHidden = listenForDictionaryHidden(() => setPresence("resting"));
+    const unlistenFocus = dictionaryWindow?.onFocusChanged(({ payload: focused }) => {
+      if (focused) enterFromRest();
+    });
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") enterFromRest();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      for (const pending of [unlistenHidden, unlistenFocus]) {
+        void pending
+          ?.then((unlisten) => {
+            if (disposed) unlisten();
+          })
+          .catch(() => undefined);
+      }
+    };
+  }, [dictionaryWindow, enterFromRest]);
 
   useEffect(() => {
     if (searchQuery || selectedButtons.length === 0 || parity.blocking) return;
@@ -1581,8 +1617,13 @@ export function DictionaryWindow() {
           ? "dictionaryWindowShell dictionaryWindowShell--dragging"
           : "dictionaryWindowShell"
       }
+      data-presence={presence}
       data-tile-size={tileSize}
       data-view-mode={viewMode}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget && event.animationName === "dictionary-window-enter")
+          setPresence("shown");
+      }}
       onDragOver={parity.onDragOver}
       onDrop={parity.onDrop}
     >
@@ -1652,7 +1693,13 @@ export function DictionaryWindow() {
         <div aria-atomic="true" aria-live="polite" className="srOnly">
           {parity.reorderAnnouncement}
         </div>
-        <div aria-label="辞書ページ" className="dictionaryPageTabs app-scrollbar" role="tablist">
+        {/* V165 PR 3.8: layoutScroll so the sliding face stays right when the row is scrolled. */}
+        <motion.div
+          aria-label="辞書ページ"
+          className="dictionaryPageTabs app-scrollbar"
+          layoutScroll
+          role="tablist"
+        >
           {pageTabs.map((tab, index) => {
             const selected = tab.key === effectiveSelectedPageKey;
             const customPage = overlayPages.find(
@@ -1745,6 +1792,12 @@ export function DictionaryWindow() {
                 tabIndex={effectiveFocusedPageKey === tab.key ? 0 : -1}
                 type="button"
               >
+                {selected && (
+                  <SlidingFace
+                    className="dictionaryPageTabFace"
+                    layoutId="dictionary-page-tab-face"
+                  />
+                )}
                 <span {...tip(tab.name, { overflow: true })}>{tab.name}</span>
                 <small>{pageCounts.get(tab.key) ?? 0}</small>
               </button>
@@ -1760,7 +1813,7 @@ export function DictionaryWindow() {
           >
             <UiIcon name="add" size={16} />
           </button>
-        </div>
+        </motion.div>
         <label className="dictionarySearchField">
           <span className="dictionarySearchLabel">辞書を検索</span>
           <input

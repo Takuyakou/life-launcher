@@ -189,6 +189,7 @@ export function DashboardModals(props: Props) {
     requestInstructionWindowPositionReset,
     requestMiniWindowPositionReset,
     requestSoftwareReset,
+    requestTaskReset,
     dropDraft,
     builderBusy,
     builderKind,
@@ -421,6 +422,7 @@ export function DashboardModals(props: Props) {
                   requestInstructionWindowPositionReset,
                   requestMiniWindowPositionReset,
                   requestSoftwareReset,
+                  requestTaskReset,
                 }}
               />
             )}

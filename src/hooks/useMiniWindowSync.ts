@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { MiniTimerCommand } from "../app/dashboardTypes";
 import { emit, listen, type Event as TauriEvent } from "@tauri-apps/api/event";
 import {
+  MINI_DONOW_SNAPSHOT_EVENT,
   MINI_READY_EVENT,
   MINI_RETURN_EVENT,
   MINI_TIMER_COMMAND_EVENT,
@@ -17,11 +18,15 @@ export function useMiniWindowSync(deps: Deps) {
     config,
     finishActiveTimerRef,
     hideMiniWindow,
+    miniDoNowProjectRef,
+    miniDoNowRef,
     miniSnapshot,
     miniSnapshotRef,
     returnToMain,
+    startDoNowProjectRef,
     togglePause,
   } = deps;
+  const lastMiniDoNowRef = useRef("");
 
   useEffect(() => {
     let disposed = false;
@@ -42,6 +47,7 @@ export function useMiniWindowSync(deps: Deps) {
       await register(MINI_READY_EVENT, () => {
         // The ref always holds the newest clock, including the ticks that no longer re-render App.
         void emit(MINI_TIMER_SNAPSHOT_EVENT, miniSnapshotRef.current).catch(() => undefined);
+        void emit(MINI_DONOW_SNAPSHOT_EVENT, miniDoNowRef.current).catch(() => undefined);
       });
       await register<MiniTimerCommand>(MINI_TIMER_COMMAND_EVENT, (event) => {
         if (event.payload.action === "pause") {
@@ -50,6 +56,15 @@ export function useMiniWindowSync(deps: Deps) {
         }
         if (event.payload.action === "finish" && activeTimer) {
           finishActiveTimerRef.current(activeTimer);
+          return;
+        }
+        // V165 PR 3.8: the idle mini's start button. Only for the Project the mini was showing,
+        // only while no timer runs, and through the same start as the Do Now button.
+        if (event.payload.action === "startDoNow" && !activeTimer) {
+          const shown = miniDoNowRef.current;
+          if (shown?.kind !== "ready" || shown.projectId !== event.payload.projectId) return;
+          const project = miniDoNowProjectRef.current;
+          if (project?.id === shown.projectId) startDoNowProjectRef.current(project, "short");
         }
       });
       await register(MINI_RETURN_EVENT, () => {
@@ -70,7 +85,24 @@ export function useMiniWindowSync(deps: Deps) {
       cleanups.forEach((dispose) => dispose());
       cleanups.length = 0;
     };
-  }, [activeTimer, finishActiveTimerRef, miniSnapshotRef, returnToMain, togglePause]);
+  }, [
+    activeTimer,
+    finishActiveTimerRef,
+    miniDoNowProjectRef,
+    miniDoNowRef,
+    miniSnapshotRef,
+    returnToMain,
+    startDoNowProjectRef,
+    togglePause,
+  ]);
+
+  // V165 PR 3.8: the Do Now step is written during render; send it when it changed.
+  useEffect(() => {
+    const next = JSON.stringify(miniDoNowRef.current);
+    if (next === lastMiniDoNowRef.current) return;
+    lastMiniDoNowRef.current = next;
+    void emit(MINI_DONOW_SNAPSHOT_EVENT, miniDoNowRef.current).catch(() => undefined);
+  });
 
   useEffect(() => {
     void emit(MINI_TIMER_SNAPSHOT_EVENT, miniSnapshot).catch(() => undefined);
