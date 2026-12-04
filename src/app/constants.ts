@@ -4,6 +4,8 @@ export const SIDEBAR_DRAG_THRESHOLD_PX = 6;
 export const MINI_WINDOW_LABEL = "life-launcher-mini";
 export const MINI_TIMER_SNAPSHOT_EVENT = "mini-timer-snapshot";
 export const MINI_TIMER_COMMAND_EVENT = "mini-timer-command";
+/** V165 PR 3.8: what the idle mini shows (the Do Now step), sent by the main window. */
+export const MINI_DONOW_SNAPSHOT_EVENT = "mini-do-now-snapshot";
 export const MINI_RETURN_EVENT = "mini-return-requested";
 export const MINI_READY_EVENT = "mini-ready";
 export const MINI_POSITION_STORAGE_KEY = "life-launcher-mini-position";

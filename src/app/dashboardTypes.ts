@@ -545,6 +545,23 @@ export type MiniTimerSnapshot = {
   projectColorId: ProjectColorId | null;
 };
 
-export type MiniTimerCommand = {
-  action: "pause" | "finish";
-};
+/**
+ * V165 PR 3.8: the Do Now step for the idle mini. "hold" = the step was just completed and the
+ * main window is waiting for 「次の一手を見る」; "none" = there is no step to start.
+ */
+export type MiniDoNowSnapshot =
+  | { kind: "none" }
+  | { kind: "hold" }
+  | {
+      kind: "ready";
+      projectId: string;
+      projectName: string;
+      projectColorId: ProjectColorId | null;
+      actionText: string;
+      shortMinutes: number;
+    };
+
+export type MiniTimerCommand =
+  | { action: "pause" | "finish" }
+  /** V165 PR 3.8: the idle mini's start button = the Do Now 「N分で始める」 for this Project. */
+  | { action: "startDoNow"; projectId: string };

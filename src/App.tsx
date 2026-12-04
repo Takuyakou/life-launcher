@@ -142,7 +142,7 @@ import {
   toggleDictionaryWindow,
 } from "./dictionaryWindow";
 import { MINI_TIMER_SNAPSHOT_EVENT, MINI_WINDOW_HEIGHT_PX, MINI_WINDOW_LABEL, MINI_WINDOW_WIDTH_PX, PROJECT_CARD_COMPACT_LIMIT, SOURCE_LIST_COMPACT_LIMIT, SOURCE_LIST_PAGE_SIZE, SOURCE_LIST_PAGINATION_THRESHOLD } from "./app/constants";
-import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogState, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, SHORTCUT_DRAFT_FIELDS, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
+import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogState, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniDoNowSnapshot, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, SHORTCUT_DRAFT_FIELDS, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
 import { buttonGroupName, buttonHasIconCacheSource, createStableId, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, normalizeTimerMinutes, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, uniqueSuggestions, writeCollapsedGroups } from "./app/helpers";
@@ -527,6 +527,12 @@ function DashboardApp() {
   const miniModeOpenRef = useRef(false);
   const miniTransitioningRef = useRef(false);
   const miniSnapshotRef = useRef<MiniTimerSnapshot>(inactiveMiniSnapshot());
+  // V165 PR 3.8: the Do Now step the idle mini shows; written during render, sent by an effect.
+  const miniDoNowRef = useRef<MiniDoNowSnapshot>({ kind: "none" });
+  const miniDoNowProjectRef = useRef<LauncherProject | null>(null);
+  const startDoNowProjectRef = useRef<
+    (project: LauncherProject, timerKind: "short" | "normal" | "measure") => void
+  >(() => {});
   const iconRequestIdsRef = useRef<Map<string, number>>(new Map());
   const iconRefreshGenerationRef = useRef(0);
   const notesSaveTimersRef = useRef<Map<string, number>>(new Map());
@@ -1757,6 +1763,7 @@ function DashboardApp() {
     requestCloseSettings,
     requestInstructionWindowPositionReset,
     requestSoftwareReset,
+    requestTaskReset,
     saveSettingsCenter,
     settingsHaveUnsavedChanges,
     startNumberInputDrag,
@@ -2657,9 +2664,12 @@ function DashboardApp() {
     config,
     finishActiveTimerRef,
     hideMiniWindow,
+    miniDoNowProjectRef,
+    miniDoNowRef,
     miniSnapshot,
     miniSnapshotRef,
     returnToMain,
+    startDoNowProjectRef,
     togglePause,
   });
 
@@ -2836,9 +2846,6 @@ function DashboardApp() {
     };
   }, [config, inboxOpen, loading]);
 
-  const startDoNowProjectRef = useRef<
-    (project: LauncherProject, timerKind: "short" | "normal" | "measure") => void
-  >(() => {});
   const isTimerOnTodayItemRef = useRef<(item: TodayItem, index: number) => boolean>(
     () => false,
   );
@@ -3280,6 +3287,19 @@ function DashboardApp() {
     );
   };
   startDoNowProjectRef.current = startDoNowProject;
+  miniDoNowProjectRef.current = doNowCompletionHold ? null : (doNowSelection?.project ?? null);
+  miniDoNowRef.current = doNowCompletionHold
+    ? { kind: "hold" }
+    : doNowSelection
+      ? {
+          kind: "ready",
+          projectId: doNowSelection.project.id,
+          projectName: doNowSelection.project.name,
+          projectColorId: doNowSelection.project.colorId ?? null,
+          actionText: doNowSelection.project.nextStep?.text ?? "",
+          shortMinutes: doNowShortTimerMinutes,
+        }
+      : { kind: "none" };
   isTimerOnTodayItemRef.current = isTimerOnTodayItem;
 
   const showNextDoNowCandidate = () => {
@@ -3940,6 +3960,7 @@ function DashboardApp() {
         requestInstructionWindowPositionReset={requestInstructionWindowPositionReset}
         requestMiniWindowPositionReset={requestMiniWindowPositionReset}
         requestSoftwareReset={requestSoftwareReset}
+        requestTaskReset={requestTaskReset}
         dropDraft={dropDraft}
         builderBusy={builderBusy}
         builderKind={builderKind}

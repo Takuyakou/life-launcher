@@ -31,6 +31,8 @@ import { instructionPathKey, instructionPathWithin } from "../app/dropTargets";
 import { normalizeTimerMinutes, validateShortcutSettings } from "../app/helpers";
 import {
   SOFTWARE_RESET_TIMER_MESSAGE,
+  TASK_RESET_STORAGE_KEYS,
+  TASK_RESET_TIMER_MESSAGE,
   captureSoftwareResetStorage,
   clearSoftwareResetStorage,
   restoreSoftwareResetStorage,
@@ -802,6 +804,92 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     softwareResetChoiceOpenerRef,
   ]);
 
+  /**
+   * V165 PR 3.8: 「タスクを初期化」. Keeps the sidebar buttons, the dictionary (groups, pages, order),
+   * the settings and the records; empties the Projects (with their next steps and weekly focus),
+   * Today (items and the victory condition), the wishlist and the completion marks. A backup of
+   * the current data is always made first; without a backup folder the user picks one.
+   */
+  const rejectTaskResetForTimer = useCallback(() => {
+    if (!softwareResetIsTimerBlocked()) return false;
+    showToast("warn", TASK_RESET_TIMER_MESSAGE);
+    return true;
+  }, [showToast, softwareResetIsTimerBlocked]);
+
+  const executeTaskReset = useCallback(async (): Promise<boolean> => {
+    if (rejectTaskResetForTimer()) return false;
+    let backupFolder =
+      settingsDraft?.backupFolder.trim() || configRef.current?.settings.backupFolder?.trim() || "";
+    if (!backupFolder) {
+      const selected = await selectBackupFolder();
+      if (!selected) {
+        showToast("warn", "バックアップ保存先を選択してください");
+        return false;
+      }
+      backupFolder = selected;
+    }
+    const before = configRef.current;
+    if (!before) throw new Error("現在の設定を確認できませんでした");
+    if ((before.settings.backupFolder ?? "") !== backupFolder) {
+      const saved = await persistConfig({
+        ...before,
+        settings: { ...before.settings, backupFolder },
+      });
+      if (saved !== "ok") throw new Error("バックアップ保存先を保存できませんでした");
+      setSettingsDraft((draft) => (draft ? { ...draft, backupFolder } : draft));
+    }
+    const backup = await createSoftwareResetBackup();
+    if (!backup?.path) throw new Error("バックアップを作成できませんでした");
+
+    const current = configRef.current;
+    if (!current) throw new Error("現在の設定を確認できませんでした");
+    const saved = await persistConfig(
+      {
+        ...current,
+        projects: [],
+        today: {
+          ...current.today,
+          victory: { text: "", done: false },
+          items: [],
+          candidateExcludedSourceKeys: [],
+          selectionMutationTokens: {},
+        },
+        inbox: [],
+        sourceCompletions: [],
+      },
+      false,
+      { errorToastMessage: "タスクを初期化できませんでした" },
+    );
+    if (saved !== "ok") throw new Error("タスクを初期化できませんでした");
+    TASK_RESET_STORAGE_KEYS.forEach((key) => window.localStorage.removeItem(key));
+    showToast("ok", "タスクを初期化しました。初期化の前のデータはバックアップに保存しました");
+    return true;
+  }, [
+    configRef,
+    persistConfig,
+    rejectTaskResetForTimer,
+    setSettingsDraft,
+    settingsDraft?.backupFolder,
+    showToast,
+  ]);
+
+  const requestTaskReset = useCallback(() => {
+    if (rejectTaskResetForTimer()) return;
+    requestConfirmation({
+      title: "タスクを初期化しますか？",
+      message:
+        "プロジェクト・次の一手・今日の3件・今日の勝利条件・やりたいことを消します。\n" +
+        "サイドバーのボタン・辞書・設定・記録は残ります。\n\n" +
+        "初期化の前に、今のデータをバックアップします。",
+      confirmLabel: "タスクを初期化",
+      processingLabel: "初期化しています…",
+      tone: "danger",
+      initialFocus: "cancel",
+      closeOnBackdrop: true,
+      onConfirm: executeTaskReset,
+    });
+  }, [executeTaskReset, rejectTaskResetForTimer, requestConfirmation]);
+
   const requestClearBackupFolder = () => {
     if (!settingsDraft?.backupFolder) return;
     requestConfirmation({
@@ -1047,6 +1135,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     requestCloseSettings,
     requestInstructionWindowPositionReset,
     requestSoftwareReset,
+    requestTaskReset,
     saveSettingsCenter,
     settingsHaveUnsavedChanges,
     startNumberInputDrag,

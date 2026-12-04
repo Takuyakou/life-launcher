@@ -108,7 +108,8 @@ test("P83-01 Maintenance groups keep immediate and confirmed handlers at narrow 
   ]);
   await expect(instructions.getByRole("button")).toHaveText(["手順書一覧を再読み込み"]);
   await expect(reset).toContainText("Life Launcherを初回起動時の状態へ戻します。");
-  await expect(reset.getByRole("button")).toHaveText("ソフトウェアリセット...");
+  // V165 PR 3.8: 「タスクを初期化」 sits beside the software reset.
+  await expect(reset.getByRole("button")).toHaveText(["タスクを初期化...", "ソフトウェアリセット..."]);
   await expect(reset).toHaveClass(/maintenanceGroup--reset/);
 
   await data.getByRole("button", { name: "今日の活動ログをコピー" }).click();
@@ -172,6 +173,8 @@ test("P83-01 Maintenance controls follow a complete keyboard tab sequence", asyn
     "ミニウィンドウ位置をリセット",
     "手順書ウィンドウ位置をリセット",
     "手順書一覧を再読み込み",
+    // V165 PR 3.8: 「タスクを初期化」 comes first, beside the software reset.
+    "タスクを初期化...",
     "ソフトウェアリセット...",
     "リリースページを開く",
     // V165 PR 2.6: 未変更の 保存 は disabled なので Tab の列から外れ、次は キャンセル。

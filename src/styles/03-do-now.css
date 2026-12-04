@@ -1505,6 +1505,14 @@ body:has([aria-modal="true"]) .toastStack {
   z-index: 33;
   background: var(--overlay-scrim);
   pointer-events: none;
+  /* V165 PR 3.8: the dim behind the dictionary fades in with it. */
+  animation: ui-backdrop-enter 140ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictionaryMainScrim {
+    animation: none;
+  }
 }
 
 /* V163-C4: with 「範囲外クリックで閉じる: オフ」 the scrim also stops the clicks, so the main
