@@ -1811,6 +1811,9 @@ button.mainActionButton:is(
   --main-row-height: 53px;
   --main-band-spacing: 15px;
   --main-card-padding: 17px;
+  --do-now-title-size: 26px;
+  --do-now-button-height: 44px;
+  --do-now-button-font: 15px;
 }
 
 .mainScrollContent[data-main-display-size="xlarge"] {
@@ -1824,6 +1827,9 @@ button.mainActionButton:is(
   --main-row-height: 57px;
   --main-band-spacing: 18px;
   --main-card-padding: 19px;
+  --do-now-title-size: 28px;
+  --do-now-button-height: 46px;
+  --do-now-button-font: 15px;
 }
 
 .mainScrollContent:is([data-main-display-size="large"], [data-main-display-size="xlarge"])

@@ -348,7 +348,7 @@
 /* F9 (P10-14f): the buttons beside each other share one size. */
 .doNowActions .doNowMeasureButton {
   padding: 0 16px;
-  font-size: 15px;
+  font-size: var(--do-now-button-font, 14px);
   font-weight: 700;
 }
 
@@ -374,12 +374,12 @@
 
 .doNowActions .runningPauseButton,
 .doNowActions .runningStopButton {
-  height: 48px;
-  min-height: 48px;
+  height: var(--do-now-button-height, 42px);
+  min-height: var(--do-now-button-height, 42px);
   gap: 8px;
   border-radius: 8px;
   padding: 0 22px 0 18px;
-  font-size: 15px;
+  font-size: var(--do-now-button-font, 14px);
   font-weight: 700;
 }
 
