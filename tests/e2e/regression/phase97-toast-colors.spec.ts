@@ -31,7 +31,7 @@ test("turning autostart off uses a neutral toast and turning it on stays green",
   await prepare(page, fixture);
 
   const toggle = page.getByRole("button", { name: /Windows自動起動/ }).first();
-  await expect(toggle).toHaveAttribute("title", "Windows自動起動: ON");
+  await expect(toggle).toHaveAttribute("data-tooltip", "Windows自動起動: ON");
   await toggle.click();
   await expectNeutral(page, "PC起動時の起動を止めました");
 

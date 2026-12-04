@@ -10,6 +10,7 @@ import { resolveProjectColorId } from "../projectIdentity";
 import { timerRunsTodayItem } from "../timerSource";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 // V163-A2: the Today picker, moved out of App.tsx (same DOM, text and handlers).
 // V164-A3: the two row renderers came in from App.tsx, so the markup is still unchanged.
@@ -118,7 +119,7 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
               {project.name}
             </span>
           )}
-          <strong className="todayPickerSlotTask" title={item.text}>
+          <strong className="todayPickerSlotTask" {...tip(item.text, { overflow: true })}>
             {item.text}
           </strong>
         </div>
@@ -128,7 +129,7 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
           disabled={todayPickerSaving || pickerItemRunning}
           onClick={() => rows.removeTodayPickerDraftItem(index)}
           onPointerDown={(event) => event.stopPropagation()}
-          title={pickerItemRunning ? "タイマーを停止してから外してください" : undefined}
+          {...tip(pickerItemRunning ? "タイマーを停止してから外してください" : undefined)}
           type="button"
         >
           <UiIcon name="close" size={16} />
@@ -153,7 +154,7 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
             <span aria-hidden="true" className="todayPickerDot" />
             {project?.name ?? "未分類"}
           </span>
-          <strong className="todayPickerTask" title={candidate.text}>
+          <strong className="todayPickerTask" {...tip(candidate.text, { overflow: true })}>
             {candidate.text}
           </strong>
         </div>
@@ -164,11 +165,9 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
             className="todayPickerAddButton"
             disabled={todayPickerSaving || todayPickerDraftItems.length >= TODAY_ITEM_LIMIT}
             onClick={() => void rows.chooseTodayCandidate(candidate)}
-            title={
-              todayPickerDraftItems.length >= TODAY_ITEM_LIMIT
+            {...tip(todayPickerDraftItems.length >= TODAY_ITEM_LIMIT
                 ? "今日の3件は3件埋まっています"
-                : undefined
-            }
+                : undefined)}
             type="button"
           >
             ＋ 今日へ
@@ -200,7 +199,7 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
             className="iconButton"
             disabled={todayPickerSaving}
             onClick={requestCloseTodayPicker}
-            title="閉じる"
+            {...tip("閉じる")}
             type="button"
           >
             <UiIcon name="close" size={16} />

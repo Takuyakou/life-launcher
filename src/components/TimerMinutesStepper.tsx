@@ -1,4 +1,5 @@
 import type { PointerEvent } from "react";
+import { tip } from "../tooltip/tooltip";
 
 type TimerMinutesStepperProps = {
   /** Used in the accessible names: 「{label}タイマーを{step}分減らす」「{label}タイマー分数」. */
@@ -61,7 +62,7 @@ export function TimerMinutesStepper({
         onPointerDown={(event) => onDragStart(event, Number.parseInt(value, 10) || fallback)}
         onPointerMove={onDragMove}
         onPointerUp={onDragEnd}
-        title="上下にドラッグして分数を調整"
+        {...tip("上下にドラッグして分数を調整")}
       >
         <input autoComplete="off"
           aria-label={`${label}タイマー分数`}

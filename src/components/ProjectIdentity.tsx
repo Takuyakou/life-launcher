@@ -1,5 +1,6 @@
 import type { ProjectColorId } from "../types";
 import { resolveProjectColorId } from "../projectIdentity";
+import { tip } from "../tooltip/tooltip";
 
 type ProjectIdentityProps = {
   projectId: string;
@@ -19,10 +20,11 @@ export function ProjectIdentity({
     <span
       className={compact ? "projectIdentity projectIdentity--compact" : "projectIdentity"}
       data-project-color={resolvedColor}
-      title={`プロジェクト: ${name}`}
     >
       <span aria-hidden="true" className="projectIdentityDot" />
-      <span className="projectIdentityName">{name}</span>
+      <span className="projectIdentityName" {...tip(name, { overflow: true })}>
+        {name}
+      </span>
     </span>
   );
 }

@@ -4,6 +4,7 @@ import { springSnappy } from "../motion";
 import { timerClockText, timerPercent, useTimerNow } from "../app/timerClockStore";
 import type { ActiveTimer } from "../app/dashboardTypes";
 import { UiIcon } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 
 export type TimerPanelVariant = "sidebar" | "mini";
 export type TimerPanelState = "waiting" | "running" | "paused" | "complete";
@@ -158,7 +159,7 @@ export function TimerPanel({
                   aria-label="タイマーを大きく表示"
                   className="miniIconButton miniIconButton--expand"
                   onClick={onExpand}
-                  title="タイマーを大きく表示"
+                  {...tip("タイマーを大きく表示")}
                   type="button"
                 >
                   <UiIcon name="maximize" size={16} />
@@ -186,7 +187,7 @@ export function TimerPanel({
                 onPointerDown={onClockPointerDown}
                 onPointerMove={onClockPointerMove}
                 onPointerUp={onClockPointerUp}
-                title={clockAdjustable ? "上下にドラッグして分数を変更" : undefined}
+                {...tip(clockAdjustable ? "上下にドラッグして分数を変更" : undefined)}
               >
                 {clockAdjustable ? (
                   <span aria-hidden="true">
@@ -199,7 +200,7 @@ export function TimerPanel({
               <span className={`${stateClass} visuallyHidden`}>{status}</span>
             </div>
             <div className="miniRow miniRow--bottom">
-              <strong className="timerActionText" title={actionText ?? label}>
+              <strong className="timerActionText" {...tip(actionText ?? label, { overflow: true })}>
                 {actionText ?? label}
               </strong>
               <div className="timerControls">
@@ -207,7 +208,7 @@ export function TimerPanel({
                   aria-label={paused ? "再開" : "一時停止"}
                   className="miniIconButton"
                   onClick={onPause}
-                  title={paused ? "再開" : "一時停止"}
+                  {...tip(paused ? "再開" : "一時停止")}
                   type="button"
                 >
                   <UiIcon name={paused ? "play" : "pause"} size={16} />
@@ -216,7 +217,7 @@ export function TimerPanel({
                   aria-label="終了"
                   className="miniIconButton miniIconButton--finish"
                   onClick={onFinish}
-                  title="終了"
+                  {...tip("終了")}
                   type="button"
                 >
                   <UiIcon name="stop" size={16} />
@@ -227,7 +228,7 @@ export function TimerPanel({
                     className="miniIconButton"
                     onClick={onExpand}
                     ref={expandButtonRef}
-                    title="タイマーを大きく表示"
+                    {...tip("タイマーを大きく表示")}
                     type="button"
                   >
                     <UiIcon name="maximize" size={16} />
@@ -270,7 +271,7 @@ export function TimerPanel({
                 className="timerExpandButton"
                 onClick={onExpand}
                 ref={expandButtonRef}
-                title="タイマーを大きく表示"
+                {...tip("タイマーを大きく表示")}
                 type="button"
               >
                 <UiIcon name="maximize" size={16} />
@@ -281,7 +282,7 @@ export function TimerPanel({
                 className="timerExpandButton"
                 disabled={miniDisabled}
                 onClick={onMini}
-                title="ミニタイマーにする"
+                {...tip("ミニタイマーにする")}
                 type="button"
               >
                 <UiIcon name="miniMode" size={16} />
@@ -297,7 +298,7 @@ export function TimerPanel({
                 className="timerExpandButton"
                 onClick={onExpand}
                 ref={expandButtonRef}
-                title="タイマーを大きく表示"
+                {...tip("タイマーを大きく表示")}
                 type="button"
               >
                 <UiIcon name="maximize" size={16} />
@@ -307,7 +308,7 @@ export function TimerPanel({
         )}
         {identity}
         {!idleMini && (actionText ?? (identity ? undefined : label)) !== undefined && (
-          <strong className="timerActionText" title={actionText ?? label}>
+          <strong className="timerActionText" {...tip(actionText ?? label, { overflow: true })}>
             {actionText ?? label}
           </strong>
         )}
@@ -343,13 +344,11 @@ export function TimerPanel({
           onPointerUp={clockEditing ? undefined : onClockPointerUp}
           role={clockAdjustable && !clockEditing ? "button" : undefined}
           tabIndex={clockAdjustable && !clockEditing ? 0 : undefined}
-          title={
-            clockAdjustable && !clockEditing
+          {...tip(clockAdjustable && !clockEditing
               ? "上下にドラッグして分数を変更。クリックで入力"
               : clockAdjustable
                 ? "分数を入力して Enter で決定"
-                : undefined
-          }
+                : undefined)}
         >
           {clockEditing && clockEditContent ? (
             clockEditContent

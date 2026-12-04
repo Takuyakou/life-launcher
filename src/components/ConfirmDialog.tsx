@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 export type ConfirmDialogTone = "normal" | "positive" | "warning" | "danger";
 
@@ -182,7 +183,7 @@ export function ConfirmDialog({
           <h2 id={titleId}>{title}</h2>
           <button
             aria-label="確認を閉じる"
-            title="閉じる"
+            {...tip("閉じる")}
             className="confirmDialogClose"
             disabled={processing}
             onClick={onCancel}

@@ -86,7 +86,7 @@ test("Dictionary button edit keeps its footer visible and matches the Drop Regis
 test("Dictionary settings opens from the icon and titlebar context menu", async ({ page }) => {
   await prepare(page, "dictionary");
   const settings = page.getByRole("button", { name: "辞書の設定" });
-  await expect(settings).toHaveAttribute("title", "辞書の設定");
+  await expect(settings).toHaveAttribute("data-tooltip", "辞書の設定");
   await settings.click();
   const dialog = page.getByRole("dialog", { name: "辞書の設定" });
   await expect(dialog).toBeVisible();

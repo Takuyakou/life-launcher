@@ -2139,3 +2139,80 @@ select option:checked::after {
     transition: none;
   }
 }
+
+/* v1.6.5 PR 3.6: アプリのツールチップ(Windows 標準の title の代わり。src/tooltip/)。
+   右クリックメニュー・選ぶ欄と同じ地(--menu-surface)と枠(--line)。矢印は付けない。 */
+.appTooltip {
+  position: fixed;
+  z-index: 200;
+  max-width: 320px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 9px;
+  background: var(--menu-surface);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  user-select: none;
+  visibility: hidden;
+}
+
+.appTooltip--shown {
+  visibility: visible;
+  animation: appTooltipIn 120ms ease-out;
+}
+
+.appTooltip--shown[data-placement="above"] {
+  animation-name: appTooltipInAbove;
+}
+
+.appTooltip--quick {
+  animation: none;
+}
+
+.appTooltipText {
+  min-width: 0;
+}
+
+.appTooltipKey {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+@keyframes appTooltipIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes appTooltipInAbove {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appTooltip--shown,
+  .appTooltip--shown[data-placement="above"] {
+    animation: none;
+  }
+}

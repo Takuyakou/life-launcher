@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { UiIcon } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 
 type WindowControlsProps = {
   variant?: "dashboard" | "instruction";
@@ -131,7 +132,7 @@ export function WindowControls({
           aria-label="最小化"
           className="windowControlButton"
           onClick={minimize}
-          title="最小化"
+          {...tip("最小化")}
           type="button"
         >
           <UiIcon name="windowMinimize" size={12} />
@@ -140,7 +141,7 @@ export function WindowControls({
           aria-label={maximized ? "元に戻す" : "最大化"}
           className="windowControlButton"
           onClick={toggleMaximize}
-          title={maximized ? "元に戻す" : "最大化"}
+          {...tip(maximized ? "元に戻す" : "最大化")}
           type="button"
         >
           <UiIcon name={maximized ? "windowRestore" : "windowMaximize"} size={12} />
@@ -149,7 +150,7 @@ export function WindowControls({
           aria-label="閉じる"
           className="windowControlButton windowControlButton--close"
           onClick={close}
-          title="閉じる"
+          {...tip("閉じる")}
           type="button"
         >
           <UiIcon name="windowClose" size={12} />

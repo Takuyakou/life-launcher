@@ -134,7 +134,8 @@ test("P9-02 a long action text is clamped to two lines with the full text in tit
     .click();
 
   const sidebarText = page.locator(".timerDock .timerActionText");
-  await expect(sidebarText).toHaveAttribute("title", LONG_TEXT);
+  await expect(sidebarText).toHaveAttribute("data-tooltip", LONG_TEXT);
+  await expect(sidebarText).toHaveAttribute("data-tooltip-overflow", "");
   await expect(sidebarText).toHaveCSS("-webkit-line-clamp", "2");
   const sidebar = await sidebarText.evaluate((element) => ({
     clamped: element.scrollHeight > element.clientHeight,
@@ -144,7 +145,8 @@ test("P9-02 a long action text is clamped to two lines with the full text in tit
 
   await page.getByRole("button", { name: "タイマーを大きく表示" }).click();
   const task = page.locator(".expandedTimerTask");
-  await expect(task).toHaveAttribute("title", LONG_TEXT);
+  await expect(task).toHaveAttribute("data-tooltip", LONG_TEXT);
+  await expect(task).toHaveAttribute("data-tooltip-overflow", "");
   await expect(task).toHaveCSS("-webkit-line-clamp", "2");
   const box = await task.boundingBox();
   const clock = await page.locator(".expandedTimerClock").boundingBox();
@@ -172,7 +174,8 @@ test("P9-02 mini keeps a long action text on one line without overlapping anythi
   }, LONG_TEXT);
 
   const action = page.locator(".timerPanel--mini .timerActionText");
-  await expect(action).toHaveAttribute("title", LONG_TEXT);
+  await expect(action).toHaveAttribute("data-tooltip", LONG_TEXT);
+  await expect(action).toHaveAttribute("data-tooltip-overflow", "");
   await expect(action).toHaveCSS("text-overflow", "ellipsis");
   expect(await action.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
 

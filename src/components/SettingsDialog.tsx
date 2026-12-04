@@ -18,6 +18,7 @@ import { ProjectIdentity } from "./ProjectIdentity";
 import { SlidingFace } from "./SlidingFace";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 // V163-A1: the Settings dialog, moved out of App.tsx. The inside is the same DOM, text and handlers.
 
@@ -163,7 +164,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
             aria-label="設定を閉じる"
             className="iconButton"
             onClick={requestCloseSettings}
-            title="閉じる"
+            {...tip("閉じる")}
             type="button"
           >
             <UiIcon name="close" size={16} />
@@ -243,7 +244,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 }
                 onPointerMove={updateNumberInputDrag}
                 onPointerUp={finishNumberInputDrag}
-                title="上下にドラッグして分数を調整"
+                {...tip("上下にドラッグして分数を調整")}
               >
                 <span>短時間タイマー分数</span>
                 <span className="numberDragInput">
@@ -279,7 +280,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 }
                 onPointerMove={updateNumberInputDrag}
                 onPointerUp={finishNumberInputDrag}
-                title="上下にドラッグして分数を調整"
+                {...tip("上下にドラッグして分数を調整")}
               >
                 <span>通常タイマー分数</span>
                 <span className="numberDragInput">
@@ -316,7 +317,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 }
                 onPointerMove={updateNumberInputDrag}
                 onPointerUp={finishNumberInputDrag}
-                title="上下にドラッグして分数を調整"
+                {...tip("上下にドラッグして分数を調整")}
               >
                 <span>延長タイマー分数</span>
                 <span className="numberDragInput">
@@ -352,7 +353,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 }
                 onPointerMove={updateNumberInputDrag}
                 onPointerUp={finishNumberInputDrag}
-                title="上下にドラッグして時刻を調整"
+                {...tip("上下にドラッグして時刻を調整")}
               >
                 <span>日付切替時刻</span>
                 <span className="numberDragInput">
@@ -561,7 +562,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                         className="shortcutCaptureClear"
                         disabled={!value || recording}
                         onClick={() => setSettingsDraft({ ...settingsDraft, [field]: "" })}
-                        title="ショートカットを解除"
+                        {...tip("ショートカットを解除")}
                         type="button"
                       >
                         <UiIcon name="close" size={16} />
@@ -594,7 +595,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 <div className="instructionFolderSettingsList">
                   {settingsDraft.instructionFolders.map((folder) => (
                     <div className="instructionFolderSettingsRow" key={folder}>
-                      <span title={folder}>{folder}</span>
+                      <span {...tip(folder, { overflow: true })}>{folder}</span>
                       <button
                         className="dangerButton settingsButton--danger"
                         disabled={instructionSettingsBusy}
@@ -702,7 +703,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     className="secondaryButton settingsButton--neutral"
                     disabled={dailyActivityCopying}
                     onClick={() => void copyTodayActivityLog()}
-                    title="今日のセッションとできたことをクリップボードへコピー"
+                    {...tip("今日のセッションとできたことをクリップボードへコピー")}
                     type="button"
                   >
                     {dailyActivityCopying ? "コピー中" : "今日の活動ログをコピー"}
@@ -803,7 +804,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                       showToast("error", "リリースページを開けませんでした");
                     });
                 }}
-                title="https://github.com/Takuyakou/life-launcher/releases"
+                {...tip("https://github.com/Takuyakou/life-launcher/releases")}
                 type="button"
               >
                 リリースページを開く

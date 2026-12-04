@@ -8,6 +8,7 @@ import type { AppConfig, LauncherButton, LauncherProject } from "../types";
 import { formatSessionRange } from "../app/helpers";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 import { ProjectIdentity } from "./ProjectIdentity";
+import { tip } from "../tooltip/tooltip";
 
 // V164-A1: the 「一手進みました」 dialog, moved out of App.tsx (same DOM, text and handlers).
 
@@ -173,7 +174,7 @@ export function CompletionNextStepDialog({
               projectId={followupProject.id}
             />
           )}
-          <strong title={completionFollowup.text}>{completionFollowup.text}</strong>
+          <strong {...tip(completionFollowup.text, { overflow: true })}>{completionFollowup.text}</strong>
           {completionFollowup.minutes ? (
             <span className="completionDoneMinutes">
               {formatSessionRange(completionFollowup) ??

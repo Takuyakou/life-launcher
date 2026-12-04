@@ -13,6 +13,7 @@ import {
 import { UiIcon } from "./UiIcon";
 import { GroupModeField } from "./GroupModeField";
 import { ExitPresence } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 const DIALOG_FOCUSABLE =
   "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
@@ -435,7 +436,7 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                       aria-label="ボタン編集を閉じる"
                       className="iconButton"
                       onClick={requestCloseButtonEdit}
-                      title="閉じる"
+                      {...tip("閉じる")}
                       type="button"
                     >
                       <UiIcon name="close" size={16} />

@@ -25,6 +25,7 @@ import { ProjectIdentity } from "./ProjectIdentity";
 import { ShortcutBadge } from "./ShortcutBadge";
 import { TimerPanel } from "./TimerPanel";
 import { UiIcon } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 
 // V164-A2: the sidebar (quick launch buttons, drag shadow and TimerPanel), moved out of App.tsx
 // (same DOM, text and handlers).
@@ -297,11 +298,10 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
                 onPointerDown={(event) => startSidebarGroupPointerDrag(event, group.name)}
                 onPointerMove={updateSidebarGroupPointerDrag}
                 onPointerUp={(event) => finishSidebarGroupPointerDrag(event, group.name)}
-                title={group.name}
                 type="button"
               >
                 <UiIcon name={collapsed ? "chevronRight" : "chevronDown"} size={16} />
-                <strong>{group.name}</strong>
+                <strong {...tip(group.name, { overflow: true })}>{group.name}</strong>
                 <small>{group.buttons.length}</small>
               </button>
               {/* V165 PR 2.6: a sibling of the heading, never a button inside it. The heading keeps
@@ -318,7 +318,7 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
                   event.stopPropagation();
                 }}
                 onPointerDown={(event) => event.stopPropagation()}
-                title={`${group.name}にボタンを追加`}
+                {...tip(`${group.name}にボタンを追加`)}
                 type="button"
               >
                 <UiIcon name="add" size={12} />
@@ -388,7 +388,6 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
                       }
                       onPointerMove={updateSidebarPointerDrag}
                       onPointerUp={(event) => finishSidebarPointerDrag(event, button)}
-                      title={button.label}
                       type="button"
                     >
                       {pendingActionId === button.id ? (
@@ -398,7 +397,7 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
                       ) : (
                         renderSidebarButtonIcon(button)
                       )}
-                      <span>{button.label}</span>
+                      <span {...tip(button.label, { overflow: true })}>{button.label}</span>
                     </button>
                     </motion.div>
                   ))}

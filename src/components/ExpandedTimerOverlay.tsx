@@ -3,6 +3,7 @@ import { timerClockText, timerPercent, useTimerNow } from "../app/timerClockStor
 import type { ActiveTimer } from "../app/dashboardTypes";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 type ExpandedTimerOverlayProps = {
   /** Only a fallback: while a timer runs the overlay draws the live clock itself. */
@@ -128,7 +129,7 @@ export function ExpandedTimerOverlay({
                 aria-label="ミニタイマーにする"
                 className="expandedTimerMiniButton"
                 onClick={onMini}
-                title="ミニタイマーにする"
+                {...tip("ミニタイマーにする")}
                 type="button"
               >
                 <UiIcon name="miniMode" size={16} />
@@ -140,7 +141,7 @@ export function ExpandedTimerOverlay({
               className="expandedTimerClose"
               onClick={onClose}
               ref={closeRef}
-              title="メイン画面に戻る（タイマーは続きます）"
+              {...tip("メイン画面に戻る（タイマーは続きます）")}
               type="button"
             >
               <UiIcon name="collapse" size={16} />
@@ -150,7 +151,7 @@ export function ExpandedTimerOverlay({
         </header>
         <div className="expandedTimerBody">
           <div className="expandedTimerIdentity">{identity}</div>
-          <p className="expandedTimerTask" title={label}>{label}</p>
+          <p className="expandedTimerTask" {...tip(label, { overflow: true })}>{label}</p>
 
           <strong className={paused || complete ? "expandedTimerClock expandedTimerClock--paused" : "expandedTimerClock"}>
             {liveClock}

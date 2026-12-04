@@ -317,7 +317,7 @@ test("P9-04 an item running from Do Now cannot be removed by button, menu or dra
   const row = firstRow(page);
   const remove = row.locator(".todayRemoveButton");
   await expect(remove).toBeDisabled();
-  await expect(remove).toHaveAttribute("title", "タイマーを停止してから外してください");
+  await expect(remove).toHaveAttribute("data-tooltip", "タイマーを停止してから外してください");
   await row.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "今日の3件から外す" })).toBeDisabled();
   await page.keyboard.press("Escape");

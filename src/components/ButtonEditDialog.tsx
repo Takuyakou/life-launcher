@@ -7,6 +7,7 @@ import { DEFAULT_BUTTON_GROUP } from "../constants";
 import { GroupModeField } from "./GroupModeField";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 // V163-A3: the Button edit dialog, moved out of App.tsx (same DOM, text and handlers).
 
@@ -61,7 +62,7 @@ export function ButtonEditDialog(props: ButtonEditDialogProps) {
             aria-label="ボタン編集を閉じる"
             className="iconButton"
             onClick={requestCloseButtonEdit}
-            title="閉じる"
+            {...tip("閉じる")}
             type="button"
           >
             <UiIcon name="close" size={16} />
@@ -276,7 +277,7 @@ export function ButtonEditDialog(props: ButtonEditDialogProps) {
                             className="iconButton"
                             disabled={index === 0}
                             onClick={() => moveButtonAction(action.draftId, -1)}
-                            title="上へ"
+                            {...tip("上へ")}
                             type="button"
                           >
                             ↑
@@ -286,7 +287,7 @@ export function ButtonEditDialog(props: ButtonEditDialogProps) {
                             className="iconButton"
                             disabled={index === buttonEditDraft.actions.length - 1}
                             onClick={() => moveButtonAction(action.draftId, 1)}
-                            title="下へ"
+                            {...tip("下へ")}
                             type="button"
                           >
                             ↓
@@ -304,7 +305,7 @@ export function ButtonEditDialog(props: ButtonEditDialogProps) {
                             ),
                           })
                         }
-                        title="削除"
+                        {...tip("削除")}
                         type="button"
                       >
                         <UiIcon name="close" size={16} />

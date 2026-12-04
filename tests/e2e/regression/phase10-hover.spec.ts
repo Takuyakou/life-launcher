@@ -101,7 +101,8 @@ test("G9 the top search reads 検索 and keeps its full name for assistive tech"
   await prepare(page);
   const button = page.locator(".topSearchButton");
   await expect(button).toHaveAccessibleName("一手・ボタン・手順書を検索(Ctrl+F)");
-  await expect(button).toHaveAttribute("title", "一手・ボタン・手順書を検索(Ctrl+F)");
+  // v1.6.5 PR 3.6: Ctrl+F is on the button, so the tooltip only adds what is searched.
+  await expect(button).toHaveAttribute("data-tooltip", "一手・ボタン・手順書を検索");
   await expect(button.locator(".topSearchLabel")).toHaveText("検索");
   await button.click();
   await expect(page.locator(".searchPaletteInput")).toBeVisible();

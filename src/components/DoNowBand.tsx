@@ -14,6 +14,7 @@ import type { NextStepEditorOptions } from "./CompletionNextStepDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { MeasureElapsedClock } from "./TimerLiveParts";
 import { UiIcon } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 
 // V164-A2: the 「今やる一手」 band, moved out of App.tsx (same DOM, text and handlers).
 
@@ -207,15 +208,17 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
           )}
           <span className="doNowReason">{doNowReason}</span>
         </div>
-        <strong title={doNowSelection.project.nextStep?.text}>
+        <strong>
           {doNowSelection.project.nextStep?.text}
         </strong>
         {(() => {
           const resumeNote = doNowSelection.project.nextStep?.resumeNote?.trim();
           return resumeNote ? (
-            <p className="doNowResume" title={resumeNote}>
+            <p className="doNowResume">
               <span className="doNowResumeLabel">次はここから</span>
-              <span className="doNowResumeText">{resumeNote}</span>
+              <span className="doNowResumeText" {...tip(resumeNote, { overflow: true })}>
+                {resumeNote}
+              </span>
             </p>
           ) : null;
         })()}
@@ -235,7 +238,7 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
           return (
             <div className="doNowMeta">
               {trigger ? (
-                <span className="doNowMetaItem doNowTrigger" title={trigger}>
+                <span className="doNowMetaItem doNowTrigger" {...tip(trigger, { overflow: true })}>
                   <UiIcon name="clock" size={16} />
                   {trigger}
                 </span>
@@ -256,11 +259,9 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
                         : "doNowOpenChip"
                     }
                     key={button.id}
-                    title={
-                      missing
+                    {...tip(missing
                         ? "見つかりません。次の一手の編集で選び直してください"
-                        : undefined
-                    }
+                        : undefined)}
                   >
                     <UiIcon name={missing ? "alert" : "external"} size={12} />
                     {button.label}
@@ -293,11 +294,9 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
                       ? `${instructionName || "手順書"}、${doNowBookPage}ページから`
                       : undefined
                   }
-                  title={
-                    instructionMissing
+                  {...tip(instructionMissing
                       ? "見つかりません。次の一手の編集で選び直してください"
-                      : undefined
-                  }
+                      : undefined)}
                   type="button"
                 >
                   <UiIcon name={instructionMissing ? "alert" : "book"} size={12} />
@@ -374,7 +373,7 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
                 aria-label="時間を決めずに計測"
                 className="doNowMeasureButton"
                 onClick={() => startDoNowProject(doNowSelection.project, "measure")}
-                title="時間を決めずに計測"
+                {...tip("時間を決めずに計測")}
                 type="button"
               >
                 <UiIcon name="clock" size={16} />

@@ -5,6 +5,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/noto-sans-jp";
 import App from "./App";
 import { installSelectPickerKeyGuard } from "./selectPickerKeyGuard";
+import { TooltipLayer } from "./tooltip/TooltipLayer";
 import "./styles.css";
 
 // React やアプリのキー処理より先に付ける(window の capture の最初)。
@@ -14,6 +15,8 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <MotionConfig reducedMotion="user">
       <App />
+      {/* v1.6.5 PR 3.6: the app's own tooltip, one per window (src/tooltip/). */}
+      <TooltipLayer />
     </MotionConfig>
   </React.StrictMode>,
 );

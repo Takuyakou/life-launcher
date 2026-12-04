@@ -186,8 +186,8 @@ test("P72-03 long-duration Today actions remain readable, separate and operable"
   const card = page.locator(".todayRow").first();
   const short = card.getByRole("button", { name: "短時間タイマー120分で開始" });
   const normal = card.getByRole("button", { name: "通常タイマー240分で開始" });
-  await expect(short).toHaveAttribute("title", "短時間タイマー: 120分");
-  await expect(normal).toHaveAttribute("title", "通常タイマー: 240分");
+  await expect(short).toHaveAttribute("data-tooltip", "短時間タイマー: 120分");
+  await expect(normal).toHaveAttribute("data-tooltip", "通常タイマー: 240分");
   await expect(short.locator(".nextStepStartDuration")).toHaveText("120分");
   await expect(normal.locator(".nextStepStartDuration")).toHaveText("240分");
   const shortBox = (await short.boundingBox())!;

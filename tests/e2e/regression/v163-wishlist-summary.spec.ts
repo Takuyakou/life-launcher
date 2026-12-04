@@ -56,7 +56,7 @@ const rowState = (page: Page) =>
       ownWidth: Math.round(ownWidth),
       available: Math.round(element.clientWidth),
       maskImage: getComputedStyle(element).maskImage,
-      title: element.getAttribute("title"),
+      title: element.getAttribute("data-tooltip"),
     };
   });
 

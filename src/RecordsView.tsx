@@ -14,6 +14,7 @@ import type {
   SessionSummaryResponse,
   WeeklyReviewResponse,
 } from "./types";
+import { tip } from "./tooltip/tooltip";
 
 type RecordsTab = "review" | "planning" | "all";
 type RecordsDateScope = "today" | "week" | "all";
@@ -200,7 +201,7 @@ export function RecordsView({
                           {sessions.length ? sessions.map((session) => (
                             <div className="recordsActionHistoryRow" key={session.rowKey}>
                               <time>{session.date}</time>
-                              <span title={actionSnapshot(session)}>{actionSnapshot(session)}</span>
+                              <span {...tip(actionSnapshot(session), { overflow: true })}>{actionSnapshot(session)}</span>
                               <strong>{session.minutes}分</strong>
                             </div>
                           )) : <p className="quietText quietText--small">該当する実行記録はありません。</p>}
@@ -248,7 +249,7 @@ export function RecordsView({
                           {pageSessions.length ? pageSessions.map((session) => (
                             <div className="recordsActionHistoryRow" key={session.rowKey}>
                               <time>{session.date}</time>
-                              <span title={actionSnapshot(session)}>{actionSnapshot(session)}</span>
+                              <span {...tip(actionSnapshot(session), { overflow: true })}>{actionSnapshot(session)}</span>
                               <strong>{session.minutes}分</strong>
                             </div>
                           )) : <p className="quietText quietText--small">該当する実行記録はありません。</p>}
@@ -364,7 +365,7 @@ export function RecordsView({
                     {session.projectId ? (
                       <ProjectIdentity colorId={config.projects.find((item) => item.id === session.projectId)?.colorId} compact name={session.label} projectId={session.projectId} />
                     ) : <strong>{session.label}</strong>}
-                    <span className="recordsCompactAction" title={actionSnapshot(session)}>{actionSnapshot(session)}</span>
+                    <span className="recordsCompactAction" {...tip(actionSnapshot(session), { overflow: true })}>{actionSnapshot(session)}</span>
                     <strong>{session.minutes}分</strong>
                     <button aria-label={`${session.date} ${session.label}の操作`} className="sourceRowMenu recordsSessionMenuButton" onClick={(event) => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); onOpenSessionMenu(session, rect.left, rect.bottom, event.currentTarget); }} onPointerDown={(event) => event.stopPropagation()} type="button">⋯</button>
                   </article>

@@ -87,7 +87,7 @@ test("follow-up: the waiting clock opens the minute input, and a drag only confi
   const clock = page.locator(".timerDock .timerClock");
   const input = page.getByRole("spinbutton", { name: "通常タイマーの分数" });
   await expect(clock).toHaveText("25分");
-  await expect(clock).toHaveAttribute("title", "上下にドラッグして分数を変更。クリックで入力");
+  await expect(clock).toHaveAttribute("data-tooltip", "上下にドラッグして分数を変更。クリックで入力");
   await expect(clock).toHaveCSS("cursor", "ns-resize");
   await expect(clock).toHaveCSS("user-select", "none");
   // V165 PR 2.6: the input is not always on screen any more; the big value is the display.
@@ -138,7 +138,7 @@ test("follow-up: the waiting clock opens the minute input, and a drag only confi
     .click();
   await expect(page.locator(".timerDock .timerClock")).toHaveText(/^39:/);
   await expect(clock).not.toHaveClass(/timerClock--adjustable/);
-  await expect(clock).not.toHaveAttribute("title");
+  await expect(clock).not.toHaveAttribute("data-tooltip");
   await page.locator(".timerDock").getByRole("button", { name: "一時停止" }).click();
   await expect(clock).toHaveClass(/timerClock--paused/);
   await expect(clock).not.toHaveClass(/timerClock--adjustable/);

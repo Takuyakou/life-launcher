@@ -91,7 +91,10 @@ test("Main shortcut badge sits beside the app name and follows its configured va
     );
     await expect(badge).toHaveCSS(property, expected);
   }
-  await expect(badge).toHaveAttribute("title", /Life Launcherを表示\/隠す: Ctrl\+Alt\+Space/);
+  await expect(badge).toHaveAttribute("aria-label", /Life Launcherを表示\/隠す: Ctrl\+Alt\+Space/);
+  // v1.6.5 PR 3.6: the badge stands alone, so its tooltip says what the key does, with the key.
+  await expect(badge).toHaveAttribute("data-tooltip", "Life Launcherを表示/隠す");
+  await expect(badge).toHaveAttribute("data-tooltip-key", "Ctrl+Alt+Space");
   const brand = page.locator(".topBrand");
   const [brandBox, badgeBox] = await Promise.all([brand.boundingBox(), badge.boundingBox()]);
   expect(brandBox).not.toBeNull();

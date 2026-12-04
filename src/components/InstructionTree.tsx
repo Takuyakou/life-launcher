@@ -27,6 +27,7 @@ import { SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../sourceEdit
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ContextMenu } from "./ContextMenu";
 import { UiIcon, type UiIconName } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 
 const EXPANDED_FOLDERS_KEY = "life-launcher-instruction-expanded-folders";
 const MAX_SAVED_EXPANDED_FOLDERS = 500;
@@ -1196,7 +1197,7 @@ export function InstructionTree({
             } as CSSProperties
           }
           tabIndex={activePath && pathKey(activePath) === key ? 0 : -1}
-          title={node.error ?? node.path}
+          {...tip(node.error ?? node.path)}
         >
           {expandable ? (
             <button
@@ -1363,7 +1364,7 @@ export function InstructionTree({
           className="instructionTreeLoad"
           disabled={treeLoading || registeringRoot || roots.length >= 5}
           onClick={() => void registerInstructionFolder()}
-          title={roots.length >= 5 ? "手順書フォルダは最大5件です" : "フォルダを読み込む"}
+          {...tip(roots.length >= 5 ? "手順書フォルダは最大5件です" : undefined)}
           type="button"
         >
           <UiIcon name="folder" size={16} />
@@ -1374,7 +1375,7 @@ export function InstructionTree({
           className="instructionTreeRefresh"
           disabled={treeLoading}
           onClick={() => void refreshTree()}
-          title="一覧を再読み込み"
+          {...tip("一覧を再読み込み")}
           type="button"
         >
           <UiIcon name="refresh" size={16} />
@@ -1411,7 +1412,6 @@ export function InstructionTree({
                     onClick={() => openSearchResult(entry)}
                     onMouseEnter={() => setSearchIndex(index)}
                     role="option"
-                    title={entry.path}
                     type="button"
                   >
                     <span className="instructionSearchResultName">
@@ -1467,7 +1467,7 @@ export function InstructionTree({
           <span>{operationStatus}</span>
           <button
             aria-label="通知を閉じる"
-            title="閉じる"
+            {...tip("閉じる")}
             onClick={() => setOperationStatus(null)}
             type="button"
           >
@@ -1671,7 +1671,7 @@ export function InstructionTree({
                     </h2>
                     <button
                       aria-label="操作を閉じる"
-                      title="閉じる"
+                      {...tip("閉じる")}
                       className="confirmDialogClose"
                       disabled={operationSubmitting}
                       onClick={() => setOperationDialog(null)}
@@ -1788,7 +1788,7 @@ export function InstructionTree({
                     </div>
                     <button
                       aria-label="紐付けを閉じる"
-                      title="閉じる"
+                      {...tip("閉じる")}
                       className="confirmDialogClose"
                       disabled={projectLinkSubmitting}
                       onClick={() => {
@@ -1818,7 +1818,7 @@ export function InstructionTree({
                             <UiIcon name={instructionFileIcon(projectLinkDialog.name)} size={18} />
                           </span>
                           <span className="instructionProjectLinkSourceCopy">
-                            <strong title={projectLinkDialog.name}>{projectLinkDialog.name}</strong>
+                            <strong {...tip(projectLinkDialog.name, { overflow: true })}>{projectLinkDialog.name}</strong>
                             <small>この手順書を紐づけます</small>
                           </span>
                         </div>
