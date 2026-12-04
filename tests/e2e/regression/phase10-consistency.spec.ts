@@ -186,7 +186,8 @@ test("P10-14e 7 / G3 every size shows the 外す label with room beside the time
         ).toBeGreaterThanOrEqual(4);
         expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
         expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 1);
-        await expect(button).toHaveAttribute("title");
+        // v1.6.5 PR 3.6: 「外す」 is on the button, so it has no tooltip until it cannot be used.
+        await expect(button).not.toHaveAttribute("data-tooltip");
       }
     }
   }

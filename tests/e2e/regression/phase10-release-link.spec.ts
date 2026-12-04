@@ -24,7 +24,7 @@ test("P10-17 N5 opens GitHub Releases via execute_actions, shows hover color, an
   await expect(link).toBeVisible();
   await expect(link).toHaveText("リリースページを開く");
   await expect(link).toHaveAttribute(
-    "title",
+    "data-tooltip",
     "https://github.com/Takuyakou/life-launcher/releases",
   );
 

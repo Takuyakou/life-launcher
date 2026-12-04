@@ -11,6 +11,7 @@ import {
 import { resolveProjectColorId } from "../projectIdentity";
 import { CopyButton } from "./CopyButton";
 import { UiIcon } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 
 type WeeklyPlanningProps = {
   config: AppConfig;
@@ -150,7 +151,7 @@ export function WeeklyPlanning({
                         : "weeklyPlanningDot weeklyPlanningDot--missing"
                     }
                   />
-                  <span className="weeklyPlanningProjectName" title={project.label}>
+                  <span className="weeklyPlanningProjectName" {...tip(project.label, { overflow: true })}>
                     {project.label}
                   </span>
                   <span className="weeklyPlanningProjectCount">{project.sessionCount}回</span>
@@ -171,7 +172,7 @@ export function WeeklyPlanning({
                 {visibleCompleted.map((item) => (
                   <li key={item.id}>
                     <UiIcon name="check" size={16} />
-                    <span title={item.textSnapshot}>{item.textSnapshot}</span>
+                    <span {...tip(item.textSnapshot, { overflow: true })}>{item.textSnapshot}</span>
                   </li>
                 ))}
                 {completed.length > COMPLETED_LIMIT && (

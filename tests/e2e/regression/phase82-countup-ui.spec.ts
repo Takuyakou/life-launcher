@@ -46,7 +46,7 @@ test("P82-03 Measure ticks, pauses, resumes, records and emits elapsed mini stat
 }) => {
   await prepare(page);
   const measure = page.locator(".doNowMeasureButton");
-  await expect(measure).toHaveAttribute("title", "時間を決めずに計測");
+  await expect(measure).toHaveAttribute("data-tooltip", "時間を決めずに計測");
   // The clock only moves when the test moves it: a live clock under load can pass 01:05 between polls.
   const pausedAt = await page.evaluate(() => Date.now() + 1_000);
   await page.clock.pauseAt(pausedAt);
@@ -195,7 +195,7 @@ for (const [width, columns] of [
     const card = page.locator(".todayRow").first();
     const inactiveHeight = await card.evaluate((node) => (node as HTMLElement).offsetHeight);
     await expect(card.locator(".todayMeasureButton")).toHaveAttribute(
-      "title",
+      "data-tooltip",
       "時間を決めずに計測",
     );
     await expect(card.getByRole("button", { name: /手順書を開く/ })).toBeVisible();

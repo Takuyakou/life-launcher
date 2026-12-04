@@ -43,6 +43,7 @@ import { DictionaryFeatureParityUi } from "./DictionaryFeatureParityUi";
 import { UiIcon } from "./UiIcon";
 import { AnimatePresence, motion } from "motion/react";
 import { springSnappy } from "../motion";
+import { tip } from "../tooltip/tooltip";
 
 type DictionaryResizeDirection =
   "East" | "North" | "NorthEast" | "NorthWest" | "South" | "SouthEast" | "SouthWest" | "West";
@@ -1617,7 +1618,7 @@ export function DictionaryWindow() {
             aria-label="辞書の設定"
             className="dictionaryWindowSettings"
             onClick={openDictionarySettings}
-            title="辞書の設定"
+            {...tip("辞書の設定")}
             type="button"
           >
             <UiIcon name="settings" size={16} />
@@ -1629,11 +1630,9 @@ export function DictionaryWindow() {
             aria-pressed={focusLocked}
             className="dictionaryWindowLock"
             onClick={toggleFocusLock}
-            title={
-              focusLocked
+            {...tip(focusLocked
                 ? "ロック中: 範囲外をクリックしても閉じません"
-                : "ロック解除中: 範囲外クリックで閉じます"
-            }
+                : "ロック解除中: 範囲外クリックで閉じます")}
             type="button"
           >
             <UiIcon name={focusLocked ? "lock" : "unlock"} size={16} />
@@ -1642,7 +1641,7 @@ export function DictionaryWindow() {
             aria-label="辞書ウィンドウを閉じる"
             className="dictionaryWindowClose"
             onClick={() => void hideWindow()}
-            title="閉じる"
+            {...tip("閉じる")}
             type="button"
           >
             <UiIcon name="close" size={16} />
@@ -1744,10 +1743,9 @@ export function DictionaryWindow() {
                 }}
                 role="tab"
                 tabIndex={effectiveFocusedPageKey === tab.key ? 0 : -1}
-                title={tab.name}
                 type="button"
               >
-                <span>{tab.name}</span>
+                <span {...tip(tab.name, { overflow: true })}>{tab.name}</span>
                 <small>{pageCounts.get(tab.key) ?? 0}</small>
               </button>
             );
@@ -1757,7 +1755,7 @@ export function DictionaryWindow() {
             className="dictionaryPageTab dictionaryPageTab--add"
             onPointerDown={protectFocusForClick}
             onClick={() => parity.setPageDraft({ mode: "add", name: "" })}
-            title="辞書ページを追加"
+            {...tip("辞書ページを追加")}
             type="button"
           >
             <UiIcon name="add" size={16} />
@@ -1873,15 +1871,9 @@ export function DictionaryWindow() {
                       onMouseEnter={() => setSelectedButtonId(button.id)}
                       role="option"
                       tabIndex={-1}
-                      title={[
-                        button.label,
-                        pageName,
-                        groupName,
-                        button.description,
-                        ...(button.aliases ?? []),
-                      ]
-                        .filter(Boolean)
-                        .join(" / ")}
+                      {...tip(
+                        button.aliases?.length ? `別名: ${button.aliases.join("、")}` : undefined,
+                      )}
                       type="button"
                     >
                       {/* P10-03 (D34): one band slides behind the selected result. */}
@@ -1980,11 +1972,10 @@ export function DictionaryWindow() {
                       }}
                       onPointerDown={(event) => pressTile(event, button)}
                       tabIndex={selected ? 0 : -1}
-                      title={button.label}
                       type="button"
                     >
                       {renderButtonIcon(button)}
-                      <span>{button.label}</span>
+                      <span {...tip(button.label, { overflow: true })}>{button.label}</span>
                     </button>
                   </li>
                 );
@@ -2046,7 +2037,7 @@ export function DictionaryWindow() {
                       aria-label="辞書の設定を閉じる"
                       className="dictionaryWindowClose"
                       onClick={closeDictionarySettings}
-                      title="閉じる"
+                      {...tip("閉じる")}
                       type="button"
                     >
                       <UiIcon name="close" size={16} />

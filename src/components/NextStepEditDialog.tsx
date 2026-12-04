@@ -17,6 +17,7 @@ import { SlidingFace } from "./SlidingFace";
 import { TimerMinutesStepper } from "./TimerMinutesStepper";
 import { UiIcon } from "./UiIcon";
 import { ExitPresence, type ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 // V163-A4: the Next Step edit dialog (and the Project edit dialog it opens from inside),
 // moved out of App.tsx unchanged.
@@ -321,7 +322,7 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
                   className="iconButton"
                   disabled={sourceEditSaving}
                   onClick={() => closeNextStepEditDialog()}
-                  title="閉じる"
+                  {...tip("閉じる")}
                   type="button"
                 >
                   <UiIcon name="close" size={16} />
@@ -452,11 +453,9 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
                               className="nextStepWishlistCandidate"
                               disabled={sourceEditSaving || locked}
                               key={item.id}
-                              title={
-                                locked
+                              {...tip(locked
                                   ? "未完了の今日の3件に入っているため、完了または外すまで次の一手にできません"
-                                  : undefined
-                              }
+                                  : undefined)}
                               onClick={() =>
                                 setNextStepEditDraft({
                                   ...nextStepEditDraft,
@@ -616,7 +615,7 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
                           ?
                         </span>
                       )}
-                      <span className="nextStepOpenChipLabel" title={label}>
+                      <span className="nextStepOpenChipLabel" {...tip(label, { overflow: true })}>
                         {label}
                       </span>
                       {buttonMissing && (
@@ -658,7 +657,7 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
                         }
                       >
                         <UiIcon name="fileText" size={16} />
-                        <span className="nextStepOpenChipLabel" title={nextStepInstructionLabel}>
+                        <span className="nextStepOpenChipLabel" {...tip(nextStepInstructionLabel, { overflow: true })}>
                           {nextStepInstructionLabel}
                         </span>
                         {instructionMissing && (

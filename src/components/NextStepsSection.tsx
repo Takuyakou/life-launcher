@@ -22,6 +22,7 @@ import { ProjectIdentity } from "./ProjectIdentity";
 import { SectionCollapse } from "./SectionCollapse";
 import { UiIcon } from "./UiIcon";
 import { probeRender } from "../app/renderProbe";
+import { tip } from "../tooltip/tooltip";
 
 // V164-A3: the 「次の一手」 band, moved out of App.tsx (same DOM, text and handlers).
 
@@ -174,7 +175,7 @@ export function NextStepsSection({
           event.stopPropagation();
           openImportDialog("", null, event.currentTarget);
         }}
-        title="ChatGPTやClaudeに作ってもらった内容を、まとめて足します"
+        {...tip("ChatGPTやClaudeに作ってもらった内容を、まとめて足します")}
         type="button"
       >
         ＋ まとめて取り込む
@@ -187,7 +188,6 @@ export function NextStepsSection({
           event.stopPropagation();
           openProjectAddDialog();
         }}
-        title="プロジェクトを追加"
         type="button"
       >
         ＋ プロジェクト
@@ -207,7 +207,7 @@ export function NextStepsSection({
           );
         }}
         onPointerDown={(event) => event.stopPropagation()}
-        title="次の一手の操作"
+        {...tip("次の一手の操作")}
         type="button"
       >
         <span aria-hidden="true">…</span>
@@ -391,9 +391,6 @@ export function NextStepsSection({
                         ? (event) => event.stopPropagation()
                         : undefined
                     }
-                    title={
-                      project.nextStep?.text.trim() || "まだ次の一手がありません"
-                    }
                   >
                     {project.nextStep?.trigger?.trim() && (
                       <span className="projectNextStepTrigger">
@@ -435,7 +432,7 @@ export function NextStepsSection({
                       aria-label="今日の3件で使用中のためロック中"
                       className="sourceLockBadge"
                       tabIndex={0}
-                      title={SOURCE_LOCK_REASON}
+                      {...tip(SOURCE_LOCK_REASON)}
                     >
                       <UiIcon name="lock" size={16} />
                     </span>
@@ -454,7 +451,9 @@ export function NextStepsSection({
                             openNextStepEditor(project);
                           }}
                           onPointerDown={(event) => event.stopPropagation()}
-                          title={sourceEditBlockReason(projectSourceKey) ?? undefined}
+                          {...(sourceEditBlocked(projectSourceKey)
+                            ? tip(sourceEditBlockReason(projectSourceKey))
+                            : tip(null, { key: "F2" }))}
                           type="button"
                         >
                           編集
@@ -472,13 +471,13 @@ export function NextStepsSection({
                               void addCandidateToToday(todayCandidate);
                           }}
                           onPointerDown={(event) => event.stopPropagation()}
-                          title={
+                          {...tip(
                             alreadySelected
                               ? "今日の3件にあります"
                               : config.today.items.length >= TODAY_ITEM_LIMIT
                                 ? "今日の3件は3件埋まっています"
-                                : "今日の3件に追加"
-                          }
+                                : undefined,
+                          )}
                           type="button"
                         >
                           ＋ 今日へ
@@ -494,7 +493,7 @@ export function NextStepsSection({
                         openNextStepEditor(project);
                       }}
                       onPointerDown={(event) => event.stopPropagation()}
-                      title={sourceEditBlockReason(projectSourceKey) ?? undefined}
+                      {...tip(sourceEditBlockReason(projectSourceKey))}
                       type="button"
                     >
                       次の一手を設定
@@ -519,7 +518,7 @@ export function NextStepsSection({
                     );
                   }}
                   onPointerDown={(event) => event.stopPropagation()}
-                  title="次の一手の操作"
+                  {...tip("次の一手の操作")}
                   type="button"
                 >
                   <span aria-hidden="true">…</span>

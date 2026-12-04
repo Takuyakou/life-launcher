@@ -110,7 +110,7 @@ async function probeLayout(page: Page): Promise<LayoutProbe> {
       .map((label) => label.closest("button")!)
       .filter(
         (button) =>
-          !(button.getAttribute("title") ?? "").trim() ||
+          !(button.getAttribute("data-tooltip") ?? "").trim() ||
           !(button.getAttribute("aria-label") ?? "").trim(),
       )
       .map((button) => button.outerHTML.slice(0, 60));

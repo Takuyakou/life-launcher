@@ -216,7 +216,12 @@ test("Dictionary shortcut badge follows config and actual registration", async (
     });
   });
   await expect(badge).toHaveText("Ctrl+Alt+Shift+K");
-  await expect(badge).toHaveAttribute("title", "辞書: Ctrl+Alt+Shift+K");
+  await expect(badge).toHaveAttribute("aria-label", "辞書: Ctrl+Alt+Shift+K");
+  // v1.6.5 PR 3.6: 「辞書を開く」 is beside the key, so the badge repeats only the key, and only
+  // while the key is cut off.
+  await expect(badge).not.toHaveAttribute("data-tooltip");
+  await expect(badge).toHaveAttribute("data-tooltip-key", "Ctrl+Alt+Shift+K");
+  await expect(badge).toHaveAttribute("data-tooltip-overflow", "");
 
   await page.evaluate(() => {
     const control = (window as Window & {
@@ -229,7 +234,7 @@ test("Dictionary shortcut badge follows config and actual registration", async (
     control.emit("config-changed");
   });
   await expect(badge).toHaveClass(/shortcutBadge--unavailable/);
-  await expect(badge).toHaveAttribute("title", /登録できていません/);
+  await expect(badge).toHaveAttribute("data-tooltip", "ショートカットを登録できていません");
   await expect(badge).toHaveCSS("color", "rgb(231, 185, 77)");
   await expect(badge).toHaveCSS("border-top-style", "dashed");
 });

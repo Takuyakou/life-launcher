@@ -40,7 +40,7 @@ test("unfinished Today3 locks its current NextStep source and removal unlocks it
   await card.click({ button: "right" });
   const edit = page.getByRole("menuitem", { name: "次の一手を編集", exact: true });
   await expect(edit).toBeDisabled();
-  await expect(edit).toHaveAttribute("title", /未完了の「今日の3件」/);
+  await expect(edit).toHaveAttribute("data-tooltip", /未完了の「今日の3件」/);
   await page.keyboard.press("Escape");
 
   await page.locator(".todayRow").first().locator(".todayRemoveButton").click();

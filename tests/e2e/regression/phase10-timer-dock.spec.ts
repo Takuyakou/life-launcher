@@ -100,7 +100,7 @@ test("P10-07 the idle dock has the mini button; the other states keep the expand
   await open(page);
   const mini = dock(page).getByRole("button", { name: "ミニタイマーにする" });
   await expect(mini).toBeVisible();
-  await expect(mini).toHaveAttribute("title", "ミニタイマーにする");
+  await expect(mini).toHaveAttribute("data-tooltip", "ミニタイマーにする");
   await expect(dock(page).getByRole("button", { name: "タイマーを大きく表示" })).toHaveCount(0);
 
   await mini.click();

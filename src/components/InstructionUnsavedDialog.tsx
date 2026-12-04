@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import { AnimatePresence } from "motion/react";
 import { UiIcon } from "./UiIcon";
 import { ExitPresence, type ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 type InstructionUnsavedDialogProps = {
   open: boolean;
@@ -93,7 +94,7 @@ function InstructionUnsavedDialogBody({
         <div className="confirmDialogHeader">
           <h2 id={titleId}>変更を保存しますか？</h2>
           <button
-            aria-label="編集を続ける" title="閉じる"
+            aria-label="編集を続ける" {...tip("閉じる")}
             className="confirmDialogClose"
             disabled={saving}
             onClick={onContinueEditing}

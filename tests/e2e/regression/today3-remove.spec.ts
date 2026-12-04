@@ -115,7 +115,7 @@ test("active and paused item cannot be removed; another item can", async ({
   await card.getByRole("button", { name: "短時間タイマー5分で開始" }).click();
   const remove = card.locator(".todayRemoveButton");
   await expect(remove).toBeDisabled();
-  await expect(remove).toHaveAttribute("title", "タイマーを停止してから外してください");
+  await expect(remove).toHaveAttribute("data-tooltip", "タイマーを停止してから外してください");
 
   await expect(page.locator(".todayRow")).toHaveCount(3);
   await card.click({ button: "right" });

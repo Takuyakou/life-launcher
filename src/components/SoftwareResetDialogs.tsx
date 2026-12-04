@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 type SoftwareResetChoiceDialogProps = {
   busy: boolean;
@@ -37,7 +38,7 @@ export function SoftwareResetChoiceDialog({
             className="confirmDialogClose"
             disabled={busy}
             onClick={onClose}
-            title="閉じる"
+            {...tip("閉じる")}
             type="button"
           >
             <UiIcon name="close" size={16} />

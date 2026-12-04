@@ -26,7 +26,7 @@ test("P10-02 the auto-start button is icon-only and shows its state", async ({ p
   await open(page);
   const button = autoStartButton(page);
   await expect(button).toHaveAttribute("aria-pressed", "false");
-  await expect(button).toHaveAttribute("title", "Windows自動起動: OFF");
+  await expect(button).toHaveAttribute("data-tooltip", "Windows自動起動: OFF");
   await expect(button.locator(".viewToggleButtonLabel")).toHaveCount(0);
   await expect(button).not.toContainText("自動起動");
   await expect(button.locator(".autoStartDot")).toHaveCount(0);
@@ -37,7 +37,7 @@ test("P10-02 the auto-start button is icon-only and shows its state", async ({ p
 
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
-  await expect(button).toHaveAttribute("title", "Windows自動起動: ON");
+  await expect(button).toHaveAttribute("data-tooltip", "Windows自動起動: ON");
   await expect(button.locator(".autoStartDot")).toHaveCount(1);
   const onColor = await button
     .locator(".uiIcon")
@@ -51,7 +51,7 @@ test("P10-02 the auto-start button is icon-only and shows its state", async ({ p
 
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "false");
-  await expect(button).toHaveAttribute("title", "Windows自動起動: OFF");
+  await expect(button).toHaveAttribute("data-tooltip", "Windows自動起動: OFF");
   await expect(button.locator(".autoStartDot")).toHaveCount(0);
 });
 

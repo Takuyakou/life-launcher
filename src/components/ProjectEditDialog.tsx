@@ -4,6 +4,7 @@ import type { ProjectEditDraft } from "../app/dashboardTypes";
 import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../projectIdentity";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 // V163-A2: the Project edit dialog, moved out of App.tsx (same DOM, text and handlers).
 
@@ -56,7 +57,7 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
             className="iconButton"
             disabled={projectEditSaving}
             onClick={() => closeProjectEditDialog()}
-            title="閉じる"
+            {...tip("閉じる")}
             type="button"
           >
             <UiIcon name="close" size={16} />
@@ -121,7 +122,7 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
                 key={colorId}
                 onClick={() => setProjectEditDraft({ ...projectEditDraft, colorId })}
                 role="radio"
-                title={PROJECT_COLOR_LABELS[colorId]}
+                {...tip(PROJECT_COLOR_LABELS[colorId])}
                 type="button"
               >
                 <span aria-hidden="true" />

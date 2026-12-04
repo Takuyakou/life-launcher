@@ -174,7 +174,7 @@ test("V151-S6 T1 a long action and project name stay inside the dialog at the mi
 const GROUP = "ショートカット";
 // V165 PR 2.6: the heading sits in its own row next to the group's "+" button, so the spacing
 // contracts measure that row and still address the heading button inside it.
-const groupSel = `.sidebar .quickGroup:has(> .quickGroupHeadingRow > .quickGroupHeader[title="${GROUP}"])`;
+const groupSel = `.sidebar .quickGroup:has(> .quickGroupHeadingRow > .quickGroupHeader[data-sidebar-group-name="${GROUP}"])`;
 const nextHeaderSel = `${groupSel} + .quickGroup > .quickGroupHeadingRow`;
 const PRE_V151 =
   ".sidebar .quickGroup{gap:10px!important}.sidebar .quickGroupItems::before{display:none!important}";

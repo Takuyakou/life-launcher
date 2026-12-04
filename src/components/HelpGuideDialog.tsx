@@ -9,6 +9,7 @@ import {
   type HelpSectionId,
 } from "../content/helpGuide";
 import type { ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 type HelpGuideDialogProps = {
   onClose: () => void;
@@ -283,7 +284,7 @@ export function HelpGuideDialog({ onClose, onCopyResult, exitProps }: HelpGuideD
             aria-label="使い方を閉じる"
             className="confirmDialogClose"
             onClick={onClose}
-            title="閉じる"
+            {...tip("閉じる")}
             type="button"
           >
             <UiIcon name="close" size={16} />

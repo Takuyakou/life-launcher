@@ -160,7 +160,8 @@ for (const width of VIEWPORTS) {
       "Project must sit left of the NextStep region",
     ).toBeLessThanOrEqual(actionBox.x + 0.5);
 
-    await expect(actionRegion.locator("p")).toHaveAttribute("title", LONG_NEXT_STEP);
+    // v1.6.5 PR 3.6: the text wraps and shows whole, so it has no tooltip.
+    await expect(actionRegion.locator("p")).not.toHaveAttribute("data-tooltip");
     await expect(actionRegion.locator("p")).toHaveCSS("white-space", "normal");
     const actionTextBox = await measurable(actionRegion.locator("p"), "NextStep text");
     const actionButtonBox = await measurable(
@@ -176,7 +177,7 @@ for (const width of VIEWPORTS) {
 
     const unassignedWishlist = wishlist.locator('[data-inbox-id="phase81-wishlist-1"]');
     await expect(unassignedWishlist.locator(".inboxItemText")).toHaveAttribute(
-      "title",
+      "data-tooltip",
       LONG_WISHLIST,
     );
     await expect(unassignedWishlist.locator(".inboxItemText")).toHaveCSS(

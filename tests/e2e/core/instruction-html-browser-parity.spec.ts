@@ -171,7 +171,7 @@ test("HTML preview keeps local assets but blocks active and remote content", asy
   const browserButton = page.getByRole("button", { name: "ブラウザで開く" });
   await expect(browserButton).toBeVisible();
   await browserButton.hover();
-  await expect(browserButton).toHaveAttribute("title", "ブラウザで開く");
+  await expect(browserButton).toHaveAttribute("data-tooltip", "ブラウザで開く");
   await browserButton.click();
   await expect(page.getByText("ブラウザで開きました", { exact: true })).toHaveCount(0);
   expect(await page.title()).toContain("Life Launcher 手順書ビューアー");

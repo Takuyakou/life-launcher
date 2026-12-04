@@ -49,6 +49,7 @@ import type { InstructionDocument } from "../types";
 import { InstructionTree } from "./InstructionTree";
 import { InstructionUnsavedDialog } from "./InstructionUnsavedDialog";
 import { useHoverSuppressionAfterResize } from "../hoverSuppression";
+import { tip } from "../tooltip/tooltip";
 
 type ViewerStatus = {
   tone: "neutral" | "error";
@@ -914,7 +915,7 @@ export function InstructionViewer() {
           <span className="instructionHeaderEyebrow" data-tauri-drag-region="">
             手順書
           </span>
-          <strong data-tauri-drag-region="" title={instruction?.name}>
+          <strong data-tauri-drag-region="" {...tip(instruction?.name, { overflow: true })}>
             {instruction?.name ?? "手順書ビューアー"}
           </strong>
         </div>
@@ -926,7 +927,7 @@ export function InstructionViewer() {
               className="instructionIconButton"
               disabled={loading}
               onClick={startEditing}
-              title="編集"
+              {...tip("編集")}
               type="button"
             >
               <UiIcon name="edit" size={18} />
@@ -937,7 +938,7 @@ export function InstructionViewer() {
               aria-label={externalOpenLabel}
               className="instructionIconButton"
               onClick={() => void openInDefaultApplication()}
-              title={externalOpenLabel}
+              {...tip(externalOpenLabel)}
               type="button"
             >
               <UiIcon name="external" size={18} />
@@ -948,7 +949,7 @@ export function InstructionViewer() {
             aria-pressed={alwaysOnTop}
             className="instructionIconButton"
             onClick={() => setAlwaysOnTop((current) => !current)}
-            title={alwaysOnTop ? "常に手前: オン" : "常に手前: オフ"}
+            {...tip(alwaysOnTop ? "常に手前: オン" : "常に手前: オフ")}
             type="button"
           >
             <UiIcon name="pin" size={18} />
@@ -957,7 +958,7 @@ export function InstructionViewer() {
             aria-label="ビューアーのサイズを切り替える"
             className="instructionIconButton"
             onClick={() => void cycleViewerSize()}
-            title="ビューアーのサイズを切り替える"
+            {...tip("ビューアーのサイズを切り替える")}
             type="button"
           >
             <UiIcon name="maximize" size={18} />
@@ -968,7 +969,7 @@ export function InstructionViewer() {
               className="instructionIconButton"
               disabled={loading}
               onClick={() => requestTransition(() => loadDocument(selectedPath))}
-              title="再読み込み"
+              {...tip("再読み込み")}
               type="button"
             >
               <UiIcon name="refresh" size={18} />
@@ -1007,7 +1008,7 @@ export function InstructionViewer() {
               className="instructionSidebarToggle"
               onClick={() => toggleSidebar(false)}
               ref={sidebarOpenButtonRef}
-              title="手順書一覧を開く"
+              {...tip("手順書一覧を開く")}
               type="button"
             >
               <UiIcon name="chevronRight" size={16} />
@@ -1037,7 +1038,7 @@ export function InstructionViewer() {
               className="instructionSidebarToggle"
               onClick={() => toggleSidebar(true)}
               ref={sidebarCloseButtonRef}
-              title="手順書一覧を閉じる"
+              {...tip("手順書一覧を閉じる")}
               type="button"
             >
               <UiIcon name="chevronLeft" size={16} />
@@ -1071,7 +1072,7 @@ export function InstructionViewer() {
           onPointerUp={stopSidebarResize}
           role="separator"
           tabIndex={0}
-          title="ドラッグして一覧の幅を調整"
+          {...tip("ドラッグして一覧の幅を調整")}
         />
         </motion.div>
 
