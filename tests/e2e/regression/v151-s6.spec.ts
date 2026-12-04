@@ -380,7 +380,8 @@ test("V151-S6 T2b the running buttons fit their labels and 再開 keeps the row 
   const s = ".doNowActions";
   const running = await waitForStableRects(page, [`${s} .runningPauseButton`, `${s} .runningStopButton`]);
   expect(running[`${s} .runningPauseButton`].width).toBe(128);
-  expect(running[`${s} .runningPauseButton`].height).toBe(48);
+  // V165 PR 3.7: the Do Now buttons are 42px at 標準 (was 48px).
+  expect(running[`${s} .runningPauseButton`].height).toBe(42);
 
   await pause(page).click();
   await expect(pause(page)).toContainText("再開");

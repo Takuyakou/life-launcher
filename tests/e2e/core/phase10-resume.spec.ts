@@ -68,6 +68,14 @@ async function startDoNowAndExpire(page: Page) {
   return dialog;
 }
 
+/**
+ * V165 PR 3.7: 「終わる」 closes the dialog before the session is written (`finishTimer` runs after),
+ * so counts that must arrive are polled instead of read once.
+ */
+async function expectCommandCount(page: Page, command: string, count: number) {
+  await expect.poll(async () => (await commandCalls(page, command)).length).toBe(count);
+}
+
 async function commandCalls(page: Page, command: string) {
   return page.evaluate(
     (name) =>
@@ -89,10 +97,8 @@ test("P10-17 N3-5 1 & 2 saves resumeNote on completion without changing metadata
   await dialog.getByRole("button", { name: "終わる", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  const saveCalls = await commandCalls(page, "save_config");
-  const recordCalls = await commandCalls(page, "record_session");
-  expect(saveCalls).toHaveLength(1);
-  expect(recordCalls).toHaveLength(1);
+  await expectCommandCount(page, "save_config", 1);
+  await expectCommandCount(page, "record_session", 1);
 
   const savedStep = await page.evaluate(
     () => (window as unknown as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.currentConfig().projects[0].nextStep,
@@ -123,8 +129,9 @@ test("P10-17 N3-5 3 finishing without typing skips save_config and still records
   await expect(dialog.getByLabel("次はここから(任意)")).toHaveValue("");
   await dialog.getByRole("button", { name: "終わる", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  // Wait for the session first; by then a save (if any) would already have been asked for.
+  await expectCommandCount(page, "record_session", 1);
   expect(await commandCalls(page, "save_config")).toHaveLength(0);
-  expect(await commandCalls(page, "record_session")).toHaveLength(1);
 });
 
 test("P10-17 N3-5 4 Enter commits resumeNote while composing Enter does not finish", async ({
@@ -153,8 +160,8 @@ test("P10-17 N3-5 4 Enter commits resumeNote while composing Enter does not fini
   // Regular Enter submits and finishes.
   await input.press("Enter");
   await expect(dialog).toHaveCount(0);
-  expect(await commandCalls(page, "save_config")).toHaveLength(1);
-  expect(await commandCalls(page, "record_session")).toHaveLength(1);
+  await expectCommandCount(page, "save_config", 1);
+  await expectCommandCount(page, "record_session", 1);
   const savedStep = await page.evaluate(
     () => (window as unknown as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.currentConfig().projects[0].nextStep,
   );
@@ -217,7 +224,7 @@ test("P10-17 N3-5 7 save failure shows one error toast and still records the ses
   await dialog.getByLabel("次はここから(任意)").fill("保存失敗テスト");
   await dialog.getByRole("button", { name: "終わる", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(await commandCalls(page, "record_session")).toHaveLength(1);
+  await expectCommandCount(page, "record_session", 1);
   const errorToasts = page.locator(".toast--error");
   await expect(errorToasts).toHaveCount(1);
   await expect(errorToasts.first()).toContainText("次はここからを保存できませんでした");

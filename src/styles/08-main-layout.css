@@ -183,12 +183,21 @@
   border-radius: 10px;
 }
 
-/* P10-14d (M2): the Do Now box, its three content rows and the chip row. */
+/* V165 PR 3.7: the Do Now card's sizes, one place for each display size. 大 / 特大 set their own
+   values in 06-completion-records.css; the card's padding there stays var(--main-card-padding). */
+.mainScrollContent {
+  --do-now-title-size: 24px;
+  --do-now-button-height: 42px;
+  --do-now-button-font: 14px;
+}
+
+/* P10-14d (M2): the Do Now box, its three content rows and the chip row.
+   V165 PR 3.7: one size smaller (title 32px -> 24px, padding 28/32/30 -> 20/26/22, gaps 18 -> 14/12). */
 .doNowContent {
-  gap: 18px;
+  gap: 14px;
   border: 1px solid #4a4639;
   border-radius: 14px;
-  padding: 28px 32px 30px;
+  padding: 20px 26px 22px;
   background: #211f1a;
   transition:
     border-color 120ms ease,
@@ -202,8 +211,8 @@
    touches the padding. */
 .doNowContent[data-project-color] {
   border: 1px solid #4a4639;
-  padding-left: 32px;
-  padding-right: 32px;
+  padding-left: 26px;
+  padding-right: 26px;
   background: #211f1a;
 }
 
@@ -215,7 +224,7 @@
 }
 
 .doNowCopy {
-  gap: 18px;
+  gap: 12px;
   padding-inline-start: 0;
 }
 
@@ -257,7 +266,7 @@
 }
 
 .doNowCopy > strong {
-  font-size: 32px;
+  font-size: var(--do-now-title-size, 24px);
   line-height: 1.35;
 }
 
@@ -339,8 +348,8 @@
 .doNowActions .doNowStartSecondary {
   width: auto;
   min-width: 0;
-  height: 48px;
-  min-height: 48px;
+  height: var(--do-now-button-height, 42px);
+  min-height: var(--do-now-button-height, 42px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -349,12 +358,12 @@
 
 .doNowActions .doNowStartPrimary {
   padding: 0 26px 0 22px;
-  font-size: 15px;
+  font-size: var(--do-now-button-font, 14px);
 }
 
 .doNowActions .doNowStartSecondary {
   padding: 0 22px 0 18px;
-  font-size: 15px;
+  font-size: var(--do-now-button-font, 14px);
 }
 
 .doNowActions .doNowStartPrimary .timerStartDuration,
@@ -380,8 +389,8 @@
 }
 
 .doNowMeasureButton {
-  height: 48px;
-  font-size: 14px;
+  height: var(--do-now-button-height, 42px);
+  font-size: var(--do-now-button-font, 14px);
 }
 
 /* P10-14d (M3): the main content is capped at 1200px and centered. */
