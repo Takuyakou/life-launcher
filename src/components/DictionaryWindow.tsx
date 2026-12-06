@@ -2299,7 +2299,7 @@ export function DictionaryWindow() {
                   {/* V165 PR 4a: the taskbar button can be made from the dictionary too. It acts at
                       once (not on 保存), like in the main settings. */}
                   <fieldset className="dictionarySizeFieldset dictionaryTaskbarFieldset">
-                    <legend>辞書をタスクバーに置く</legend>
+                    <legend>辞書をスタートメニューに置く</legend>
                     <DictionaryTaskbarSetting placement="dictionary" />
                   </fieldset>
                   <footer className="dictionarySettingsActions">

@@ -412,13 +412,19 @@ test("V165-PR4a the dictionary's own settings can make the taskbar button too", 
   await waitForBundledFonts(page);
   await page.getByRole("button", { name: "辞書の設定" }).click();
   const dialog = page.getByRole("dialog", { name: "辞書の設定" });
-  const section = dialog.getByRole("region", { name: "辞書をタスクバーに置く" });
+  const section = dialog.getByRole("region", { name: "辞書をスタートメニューに置く" });
   await expect(section).toBeVisible();
-  await section.getByRole("button", { name: "スタートメニューに作る" }).click();
+  await section.getByRole("button", { name: "設定", exact: true }).click();
   await expect.poll(() => count(page, "create_dictionary_shortcut")).toBe(1);
-  await expect(section.getByRole("status")).toContainText("タスクバーにピン留めする");
+  await expect(section.getByRole("status")).toHaveText("スタートメニューに「Life Launcher 辞書」を作りました。");
   await expect(section.getByRole("status")).toBeInViewport();
-  await expect(section.getByRole("button", { name: "作り直す" })).toBeVisible();
+  // One button the size of the アイコンサイズ 「自動」 button above it; no description paragraph.
+  const optionBox = await dialog.getByRole("radio", { name: "自動" }).boundingBox();
+  const buttonBox = await section.getByRole("button", { name: "設定", exact: true }).boundingBox();
+  expect(Math.abs(buttonBox!.width - optionBox!.width)).toBeLessThan(1);
+  expect(Math.abs(buttonBox!.height - optionBox!.height)).toBeLessThan(1);
+  expect(Math.abs(buttonBox!.x - optionBox!.x)).toBeLessThan(1);
+  await expect(section.locator("p:not([role=status])")).toHaveCount(0);
   // The dialog stays inside the window at the dictionary's first size; its middle scrolls and
   // 保存 stays reachable.
   const box = await dialog.boundingBox();

@@ -493,7 +493,7 @@
   margin: 0;
 }
 
-/* V165 PR 3.11: 辞書をタスクバーに置く(ショートカットの欄の下). */
+/* V165 PR 3.11: 辞書をスタートメニューに置く(ショートカットの欄の下). */
 .dictionaryTaskbarSetting {
   display: grid;
   gap: 8px;
@@ -545,6 +545,16 @@
 
 .dictionaryTaskbarSetting--inDictionary p {
   margin: 0;
+}
+
+.dictionaryTaskbarSetting--inDictionary .dictionaryTaskbarState {
+  grid-column: 2 / -1;
+  align-self: center;
+}
+
+.dictionarySizeOptions button:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .maintenanceResetButtons {

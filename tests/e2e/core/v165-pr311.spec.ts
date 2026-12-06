@@ -80,7 +80,7 @@ async function openShortcutSettings(page: Page) {
   await page.getByRole("button", { name: "設定を開く" }).click();
   const dialog = page.getByRole("dialog", { name: "設定" });
   await dialog.getByRole("tab", { name: "ショートカット" }).click();
-  return dialog.getByRole("region", { name: "辞書をタスクバーに置く" });
+  return dialog.getByRole("region", { name: "辞書をスタートメニューに置く" });
 }
 
 test("V165-PR3.11 settings make the Start menu shortcut and say how to pin it", async ({
@@ -93,7 +93,7 @@ test("V165-PR3.11 settings make the Start menu shortcut and say how to pin it", 
   await expect(make).toBeEnabled();
   await make.click();
   await expect(section.getByRole("status")).toContainText(
-    "スタートメニューに「Life Launcher 辞書」を作りました。右クリックして「タスクバーにピン留めする」",
+    "スタートメニューに「Life Launcher 辞書」を作りました。",
   );
   await expect(section.getByRole("button", { name: "作り直す" })).toBeVisible();
   expect(

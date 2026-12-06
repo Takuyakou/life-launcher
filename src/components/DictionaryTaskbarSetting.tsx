@@ -49,7 +49,8 @@ export function DictionaryTaskbarSetting({ placement = "settings" }: DictionaryT
       setStatus({ supported: true, exists: true });
       setMessage({
         tone: "ok",
-        text: "スタートメニューに「Life Launcher 辞書」を作りました。右クリックして「タスクバーにピン留めする」を選んでください(「詳細」の中にあることもあります)。",
+        // V165 PR 4a: just the result (the owner: the how-to is not needed here).
+        text: "スタートメニューに「Life Launcher 辞書」を作りました。",
       });
     } catch (error) {
       setMessage({
@@ -62,19 +63,47 @@ export function DictionaryTaskbarSetting({ placement = "settings" }: DictionaryT
   };
 
   const supported = status?.supported ?? false;
-  return (
-    <section
-      aria-label={placement === "dictionary" ? "辞書をタスクバーに置く" : undefined}
-      aria-labelledby={placement === "settings" ? "settings-dictionary-taskbar-title" : undefined}
+  const messageLine = message && (
+    <p
       className={
-        placement === "dictionary"
-          ? "dictionaryTaskbarSetting dictionaryTaskbarSetting--inDictionary"
-          : "dictionaryTaskbarSetting"
+        message.tone === "error"
+          ? "dictionaryTaskbarMessage dictionaryTaskbarMessage--error"
+          : "dictionaryTaskbarMessage"
       }
+      ref={messageRef}
+      role="status"
     >
-      {placement === "settings" && (
-        <h4 id="settings-dictionary-taskbar-title">辞書をタスクバーに置く</h4>
-      )}
+      {message.text}
+    </p>
+  );
+
+  // V165 PR 4a: in the dictionary's settings it is one more choice like the others above it — the
+  // legend says what it is, one button of the same size says 「設定」, and only the result follows.
+  if (placement === "dictionary") {
+    return (
+      <section
+        aria-label="辞書をスタートメニューに置く"
+        className="dictionaryTaskbarSetting dictionaryTaskbarSetting--inDictionary"
+      >
+        <div className="dictionarySizeOptions">
+          <button
+            disabled={!supported || busy}
+            onClick={() => void create()}
+            type="button"
+          >
+            {busy ? "設定しています" : "設定"}
+          </button>
+          {status?.exists && !message && <span className="dictionaryTaskbarState">設定済み</span>}
+        </div>
+        {status && !status.supported && <p>この起動では使えません</p>}
+        {messageLine}
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="settings-dictionary-taskbar-title" className="dictionaryTaskbarSetting">
+      <h4 id="settings-dictionary-taskbar-title">辞書をスタートメニューに置く</h4>
       <p>
         スタートメニューに「Life Launcher 辞書」を作ります。タスクバーにピン留めすると、辞書だけを開くボタンになります。
       </p>
@@ -92,19 +121,7 @@ export function DictionaryTaskbarSetting({ placement = "settings" }: DictionaryT
       {status && !status.supported && (
         <p>この起動では作れません(テスト用の起動、または Windows 以外)。</p>
       )}
-      {message && (
-        <p
-          className={
-            message.tone === "error"
-              ? "dictionaryTaskbarMessage dictionaryTaskbarMessage--error"
-              : "dictionaryTaskbarMessage"
-          }
-          ref={messageRef}
-          role="status"
-        >
-          {message.text}
-        </p>
-      )}
+      {messageLine}
     </section>
   );
 }
