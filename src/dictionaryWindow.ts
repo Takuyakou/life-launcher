@@ -124,8 +124,22 @@ async function saveDictionaryWindowBounds() {
   });
 }
 
+/** V165 PR 4a.7: just before a hidden dictionary is shown, give it its own taskbar button (it
+    stays the main window's child). Hiding takes the button away. A failure only leaves it
+    without one. */
+async function prepareDictionaryTaskbarButton() {
+  await invoke("prepare_dictionary_taskbar_button").catch(() => undefined);
+}
+
+async function clearDictionaryTaskbarButton() {
+  await invoke("clear_dictionary_taskbar_button").catch(() => undefined);
+}
+
 async function showAndFocusDictionaryWindow(dictionaryWindow: WebviewWindow) {
   await placeDictionaryWindowSafely(dictionaryWindow);
+  if (!(await dictionaryWindow.isVisible().catch(() => true))) {
+    await prepareDictionaryTaskbarButton();
+  }
   await dictionaryWindow.show();
   await dictionaryWindow.unminimize();
   await dictionaryWindow.setFocus();
@@ -241,6 +255,7 @@ export async function hideDictionaryWindow(): Promise<void> {
   if (!dictionaryWindow) return;
   await saveDictionaryWindowBounds();
   await dictionaryWindow.hide();
+  await clearDictionaryTaskbarButton();
   await setDictionaryMainDimmed(false);
   // V165 PR 3.8: after the hide (Windows' own close motion has the last frame), the page goes to
   // its faded state so the next show can fade in instead of popping in.

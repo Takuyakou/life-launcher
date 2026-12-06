@@ -53,6 +53,11 @@ export async function installTauriMock(
      * cached icon file, except the ids in `missing` (their file or folder cannot be read).
      */
     iconCache?: { missing?: string[] };
+    /**
+     * V165 PR 4a.7: answer `is_visible` for the dictionary window from its own show/hide (it starts
+     * hidden), instead of the main window's state.
+     */
+    dictionaryStartsHidden?: boolean;
   } = {},
 ): Promise<void> {
   recordQaNetwork(page);
@@ -297,6 +302,9 @@ export async function installTauriMock(
       // V165 PR 3.11: the launch request (taken once) and the dictionary's Start menu shortcut.
       let pendingLaunchRequest: string | null = options.launchRequest ?? null;
       let dictionaryShortcut = options.dictionaryShortcut ?? { supported: true, exists: false };
+      let dictionaryVisible = false;
+      const tracksDictionary = (args: Record<string, unknown>) =>
+        options.dictionaryStartsHidden === true && args.label === "dictionary";
       let mainWindowState = {
         visible: true,
         minimized: false,
@@ -1142,6 +1150,7 @@ export async function installTauriMock(
               case "plugin:window|set_always_on_top":
                 return null;
               case "plugin:window|is_visible":
+                if (tracksDictionary(args)) return dictionaryVisible;
                 return mainWindowState.visible;
               case "plugin:window|is_minimized":
                 return mainWindowState.minimized;
@@ -1168,6 +1177,9 @@ export async function installTauriMock(
               case "plugin:window|set_focus":
               case "plugin:webview|set_focus":
               case "reapply_dashboard_settings":
+                if (command === "plugin:window|show" && tracksDictionary(args)) {
+                  dictionaryVisible = true;
+                }
                 if (failReapplyDashboardSettings) {
                   throw new Error("failed to register shortcut: HotKey already registered");
                 }
@@ -1203,6 +1215,7 @@ export async function installTauriMock(
                 return null;
               case "plugin:window|hide":
                 if (failWindowHide) throw new Error("Public demo mock: window hide failed");
+                if (tracksDictionary(args)) dictionaryVisible = false;
                 return null;
               case "plugin:window|available_monitors":
                 return [];

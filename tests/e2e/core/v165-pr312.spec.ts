@@ -645,3 +645,18 @@ test("V165-PR4a.5 the keyboard focus ring of the first tab is not cut by the tab
   });
   expect(outline).toEqual({ width: "2px", offset: "2px" });
 });
+
+// V165 PR 4a.7: hiding the dictionary also takes its own taskbar button away (after the hide).
+test("V165-PR4a.7 hiding the dictionary clears its taskbar button", async ({ page }) => {
+  await openDictionary(page);
+  expect(await count(page, "clear_dictionary_taskbar_button")).toBe(0);
+  await page.getByRole("searchbox", { name: "辞書を検索" }).focus();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => count(page, "clear_dictionary_taskbar_button")).toBe(1);
+  const all = await page.evaluate(() =>
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.map(
+      (call) => call.command,
+    ),
+  );
+  expect(all.lastIndexOf("plugin:window|hide")).toBeLessThan(all.indexOf("clear_dictionary_taskbar_button"));
+});

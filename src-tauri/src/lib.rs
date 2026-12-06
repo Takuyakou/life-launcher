@@ -46,8 +46,9 @@ use commands::sessions::{
     record_session, update_session_entry,
 };
 use dictionary_launch::{
-    create_dictionary_shortcut, dictionary_shortcut_status, launch_request_from_args,
-    repair_dictionary_shortcut_icon, take_launch_request, LaunchRequestState, LAUNCH_REQUEST_EVENT,
+    clear_dictionary_taskbar_button, create_dictionary_shortcut, dictionary_shortcut_status,
+    launch_request_from_args, prepare_dictionary_taskbar_button, repair_dictionary_shortcut_icon,
+    take_launch_request, LaunchRequestState, LAUNCH_REQUEST_EVENT,
 };
 use display_awake::{set_display_awake, DisplayAwakeState};
 use startup::{
@@ -401,7 +402,9 @@ pub fn run() {
             test_profile_info,
             take_launch_request,
             dictionary_shortcut_status,
-            create_dictionary_shortcut
+            create_dictionary_shortcut,
+            prepare_dictionary_taskbar_button,
+            clear_dictionary_taskbar_button
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -409,6 +412,8 @@ pub fn run() {
             if matches!(event, RunEvent::ExitRequested { .. }) {
                 app.state::<DisplayAwakeState>().shutdown();
                 remove_main_shell_drop_target(app);
+                // V165 PR 4a.7: 辞書が自分のボタンを持ったまま終わらないように外す。
+                let _ = clear_dictionary_taskbar_button(app.clone());
             }
         });
 }

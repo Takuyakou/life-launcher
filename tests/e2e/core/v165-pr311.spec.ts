@@ -10,12 +10,14 @@ import { waitForBundledFonts } from "../support/bundledFonts";
 
 type QaControl = {
   emit: (event: string, payload?: unknown) => void;
+  setDictionaryWindowExists: (exists: boolean) => void;
   invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
 };
 
 type MockOptions = {
   launchRequest?: string | null;
   dictionaryShortcut?: { supported: boolean; exists: boolean; failCreate?: string };
+  dictionaryStartsHidden?: boolean;
 };
 
 const calls = (page: Page) =>
@@ -74,6 +76,46 @@ test("V165-PR3.11 a running app opens the dictionary on the launch request", asy
     ),
   );
   await expect.poll(() => dictionaryCreated(page)).toBe(true);
+});
+
+// V165 PR 4a.7: the taskbar button is given only when a hidden dictionary comes out, before it is
+// shown, and not again when a shown one is brought forward.
+test("V165-PR4a.7 the dictionary decides its taskbar button when it comes out", async ({ page }) => {
+  await open(page, { dictionaryStartsHidden: true });
+  // The dictionary window is already made and hidden (it is hidden, not closed, after use).
+  await page.evaluate(() =>
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.setDictionaryWindowExists(
+      true,
+    ),
+  );
+  const emit = (payload: string) =>
+    page.evaluate(
+      (value) =>
+        (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.emit(
+          "launch-request",
+          value,
+        ),
+      payload,
+    );
+  const isDictionaryShow = (call: { command: string; args: Record<string, unknown> }) =>
+    call.command === "plugin:window|show" && call.args.label === "dictionary";
+  const shows = async () => (await calls(page)).filter(isDictionaryShow).length;
+  const prepares = async () =>
+    (await calls(page)).filter((call) => call.command === "prepare_dictionary_taskbar_button").length;
+
+  await emit("dictionary");
+  await expect.poll(shows).toBe(1);
+  expect(await prepares()).toBe(1);
+  const all = await calls(page);
+  expect(all.findIndex((call) => call.command === "prepare_dictionary_taskbar_button")).toBeLessThan(
+    all.findIndex(isDictionaryShow),
+  );
+
+  // Brought forward while shown: no second decision.
+  await page.clock.runFor(1_000);
+  await emit("dictionary");
+  await expect.poll(shows).toBe(2);
+  expect(await prepares()).toBe(1);
 });
 
 async function openShortcutSettings(page: Page) {

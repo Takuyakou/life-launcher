@@ -9,6 +9,10 @@
 //! - V165 PR 4a.6: 本体は起動したらすぐ自分の AppUserModelID をはっきり決める。決めないと Windows は
 //!   同じ exe を指すショートカット(辞書のショートカット)を見つけて、本体の窓まで辞書のボタン
 //!   (辞書の名前とアイコン)として出してしまう。
+//! - V165 PR 4a.7: 辞書は出ている間、自分のタスクバーのボタン(辞書のアイコン・辞書の
+//!   AppUserModelID)を持つ。ピン留めした辞書のボタンと同じ物として光る。本体から開いた時も
+//!   持つ(本体の子の窓のままなので、本体より手前に出て、本体を最小化すると一緒に隠れる)。
+//!   辞書を隠したらボタンも消す。
 
 use std::sync::Mutex;
 
@@ -22,6 +26,8 @@ pub const MAIN_APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher";
 pub const TEST_APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher.test";
 /// 辞書だけを開くショートカットの AppUserModelID。本体と別のボタンにする。
 pub const DICTIONARY_APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher.dictionary";
+/// 辞書の窓のラベル(src/dictionaryWindow.ts と同じ)。
+const DICTIONARY_WINDOW_LABEL: &str = "dictionary";
 /// 起動の知らせ。動いている方のメインの窓へ送る。
 pub const LAUNCH_REQUEST_EVENT: &str = "launch-request";
 /// 起動の知らせの中身(今は辞書だけ)。
@@ -58,6 +64,36 @@ pub fn use_main_app_user_model_id(test_profile: bool) {
     {
         eprintln!("failed to set the AppUserModelID: {error}");
     }
+}
+
+/// V165 PR 4a.7: 辞書を出す直前(隠れている間)に呼ぶ。辞書に自分のボタンを持たせる。
+/// 持たせたら true。同期のコマンドなので、窓を扱う UI のスレッドで動く。
+#[tauri::command]
+pub fn prepare_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<bool, String> {
+    use tauri::Manager;
+
+    let Some(dictionary) = app.get_webview_window(DICTIONARY_WINDOW_LABEL) else {
+        return Ok(false);
+    };
+    let own_button = dictionary_has_own_button(crate::app_paths::is_test_profile());
+    platform::set_dictionary_button(&dictionary, own_button)?;
+    Ok(own_button)
+}
+
+/// V165 PR 4a.7: 辞書を隠した後と、アプリを終える時に呼ぶ。辞書のボタンを消す。
+#[tauri::command]
+pub fn clear_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+
+    match app.get_webview_window(DICTIONARY_WINDOW_LABEL) {
+        Some(dictionary) => platform::set_dictionary_button(&dictionary, false),
+        None => Ok(()),
+    }
+}
+
+/// 辞書が自分のボタンを持つか。テスト用の起動では持たない(辞書のショートカットも作らない)。
+pub fn dictionary_has_own_button(test_profile: bool) -> bool {
+    !test_profile
 }
 
 #[tauri::command]
@@ -115,10 +151,14 @@ pub fn repair_dictionary_shortcut_icon() {
 mod platform {
     use std::mem::ManuallyDrop;
     use std::path::PathBuf;
+    use std::sync::Mutex;
 
     use windows::core::{Interface, HSTRING, PWSTR};
-    use windows::Win32::Foundation::E_OUTOFMEMORY;
-    use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+    use windows::Win32::Foundation::{E_OUTOFMEMORY, HWND, LPARAM, PROPERTYKEY, WPARAM};
+    use windows::Win32::Storage::EnhancedStorage::{
+        PKEY_AppUserModel_ID, PKEY_AppUserModel_RelaunchCommand,
+        PKEY_AppUserModel_RelaunchDisplayNameResource, PKEY_AppUserModel_RelaunchIconResource,
+    };
     use windows::Win32::System::Com::StructuredStorage::{
         PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
     };
@@ -127,15 +167,23 @@ mod platform {
         IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
     };
     use windows::Win32::System::Variant::VT_LPWSTR;
-    use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+    use windows::Win32::UI::Shell::PropertiesSystem::{
+        IPropertyStore, SHGetPropertyStoreForWindow,
+    };
     use windows::Win32::UI::Shell::{
         FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath,
         SetCurrentProcessExplicitAppUserModelID, ShellLink, KF_FLAG_DEFAULT,
     };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, GetWindowLongPtrW, LoadImageW, SendMessageW, SetWindowLongPtrW,
+        GWL_EXSTYLE, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_LOADFROMFILE, SM_CXICON, SM_CXSMICON,
+        SM_CYICON, SM_CYSMICON, WM_SETICON, WS_EX_APPWINDOW,
+    };
 
     use super::{DictionaryShortcutStatus, DICTIONARY_APP_USER_MODEL_ID, DICTIONARY_ARG};
 
-    /// スタートメニューに出る名前。
+    /// スタートメニューとタスクバーに出る名前。
+    const DISPLAY_NAME: &str = "Life Launcher 辞書";
     const SHORTCUT_FILE_NAME: &str = "Life Launcher 辞書.lnk";
     const SHORTCUT_DESCRIPTION: &str = "Life Launcher の辞書だけを開く";
     const ICON_FILE_NAME: &str = "dictionary.ico";
@@ -198,6 +246,113 @@ mod platform {
     pub fn set_process_app_user_model_id(id: &str) -> Result<(), String> {
         unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(id)) }
             .map_err(|error| error.to_string())
+    }
+
+    /// 辞書の窓に自分のボタンを持たせる(on)か、外す(off)。
+    /// - on:ピン留めした時の起動のしかた・名前・アイコンを先に、AppUserModelID を最後に付ける。
+    ///   窓のアイコンも辞書のアイコンにする。本体の子の窓でもボタンが出るように WS_EX_APPWINDOW を足す。
+    /// - off:AppUserModelID を先に外し、残りも外す。WS_EX_APPWINDOW も外す。
+    pub fn set_dictionary_button(window: &tauri::WebviewWindow, on: bool) -> Result<(), String> {
+        let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+        unsafe {
+            let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd)
+                .map_err(|error| format!("辞書の窓の設定を開けません: {error}"))?;
+            if on {
+                let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+                let icon = write_icon()?;
+                set_text(
+                    &store,
+                    &PKEY_AppUserModel_RelaunchCommand,
+                    &format!("\"{}\" {}", exe.display(), DICTIONARY_ARG),
+                )?;
+                set_text(
+                    &store,
+                    &PKEY_AppUserModel_RelaunchDisplayNameResource,
+                    DISPLAY_NAME,
+                )?;
+                set_text(
+                    &store,
+                    &PKEY_AppUserModel_RelaunchIconResource,
+                    &format!("{},0", icon.display()),
+                )?;
+                set_text(&store, &PKEY_AppUserModel_ID, DICTIONARY_APP_USER_MODEL_ID)?;
+                set_window_icon(hwnd, &icon);
+            } else {
+                for key in [
+                    &PKEY_AppUserModel_ID,
+                    &PKEY_AppUserModel_RelaunchCommand,
+                    &PKEY_AppUserModel_RelaunchDisplayNameResource,
+                    &PKEY_AppUserModel_RelaunchIconResource,
+                ] {
+                    store
+                        .SetValue(key, &PROPVARIANT::default())
+                        .map_err(|error| error.to_string())?;
+                }
+            }
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let app_window = WS_EX_APPWINDOW.0 as isize;
+            let next = if on {
+                style | app_window
+            } else {
+                style & !app_window
+            };
+            if next != style {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+            }
+        }
+        // tao が覚えている「タスクバーに出さない」も合わせる(エクスプローラーの再起動の時に使われる)。
+        window
+            .set_skip_taskbar(!on)
+            .map_err(|error| error.to_string())
+    }
+
+    fn set_text(store: &IPropertyStore, key: &PROPERTYKEY, value: &str) -> Result<(), String> {
+        let value = lpwstr_propvariant(value).map_err(|error| error.to_string())?;
+        unsafe { store.SetValue(key, &value) }
+            .map_err(|error| format!("辞書のボタンを作れません: {error}"))
+    }
+
+    /// 窓のアイコン(タスクバーと Alt+Tab)を辞書のアイコンにする。読めなければ今のまま。
+    /// アイコンは最初に 1 回だけ読み、そのまま持っておく(窓が使い続けるため。開くたびに読まない)。
+    fn set_window_icon(hwnd: HWND, icon: &std::path::Path) {
+        static LOADED: Mutex<[isize; 2]> = Mutex::new([0, 0]);
+        let Ok(mut loaded) = LOADED.lock() else {
+            return;
+        };
+        let path = HSTRING::from(icon);
+        for (slot, (kind, width, height)) in [
+            (ICON_BIG, SM_CXICON, SM_CYICON),
+            (ICON_SMALL, SM_CXSMICON, SM_CYSMICON),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if loaded[slot] == 0 {
+                let handle = unsafe {
+                    LoadImageW(
+                        None,
+                        &path,
+                        IMAGE_ICON,
+                        GetSystemMetrics(width),
+                        GetSystemMetrics(height),
+                        LR_LOADFROMFILE,
+                    )
+                };
+                if let Ok(handle) = handle {
+                    loaded[slot] = handle.0 as isize;
+                }
+            }
+            if loaded[slot] != 0 {
+                unsafe {
+                    SendMessageW(
+                        hwnd,
+                        WM_SETICON,
+                        Some(WPARAM(kind as usize)),
+                        Some(LPARAM(loaded[slot])),
+                    );
+                }
+            }
+        }
     }
 
     pub fn status() -> DictionaryShortcutStatus {
@@ -275,6 +430,10 @@ mod platform {
         Ok(())
     }
 
+    pub fn set_dictionary_button(_window: &tauri::WebviewWindow, _on: bool) -> Result<(), String> {
+        Ok(())
+    }
+
     pub fn status() -> DictionaryShortcutStatus {
         DictionaryShortcutStatus {
             supported: false,
@@ -324,6 +483,13 @@ mod tests {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         assert_eq!(config["identifier"], MAIN_APP_USER_MODEL_ID);
+    }
+
+    #[test]
+    fn the_dictionary_has_its_own_button_except_in_the_test_profile() {
+        // 辞書は自分のボタンを持つ(本体から開いた時も)。テスト用の起動では持たない。
+        assert!(dictionary_has_own_button(false));
+        assert!(!dictionary_has_own_button(true));
     }
 
     #[test]
