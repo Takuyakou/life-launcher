@@ -1838,6 +1838,17 @@ export function DictionaryWindow() {
             const customPage = overlayPages.find(
               (page) => overlayCustomPageKey(page.id) === tab.key,
             );
+            // V165 PR 4a.5: the fixed tabs carry their color in their own block.
+            const fixedPageKey =
+              tab.key === OVERLAY_ALL_PAGE_KEY
+                ? ("all" as const)
+                : tab.key === OVERLAY_UNCLASSIFIED_PAGE_KEY
+                  ? ("unclassified" as const)
+                  : null;
+            const fixedPageColor = fixedPageKey
+              ? (config?.overlayFixedPageColors?.[fixedPageKey] ?? null)
+              : null;
+            const tabColor = customPage ? (customPage.colorId ?? null) : fixedPageColor;
             const pageDragIsSource = Boolean(
               customPage && customPage.id === pagePointerDrag?.pageId,
             );
@@ -1870,11 +1881,15 @@ export function DictionaryWindow() {
                   .join(" ")}
                 data-overlay-page-id={customPage?.id}
                 data-overlay-page-key={tab.key}
-                data-project-color={customPage?.colorId ?? undefined}
+                data-project-color={tabColor ?? undefined}
                 id={"dictionary-page-tab-" + index}
                 key={tab.key}
                 onContextMenu={
-                  customPage ? (event) => parity.pageMenu(event, customPage) : undefined
+                  customPage
+                    ? (event) => parity.pageMenu(event, customPage)
+                    : fixedPageKey
+                      ? (event) => parity.fixedPageMenu(event, fixedPageKey, fixedPageColor)
+                      : undefined
                 }
                 onLostPointerCapture={(event) => cancelPageTab(event.pointerId)}
                 onPointerCancel={(event) => cancelPageTab(event.pointerId)}
@@ -1900,6 +1915,13 @@ export function DictionaryWindow() {
                 onKeyDown={(event) => {
                   if (customPage) {
                     parity.keyboardMenu(event, { kind: "page", page: customPage });
+                    if (event.defaultPrevented) return;
+                  } else if (fixedPageKey) {
+                    parity.keyboardMenu(event, {
+                      kind: "fixedPage",
+                      fixedPageKey,
+                      colorId: fixedPageColor,
+                    });
                     if (event.defaultPrevented) return;
                   }
                   if (event.key === "ArrowDown") {
@@ -1932,7 +1954,7 @@ export function DictionaryWindow() {
                     layoutId="dictionary-page-tab-face"
                   />
                 )}
-                {customPage?.colorId ? (
+                {tabColor ? (
                   <span aria-hidden="true" className="dictionaryPageTabColorDot" />
                 ) : null}
                 <span {...tip(tab.name, { overflow: true })}>{tab.name}</span>

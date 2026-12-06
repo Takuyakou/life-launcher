@@ -18,6 +18,49 @@ pub(crate) fn config_schema_json() -> &'static str {
       "description": "Optional custom pages for the Ctrl+K dictionary. Fixed pages are derived and not stored.",
       "items": { "$ref": "#/$defs/overlayPage" }
     },
+    "overlayFixedPageColors": {
+      "type": "object",
+      "description": "Optional colors of the two fixed dictionary tabs.",
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "string",
+          "description": "Color of the fixed すべて tab.",
+          "enum": [
+            "amber",
+            "blue",
+            "green",
+            "violet",
+            "rose",
+            "cyan",
+            "orange",
+            "slate",
+            "lime",
+            "magenta",
+            "sand",
+            "coral"
+          ]
+        },
+        "unclassified": {
+          "type": "string",
+          "description": "Color of the fixed 未分類 tab.",
+          "enum": [
+            "amber",
+            "blue",
+            "green",
+            "violet",
+            "rose",
+            "cyan",
+            "orange",
+            "slate",
+            "lime",
+            "magenta",
+            "sand",
+            "coral"
+          ]
+        }
+      }
+    },
     "dictionaryOrder": {
       "type": "array",
       "description": "Optional dictionary-only order of visible button ids. Sidebar order remains the buttons array order.",

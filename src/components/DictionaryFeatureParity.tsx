@@ -53,7 +53,16 @@ type PageDraft = {
 };
 type Menu =
   | { kind: "button"; button: LauncherButton; x: number; y: number; opener: HTMLElement }
-  | { kind: "page"; page: OverlayPage; x: number; y: number; opener: HTMLElement };
+  | { kind: "page"; page: OverlayPage; x: number; y: number; opener: HTMLElement }
+  // V165 PR 4a.5: the fixed tabs ("すべて" / "未分類") offer only their color.
+  | {
+      kind: "fixedPage";
+      fixedPageKey: "all" | "unclassified";
+      colorId: ProjectColorId | null;
+      x: number;
+      y: number;
+      opener: HTMLElement;
+    };
 type Input = {
   config: AppConfig | null;
   setConfig: Dispatch<SetStateAction<AppConfig | null>>;
@@ -619,6 +628,28 @@ export function useDictionaryFeatureParity({
       null,
     );
   };
+  // V165 PR 4a.5: the two fixed tabs get their color from their own block, so a config that never
+  // had one is written without the key at all.
+  const setFixedPageColor = async (
+    key: "all" | "unclassified",
+    colorId: ProjectColorId | null,
+  ) => {
+    const current = configRef.current;
+    if (!current) return false;
+    const colors = current.overlayFixedPageColors ?? {};
+    if ((colors[key] ?? null) === colorId) return true;
+    const nextColors = { ...colors };
+    if (colorId) nextColors[key] = colorId;
+    else delete nextColors[key];
+    return persist(
+      {
+        ...current,
+        overlayFixedPageColors:
+          nextColors.all || nextColors.unclassified ? nextColors : undefined,
+      },
+      null,
+    );
+  };
   const movePageTo = (pageId: string, targetId: string, after: boolean) => {
     const operation = pageMoveQueue.current.then(async () => {
       const latest = configRef.current;
@@ -854,9 +885,32 @@ export function useDictionaryFeatureParity({
       opener: event.currentTarget,
     });
   };
+  const fixedPageMenu = (
+    event: MouseEvent<HTMLElement>,
+    fixedPageKey: "all" | "unclassified",
+    colorId: ProjectColorId | null,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu({
+      kind: "fixedPage",
+      fixedPageKey,
+      colorId,
+      x: event.clientX,
+      y: event.clientY,
+      opener: event.currentTarget,
+    });
+  };
   const keyboardMenu = (
     event: KeyboardEvent<HTMLElement>,
-    target: { kind: "button"; button: LauncherButton } | { kind: "page"; page: OverlayPage },
+    target:
+      | { kind: "button"; button: LauncherButton }
+      | { kind: "page"; page: OverlayPage }
+      | {
+          kind: "fixedPage";
+          fixedPageKey: "all" | "unclassified";
+          colorId: ProjectColorId | null;
+        },
   ) => {
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
     event.preventDefault();
@@ -898,6 +952,7 @@ export function useDictionaryFeatureParity({
     dragActive,
     editButton,
     error,
+    fixedPageMenu,
     groups,
     keyboardMenu,
     menu,
@@ -922,6 +977,7 @@ export function useDictionaryFeatureParity({
     setButtonDraft,
     setConfirmation,
     setError,
+    setFixedPageColor,
     setMenu,
     setPageColor,
     setPageDraft,

@@ -54,6 +54,12 @@ export const OverlayPageSchema = z.object({
   colorId: ProjectColorIdSchema.optional().nullable(),
 });
 
+/** V165 PR 4a.5: the two fixed dictionary tabs can carry a color as well. */
+export const OverlayFixedPageColorsSchema = z.object({
+  all: ProjectColorIdSchema.optional().nullable(),
+  unclassified: ProjectColorIdSchema.optional().nullable(),
+});
+
 export const DictionaryOrderSchema = z
   .array(z.string().min(1))
   .refine((ids) => new Set(ids).size === ids.length, "辞書の表示順に重複IDは指定できません");
@@ -218,6 +224,7 @@ export const AppConfigSchema = z
     version: z.literal(3),
     groups: z.array(z.string()).default([]),
     overlayPages: z.array(OverlayPageSchema).optional(),
+    overlayFixedPageColors: OverlayFixedPageColorsSchema.optional(),
     dictionaryOrder: DictionaryOrderSchema.optional(),
     buttons: z.array(ButtonSchema),
     projects: z.array(ProjectSchema),

@@ -511,10 +511,6 @@ test("V165-PR4a.4 a custom tab takes a color from its menu, keeps it and can go 
   expect(
     (await savedConfig(page)).overlayPages?.find((item) => item.id === "tools")?.colorId,
   ).toBeUndefined();
-
-  // The fixed tabs keep the plain menu they had: no color block.
-  await page.getByRole("tab", { name: /すべて/ }).click({ button: "right" });
-  await expect(page.getByRole("group", { name: "タブの色" })).toHaveCount(0);
 });
 
 test("V165-PR4a.4 dragging over the dictionary saves nothing; only the drop registers", async ({
@@ -574,4 +570,78 @@ test("V165-PR4a.4 a message floats over the bottom of the window without moving 
   const toastBox = await note.boundingBox();
   expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(windowBox!.y + windowBox!.height);
   expect(windowBox!.y + windowBox!.height - (toastBox!.y + toastBox!.height)).toBeLessThan(40);
+});
+
+test("V165-PR4a.5 both fixed tabs take a color from their own menu and can clear it", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  for (const [name, key] of [
+    ["すべて", "all"],
+    ["未分類", "unclassified"],
+  ] as const) {
+    const tab = () => page.getByRole("tab", { name: new RegExp(name) });
+    await expect(tab()).not.toHaveAttribute("data-project-color", /.*/);
+
+    await tab().click({ button: "right" });
+    // Only the color block: no move, rename or delete item.
+    await expect(page.getByRole("menuitem")).toHaveCount(0);
+    const colors = page.getByRole("group", { name: "タブの色" });
+    await expect(colors).toBeVisible();
+    await expect(colors.locator(".contextMenuColorSwatch")).toHaveCount(12);
+    await expect(colors.getByRole("button", { name: "色なし" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await colors.getByRole("button", { name: "シアン" }).click();
+    await expect(tab()).toHaveAttribute("data-project-color", "cyan");
+    await expect(tab().locator(".dictionaryPageTabColorDot")).toBeVisible();
+    expect((await savedConfig(page)).overlayFixedPageColors?.[key]).toBe("cyan");
+
+    await page.reload();
+    await waitForBundledFonts(page);
+    await expect(page.getByRole("tab", { name: new RegExp(name) })).toHaveAttribute(
+      "data-project-color",
+      "cyan",
+    );
+
+    await page.getByRole("tab", { name: new RegExp(name) }).click({ button: "right" });
+    await expect(
+      page.getByRole("group", { name: "タブの色" }).getByRole("button", { name: "シアン" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page
+      .getByRole("group", { name: "タブの色" })
+      .getByRole("button", { name: "色なし" })
+      .click();
+    await expect(page.getByRole("tab", { name: new RegExp(name) })).not.toHaveAttribute(
+      "data-project-color",
+      /.*/,
+    );
+    await expect(
+      page.getByRole("tab", { name: new RegExp(name) }).locator(".dictionaryPageTabColorDot"),
+    ).toHaveCount(0);
+    expect((await savedConfig(page)).overlayFixedPageColors?.[key]).toBeUndefined();
+  }
+});
+
+test("V165-PR4a.5 the keyboard focus ring of the first tab is not cut by the tab strip", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  const tab = page.getByRole("tab", { name: /すべて/ });
+  await tab.focus();
+  const strip = page.locator(".dictionaryPageTabs");
+  const tabBox = await tab.boundingBox();
+  const stripBox = await strip.boundingBox();
+  // The ring is a 2px outline with a 2px offset, so it needs 4px of room on every side.
+  expect(tabBox!.x - stripBox!.x).toBeGreaterThanOrEqual(4);
+  expect(tabBox!.y - stripBox!.y).toBeGreaterThanOrEqual(4);
+  expect(stripBox!.x + stripBox!.width - (tabBox!.x + tabBox!.width)).toBeGreaterThanOrEqual(4);
+  expect(stripBox!.y + stripBox!.height - (tabBox!.y + tabBox!.height)).toBeGreaterThanOrEqual(4);
+  const outline = await tab.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { width: style.outlineWidth, offset: style.outlineOffset };
+  });
+  expect(outline).toEqual({ width: "2px", offset: "2px" });
 });

@@ -390,7 +390,11 @@ body {
   gap: 6px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-bottom: 4px;
+  /* V165 PR 4a.5: the keyboard focus ring (2px outline + 2px offset) was cut by the scroller at the
+     top and the left edge. The padding gives it room on every side and the negative margin puts the
+     row back exactly where it was, so nothing moves while no tab is focused. */
+  padding: 4px 4px 6px;
+  margin: -4px -4px -2px;
   white-space: nowrap;
 }
 

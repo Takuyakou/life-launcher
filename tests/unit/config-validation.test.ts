@@ -64,3 +64,26 @@ test("a dictionary page rejects a color that is not one of the twelve", () => {
   const result = AppConfigSchema.safeParse(config);
   expect(result.success).toBe(false);
 });
+
+// V165 PR 4a.5: the two fixed tabs ("すべて" / "未分類") take the same twelve colors, and a config
+// without the block still loads.
+test("the fixed dictionary tabs take the twelve colors and may leave them out", () => {
+  const config = createPublicFixture().config;
+  for (const colorId of PROJECT_COLOR_IDS) {
+    config.overlayFixedPageColors = { all: colorId, unclassified: colorId };
+    expect(AppConfigSchema.parse(config).overlayFixedPageColors).toEqual({
+      all: colorId,
+      unclassified: colorId,
+    });
+  }
+  config.overlayFixedPageColors = { all: "lime" };
+  expect(AppConfigSchema.parse(config).overlayFixedPageColors).toEqual({ all: "lime" });
+  config.overlayFixedPageColors = undefined;
+  expect(AppConfigSchema.parse(config).overlayFixedPageColors).toBeUndefined();
+});
+
+test("a fixed dictionary tab rejects a color that is not one of the twelve", () => {
+  const config = createPublicFixture().config;
+  config.overlayFixedPageColors = { all: "chartreuse" as never };
+  expect(AppConfigSchema.safeParse(config).success).toBe(false);
+});

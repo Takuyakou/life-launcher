@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { AnimatePresence } from "motion/react";
 import { OVERLAY_PAGE_NAME_MAX_CHARS } from "../constants";
 import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../projectIdentity";
-import type { LauncherAction } from "../types";
+import type { LauncherAction, ProjectColorId } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ContextMenu, ContextMenuItem } from "./ContextMenu";
 import {
@@ -106,6 +106,54 @@ function DictionaryDialogBehavior({
   return <span aria-hidden="true" ref={markerRef} style={{ display: "none" }} />;
 }
 
+/** V165 PR 4a.4 / 4a.5: the color block of a tab menu. `separator` draws the rule above it, which the
+ *  fixed tabs do not need because the block is their whole menu. */
+function TabColorPicker({
+  colorId,
+  onPick,
+  separator = false,
+}: {
+  colorId: ProjectColorId | null;
+  onPick: (colorId: ProjectColorId | null) => void;
+  separator?: boolean;
+}) {
+  return (
+    <div
+      aria-label="タブの色"
+      className={
+        separator ? "contextMenuColors contextMenuSeparatorBefore" : "contextMenuColors"
+      }
+      role="group"
+    >
+      <div className="contextMenuColorsHeader">
+        <span>タブの色</span>
+        <button
+          aria-pressed={colorId === null}
+          className="contextMenuColorNone"
+          onClick={() => onPick(null)}
+          type="button"
+        >
+          色なし
+        </button>
+      </div>
+      <div className="contextMenuColorGrid">
+        {PROJECT_COLOR_IDS.map((color) => (
+          <button
+            aria-label={PROJECT_COLOR_LABELS[color]}
+            aria-pressed={colorId === color}
+            className="contextMenuColorSwatch"
+            data-project-color={color}
+            key={color}
+            onClick={() => onPick(color)}
+            type="button"
+            {...tip(PROJECT_COLOR_LABELS[color])}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityController }) {
   const {
     addButtonToSidebar,
@@ -131,6 +179,7 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
     setButtonDraft,
     setConfirmation,
     setError,
+    setFixedPageColor,
     setMenu,
     setPageColor,
     setPageDraft,
@@ -183,6 +232,13 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                 削除
               </ContextMenuItem>
             </>
+          ) : menu.kind === "fixedPage" ? (
+            // V165 PR 4a.5: a fixed tab offers its color and nothing else (no move, rename or
+            // delete), so the block is the whole menu and needs no rule above it.
+            <TabColorPicker
+              colorId={menu.colorId}
+              onPick={(colorId) => void setFixedPageColor(menu.fixedPageKey, colorId)}
+            />
           ) : (
             <>
               <ContextMenuItem
@@ -215,37 +271,11 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                 名前を変更
               </ContextMenuItem>
               {/* V165 PR 4a.4: the color of this custom tab, saved as soon as it is picked. */}
-              <div
-                aria-label="タブの色"
-                className="contextMenuColors contextMenuSeparatorBefore"
-                role="group"
-              >
-                <div className="contextMenuColorsHeader">
-                  <span>タブの色</span>
-                  <button
-                    aria-pressed={(menu.page.colorId ?? null) === null}
-                    className="contextMenuColorNone"
-                    onClick={() => void setPageColor(menu.page, null)}
-                    type="button"
-                  >
-                    色なし
-                  </button>
-                </div>
-                <div className="contextMenuColorGrid">
-                  {PROJECT_COLOR_IDS.map((colorId) => (
-                    <button
-                      aria-label={PROJECT_COLOR_LABELS[colorId]}
-                      aria-pressed={(menu.page.colorId ?? null) === colorId}
-                      className="contextMenuColorSwatch"
-                      data-project-color={colorId}
-                      key={colorId}
-                      onClick={() => void setPageColor(menu.page, colorId)}
-                      type="button"
-                      {...tip(PROJECT_COLOR_LABELS[colorId])}
-                    />
-                  ))}
-                </div>
-              </div>
+              <TabColorPicker
+                colorId={menu.page.colorId ?? null}
+                onPick={(colorId) => void setPageColor(menu.page, colorId)}
+                separator
+              />
               <ContextMenuItem
                 className="contextMenuDanger contextMenuSeparatorBefore"
                 onClick={() => deletePage(menu.page)}

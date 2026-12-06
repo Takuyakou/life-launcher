@@ -4,9 +4,9 @@ use super::super::instructions::normalize_instruction_folder_settings;
 use crate::datetime;
 use crate::models::{
     default_backup_keep, default_day_start_hour, default_focus_hotkey, default_timer_minutes,
-    short_timer_minutes, AppConfig, InboxItem, LauncherButton, OverlayPage, Project, Settings,
-    TodayVictory, CONFIG_VERSION, EXECUTION_TRIGGER_MAX_CHARS, OVERLAY_PAGE_NAME_MAX_CHARS,
-    TODAY_ITEM_LIMIT, WEEKLY_FOCUS_LIMIT,
+    short_timer_minutes, AppConfig, InboxItem, LauncherButton, OverlayFixedPageColors, OverlayPage,
+    Project, Settings, TodayVictory, CONFIG_VERSION, EXECUTION_TRIGGER_MAX_CHARS,
+    OVERLAY_PAGE_NAME_MAX_CHARS, TODAY_ITEM_LIMIT, WEEKLY_FOCUS_LIMIT,
 };
 
 const CONFIG_SCHEMA_REF: &str = "./config.schema.json";
@@ -161,6 +161,11 @@ pub(crate) fn sanitize_config(mut config: AppConfig) -> (AppConfig, bool, Vec<St
     normalize_overlay_pages(
         &mut config.overlay_pages,
         &mut config.buttons,
+        &mut changed,
+        &mut warnings,
+    );
+    normalize_overlay_fixed_page_colors(
+        &mut config.overlay_fixed_page_colors,
         &mut changed,
         &mut warnings,
     );
@@ -370,6 +375,54 @@ fn normalize_overlay_pages(
             button.overlay_page_id = normalized_id;
             *changed = true;
         }
+    }
+}
+
+/// One color of a fixed tab: trimmed, and kept only when it is one of the twelve known colors.
+fn normalized_fixed_page_color(
+    raw: Option<&str>,
+    field: &str,
+    warnings: &mut Vec<String>,
+) -> Option<String> {
+    let value = raw.map(str::trim).filter(|value| !value.is_empty())?;
+    if is_known_page_color(value) {
+        return Some(value.to_string());
+    }
+    warnings.push(format!("{field}: removed an invalid colorId"));
+    None
+}
+
+/// V165 PR 4a.5: the colors of the fixed "すべて" / "未分類" tabs. Invalid values are dropped (the
+/// tab stays, without a color), and when neither tab has a color the block itself is left out, so a
+/// config that never had one stays byte-for-byte unchanged.
+fn normalize_overlay_fixed_page_colors(
+    colors: &mut Option<OverlayFixedPageColors>,
+    changed: &mut bool,
+    warnings: &mut Vec<String>,
+) {
+    let Some(current) = colors.as_ref() else {
+        return;
+    };
+    let normalized = OverlayFixedPageColors {
+        all: normalized_fixed_page_color(
+            current.all.as_deref(),
+            "overlayFixedPageColors.all",
+            warnings,
+        ),
+        unclassified: normalized_fixed_page_color(
+            current.unclassified.as_deref(),
+            "overlayFixedPageColors.unclassified",
+            warnings,
+        ),
+    };
+    let normalized = if normalized.all.is_none() && normalized.unclassified.is_none() {
+        None
+    } else {
+        Some(normalized)
+    };
+    if colors.as_ref() != normalized.as_ref() {
+        *colors = normalized;
+        *changed = true;
     }
 }
 

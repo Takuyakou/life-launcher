@@ -12,9 +12,9 @@ use super::sanitize::{
 };
 use super::*;
 use crate::models::{
-    default_timer_minutes, sample_config, InboxItem, LauncherButton, OverlayPage, Project,
-    TodayItem, CONFIG_VERSION, EXECUTION_TRIGGER_MAX_CHARS, OVERLAY_PAGE_NAME_MAX_CHARS,
-    TODAY_ITEM_LIMIT, WEEKLY_FOCUS_LIMIT,
+    default_timer_minutes, sample_config, InboxItem, LauncherButton, OverlayFixedPageColors,
+    OverlayPage, Project, TodayItem, CONFIG_VERSION, EXECUTION_TRIGGER_MAX_CHARS,
+    OVERLAY_PAGE_NAME_MAX_CHARS, TODAY_ITEM_LIMIT, WEEKLY_FOCUS_LIMIT,
 };
 use std::sync::Mutex;
 use std::time::Duration;
@@ -1109,6 +1109,80 @@ fn overlay_page_colors_are_listed_in_the_generated_schema() {
             "missing overlay page color {color}"
         );
     }
+}
+
+#[test]
+fn overlay_fixed_page_colors_round_trip_and_stay_absent_when_unset() {
+    // V165 PR 4a.5: the fixed tabs' colors live in their own block. A config that never had one
+    // serializes without the key at all, and reads back as None.
+    let colors: OverlayFixedPageColors = serde_json::from_value(serde_json::json!({
+        "all": "blue",
+        "unclassified": "sand"
+    }))
+    .expect("fixed page colors");
+    assert_eq!(colors.all.as_deref(), Some("blue"));
+    assert_eq!(colors.unclassified.as_deref(), Some("sand"));
+    assert_eq!(
+        serde_json::to_value(&colors).expect("serialize"),
+        serde_json::json!({ "all": "blue", "unclassified": "sand" })
+    );
+
+    let value = serde_json::to_value(sample_config()).expect("serialize config");
+    assert!(value.get("overlayFixedPageColors").is_none());
+    let parsed: AppConfig = serde_json::from_value(value).expect("read the config back");
+    assert_eq!(parsed.overlay_fixed_page_colors, None);
+}
+
+#[test]
+fn sanitize_keeps_known_fixed_page_colors_and_drops_the_whole_empty_block() {
+    let mut config = sample_config();
+    config.overlay_fixed_page_colors = Some(OverlayFixedPageColors {
+        all: Some("blue".to_string()),
+        unclassified: Some("chartreuse".to_string()),
+    });
+    let (config, changed, warnings) = sanitize_config(config);
+    let colors = config
+        .overlay_fixed_page_colors
+        .expect("the known color stays");
+    assert!(changed);
+    assert_eq!(colors.all.as_deref(), Some("blue"));
+    assert_eq!(colors.unclassified, None);
+    assert!(warnings.iter().any(
+        |warning| warning == "overlayFixedPageColors.unclassified: removed an invalid colorId"
+    ));
+
+    let mut empty = sample_config();
+    empty.overlay_fixed_page_colors = Some(OverlayFixedPageColors {
+        all: Some("   ".to_string()),
+        unclassified: Some("chartreuse".to_string()),
+    });
+    let (empty, changed, warnings) = sanitize_config(empty);
+    assert!(changed);
+    assert_eq!(empty.overlay_fixed_page_colors, None);
+    assert!(warnings.iter().any(
+        |warning| warning == "overlayFixedPageColors.unclassified: removed an invalid colorId"
+    ));
+}
+
+#[test]
+fn overlay_fixed_page_colors_are_listed_in_the_generated_schema() {
+    let schema: serde_json::Value =
+        serde_json::from_str(config_schema_json()).expect("config schema must be valid JSON");
+    let properties = &schema["properties"]["overlayFixedPageColors"]["properties"];
+    assert_eq!(
+        properties["all"]["enum"]
+            .as_array()
+            .expect("すべて color enum")
+            .len(),
+        12
+    );
+    assert_eq!(
+        properties["unclassified"]["enum"]
+            .as_array()
+            .expect("未分類 color enum")
+            .len(),
+        12
+    );
 }
 
 #[test]
