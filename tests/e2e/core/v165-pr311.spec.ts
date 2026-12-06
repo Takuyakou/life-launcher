@@ -1,0 +1,127 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createFullTodayFixture, FIXTURE_NOW } from "../support/fixtures";
+import { installTauriMock } from "../support/tauriMock";
+import { waitForBundledFonts } from "../support/bundledFonts";
+
+// V165 PR 3.11: the dictionary can sit on the Windows taskbar on its own.
+// - `--dictionary` start: the main window asks once (take_launch_request) and opens the dictionary.
+// - A running app gets the same request as the `launch-request` event.
+// - Settings > ショートカット makes the Start menu shortcut 「Life Launcher 辞書」 to pin.
+
+type QaControl = {
+  emit: (event: string, payload?: unknown) => void;
+  invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
+};
+
+type MockOptions = {
+  launchRequest?: string | null;
+  dictionaryShortcut?: { supported: boolean; exists: boolean; failCreate?: string };
+};
+
+const calls = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__
+        .invokeCalls,
+  );
+
+const dictionaryCreated = async (page: Page) =>
+  (await calls(page)).some(
+    (call) =>
+      call.command === "plugin:webview|create_webview_window" &&
+      JSON.stringify(call.args).includes("dictionary"),
+  );
+
+async function open(page: Page, options: MockOptions = {}) {
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await installTauriMock(page, createFullTodayFixture(), "main", null, options);
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  await expect(page.locator(".victoryBar")).toBeVisible();
+}
+
+test("V165-PR3.11 a --dictionary start opens the dictionary once", async ({ page }) => {
+  await open(page, { launchRequest: "dictionary" });
+  await expect.poll(() => dictionaryCreated(page)).toBe(true);
+  const asked = (await calls(page)).filter((call) => call.command === "take_launch_request");
+  expect(asked.length).toBeGreaterThanOrEqual(1);
+});
+
+test("V165-PR3.11 a plain start does not open the dictionary", async ({ page }) => {
+  await open(page);
+  await expect
+    .poll(async () => (await calls(page)).some((call) => call.command === "take_launch_request"))
+    .toBe(true);
+  expect(await dictionaryCreated(page)).toBe(false);
+});
+
+test("V165-PR3.11 a running app opens the dictionary on the launch request", async ({ page }) => {
+  await open(page);
+  expect(await dictionaryCreated(page)).toBe(false);
+  // Another request word does nothing.
+  await page.evaluate(() =>
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.emit(
+      "launch-request",
+      "something-else",
+    ),
+  );
+  expect(await dictionaryCreated(page)).toBe(false);
+  await page.evaluate(() =>
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.emit(
+      "launch-request",
+      "dictionary",
+    ),
+  );
+  await expect.poll(() => dictionaryCreated(page)).toBe(true);
+});
+
+async function openShortcutSettings(page: Page) {
+  await page.getByRole("button", { name: "設定を開く" }).click();
+  const dialog = page.getByRole("dialog", { name: "設定" });
+  await dialog.getByRole("tab", { name: "ショートカット" }).click();
+  return dialog.getByRole("region", { name: "辞書をタスクバーに置く" });
+}
+
+test("V165-PR3.11 settings make the Start menu shortcut and say how to pin it", async ({
+  page,
+}) => {
+  await open(page);
+  const section = await openShortcutSettings(page);
+  await expect(section).toContainText("スタートメニューに「Life Launcher 辞書」を作ります。");
+  const make = section.getByRole("button", { name: "スタートメニューに作る" });
+  await expect(make).toBeEnabled();
+  await make.click();
+  await expect(section.getByRole("status")).toContainText(
+    "スタートメニューに「Life Launcher 辞書」を作りました。右クリックして「タスクバーにピン留めする」",
+  );
+  await expect(section.getByRole("button", { name: "作り直す" })).toBeVisible();
+  expect(
+    (await calls(page)).filter((call) => call.command === "create_dictionary_shortcut"),
+  ).toHaveLength(1);
+});
+
+test("V165-PR3.11 settings show an existing shortcut and a failure", async ({ page }) => {
+  await open(page, {
+    dictionaryShortcut: { supported: true, exists: true, failCreate: "保存できません" },
+  });
+  const section = await openShortcutSettings(page);
+  await expect(section).toContainText("作成済み");
+  await section.getByRole("button", { name: "作り直す" }).click();
+  await expect(section.getByRole("status")).toHaveText("作れませんでした: 保存できません");
+  await expect(section.getByRole("status")).toHaveCSS("color", "rgb(240, 111, 104)");
+});
+
+test("V165-PR3.11 the test start cannot make the shortcut", async ({ page }) => {
+  await open(page, { dictionaryShortcut: { supported: false, exists: false } });
+  const section = await openShortcutSettings(page);
+  await expect(section.getByRole("button", { name: "スタートメニューに作る" })).toBeDisabled();
+  await expect(section).toContainText("この起動では作れません");
+});
+
+test("V165-PR3.11 the result line is green when made and red when it fails", async ({ page }) => {
+  await open(page);
+  const section = await openShortcutSettings(page);
+  await section.getByRole("button", { name: "スタートメニューに作る" }).click();
+  await expect(section.getByRole("status")).toHaveCSS("color", "rgb(111, 207, 151)");
+});

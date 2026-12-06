@@ -2,6 +2,7 @@ import type { Dispatch, PointerEvent, SetStateAction } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppConfig } from "../types";
 import { executeActions, type TestProfileInfo } from "../tauri";
+import { DictionaryTaskbarSetting } from "./DictionaryTaskbarSetting";
 import { DEFAULT_EXTEND_TIMER_MINUTES, WEEKLY_FOCUS_LIMIT } from "../constants";
 import {
   SHORTCUT_DRAFT_FIELDS,
@@ -582,6 +583,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 );
               })}
             </div>
+            <DictionaryTaskbarSetting />
           </div>
 
           <div

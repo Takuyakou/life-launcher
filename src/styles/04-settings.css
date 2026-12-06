@@ -493,6 +493,43 @@
   margin: 0;
 }
 
+/* V165 PR 3.11: 辞書をタスクバーに置く(ショートカットの欄の下). */
+.dictionaryTaskbarSetting {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.dictionaryTaskbarSetting h4,
+.dictionaryTaskbarSetting p {
+  margin: 0;
+}
+
+.dictionaryTaskbarSetting p,
+.dictionaryTaskbarState {
+  color: var(--text-muted-readable);
+  font-size: 12px;
+}
+
+.dictionaryTaskbarSetting h4 {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.dictionaryTaskbarSetting .settingsButtonRow {
+  align-items: center;
+}
+
+.dictionaryTaskbarSetting .dictionaryTaskbarMessage {
+  color: var(--good);
+}
+
+.dictionaryTaskbarSetting .dictionaryTaskbarMessage--error {
+  color: var(--error);
+}
+
 .maintenanceResetButtons {
   margin-top: 2px;
 }

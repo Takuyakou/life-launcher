@@ -44,6 +44,10 @@ export async function installTauriMock(
     saveBlocked?: boolean;
     /** V165 PR 3.9: yesterday's unachieved victory condition, as load_config reports it. */
     morningVictorySuggestion?: string | null;
+    /** V165 PR 3.11: what `take_launch_request` returns once (e.g. "dictionary"). */
+    launchRequest?: string | null;
+    /** V165 PR 3.11: the dictionary's Start menu shortcut. */
+    dictionaryShortcut?: { supported: boolean; exists: boolean; failCreate?: string };
   } = {},
 ): Promise<void> {
   recordQaNetwork(page);
@@ -285,6 +289,9 @@ export async function installTauriMock(
           missingInstructionProjectIds: [],
         },
       );
+      // V165 PR 3.11: the launch request (taken once) and the dictionary's Start menu shortcut.
+      let pendingLaunchRequest: string | null = options.launchRequest ?? null;
+      let dictionaryShortcut = options.dictionaryShortcut ?? { supported: true, exists: false };
       let mainWindowState = {
         visible: true,
         minimized: false,
@@ -1164,6 +1171,20 @@ export async function installTauriMock(
                   focused: true,
                   maximized: false,
                 };
+                return null;
+              case "take_launch_request": {
+                const request = pendingLaunchRequest;
+                pendingLaunchRequest = null;
+                return request;
+              }
+              case "dictionary_shortcut_status":
+                return {
+                  supported: dictionaryShortcut.supported,
+                  exists: dictionaryShortcut.exists,
+                };
+              case "create_dictionary_shortcut":
+                if (dictionaryShortcut.failCreate) throw new Error(dictionaryShortcut.failCreate);
+                dictionaryShortcut = { ...dictionaryShortcut, exists: true };
                 return null;
               case "enable_main_shell_drop":
               case "delete_button_icon_cache":

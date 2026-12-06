@@ -56,6 +56,7 @@ import {
   saveConfig,
   setDisplayAwake,
   loadInstructionBookState,
+  takeLaunchRequest,
   type ShortcutRegistrationStatus,
   type TestProfileInfo,
 } from "./tauri";
@@ -141,7 +142,7 @@ import {
   openDictionaryWindow,
   toggleDictionaryWindow,
 } from "./dictionaryWindow";
-import { MINI_TIMER_SNAPSHOT_EVENT, MINI_WINDOW_HEIGHT_PX, MINI_WINDOW_LABEL, MINI_WINDOW_WIDTH_PX, PROJECT_CARD_COMPACT_LIMIT, SOURCE_LIST_COMPACT_LIMIT, SOURCE_LIST_PAGE_SIZE, SOURCE_LIST_PAGINATION_THRESHOLD } from "./app/constants";
+import { DICTIONARY_LAUNCH_REQUEST, LAUNCH_REQUEST_EVENT, MINI_TIMER_SNAPSHOT_EVENT, MINI_WINDOW_HEIGHT_PX, MINI_WINDOW_LABEL, MINI_WINDOW_WIDTH_PX, PROJECT_CARD_COMPACT_LIMIT, SOURCE_LIST_COMPACT_LIMIT, SOURCE_LIST_PAGE_SIZE, SOURCE_LIST_PAGINATION_THRESHOLD } from "./app/constants";
 import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogState, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniDoNowSnapshot, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, SHORTCUT_DRAFT_FIELDS, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
@@ -1610,6 +1611,21 @@ function DashboardApp() {
       cleanup.forEach((dispose) => dispose());
     };
   }, [openInstructionsManually, toggleDictionaryFromShortcut, toggleMainFromShortcut, toggleMiniMode]);
+
+  // V165 PR 3.11: started from the dictionary's own taskbar button. A cold start keeps the main
+  // window hidden (Rust) and leaves the request here; a running app gets it as an event.
+  useEffect(() => {
+    let disposed = false;
+    const handle = (request: unknown) => {
+      if (!disposed && request === DICTIONARY_LAUNCH_REQUEST) void openDictionaryManually();
+    };
+    const unlisten = listen<string>(LAUNCH_REQUEST_EVENT, (event) => handle(event.payload));
+    void takeLaunchRequest().then(handle);
+    return () => {
+      disposed = true;
+      void unlisten.then((dispose) => dispose()).catch(() => undefined);
+    };
+  }, [openDictionaryManually]);
 
   const resetMiniWindowPosition = useCallback(async () => {
     if (!config) return false;

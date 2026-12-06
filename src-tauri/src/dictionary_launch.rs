@@ -1,0 +1,289 @@
+//! V165 PR 3.11: 辞書だけをタスクバーに置く。
+//!
+//! - `--dictionary` を付けて起動すると、メインの窓は出さずに辞書だけを開く。もう動いている時は、
+//!   2 つ目の起動から知らせを受けて、動いている方が辞書を開く。
+//! - 設定から、スタートメニューに「Life Launcher 辞書」のショートカットを作る。そのショートカット
+//!   (`--dictionary` 付き・辞書のアイコン・本体とは別の AppUserModelID)をタスクバーにピン留めすると、
+//!   本体のボタンとは別の、辞書だけを開くボタンになる。Windows はアプリから直接ピン留めできないので、
+//!   ピン留めは利用者がスタートメニューから行う。
+
+use std::sync::Mutex;
+
+use serde::Serialize;
+
+/// 辞書だけを開く起動の印。
+pub const DICTIONARY_ARG: &str = "--dictionary";
+/// 起動の知らせ。動いている方のメインの窓へ送る。
+pub const LAUNCH_REQUEST_EVENT: &str = "launch-request";
+/// 起動の知らせの中身(今は辞書だけ)。
+pub const DICTIONARY_LAUNCH_REQUEST: &str = "dictionary";
+
+/// 起動した時の知らせ。画面の準備ができた時に 1 回だけ渡す。
+#[derive(Default)]
+pub struct LaunchRequestState(pub Mutex<Option<&'static str>>);
+
+/// 起動の引数から、辞書だけを開く知らせかどうかを決める。
+pub fn launch_request_from_args<I, S>(args: I) -> Option<&'static str>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter()
+        .any(|arg| arg.as_ref() == DICTIONARY_ARG)
+        .then_some(DICTIONARY_LAUNCH_REQUEST)
+}
+
+#[tauri::command]
+pub fn take_launch_request(state: tauri::State<'_, LaunchRequestState>) -> Option<String> {
+    state
+        .0
+        .lock()
+        .ok()
+        .and_then(|mut request| request.take())
+        .map(str::to_string)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictionaryShortcutStatus {
+    /// このアプリで作れるか(Windows で、テスト用の起動ではない)。
+    pub supported: bool,
+    /// スタートメニューにもうあるか。
+    pub exists: bool,
+}
+
+#[tauri::command]
+pub fn dictionary_shortcut_status() -> DictionaryShortcutStatus {
+    if crate::app_paths::is_test_profile() {
+        return DictionaryShortcutStatus {
+            supported: false,
+            exists: false,
+        };
+    }
+    platform::status()
+}
+
+#[tauri::command]
+pub async fn create_dictionary_shortcut() -> Result<(), String> {
+    if crate::app_paths::is_test_profile() {
+        return Err("テスト用の起動では作れません".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(platform::create)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// 起動した時、ショートカットがあるのにアイコンのファイルが無い(ソフトウェアリセットの後など)なら
+/// 書き直す。失敗しても起動は止めない。
+pub fn repair_dictionary_shortcut_icon() {
+    if crate::app_paths::is_test_profile() {
+        return;
+    }
+    if let Err(error) = platform::repair_icon() {
+        eprintln!("failed to repair the dictionary shortcut icon: {error}");
+    }
+}
+
+#[cfg(windows)]
+mod platform {
+    use std::mem::ManuallyDrop;
+    use std::path::PathBuf;
+
+    use windows::core::{Interface, HSTRING, PWSTR};
+    use windows::Win32::Foundation::E_OUTOFMEMORY;
+    use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+    use windows::Win32::System::Com::StructuredStorage::{
+        PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
+    };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemAlloc, CoTaskMemFree, CoUninitialize,
+        IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::System::Variant::VT_LPWSTR;
+    use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+    use windows::Win32::UI::Shell::{
+        FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT,
+    };
+
+    use super::{DictionaryShortcutStatus, DICTIONARY_ARG};
+
+    /// スタートメニューに出る名前。
+    const SHORTCUT_FILE_NAME: &str = "Life Launcher 辞書.lnk";
+    const SHORTCUT_DESCRIPTION: &str = "Life Launcher の辞書だけを開く";
+    /// 本体と別のボタンにするための AppUserModelID。
+    const APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher.dictionary";
+    const ICON_FILE_NAME: &str = "dictionary.ico";
+    static ICON_BYTES: &[u8] = include_bytes!("../icons/dictionary.ico");
+
+    fn shortcut_path() -> Result<PathBuf, String> {
+        unsafe {
+            let raw = SHGetKnownFolderPath(&FOLDERID_Programs, KF_FLAG_DEFAULT, None)
+                .map_err(|error| format!("スタートメニューの場所が分かりません: {error}"))?;
+            let folder = raw.to_string();
+            CoTaskMemFree(Some(raw.0.cast()));
+            let folder = folder.map_err(|error| error.to_string())?;
+            Ok(PathBuf::from(folder).join(SHORTCUT_FILE_NAME))
+        }
+    }
+
+    fn icon_path() -> Result<PathBuf, String> {
+        Ok(crate::app_paths::data_dir()?.join(ICON_FILE_NAME))
+    }
+
+    fn write_icon() -> Result<PathBuf, String> {
+        let path = icon_path()?;
+        let current = std::fs::read(&path).ok();
+        if current.as_deref() != Some(ICON_BYTES) {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+            std::fs::write(&path, ICON_BYTES)
+                .map_err(|error| format!("辞書のアイコンを書けません: {error}"))?;
+        }
+        Ok(path)
+    }
+
+    /// PKEY_AppUserModel_ID は VT_LPWSTR で渡す(BSTR は受け付けない)。
+    /// 文字列は CoTaskMemAlloc で取り、PROPVARIANT の Drop(PropVariantClear)で放す。
+    fn lpwstr_propvariant(value: &str) -> windows::core::Result<PROPVARIANT> {
+        let wide: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let buffer = CoTaskMemAlloc(wide.len() * std::mem::size_of::<u16>()) as *mut u16;
+            if buffer.is_null() {
+                return Err(E_OUTOFMEMORY.into());
+            }
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), buffer, wide.len());
+            Ok(PROPVARIANT {
+                Anonymous: PROPVARIANT_0 {
+                    Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {
+                        vt: VT_LPWSTR,
+                        wReserved1: 0,
+                        wReserved2: 0,
+                        wReserved3: 0,
+                        Anonymous: PROPVARIANT_0_0_0 {
+                            pwszVal: PWSTR(buffer),
+                        },
+                    }),
+                },
+            })
+        }
+    }
+
+    pub fn status() -> DictionaryShortcutStatus {
+        let exists = shortcut_path().map(|path| path.is_file()).unwrap_or(false);
+        DictionaryShortcutStatus {
+            supported: true,
+            exists,
+        }
+    }
+
+    pub fn create() -> Result<(), String> {
+        struct ComGuard;
+        impl Drop for ComGuard {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+
+        let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+        let working_dir = exe.parent().map(|dir| dir.to_path_buf());
+        let icon = write_icon()?;
+        let target = shortcut_path()?;
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+                .ok()
+                .map_err(|error| format!("ショートカットを作る準備ができません: {error}"))?;
+            let _guard = ComGuard;
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)
+                .map_err(|error| format!("ショートカットを作れません: {error}"))?;
+            link.SetPath(&HSTRING::from(exe.as_path()))
+                .map_err(|error| error.to_string())?;
+            link.SetArguments(&HSTRING::from(DICTIONARY_ARG))
+                .map_err(|error| error.to_string())?;
+            if let Some(dir) = &working_dir {
+                link.SetWorkingDirectory(&HSTRING::from(dir.as_path()))
+                    .map_err(|error| error.to_string())?;
+            }
+            link.SetDescription(&HSTRING::from(SHORTCUT_DESCRIPTION))
+                .map_err(|error| error.to_string())?;
+            link.SetIconLocation(&HSTRING::from(icon.as_path()), 0)
+                .map_err(|error| error.to_string())?;
+
+            let store: IPropertyStore = link.cast().map_err(|error| error.to_string())?;
+            let app_id =
+                lpwstr_propvariant(APP_USER_MODEL_ID).map_err(|error| error.to_string())?;
+            store
+                .SetValue(&PKEY_AppUserModel_ID, &app_id)
+                .map_err(|error| format!("辞書のボタンの名前を付けられません: {error}"))?;
+            store.Commit().map_err(|error| error.to_string())?;
+
+            let file: IPersistFile = link.cast().map_err(|error| error.to_string())?;
+            file.Save(&HSTRING::from(target.as_path()), true)
+                .map_err(|error| format!("ショートカットを保存できません: {error}"))?;
+        }
+        Ok(())
+    }
+
+    pub fn repair_icon() -> Result<(), String> {
+        if shortcut_path()?.is_file() {
+            write_icon()?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+mod platform {
+    use super::DictionaryShortcutStatus;
+
+    pub fn status() -> DictionaryShortcutStatus {
+        DictionaryShortcutStatus {
+            supported: false,
+            exists: false,
+        }
+    }
+
+    pub fn create() -> Result<(), String> {
+        Err("この機能は Windows だけで使えます".to_string())
+    }
+
+    pub fn repair_icon() -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dictionary_arg_asks_for_the_dictionary() {
+        assert_eq!(
+            launch_request_from_args(["C:/Apps/Life-Launcher-windows-x64.exe", "--dictionary"]),
+            Some(DICTIONARY_LAUNCH_REQUEST)
+        );
+    }
+
+    #[test]
+    fn plain_start_asks_for_nothing() {
+        assert_eq!(
+            launch_request_from_args(["C:/Apps/Life-Launcher-windows-x64.exe"]),
+            None
+        );
+        assert_eq!(launch_request_from_args(Vec::<String>::new()), None);
+        assert_eq!(launch_request_from_args(["--dictionary-other"]), None);
+    }
+
+    #[test]
+    fn the_request_is_taken_once() {
+        let state = LaunchRequestState(Mutex::new(Some(DICTIONARY_LAUNCH_REQUEST)));
+        let first = state.0.lock().unwrap().take();
+        let second = state.0.lock().unwrap().take();
+        assert_eq!(first, Some(DICTIONARY_LAUNCH_REQUEST));
+        assert_eq!(second, None);
+    }
+}
