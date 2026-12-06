@@ -138,6 +138,8 @@ pub fn run() {
         show_startup_error(&format!("保存先を決められません: {message}"));
         std::process::exit(2);
     }
+    // V165 PR 4a.6: 窓を作る前に、本体の AppUserModelID を決める(辞書のショートカットに取られない)。
+    dictionary_launch::use_main_app_user_model_id(test_profile);
 
     let mut builder = tauri::Builder::default();
 

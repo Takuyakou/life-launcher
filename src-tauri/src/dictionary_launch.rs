@@ -6,6 +6,9 @@
 //!   (`--dictionary` 付き・辞書のアイコン・本体とは別の AppUserModelID)をタスクバーにピン留めすると、
 //!   本体のボタンとは別の、辞書だけを開くボタンになる。Windows はアプリから直接ピン留めできないので、
 //!   ピン留めは利用者がスタートメニューから行う。
+//! - V165 PR 4a.6: 本体は起動したらすぐ自分の AppUserModelID をはっきり決める。決めないと Windows は
+//!   同じ exe を指すショートカット(辞書のショートカット)を見つけて、本体の窓まで辞書のボタン
+//!   (辞書の名前とアイコン)として出してしまう。
 
 use std::sync::Mutex;
 
@@ -13,6 +16,12 @@ use serde::Serialize;
 
 /// 辞書だけを開く起動の印。
 pub const DICTIONARY_ARG: &str = "--dictionary";
+/// 本体の AppUserModelID(tauri.conf.json の identifier と同じ)。
+pub const MAIN_APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher";
+/// テスト用の起動の AppUserModelID。普段のアプリのボタンとまとめない。
+pub const TEST_APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher.test";
+/// 辞書だけを開くショートカットの AppUserModelID。本体と別のボタンにする。
+pub const DICTIONARY_APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher.dictionary";
 /// 起動の知らせ。動いている方のメインの窓へ送る。
 pub const LAUNCH_REQUEST_EVENT: &str = "launch-request";
 /// 起動の知らせの中身(今は辞書だけ)。
@@ -31,6 +40,24 @@ where
     args.into_iter()
         .any(|arg| arg.as_ref() == DICTIONARY_ARG)
         .then_some(DICTIONARY_LAUNCH_REQUEST)
+}
+
+/// 本体の窓に使う AppUserModelID。
+pub fn main_app_user_model_id(test_profile: bool) -> &'static str {
+    if test_profile {
+        TEST_APP_USER_MODEL_ID
+    } else {
+        MAIN_APP_USER_MODEL_ID
+    }
+}
+
+/// V165 PR 4a.6: 窓を作る前に 1 回だけ呼ぶ。失敗しても起動は止めない。
+pub fn use_main_app_user_model_id(test_profile: bool) {
+    if let Err(error) =
+        platform::set_process_app_user_model_id(main_app_user_model_id(test_profile))
+    {
+        eprintln!("failed to set the AppUserModelID: {error}");
+    }
 }
 
 #[tauri::command]
@@ -102,16 +129,15 @@ mod platform {
     use windows::Win32::System::Variant::VT_LPWSTR;
     use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
     use windows::Win32::UI::Shell::{
-        FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT,
+        FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath,
+        SetCurrentProcessExplicitAppUserModelID, ShellLink, KF_FLAG_DEFAULT,
     };
 
-    use super::{DictionaryShortcutStatus, DICTIONARY_ARG};
+    use super::{DictionaryShortcutStatus, DICTIONARY_APP_USER_MODEL_ID, DICTIONARY_ARG};
 
     /// スタートメニューに出る名前。
     const SHORTCUT_FILE_NAME: &str = "Life Launcher 辞書.lnk";
     const SHORTCUT_DESCRIPTION: &str = "Life Launcher の辞書だけを開く";
-    /// 本体と別のボタンにするための AppUserModelID。
-    const APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher.dictionary";
     const ICON_FILE_NAME: &str = "dictionary.ico";
     static ICON_BYTES: &[u8] = include_bytes!("../icons/dictionary.ico");
 
@@ -169,6 +195,11 @@ mod platform {
         }
     }
 
+    pub fn set_process_app_user_model_id(id: &str) -> Result<(), String> {
+        unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(id)) }
+            .map_err(|error| error.to_string())
+    }
+
     pub fn status() -> DictionaryShortcutStatus {
         let exists = shortcut_path().map(|path| path.is_file()).unwrap_or(false);
         DictionaryShortcutStatus {
@@ -214,8 +245,8 @@ mod platform {
                 .map_err(|error| error.to_string())?;
 
             let store: IPropertyStore = link.cast().map_err(|error| error.to_string())?;
-            let app_id =
-                lpwstr_propvariant(APP_USER_MODEL_ID).map_err(|error| error.to_string())?;
+            let app_id = lpwstr_propvariant(DICTIONARY_APP_USER_MODEL_ID)
+                .map_err(|error| error.to_string())?;
             store
                 .SetValue(&PKEY_AppUserModel_ID, &app_id)
                 .map_err(|error| format!("辞書のボタンの名前を付けられません: {error}"))?;
@@ -239,6 +270,10 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     use super::DictionaryShortcutStatus;
+
+    pub fn set_process_app_user_model_id(_id: &str) -> Result<(), String> {
+        Ok(())
+    }
 
     pub fn status() -> DictionaryShortcutStatus {
         DictionaryShortcutStatus {
@@ -276,6 +311,19 @@ mod tests {
         );
         assert_eq!(launch_request_from_args(Vec::<String>::new()), None);
         assert_eq!(launch_request_from_args(["--dictionary-other"]), None);
+    }
+
+    #[test]
+    fn the_main_window_keeps_its_own_button() {
+        // 本体・テスト用・辞書の 3 つは別々のボタン。本体は tauri.conf.json の identifier と同じ。
+        assert_eq!(main_app_user_model_id(false), MAIN_APP_USER_MODEL_ID);
+        assert_eq!(main_app_user_model_id(true), TEST_APP_USER_MODEL_ID);
+        assert_ne!(MAIN_APP_USER_MODEL_ID, DICTIONARY_APP_USER_MODEL_ID);
+        assert_ne!(TEST_APP_USER_MODEL_ID, DICTIONARY_APP_USER_MODEL_ID);
+        assert_ne!(MAIN_APP_USER_MODEL_ID, TEST_APP_USER_MODEL_ID);
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(config["identifier"], MAIN_APP_USER_MODEL_ID);
     }
 
     #[test]
