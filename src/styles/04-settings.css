@@ -530,6 +530,23 @@
   color: var(--error);
 }
 
+/* V165 PR 4a: the taskbar part of the dictionary's settings acts at once (not on 保存), so a
+   line sets it apart from the display choices above. */
+.dictionaryTaskbarFieldset {
+  border-top: 1px solid var(--line-soft);
+}
+
+/* V165 PR 4a: inside the dictionary's settings, the fieldset already frames it. */
+.dictionaryTaskbarSetting--inDictionary {
+  margin-top: 5px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.dictionaryTaskbarSetting--inDictionary p {
+  margin: 0;
+}
+
 .maintenanceResetButtons {
   margin-top: 2px;
 }

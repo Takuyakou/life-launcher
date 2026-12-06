@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   createDictionaryShortcut,
   loadDictionaryShortcutStatus,
@@ -10,10 +10,22 @@ import {
  * Windows はアプリから直接ピン留めできないので、スタートメニューに「Life Launcher 辞書」
  * (辞書だけを開く・辞書のアイコン)を作り、ピン留めは利用者がそこから行う。
  */
-export function DictionaryTaskbarSetting() {
+/**
+ * V165 PR 4a: the same control in the dictionary's own settings. There the dialog's legend is the
+ * title, so the heading is left out and the frame of the main settings is not drawn.
+ */
+type DictionaryTaskbarSettingProps = { placement?: "settings" | "dictionary" };
+
+export function DictionaryTaskbarSetting({ placement = "settings" }: DictionaryTaskbarSettingProps) {
   const [status, setStatus] = useState<DictionaryShortcutStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const messageRef = useRef<HTMLParagraphElement | null>(null);
+
+  // V165 PR 4a: in a short window the result can be below the fold; bring it into view.
+  useEffect(() => {
+    if (message) messageRef.current?.scrollIntoView({ block: "nearest" });
+  }, [message]);
 
   useEffect(() => {
     let disposed = false;
@@ -51,8 +63,18 @@ export function DictionaryTaskbarSetting() {
 
   const supported = status?.supported ?? false;
   return (
-    <section aria-labelledby="settings-dictionary-taskbar-title" className="dictionaryTaskbarSetting">
-      <h4 id="settings-dictionary-taskbar-title">辞書をタスクバーに置く</h4>
+    <section
+      aria-label={placement === "dictionary" ? "辞書をタスクバーに置く" : undefined}
+      aria-labelledby={placement === "settings" ? "settings-dictionary-taskbar-title" : undefined}
+      className={
+        placement === "dictionary"
+          ? "dictionaryTaskbarSetting dictionaryTaskbarSetting--inDictionary"
+          : "dictionaryTaskbarSetting"
+      }
+    >
+      {placement === "settings" && (
+        <h4 id="settings-dictionary-taskbar-title">辞書をタスクバーに置く</h4>
+      )}
       <p>
         スタートメニューに「Life Launcher 辞書」を作ります。タスクバーにピン留めすると、辞書だけを開くボタンになります。
       </p>
@@ -77,6 +99,7 @@ export function DictionaryTaskbarSetting() {
               ? "dictionaryTaskbarMessage dictionaryTaskbarMessage--error"
               : "dictionaryTaskbarMessage"
           }
+          ref={messageRef}
           role="status"
         >
           {message.text}

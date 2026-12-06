@@ -355,7 +355,7 @@ test("V165-PR3.12 search results keep the icon left of the whole name, the chose
   page,
 }) => {
   await openDictionary(page);
-  await page.keyboard.type("サンプル");
+  await page.getByRole("searchbox", { name: "辞書を検索" }).fill("サンプル");
   const results = page.locator(".dictionarySearchResult");
   await expect(results).toHaveCount(3);
   await expect(results.first()).toHaveClass(/dictionarySearchResult--selected/);
@@ -400,4 +400,41 @@ test("V165-PR4a the button editor's close button sits at the dialog's right edge
   const box = await dialog.boundingBox();
   // The header's own 18px inset (plus the 1px frame), not the main window's 143px band.
   expect(box!.x + box!.width - (close!.x + close!.width)).toBeLessThan(24);
+});
+
+test("V165-PR4a the dictionary's own settings can make the taskbar button too", async ({ page }) => {
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await page.setViewportSize({ width: 760, height: 520 });
+  await installTauriMock(page, createPublicFixture(), "dictionary", null, {
+    dictionaryShortcut: { supported: true, exists: false },
+  });
+  await page.goto("/?view=dictionary");
+  await waitForBundledFonts(page);
+  await page.getByRole("button", { name: "辞書の設定" }).click();
+  const dialog = page.getByRole("dialog", { name: "辞書の設定" });
+  const section = dialog.getByRole("region", { name: "辞書をタスクバーに置く" });
+  await expect(section).toBeVisible();
+  await section.getByRole("button", { name: "スタートメニューに作る" }).click();
+  await expect.poll(() => count(page, "create_dictionary_shortcut")).toBe(1);
+  await expect(section.getByRole("status")).toContainText("タスクバーにピン留めする");
+  await expect(section.getByRole("status")).toBeInViewport();
+  await expect(section.getByRole("button", { name: "作り直す" })).toBeVisible();
+  // The dialog stays inside the window at the dictionary's first size; its middle scrolls and
+  // 保存 stays reachable.
+  const box = await dialog.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(520);
+  await expect(dialog.getByRole("button", { name: "保存" })).toBeInViewport();
+});
+
+test("V165-PR4a in the dictionary only typed text can be selected", async ({ page }) => {
+  await openDictionary(page);
+  expect(await tile(page, "sample-editor").evaluate((element) => getComputedStyle(element).userSelect)).toBe(
+    "none",
+  );
+  expect(
+    await page
+      .getByRole("searchbox", { name: "辞書を検索" })
+      .evaluate((element) => getComputedStyle(element).userSelect),
+  ).toBe("text");
 });

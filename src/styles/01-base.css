@@ -203,6 +203,17 @@ body {
   font-size: 13px;
 }
 
+/* V165 PR 4a: in the dictionary only the text you type can be selected (the search box, the
+   fields of its dialogs). Dragging over tiles or Ctrl+A outside a field no longer paints
+   everything blue. */
+.dictionaryWindowShell {
+  user-select: none;
+}
+
+.dictionaryWindowShell :is(input, textarea, select, [contenteditable="true"]) {
+  user-select: text;
+}
+
 .dictionaryWindowShell {
   position: relative;
   width: 100%;
@@ -1032,6 +1043,11 @@ body {
 
 .dictionarySettingsDialog {
   width: min(420px, 100%);
+  /* V165 PR 4a: with the taskbar part it can be taller than a short window; the middle scrolls
+     and the title and the buttons stay. */
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -1040,6 +1056,10 @@ body {
 }
 
 .dictionarySettingsHeader {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--surface);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1115,6 +1135,10 @@ body {
 }
 
 .dictionarySettingsActions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  background: var(--surface);
   display: flex;
   justify-content: flex-end;
   gap: 10px;

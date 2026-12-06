@@ -44,6 +44,7 @@ import {
 import type { AppConfig, LauncherAction, LauncherButton } from "../types";
 import { useDictionaryFeatureParity } from "./DictionaryFeatureParity";
 import { DictionaryFeatureParityUi } from "./DictionaryFeatureParityUi";
+import { DictionaryTaskbarSetting } from "./DictionaryTaskbarSetting";
 import { UiIcon } from "./UiIcon";
 import { AnimatePresence, motion } from "motion/react";
 import { SlidingFace } from "./SlidingFace";
@@ -2224,7 +2225,7 @@ export function DictionaryWindow() {
               >
                 <section
                   aria-labelledby="dictionary-settings-title"
-                  className="dictionarySettingsDialog"
+                  className="dictionarySettingsDialog app-scrollbar"
                   onPointerDown={(event) => event.stopPropagation()}
                   ref={settingsDialogRef}
                   role="dialog"
@@ -2294,6 +2295,12 @@ export function DictionaryWindow() {
                         </button>
                       ))}
                     </div>
+                  </fieldset>
+                  {/* V165 PR 4a: the taskbar button can be made from the dictionary too. It acts at
+                      once (not on 保存), like in the main settings. */}
+                  <fieldset className="dictionarySizeFieldset dictionaryTaskbarFieldset">
+                    <legend>辞書をタスクバーに置く</legend>
+                    <DictionaryTaskbarSetting placement="dictionary" />
                   </fieldset>
                   <footer className="dictionarySettingsActions">
                     <button className="primaryButton" onClick={saveDictionarySettings} type="button">
