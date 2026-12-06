@@ -13,6 +13,8 @@
 //!   AppUserModelID)を持つ。ピン留めした辞書のボタンと同じ物として光る。本体から開いた時も
 //!   持つ(本体の子の窓のままなので、本体より手前に出て、本体を最小化すると一緒に隠れる)。
 //!   辞書を隠したらボタンも消す。
+//! - V165 PR 4a.8: 4a.7 ではボタンが出なかった。tao は窓を出す時に拡張スタイルを書き直し、
+//!   出す前に足した WS_EX_APPWINDOW を消していた。名乗りは出す前に付け、ボタンは出した後に出す。
 
 use std::sync::Mutex;
 
@@ -66,8 +68,8 @@ pub fn use_main_app_user_model_id(test_profile: bool) {
     }
 }
 
-/// V165 PR 4a.7: 辞書を出す直前(隠れている間)に呼ぶ。辞書に自分のボタンを持たせる。
-/// 持たせたら true。同期のコマンドなので、窓を扱う UI のスレッドで動く。
+/// V165 PR 4a.7: 辞書を出す直前(隠れている間)に呼ぶ。辞書の窓に名乗り(AppUserModelID など)を
+/// 付ける。付けたら true。同期のコマンドなので、窓を扱う UI のスレッドで動く。
 #[tauri::command]
 pub fn prepare_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<bool, String> {
     use tauri::Manager;
@@ -76,19 +78,41 @@ pub fn prepare_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<bool, 
         return Ok(false);
     };
     let own_button = dictionary_has_own_button(crate::app_paths::is_test_profile());
-    platform::set_dictionary_button(&dictionary, own_button)?;
+    platform::set_dictionary_identity(&dictionary, own_button)?;
     Ok(own_button)
 }
 
-/// V165 PR 4a.7: 辞書を隠した後と、アプリを終える時に呼ぶ。辞書のボタンを消す。
+/// V165 PR 4a.8: 辞書を出した**後**に呼ぶ。タスクバーに辞書のボタンを出す。
+/// 窓を出す知らせより後に UI のスレッドで動くように、run_on_main_thread で順番に並べる。
+#[tauri::command]
+pub fn show_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+
+    if !dictionary_has_own_button(crate::app_paths::is_test_profile()) {
+        return Ok(());
+    }
+    let Some(dictionary) = app.get_webview_window(DICTIONARY_WINDOW_LABEL) else {
+        return Ok(());
+    };
+    app.run_on_main_thread(move || {
+        if let Err(error) = platform::set_dictionary_tab(&dictionary, true) {
+            eprintln!("failed to show the dictionary taskbar button: {error}");
+        }
+    })
+    .map_err(|error| error.to_string())
+}
+
+/// V165 PR 4a.7: 辞書を隠した後と、アプリを終える時に呼ぶ。辞書のボタンを消し、名乗りも外す。
 #[tauri::command]
 pub fn clear_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
 
-    match app.get_webview_window(DICTIONARY_WINDOW_LABEL) {
-        Some(dictionary) => platform::set_dictionary_button(&dictionary, false),
-        None => Ok(()),
-    }
+    let Some(dictionary) = app.get_webview_window(DICTIONARY_WINDOW_LABEL) else {
+        return Ok(());
+    };
+    let tab = platform::set_dictionary_tab(&dictionary, false);
+    let identity = platform::set_dictionary_identity(&dictionary, false);
+    tab.and(identity)
 }
 
 /// 辞書が自分のボタンを持つか。テスト用の起動では持たない(辞書のショートカットも作らない)。
@@ -248,47 +272,55 @@ mod platform {
             .map_err(|error| error.to_string())
     }
 
-    /// 辞書の窓に自分のボタンを持たせる(on)か、外す(off)。
+    /// 辞書の窓の「名乗り」を付ける(on)か、外す(off)。出す前(隠れている間)に呼ぶ。
     /// - on:ピン留めした時の起動のしかた・名前・アイコンを先に、AppUserModelID を最後に付ける。
-    ///   窓のアイコンも辞書のアイコンにする。本体の子の窓でもボタンが出るように WS_EX_APPWINDOW を足す。
-    /// - off:AppUserModelID を先に外し、残りも外す。WS_EX_APPWINDOW も外す。
-    pub fn set_dictionary_button(window: &tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    ///   窓のアイコンも辞書のアイコンにする。
+    /// - off:AppUserModelID を先に外し、残りも外す。
+    pub fn set_dictionary_identity(window: &tauri::WebviewWindow, on: bool) -> Result<(), String> {
+        let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+        let store: IPropertyStore = unsafe { SHGetPropertyStoreForWindow(hwnd) }
+            .map_err(|error| format!("辞書の窓の設定を開けません: {error}"))?;
+        if on {
+            let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+            let icon = write_icon()?;
+            set_text(
+                &store,
+                &PKEY_AppUserModel_RelaunchCommand,
+                &format!("\"{}\" {}", exe.display(), DICTIONARY_ARG),
+            )?;
+            set_text(
+                &store,
+                &PKEY_AppUserModel_RelaunchDisplayNameResource,
+                DISPLAY_NAME,
+            )?;
+            set_text(
+                &store,
+                &PKEY_AppUserModel_RelaunchIconResource,
+                &format!("{},0", icon.display()),
+            )?;
+            set_text(&store, &PKEY_AppUserModel_ID, DICTIONARY_APP_USER_MODEL_ID)?;
+            set_window_icon(hwnd, &icon);
+        } else {
+            for key in [
+                &PKEY_AppUserModel_ID,
+                &PKEY_AppUserModel_RelaunchCommand,
+                &PKEY_AppUserModel_RelaunchDisplayNameResource,
+                &PKEY_AppUserModel_RelaunchIconResource,
+            ] {
+                unsafe { store.SetValue(key, &PROPVARIANT::default()) }
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// 辞書のボタンをタスクバーに出す(on)か、消す(off)。on は窓を出した**後**に呼ぶ。
+    /// 辞書は本体の子の窓なので、そのままではボタンが出ない。tao は窓を出す時などに拡張スタイルを
+    /// 書き直して WS_EX_APPWINDOW を消すため、出した後に WS_EX_APPWINDOW を足し、
+    /// タスクバーにも直接ボタンを足す(ITaskbarList::AddTab。tao の set_skip_taskbar(false))。
+    pub fn set_dictionary_tab(window: &tauri::WebviewWindow, on: bool) -> Result<(), String> {
         let hwnd = window.hwnd().map_err(|error| error.to_string())?;
         unsafe {
-            let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd)
-                .map_err(|error| format!("辞書の窓の設定を開けません: {error}"))?;
-            if on {
-                let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-                let icon = write_icon()?;
-                set_text(
-                    &store,
-                    &PKEY_AppUserModel_RelaunchCommand,
-                    &format!("\"{}\" {}", exe.display(), DICTIONARY_ARG),
-                )?;
-                set_text(
-                    &store,
-                    &PKEY_AppUserModel_RelaunchDisplayNameResource,
-                    DISPLAY_NAME,
-                )?;
-                set_text(
-                    &store,
-                    &PKEY_AppUserModel_RelaunchIconResource,
-                    &format!("{},0", icon.display()),
-                )?;
-                set_text(&store, &PKEY_AppUserModel_ID, DICTIONARY_APP_USER_MODEL_ID)?;
-                set_window_icon(hwnd, &icon);
-            } else {
-                for key in [
-                    &PKEY_AppUserModel_ID,
-                    &PKEY_AppUserModel_RelaunchCommand,
-                    &PKEY_AppUserModel_RelaunchDisplayNameResource,
-                    &PKEY_AppUserModel_RelaunchIconResource,
-                ] {
-                    store
-                        .SetValue(key, &PROPVARIANT::default())
-                        .map_err(|error| error.to_string())?;
-                }
-            }
             let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let app_window = WS_EX_APPWINDOW.0 as isize;
             let next = if on {
@@ -300,7 +332,7 @@ mod platform {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
             }
         }
-        // tao が覚えている「タスクバーに出さない」も合わせる(エクスプローラーの再起動の時に使われる)。
+        // tao も「タスクバーに出すか」を覚える(エクスプローラーの再起動の時に使われる)。
         window
             .set_skip_taskbar(!on)
             .map_err(|error| error.to_string())
@@ -430,7 +462,14 @@ mod platform {
         Ok(())
     }
 
-    pub fn set_dictionary_button(_window: &tauri::WebviewWindow, _on: bool) -> Result<(), String> {
+    pub fn set_dictionary_identity(
+        _window: &tauri::WebviewWindow,
+        _on: bool,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn set_dictionary_tab(_window: &tauri::WebviewWindow, _on: bool) -> Result<(), String> {
         Ok(())
     }
 

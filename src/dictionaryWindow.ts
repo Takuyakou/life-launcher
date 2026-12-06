@@ -131,17 +131,23 @@ async function prepareDictionaryTaskbarButton() {
   await invoke("prepare_dictionary_taskbar_button").catch(() => undefined);
 }
 
+/** V165 PR 4a.8: after the dictionary is shown (and unminimized), put its button on the taskbar.
+    Showing rewrites the window's extended style, so this cannot be done before. */
+async function showDictionaryTaskbarButton() {
+  await invoke("show_dictionary_taskbar_button").catch(() => undefined);
+}
+
 async function clearDictionaryTaskbarButton() {
   await invoke("clear_dictionary_taskbar_button").catch(() => undefined);
 }
 
 async function showAndFocusDictionaryWindow(dictionaryWindow: WebviewWindow) {
   await placeDictionaryWindowSafely(dictionaryWindow);
-  if (!(await dictionaryWindow.isVisible().catch(() => true))) {
-    await prepareDictionaryTaskbarButton();
-  }
+  const comingOut = !(await dictionaryWindow.isVisible().catch(() => true));
+  if (comingOut) await prepareDictionaryTaskbarButton();
   await dictionaryWindow.show();
   await dictionaryWindow.unminimize();
+  if (comingOut) await showDictionaryTaskbarButton();
   await dictionaryWindow.setFocus();
   await emitTo(DICTIONARY_WINDOW_LABEL, DICTIONARY_SHOWN_EVENT);
   await setDictionaryMainDimmed(true);

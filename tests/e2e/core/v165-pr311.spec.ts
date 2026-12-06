@@ -78,9 +78,10 @@ test("V165-PR3.11 a running app opens the dictionary on the launch request", asy
   await expect.poll(() => dictionaryCreated(page)).toBe(true);
 });
 
-// V165 PR 4a.7: the taskbar button is given only when a hidden dictionary comes out, before it is
-// shown, and not again when a shown one is brought forward.
-test("V165-PR4a.7 the dictionary decides its taskbar button when it comes out", async ({ page }) => {
+// V165 PR 4a.7/4a.8: when a hidden dictionary comes out, its name (AppUserModelID) is set before it
+// is shown, and its taskbar button is put out after it is shown and unminimized (showing rewrites
+// the window style). Neither is done again when a shown one is brought forward.
+test("V165-PR4a.8 the dictionary gets its taskbar button when it comes out", async ({ page }) => {
   await open(page, { dictionaryStartsHidden: true });
   // The dictionary window is already made and hidden (it is hidden, not closed, after use).
   await page.evaluate(() =>
@@ -100,22 +101,30 @@ test("V165-PR4a.7 the dictionary decides its taskbar button when it comes out", 
   const isDictionaryShow = (call: { command: string; args: Record<string, unknown> }) =>
     call.command === "plugin:window|show" && call.args.label === "dictionary";
   const shows = async () => (await calls(page)).filter(isDictionaryShow).length;
-  const prepares = async () =>
-    (await calls(page)).filter((call) => call.command === "prepare_dictionary_taskbar_button").length;
+  const named = async (command: string) =>
+    (await calls(page)).filter((call) => call.command === command).length;
 
   await emit("dictionary");
-  await expect.poll(shows).toBe(1);
-  expect(await prepares()).toBe(1);
+  await expect.poll(() => named("show_dictionary_taskbar_button")).toBe(1);
+  expect(await shows()).toBe(1);
+  expect(await named("prepare_dictionary_taskbar_button")).toBe(1);
   const all = await calls(page);
-  expect(all.findIndex((call) => call.command === "prepare_dictionary_taskbar_button")).toBeLessThan(
-    all.findIndex(isDictionaryShow),
+  const at = (command: string) => all.findIndex((call) => call.command === command);
+  const shown = all.findIndex(isDictionaryShow);
+  expect(at("prepare_dictionary_taskbar_button")).toBeLessThan(shown);
+  expect(at("show_dictionary_taskbar_button")).toBeGreaterThan(shown);
+  const unminimized = all.findIndex(
+    (call, index) => index > shown && call.command === "plugin:window|unminimize",
   );
+  expect(unminimized).toBeGreaterThan(shown);
+  expect(at("show_dictionary_taskbar_button")).toBeGreaterThan(unminimized);
 
-  // Brought forward while shown: no second decision.
+  // Brought forward while shown: neither again.
   await page.clock.runFor(1_000);
   await emit("dictionary");
   await expect.poll(shows).toBe(2);
-  expect(await prepares()).toBe(1);
+  expect(await named("prepare_dictionary_taskbar_button")).toBe(1);
+  expect(await named("show_dictionary_taskbar_button")).toBe(1);
 });
 
 async function openShortcutSettings(page: Page) {
