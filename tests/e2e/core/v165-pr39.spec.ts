@@ -38,7 +38,7 @@ test("V165-PR3.9 タスクを初期化 also forgets yesterday's victory suggesti
   await page.getByRole("tab", { name: "メンテナンス" }).click();
   await page
     .getByRole("region", { name: "初期化" })
-    .getByRole("button", { name: "タスクを初期化..." })
+    .getByRole("button", { name: "タスクを初期化" })
     .click();
   const dialog = page.getByRole("dialog", { name: "タスクを初期化しますか？" });
   await dialog.getByRole("button", { name: "タスクを初期化", exact: true }).click();

@@ -8,9 +8,19 @@ const changelog = readFileSync("CHANGELOG.md", "utf8");
 const publishedVersion = changelog.match(/^## (\d+\.\d+\.\d+) - /m)?.[1];
 const readmes = ["README.md", "README.en.md"];
 const releasesUrl = "https://github.com/Takuyakou/life-launcher/releases";
-const publishedBinaries = ["-setup.exe", ".exe", "-portable.zip"].map(
-  (suffix) => `Life-Launcher-v${publishedVersion}-windows-x64${suffix}`,
-);
+/**
+ * The release files of one version. From v1.6.5 the standalone exe has no version in its name
+ * (replacing it in place keeps shortcuts and autostart); the installer and the ZIP keep it.
+ */
+function releaseBinaries(release: string) {
+  const versionless = release.localeCompare("1.6.5", undefined, { numeric: true }) >= 0;
+  return [
+    `Life-Launcher-v${release}-windows-x64-setup.exe`,
+    versionless ? "Life-Launcher-windows-x64.exe" : `Life-Launcher-v${release}-windows-x64.exe`,
+    `Life-Launcher-v${release}-windows-x64-portable.zip`,
+  ];
+}
+const publishedBinaries = releaseBinaries(publishedVersion ?? "0.0.0");
 const publishedAssets = [...publishedBinaries, "SHA256SUMS.txt"];
 const downloadTargets = [
   releasesUrl,
@@ -54,8 +64,8 @@ for (const file of readmes) {
       }
     }
     const placeholder = file === "README.md" ? "<バージョン>" : "<version>";
-    for (const suffix of ["-setup.exe", ".exe", "-portable.zip"]) {
-      expect(text).toContain(`Life-Launcher-v${placeholder}-windows-x64${suffix}`);
+    for (const name of releaseBinaries(version)) {
+      expect(text).toContain(name.replace(`-v${version}-`, `-v${placeholder}-`));
     }
     const downloadSection =
       text.match(/## (?:ダウンロード|Download)\r?\n([\s\S]*?)(?=\r?\n## )/)?.[1] ?? "";
@@ -124,7 +134,7 @@ test("app metadata agrees and published notes match the changelog", () => {
   expect(existsSync(releaseNotesPath)).toBe(true);
 
   const releaseNotes = readFileSync(releaseNotesPath, "utf8");
-  for (const suffix of ["-setup.exe", ".exe", "-portable.zip"]) {
-    expect(releaseNotes).toContain(`Life-Launcher-v${publishedVersion}-windows-x64${suffix}`);
+  for (const name of releaseBinaries(publishedVersion!)) {
+    expect(releaseNotes).toContain(name);
   }
 });

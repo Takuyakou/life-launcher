@@ -43,7 +43,7 @@ async function openResetChoice(page: Page) {
   await page.getByRole("button", { name: "設定を開く" }).click();
   const settings = page.getByRole("dialog", { name: "設定" });
   await settings.getByRole("tab", { name: "メンテナンス" }).click();
-  await settings.getByRole("button", { name: "ソフトウェアリセット..." }).click();
+  await settings.getByRole("button", { name: "ソフトウェアリセット" }).click();
   const choice = page.getByRole("dialog", { name: "リセット前にバックアップしますか？" });
   await expect(choice).toBeVisible();
   return choice;

@@ -13,7 +13,9 @@ if (-not $CandidateRoot) {
 }
 $CandidateRoot = [System.IO.Path]::GetFullPath($CandidateRoot)
 $ExeSource = Join-Path $RepoRoot "src-tauri\target\release\life-launcher.exe"
-$ExeTarget = Join-Path $CandidateRoot "Life-Launcher-v$Version-windows-x64.exe"
+# v1.6.5: the standalone exe has no version in its name, so replacing it in the same place keeps
+# shortcuts, a taskbar pin and autostart working. The installer and the ZIP keep their version.
+$ExeTarget = Join-Path $CandidateRoot "Life-Launcher-windows-x64.exe"
 $ZipPath = Join-Path $CandidateRoot "Life-Launcher-v$Version-windows-x64-portable.zip"
 $PortableStage = Join-Path $CandidateRoot ".portable-stage"
 
@@ -82,7 +84,7 @@ $PortableReadme = @"
 Life Launcher v$Version - Portable ZIP
 
 1. Extract this ZIP to a folder.
-2. Run Life-Launcher-v$Version-windows-x64.exe.
+2. Run Life-Launcher-windows-x64.exe.
 
 Microsoft Edge WebView2 Runtime is required. User data is stored outside this folder
 under %APPDATA%\life-launcher. This package does not contain user data.

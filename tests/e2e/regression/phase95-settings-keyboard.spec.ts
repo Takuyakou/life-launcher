@@ -102,7 +102,7 @@ test("Every other tab can be walked to its last item with ArrowDown after ArrowR
     ["ショートカット", "button:登録"],
     ["手順書", "button:＋ フォルダを追加"],
     ["バックアップ", "number:保持世代数"],
-    ["メンテナンス", "button:ソフトウェアリセット..."],
+    ["メンテナンス", "button:ソフトウェアリセット"],
   ];
   for (const [tab, expected] of sections) {
     await page.keyboard.press("ArrowRight");

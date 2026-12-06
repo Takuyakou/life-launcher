@@ -318,6 +318,20 @@ fn sync_autostart(app: &AppHandle, enabled: bool) {
             if let Err(error) = manager.enable() {
                 eprintln!("failed to enable autoStart: {error}");
             }
+        } else if enabled && current {
+            // V165 PR 4a: the standalone exe lost its version in its name. Move the entry to this
+            // exe when it points to a missing exe, or to another exe in this exe's folder.
+            let registered = crate::autostart_path::registered_command(&app.package_info().name)
+                .as_deref()
+                .and_then(crate::autostart_path::registered_exe_from_command);
+            if let (Some(registered), Ok(exe)) = (registered, std::env::current_exe()) {
+                if crate::autostart_path::should_reregister(&registered, &exe, registered.exists())
+                {
+                    if let Err(error) = manager.enable() {
+                        eprintln!("failed to move autoStart to this exe: {error}");
+                    }
+                }
+            }
         } else if !enabled && current {
             if let Err(error) = manager.disable() {
                 eprintln!("failed to disable autoStart: {error}");

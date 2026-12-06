@@ -16,8 +16,8 @@ jobs:
   verify:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -28,7 +28,11 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm.cmd ci
+      # V165 PR 4a: personal words come from the Secret, never from the repository. Without the
+      # Secret the scan stops (a check that looks for nothing must not pass).
       - run: npm.cmd run public:check
+        env:
+          PUBLIC_SAFETY_PRIVATE_TERMS: ${{ secrets.PUBLIC_SAFETY_PRIVATE_TERMS }}
       - run: npm.cmd run lint
       - run: npm.cmd run build
       - run: npm.cmd run test:fast
@@ -46,8 +50,8 @@ jobs:
   playwright:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -60,8 +64,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm

@@ -148,7 +148,7 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
               }}
               type="button"
             >
-              プロジェクトを削除…
+              プロジェクトを削除
             </button>
           </section>
         )}

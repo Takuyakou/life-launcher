@@ -166,7 +166,7 @@ test("File picker populates target and saves a file button in an empty group", a
     ).__LIFE_LAUNCHER_VISUAL_QA__.setLauncherPickerResult("C:\\PublicDemo\\guide.txt");
   });
   const dialog = await openBuilder(page, "空グループ");
-  await dialog.getByRole("button", { name: "参照..." }).click();
+  await dialog.getByRole("button", { name: "参照" }).click();
   await expect(dialog.getByRole("textbox", { name: "ファイル", exact: true })).toHaveValue(
     "C:\\PublicDemo\\guide.txt",
   );
@@ -191,7 +191,7 @@ test("Folder picker saves folder; picker cancel leaves the draft and config inta
       }
     ).__LIFE_LAUNCHER_VISUAL_QA__.setLauncherPickerResult(null);
   });
-  await dialog.getByRole("button", { name: "参照..." }).click();
+  await dialog.getByRole("button", { name: "参照" }).click();
   await expect(dialog.getByRole("textbox", { name: "フォルダ", exact: true })).toHaveValue("");
   await page.evaluate(() => {
     (
@@ -200,7 +200,7 @@ test("Folder picker saves folder; picker cancel leaves the draft and config inta
       }
     ).__LIFE_LAUNCHER_VISUAL_QA__.setLauncherPickerResult("C:\\PublicDemo\\Samples\\");
   });
-  await dialog.getByRole("button", { name: "参照..." }).click();
+  await dialog.getByRole("button", { name: "参照" }).click();
   await expect(dialog.getByRole("textbox", { name: "ラベル" })).toHaveValue("Samples");
   await dialog.getByRole("button", { name: "追加", exact: true }).click();
   await expect(dialog).toHaveCount(0);

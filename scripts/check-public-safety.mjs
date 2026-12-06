@@ -2,9 +2,14 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { findSecretFindings, forbiddenAiToolFinding } from "./public-safety-rules.mjs";
+import {
+  findPrivateTermFindings,
+  loadPrivateTerms,
+  PRIVATE_TERMS_ENV,
+  PRIVATE_TERMS_FILE_NAME,
+} from "./public-safety-private-terms.mjs";
 
 const ROOT = process.cwd();
-const SELF = "scripts/check-public-safety.mjs";
 const skippedDirectories = new Set([
   ".git",
   "node_modules",
@@ -25,10 +30,19 @@ const textExtensions = new Set([
 const blockedArtifactExtensions = new Set([
   ".7z", ".exe", ".key", ".msi", ".p12", ".pdb", ".pem", ".pfx", ".rar", ".zip",
 ]);
+// V165 PR 4a: this file is scanned too, so the allowed samples are put together at run time and
+// never appear here as a whole path or address.
 const allowedUserPathFragments = new Map([
-  ["src-tauri/src/commands/drop.rs", ["C:\\Users\\Me\\Desktop\\Sample App.lnk"]],
-  ["src-tauri/src/commands/icons.rs", ["C:/Users/Me/Desktop/App.lnk", "secret@example.com", "test@example.com"]],
-  ["package-lock.json", ["i@izs.me"]],
+  ["src-tauri/src/commands/drop.rs", [["C:", "Users", "Me", "Desktop", "Sample App.lnk"].join("\\")]],
+  [
+    "src-tauri/src/commands/icons.rs",
+    [
+      ["C:", "Users", "Me", "Desktop", "App.lnk"].join("/"),
+      ["secret", "example.com"].join("@"),
+      ["test", "example.com"].join("@"),
+    ],
+  ],
+  ["package-lock.json", [["i", "izs.me"].join("@")]],
 ]);
 const allowedInternalArtifactPaths = new Set([
   "docs/archive/phases/phase6/00-visual-baseline.md",
@@ -90,6 +104,20 @@ function gitPaths(args) {
   }
 }
 
+// V165 PR 4a: personal words come only from outside the repository. No list, no pass.
+const privateTerms = loadPrivateTerms();
+if (privateTerms.terms.length === 0) {
+  console.error(
+    [
+      "Public safety check stopped: the private word list is missing or empty.",
+      `Put one word per line in ~/${PRIVATE_TERMS_FILE_NAME} (outside the repository),`,
+      `or set ${PRIVATE_TERMS_ENV} (in CI: the GitHub Secret of the same name).`,
+      "Never write those words in the repository, not even as samples.",
+    ].join("\n"),
+  );
+  process.exit(1);
+}
+
 const trackedPaths = gitPaths(["ls-files", "-z"]);
 const ignoredPaths = gitPaths(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"]);
 
@@ -129,7 +157,12 @@ for (const { absolute, rel } of files) {
   if (basename === ".env" || (basename.startsWith(".env.") && basename !== ".env.example")) {
     findings.push(`${rel}: environment file is prohibited`);
   }
-  if (rel === SELF || !textExtensions.has(ext)) continue;
+  // V165 PR 4a: a private word in a file or folder name is stopped too.
+  for (const label of findPrivateTermFindings(rel, privateTerms.terms)) {
+    findings.push(`${rel}: ${label} (in the path)`);
+  }
+  // V165 PR 4a: this scanner and its rules are scanned like every other file (no self exception).
+  if (!textExtensions.has(ext)) continue;
 
   let body = readFileSync(absolute, "utf8");
   for (const fragment of allowedUserPathFragments.get(rel) ?? []) {
@@ -140,14 +173,15 @@ for (const { absolute, rel } of files) {
     [/[\/]Users[\/]/, "macOS user profile path"],
     [/[\/]home[\/]/, "Linux user profile path"],
     [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i, "email address"],
-    [/(?:^|[^A-Za-z0-9])D:\\/im, "absolute D drive path"],
-    [/(?:^|[^A-Za-z0-9])fdfff(?:[^A-Za-z0-9]|$)/i, "known local username"],
-    [/https?:\/\/pianowithjonny\.com/i, "prior-use external URL"],
+    [/(?:^|[^A-Za-z0-9])[D]:\\/im, "absolute D drive path"],
   ];
   for (const [pattern, label] of checks) {
     if (pattern.test(body)) findings.push(`${rel}: ${label}`);
   }
   for (const label of findSecretFindings(body)) {
+    findings.push(`${rel}: ${label}`);
+  }
+  for (const label of findPrivateTermFindings(body, privateTerms.terms)) {
     findings.push(`${rel}: ${label}`);
   }
 }
@@ -158,6 +192,11 @@ if (findings.length > 0) {
   process.exit(1);
 }
 console.log(`Public safety check passed: ${files.length} files scanned, 0 blockers.`);
+console.log(
+  `Private words: ${privateTerms.terms.length} from ${privateTerms.sources.join(" + ")}` +
+    (privateTerms.tooShort ? ` (${privateTerms.tooShort} lines shorter than 3 characters skipped)` : "") +
+    ".",
+);
 console.log(
   `Exact generic path-test exceptions: 2 files; exact internal-artifact exceptions: ${allowedInternalArtifactPaths.size} paths; no global scanner exclusions.`,
 );

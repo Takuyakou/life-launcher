@@ -109,7 +109,7 @@ test("V165-PR3.8 1 タスクを初期化 sits beside the software reset and says
   page,
 }) => {
   const reset = await openReset(page, resetFixture());
-  await expect(reset.getByRole("button")).toHaveText(["タスクを初期化...", "ソフトウェアリセット..."]);
+  await expect(reset.getByRole("button")).toHaveText(["タスクを初期化", "ソフトウェアリセット"]);
   await expect(reset).toContainText(
     "プロジェクト・次の一手・今日の3件・勝利条件・やりたいことを消します。サイドバーのボタン・辞書・設定・記録は残ります。",
   );
@@ -122,7 +122,7 @@ test("V165-PR3.8 1 タスクを初期化 backs up, then empties the tasks and ke
   const fixture = resetFixture();
   const buttonsBefore = fixture.config.buttons.map((button) => button.id);
   const reset = await openReset(page, fixture);
-  await reset.getByRole("button", { name: "タスクを初期化..." }).click();
+  await reset.getByRole("button", { name: "タスクを初期化" }).click();
 
   const dialog = page.getByRole("dialog", { name: "タスクを初期化しますか？" });
   await expect(dialog).toContainText("サイドバーのボタン・辞書・設定・記録は残ります。");
@@ -163,7 +163,7 @@ test("V165-PR3.8 1 タスクを初期化 asks for a backup folder first and stop
 }) => {
   const fixture = resetFixture(null);
   const reset = await openReset(page, fixture);
-  await reset.getByRole("button", { name: "タスクを初期化..." }).click();
+  await reset.getByRole("button", { name: "タスクを初期化" }).click();
   const dialog = page.getByRole("dialog", { name: "タスクを初期化しますか？" });
   await dialog.getByRole("button", { name: "タスクを初期化", exact: true }).click();
   await expect(page.locator(".toast").last()).toContainText("バックアップ保存先を選択してください");
@@ -181,7 +181,7 @@ test("V165-PR3.8 1 タスクを初期化 waits for a running timer to end", asyn
   await page.getByRole("tab", { name: "メンテナンス" }).click();
   await page
     .getByRole("region", { name: "初期化" })
-    .getByRole("button", { name: "タスクを初期化..." })
+    .getByRole("button", { name: "タスクを初期化" })
     .click();
   await expect(page.locator(".toast").last()).toContainText(
     "実行中のタイマーを終了してから初期化してください。",

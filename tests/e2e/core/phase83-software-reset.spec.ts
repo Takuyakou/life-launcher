@@ -67,7 +67,7 @@ async function openResetChoice(page: Page) {
     await page.getByRole("button", { name: "設定を開く" }).click();
   }
   await settings.getByRole("tab", { name: "メンテナンス" }).click();
-  await settings.getByRole("button", { name: "ソフトウェアリセット..." }).click();
+  await settings.getByRole("button", { name: "ソフトウェアリセット" }).click();
   const choice = page.getByRole("dialog", { name: "リセット前にバックアップしますか？" });
   await expect(choice).toBeVisible();
   return choice;
@@ -97,7 +97,7 @@ test("P83-02 backup choice cancel and final Escape perform no reset", async ({ p
   await expect(
     page
       .getByRole("dialog", { name: "設定" })
-      .getByRole("button", { name: "ソフトウェアリセット..." }),
+      .getByRole("button", { name: "ソフトウェアリセット" }),
   ).toBeFocused();
   expect(await commandCalls(page, "create_software_reset_backup")).toHaveLength(0);
   expect(await commandCalls(page, "software_reset")).toHaveLength(0);
@@ -112,7 +112,7 @@ test("P83-02 backup choice cancel and final Escape perform no reset", async ({ p
   await expect(
     page
       .getByRole("dialog", { name: "設定" })
-      .getByRole("button", { name: "ソフトウェアリセット..." }),
+      .getByRole("button", { name: "ソフトウェアリセット" }),
   ).toBeFocused();
   expect(await commandCalls(page, "software_reset")).toHaveLength(0);
 });
@@ -377,7 +377,7 @@ for (const paused of [false, true]) {
     await page.getByRole("button", { name: "設定を開く" }).click();
     const settings = page.getByRole("dialog", { name: "設定" });
     await settings.getByRole("tab", { name: "メンテナンス" }).click();
-    await settings.getByRole("button", { name: "ソフトウェアリセット..." }).click();
+    await settings.getByRole("button", { name: "ソフトウェアリセット" }).click();
 
     await expect(page.locator(".toast").last()).toContainText(RESET_TIMER_MESSAGE);
     await expect(

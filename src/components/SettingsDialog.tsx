@@ -794,7 +794,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     onClick={requestTaskReset}
                     type="button"
                   >
-                    タスクを初期化...
+                    タスクを初期化
                   </button>
                   <button
                     className="dangerButton settingsButton--danger softwareResetButton"
@@ -802,7 +802,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     onClick={requestSoftwareReset}
                     type="button"
                   >
-                    ソフトウェアリセット...
+                    ソフトウェアリセット
                   </button>
                 </div>
               </section>

@@ -72,3 +72,83 @@ test("tracked AI tool files fail even when ignored; ignored untracked files are 
   assert.equal(forbiddenAiToolFinding(path, new Set(), new Set()), "prohibited");
   assert.equal(forbiddenAiToolFinding("src/App.tsx", new Set(), new Set()), null);
 });
+
+// V165 PR 4a: personal words live only outside the repository; the scan stops without them.
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  containsPrivateTerm,
+  findPrivateTermFindings,
+  loadPrivateTerms,
+  parsePrivateTerms,
+} from "./public-safety-private-terms.mjs";
+
+test("the rules and the scanner carry no personal word, not even as a sample", () => {
+  // The only personal checks are the ones read from the private list at run time.
+  for (const file of ["scripts/check-public-safety.mjs", "scripts/public-safety-rules.mjs"]) {
+    const body = readFileSync(file, "utf8");
+    assert.doesNotMatch(body, /known local username|prior-use external URL/, file);
+    assert.doesNotMatch(body, /\bSELF\b/, `${file} must not skip itself`);
+  }
+});
+
+test("the list is read from the file and the environment, one word per line", () => {
+  const folder = mkdtempSync(join(tmpdir(), "ll-private-terms-"));
+  try {
+    const file = join(folder, "list.txt");
+    writeFileSync(file, "# comment\nSyntheticName\n\nab\nsynthetic.example\n");
+    const loaded = loadPrivateTerms(
+      {
+        PUBLIC_SAFETY_PRIVATE_TERMS_FILE: file,
+        PUBLIC_SAFETY_PRIVATE_TERMS: "syntheticname\nAnother Word",
+      },
+      folder,
+    );
+    assert.deepEqual(loaded.terms, ["SyntheticName", "synthetic.example", "Another Word"]);
+    assert.equal(loaded.tooShort, 1);
+    assert.deepEqual(loaded.sources, ["file", "PUBLIC_SAFETY_PRIVATE_TERMS"]);
+    assert.deepEqual(parsePrivateTerms(" a \r\n#x\r\nb"), ["a", "b"]);
+    assert.deepEqual(loadPrivateTerms({}, folder).terms, []);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("a word is found on its own, not inside a longer word or a checksum", () => {
+  assert.equal(containsPrivateTerm("by SyntheticName.", "syntheticname"), true);
+  assert.equal(containsPrivateTerm("C:\\x\\syntheticname\\y", "SyntheticName"), true);
+  assert.equal(containsPrivateTerm("checksum 1a2bsyntheticname9f", "syntheticname"), false);
+  assert.equal(containsPrivateTerm("https://synthetic.example/page", "synthetic.example"), true);
+  assert.deepEqual(findPrivateTermFindings("a SyntheticName b", ["other", "syntheticname"]), [
+    "private term #2 from the private list",
+  ]);
+});
+
+const runScan = (env) =>
+  spawnSync(process.execPath, ["scripts/check-public-safety.mjs"], {
+    encoding: "utf8",
+    env: { ...process.env, PUBLIC_SAFETY_PRIVATE_TERMS: "", ...env },
+  });
+
+// A word made at run time, so no file in the repository contains it.
+const runtimeWord = () => `synthetic-${process.pid}-${Date.now().toString(36)}`;
+
+test("the scan stops when the private list is missing, and passes with one", () => {
+  const word = runtimeWord();
+  const folder = mkdtempSync(join(tmpdir(), "ll-private-terms-"));
+  try {
+    const missing = runScan({ PUBLIC_SAFETY_PRIVATE_TERMS_FILE: join(folder, "none.txt") });
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /private word list is missing or empty/);
+    const listed = runScan({
+      PUBLIC_SAFETY_PRIVATE_TERMS_FILE: join(folder, "none.txt"),
+      PUBLIC_SAFETY_PRIVATE_TERMS: word,
+    });
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.equal(listed.stdout.includes(word), false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

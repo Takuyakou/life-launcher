@@ -79,7 +79,7 @@ Download the latest version from [GitHub Releases](https://github.com/Takuyakou/
 | Format | Filename | Suggested use |
 | --- | --- | --- |
 | **Installer (recommended)** | `Life-Launcher-v<version>-windows-x64-setup.exe` | Everyday use, with Start menu registration and easy updates |
-| **Standalone EXE** | `Life-Launcher-v<version>-windows-x64.exe` | Try the app without installing it |
+| **Standalone EXE** | `Life-Launcher-windows-x64.exe` | Use the app without installing it (from v1.6.5 the name has no version, so replacing it in place keeps shortcuts and autostart working) |
 | **Portable ZIP** | `Life-Launcher-v<version>-windows-x64-portable.zip` | Extract the app to a folder of your choice |
 
 - **Runtime requirements.** Windows 10 or later (x64) and Microsoft Edge WebView2 Runtime.
@@ -96,7 +96,7 @@ The app has no automatic updater. To check for a new version, select “Open rel
 **To update**
 1. Exit Life Launcher completely.
 2. Back up the `%APPDATA%\life-launcher` folder by copying it to a separate location.
-3. Run the new installer (or launch the new EXE or ZIP edition).
+3. Run the new installer. For the standalone EXE, replace `Life-Launcher-windows-x64.exe` in the same place with the new one. For the ZIP edition, extract it and launch it.
 
 Your settings, session history, and window positions carry over. For the design and specifications, see [OVERVIEW](docs/OVERVIEW.md) and the [current specification](docs/spec/current-spec.md).
 
@@ -126,7 +126,7 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for details.
 
 - **Least privilege per window.** Tauri 2 capabilities are split across the four windows (main, dictionary, instructions, mini). The favicon fetch guards (rejecting local and private destinations, re-validating redirects, capping time and size) are implemented in Rust and covered by automated tests.
 - **Safe saves and migrations.** Settings are validated, then written through a temporary file and an atomic replace. Migrating an older format writes a backup first; if conversion, validation, or the backup fails, the original file is left untouched.
-- **Checks on every change.** CI runs a public-safety scan (secrets and local development paths), ESLint with zero warnings, the build, Playwright screen tests with a fixed clock and baseline images, Rust `cargo fmt`, `clippy -D warnings`, and `cargo test`, and `npm audit`.
+- **Checks on every change.** CI runs a public-safety scan (secrets, local development paths, and personal words kept outside the repository), ESLint with zero warnings, the build, Vitest unit tests, Playwright screen tests with a fixed clock and baseline images, Rust `cargo fmt`, `clippy -D warnings`, and `cargo test`, and `npm audit`. The main screen-test layer (CORE) runs on every change, and the full set (FULL) runs before each release.
 - **No waiting.** Book-style instructions load pages in the background in order, screens are split into separately loaded chunks, and the reduced-motion setting is respected.
 
 - **Bundled assets and libraries**
@@ -146,9 +146,14 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for details.
 npm.cmd ci
 npm.cmd run lint
 npm.cmd run build
-npm.cmd run test:visual
+npm.cmd run test:unit        # Vitest unit tests
+npm.cmd run test:e2e:core    # Playwright, main layer (CORE)
+npm.cmd run test:e2e:full    # Playwright, everything (FULL)
+npm.cmd run public:check     # public-safety scan
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
+
+`public:check` stops unless a list of personal words exists outside the repository (`~/.life-launcher-private-terms.txt`, one word per line). Personal words are never written in the repository. See [SECURITY.md](SECURITY.md).
 
 ### Running the app in development and building Windows packages
 ```powershell
@@ -165,13 +170,13 @@ Run a test build without closing your everyday copy of Life Launcher. Settings, 
 
 ```powershell
 # Start from an empty profile, as on first launch
-powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe release-candidate/v<version>/Life-Launcher-v<version>-windows-x64.exe
+powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe release-candidate/v<version>/Life-Launcher-windows-x64.exe
 
 # Start with a copy of your current settings, leaving the originals intact
 powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe <path-to-exe> -CopyCurrentData
 ```
 
-You can also run `npm.cmd run tauri -- dev` with an absolute path in `LIFE_LAUNCHER_TEST_PROFILE`. The default location is `release-candidate/native-check/profiles/<timestamp>`. Before publishing, we run lint, build, Playwright visual QA, Rust check, test, and clippy, and the public safety scan.
+You can also run `npm.cmd run tauri -- dev` with an absolute path in `LIFE_LAUNCHER_TEST_PROFILE`. The default location is `release-candidate/native-check/profiles/<timestamp>`. Before publishing, we run lint, build, Vitest, Playwright (FULL), Rust check, test, and clippy, and the public safety scan.
 
 </details>
 

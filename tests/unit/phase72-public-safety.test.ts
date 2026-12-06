@@ -13,11 +13,23 @@ test("exact artifact permissions retain content and unknown-path checks", () => 
     mkdirSync(join(root, "scripts"));
     copyFileSync("scripts/check-public-safety.mjs", join(root, "scripts/check-public-safety.mjs"));
     copyFileSync("scripts/public-safety-rules.mjs", join(root, "scripts/public-safety-rules.mjs"));
+    copyFileSync(
+      "scripts/public-safety-private-terms.mjs",
+      join(root, "scripts/public-safety-private-terms.mjs"),
+    );
     const directory = join(root, "docs/archive/phases/phase7.2/screenshots/baseline");
     mkdirSync(directory, { recursive: true });
     const allowed = join(directory, "timer-1440.json");
+    // V165 PR 4a: the scan needs a private word list; a synthetic one, kept away from any real
+    // list in the home folder.
     const run = () => spawnSync(process.execPath, ["scripts/check-public-safety.mjs"], {
-      cwd: root, encoding: "utf8",
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PUBLIC_SAFETY_PRIVATE_TERMS: `synthetic-${process.pid}-${Date.now().toString(36)}`,
+        PUBLIC_SAFETY_PRIVATE_TERMS_FILE: join(root, "no-such-list.txt"),
+      },
     });
     writeFileSync(allowed, '{"synthetic":true}\n');
     expect(run().status).toBe(0);

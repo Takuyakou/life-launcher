@@ -246,7 +246,7 @@ test("Phase 8.1 unassigned Wishlist and empty Project require explicit keyboard 
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
     "プロジェクトを編集",
     "次の一手を設定",
-    "プロジェクトを削除…",
+    "プロジェクトを削除",
   ]);
   await page.getByRole("menuitem", { name: "次の一手を設定", exact: true }).click();
   const setup = page.getByRole("dialog", { name: "次の一手を設定", exact: true });

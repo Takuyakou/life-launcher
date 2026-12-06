@@ -1,4 +1,5 @@
 mod app_paths;
+mod autostart_path;
 mod commands;
 mod datetime;
 mod dictionary_launch;

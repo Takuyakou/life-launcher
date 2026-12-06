@@ -79,7 +79,7 @@ Web Demoは合成データを使い、今日の候補の選択、タイマー、
 | 配布形式 | ファイル名 | おすすめの用途 |
 | --- | --- | --- |
 | **インストーラー（推奨）** | `Life-Launcher-v<バージョン>-windows-x64-setup.exe` | 通常の利用（スタートメニュー登録・更新が簡単） |
-| **単体実行版（EXE）** | `Life-Launcher-v<バージョン>-windows-x64.exe` | インストールせずにそのまま試したいとき |
+| **単体実行版（EXE）** | `Life-Launcher-windows-x64.exe` | インストールせずにそのまま使いたいとき（v1.6.5 から名前に版が付きません。同じ場所で上書きすれば、ショートカットや自動起動がそのまま使えます） |
 | **ZIP版** | `Life-Launcher-v<バージョン>-windows-x64-portable.zip` | 任意のフォルダに展開して使いたいとき |
 
 - **動作要件**: Windows 10 以降（x64） / Microsoft Edge WebView2 Runtime
@@ -96,7 +96,7 @@ Web Demoは合成データを使い、今日の候補の選択、タイマー、
 **更新手順**
 1. Life Launcher を完全に終了する
 2. 念のため `%APPDATA%\life-launcher` フォルダを別フォルダへコピーしてバックアップする
-3. 新しい版のインストーラーを実行する（または新しい EXE / ZIP を起動する）
+3. 新しい版のインストーラーを実行する（単体実行版は、同じ場所の `Life-Launcher-windows-x64.exe` を新しい物で上書きする。ZIP 版は展開して起動する）
 
 設定・実行記録・ウィンドウ位置はそのまま引き継がれます。詳しい設計や仕様は [OVERVIEW](docs/OVERVIEW.md) と [現行仕様書](docs/spec/current-spec.md) を参照してください。
 
@@ -126,7 +126,7 @@ Web Demoは合成データを使い、今日の候補の選択、タイマー、
 
 - **ウィンドウごとの最小権限**: Tauri 2 の capabilities を、メイン・辞書・手順書・ミニの4つのウィンドウごとに分けています。favicon取得の通信の守り（ローカル／プライベート宛先の拒否、リダイレクトの再検証、時間と大きさの上限）はRustで実装し、自動テストで確かめています。
 - **壊れない保存と移行**: 設定は検証してから、一時ファイル経由の置き換えで保存します。旧形式からの移行では変換前のバックアップを先に作り、変換・検証・バックアップのどれかに失敗したら元のファイルを書き換えずに止めます。
-- **変更のたびの自動チェック**: CIで、公開してはいけない情報の検査（秘密情報・開発環境のパス）、ESLint（警告0）、ビルド、Playwrightの画面テスト（時計を固定し、基準画像と比べる）、Rustの `cargo fmt`・`clippy -D warnings`・`cargo test`、`npm audit` を回しています。
+- **変更のたびの自動チェック**: CIで、公開してはいけない情報の検査（秘密情報・開発環境のパス・リポジトリの外に置いた個人の語）、ESLint（警告0）、ビルド、Vitest の単体テスト、Playwrightの画面テスト（時計を固定し、基準画像と比べる）、Rustの `cargo fmt`・`clippy -D warnings`・`cargo test`、`npm audit` を回しています。画面テストは主要な層（CORE）を毎回、全部（FULL）を公開の前に回します。
 - **待たせない操作感**: 本形式の手順書はページを裏で順に読み込み、画面は機能ごとに分けて読み込みます。「動きを減らす」設定にも合わせます。
 
 - **同梱アセット・ライブラリ**:
@@ -145,9 +145,14 @@ Web Demoは合成データを使い、今日の候補の選択、タイマー、
 npm.cmd ci
 npm.cmd run lint
 npm.cmd run build
-npm.cmd run test:visual
+npm.cmd run test:unit        # Vitest の単体テスト
+npm.cmd run test:e2e:core    # Playwright の主要な層（CORE）
+npm.cmd run test:e2e:full    # Playwright の全部（FULL）
+npm.cmd run public:check     # 公開してはいけない情報の検査
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
+
+`public:check` は、リポジトリの外に置く個人の語のリスト（`~/.life-launcher-private-terms.txt`、1 行に 1 語）が無いと止まります。個人の語はリポジトリに書きません。詳しくは [SECURITY.md](SECURITY.md) を参照してください。
 
 ### 開発起動・Windows パッケージビルド
 ```powershell
@@ -163,13 +168,13 @@ npm.cmd run package:windows
 
 ```powershell
 # 空の状態から（初回起動と同じ）
-powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe release-candidate/v<バージョン>/Life-Launcher-v<バージョン>-windows-x64.exe
+powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe release-candidate/v<バージョン>/Life-Launcher-windows-x64.exe
 
 # 今の設定をコピーしてから（元のファイルは変更しません）
 powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe <EXE のパス> -CopyCurrentData
 ```
 
-`LIFE_LAUNCHER_TEST_PROFILE` に絶対パスを指定して `npm.cmd run tauri -- dev` することでも同じ切り替えができます（省略時は `release-candidate/native-check/profiles/<日時>` を使用）。公開前は lint / build / Playwright Visual QA / Rust check・test・clippy / public safety scan で品質を確認しています。
+`LIFE_LAUNCHER_TEST_PROFILE` に絶対パスを指定して `npm.cmd run tauri -- dev` することでも同じ切り替えができます（省略時は `release-candidate/native-check/profiles/<日時>` を使用）。公開前は lint / build / Vitest / Playwright（FULL）/ Rust check・test・clippy / public safety scan で品質を確認しています。
 
 </details>
 

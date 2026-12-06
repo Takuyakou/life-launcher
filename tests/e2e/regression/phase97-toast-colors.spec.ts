@@ -46,7 +46,7 @@ test("deleting a project uses a danger toast", async ({ page }) => {
   await page
     .locator('.nextStepCard[data-project-id="sample-writing"]')
     .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "プロジェクトを削除…" }).click();
+  await page.getByRole("menuitem", { name: "プロジェクトを削除" }).click();
   const confirm = page.getByRole("dialog", { name: "プロジェクトを削除しますか？" });
   await confirm.getByRole("button", { name: "関連項目も削除" }).click();
 

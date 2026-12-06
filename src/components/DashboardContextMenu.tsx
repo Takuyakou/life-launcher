@@ -459,7 +459,7 @@ export function DashboardContextMenu({
                 onClick={() => requestProjectDeletion(contextMenu.project)}
                 type="button"
               >
-                プロジェクトを削除…
+                プロジェクトを削除
               </ContextMenuItem>
             </>
           ) : contextMenu.kind === "project" ? (
@@ -482,7 +482,7 @@ export function DashboardContextMenu({
                 onClick={() => requestProjectDeletion(contextMenu.project)}
                 type="button"
               >
-                プロジェクトを削除…
+                プロジェクトを削除
               </ContextMenuItem>
             </>
           ) : contextMenu.kind === "projects" ? (

@@ -111,7 +111,7 @@ export function DropRegisterDialog(props: DropRegisterDialogProps) {
                     onClick={() => void pickBuilderSource()}
                     type="button"
                   >
-                    参照...
+                    参照
                   </button>
                 )}
               </div>

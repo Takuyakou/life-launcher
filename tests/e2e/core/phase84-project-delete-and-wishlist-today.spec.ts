@@ -101,7 +101,7 @@ test("Project deletion is blocked before confirmation while unfinished Today3 us
   expect(Math.abs(badgeBox!.y + badgeBox!.height / 2 - (identityBox!.y + identityBox!.height / 2))).toBeLessThanOrEqual(2);
 
   await card.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "プロジェクトを削除…" }).click();
+  await page.getByRole("menuitem", { name: "プロジェクトを削除" }).click();
   await expect(page.getByRole("dialog", { name: "プロジェクトを削除しますか？" })).toHaveCount(0);
   await expect(page.locator(".toast--warn").last()).toContainText("今日の3件");
   expect((await currentConfig(page)).projects.some((project) => project.id === "sample-learning")).toBe(
@@ -122,13 +122,13 @@ test("Project deletion is blocked for both running and paused project timers", a
   const card = page.locator('.nextStepCard[data-project-id="sample-stretch"]');
 
   await card.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "プロジェクトを削除…" }).click();
+  await page.getByRole("menuitem", { name: "プロジェクトを削除" }).click();
   await expect(page.locator(".toast--warn").last()).toContainText("タイマーを終了");
   await expect(page.getByRole("dialog", { name: "プロジェクトを削除しますか？" })).toHaveCount(0);
 
   await page.locator(".doNowBand").getByRole("button", { name: "一時停止" }).click();
   await card.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "プロジェクトを削除…" }).click();
+  await page.getByRole("menuitem", { name: "プロジェクトを削除" }).click();
   await expect(page.locator(".toast--warn").last()).toContainText("タイマーを終了");
   expect((await currentConfig(page)).projects.some((project) => project.id === "sample-stretch")).toBe(
     true,
@@ -154,7 +154,7 @@ test("Project delete dialog counts dependencies and complete-then-delete preserv
   const card = page.locator('.nextStepCard[data-project-id="sample-stretch"]');
 
   await card.click({ button: "right" });
-  const deleteMenuItem = page.getByRole("menuitem", { name: "プロジェクトを削除…" });
+  const deleteMenuItem = page.getByRole("menuitem", { name: "プロジェクトを削除" });
   await expect(deleteMenuItem).toHaveClass(/contextMenuDanger/);
   await deleteMenuItem.click();
   let dialog = page.getByRole("dialog", { name: "プロジェクトを削除しますか？" });
@@ -168,7 +168,7 @@ test("Project delete dialog counts dependencies and complete-then-delete preserv
   await page.getByRole("menuitem", { name: "プロジェクトを編集" }).click();
   const editor = page.getByRole("dialog", { name: "プロジェクトを編集" });
   await expect(editor.locator(".projectDangerZone")).toBeVisible();
-  await editor.getByRole("button", { name: "プロジェクトを削除…" }).click();
+  await editor.getByRole("button", { name: "プロジェクトを削除" }).click();
   dialog = page.getByRole("dialog", { name: "プロジェクトを削除しますか？" });
   await dialog
     .getByRole("button", { name: "残っている項目を完了扱いにして削除" })
@@ -193,7 +193,7 @@ test("Project deletion save failure rolls Project, NextStep, Wishlist and comple
 
   const card = page.locator('.nextStepCard[data-project-id="sample-stretch"]');
   await card.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "プロジェクトを削除…" }).click();
+  await page.getByRole("menuitem", { name: "プロジェクトを削除" }).click();
   const dialog = page.getByRole("dialog", { name: "プロジェクトを削除しますか？" });
   await dialog.getByRole("button", { name: "残っている項目を完了扱いにして削除" }).click();
   await expect(dialog).toBeVisible();
@@ -220,7 +220,7 @@ test("Project Danger Zone and delete confirmation remain usable at narrow width"
   const dangerZone = editor.locator(".projectDangerZone");
   await dangerZone.scrollIntoViewIfNeeded();
   await expect(dangerZone).toBeVisible();
-  await dangerZone.getByRole("button", { name: "プロジェクトを削除…" }).click();
+  await dangerZone.getByRole("button", { name: "プロジェクトを削除" }).click();
 
   const confirmation = page.getByRole("dialog", { name: "プロジェクトを削除しますか？" });
   const box = await confirmation.boundingBox();
