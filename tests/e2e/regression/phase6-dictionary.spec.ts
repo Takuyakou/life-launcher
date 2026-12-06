@@ -83,7 +83,9 @@ async function currentConfig(page: Page): Promise<AppConfig> {
 test("tile arrows recover from blur, follow visual rows and adapt after resize", async ({ page }) => {
   await prepare(page, "dictionary");
   const tiles = page.locator(".dictionaryTile");
-  await expect(tiles.first()).toBeFocused();
+  // V165 PR 3.12: the dictionary opens with the cursor in the search box and the first tile chosen.
+  await expect(page.getByRole("searchbox", { name: "辞書を検索" })).toBeFocused();
+  await expect(tiles.first()).toHaveClass(/dictionaryTile--selected/);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(page.locator(".dictionaryTile:focus")).toHaveCount(0);
   await page.keyboard.press("ArrowRight");

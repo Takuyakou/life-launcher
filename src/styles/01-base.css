@@ -257,21 +257,40 @@ body {
   user-select: none;
 }
 
+/* V165 PR 3.12: the same frame and type as the main window's brand (.topBrandIcon / .topBrandName). */
 .dictionaryWindowTitle {
   min-width: 0;
   display: flex;
   pointer-events: none;
   align-items: center;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 720;
+  gap: 10px;
 }
 
-.dictionaryWindowTitle strong {
-  color: var(--text);
+.dictionaryWindowTitleIcon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background: #2b2922;
+}
+
+.dictionaryWindowTitleIcon img {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.dictionaryWindowTitleName {
+  min-width: 0;
+  overflow: hidden;
+  color: #f4f0e8;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dictionaryWindowTitleActions {
@@ -280,6 +299,7 @@ body {
   gap: 2px;
 }
 
+.dictionaryWindowReloadIcons,
 .dictionaryWindowSettings,
 .dictionaryWindowLock,
 .dictionaryWindowClose {
@@ -294,6 +314,8 @@ body {
   cursor: pointer;
 }
 
+.dictionaryWindowReloadIcons:hover,
+.dictionaryWindowReloadIcons:focus-visible,
 .dictionaryWindowSettings:hover,
 .dictionaryWindowSettings:focus-visible,
 .dictionaryWindowLock:hover,
@@ -305,11 +327,34 @@ body {
   color: var(--text);
 }
 
+.dictionaryWindowReloadIcons:active,
 .dictionaryWindowSettings:active,
 .dictionaryWindowLock:active,
 .dictionaryWindowClose:active {
   background: var(--control-neutral-active-bg);
   box-shadow: var(--control-neutral-press-shadow);
+}
+
+/* V165 PR 3.12: ↻ turns while the icons are read again, and takes no second press meanwhile. */
+.dictionaryWindowReloadIcons[aria-busy="true"] {
+  cursor: default;
+}
+
+.dictionaryWindowReloadIcons[aria-busy="true"] svg {
+  animation: dictionary-reload-icons-spin 0.9s linear infinite;
+}
+
+@keyframes dictionary-reload-icons-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictionaryWindowReloadIcons[aria-busy="true"] svg {
+    animation: none;
+    opacity: 0.55;
+  }
 }
 
 .dictionaryWindowLock[aria-pressed="true"] {

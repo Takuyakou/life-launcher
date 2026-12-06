@@ -1,5 +1,6 @@
-import type { LauncherButton, OverlayPage } from "./types";
+import type { LauncherAction, LauncherButton, OverlayPage } from "./types";
 import { DEFAULT_BUTTON_GROUP } from "./constants";
+import { normalizeForSearch } from "./searchMatch";
 
 export const OVERLAY_ALL_PAGE_KEY = "fixed:all";
 export const OVERLAY_UNCLASSIFIED_PAGE_KEY = "fixed:unclassified";
@@ -61,26 +62,74 @@ export function getOverlayPageNameForButton(
   return overlayPages.find((page) => page.id === pageId)?.name ?? "未分類";
 }
 
+/**
+ * V165 PR 3.12: what an item opens, as words a person might type — the file or folder name for
+ * a path ("Suno.lnk", "やる事"), and the site and page for a link ("suno.com/create").
+ */
+function searchableTargets(action: LauncherAction): string[] {
+  if (action.type === "open_shell_special") return [];
+  if (action.type === "open_url") {
+    try {
+      const url = new URL(action.payload.url);
+      return [url.hostname.replace(/^www\./i, "") + url.pathname.replace(/\/$/, "")];
+    } catch {
+      return [action.payload.url];
+    }
+  }
+  const name = action.payload.path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  return name ? [name] : [];
+}
+
+/**
+ * Dictionary search (also the buttons in the main search). V165 PR 3.12:
+ * - The same comparison as the main search: case, full/half width and hiragana/katakana are equal.
+ * - Words split by spaces must all be found ("music fl").
+ * - Also finds the file name or site the item opens.
+ * - Best first, because Enter opens the first result: the whole query as the label, then at the
+ *   start of the label, then at the start of a word in it, then at the start of an alias, then
+ *   every word inside the label, then the rest. Ties keep the dictionary order.
+ */
 export function searchOverlayButtons(
   buttons: LauncherButton[],
   overlayPages: OverlayPage[],
   query: string,
   dictionaryOrder?: string[],
 ): LauncherButton[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
   const visibleButtons = orderOverlayButtons(buttons, dictionaryOrder);
-  if (!normalizedQuery) return visibleButtons;
+  const words = normalizeForSearch(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return visibleButtons;
+  const whole = words.join(" ");
 
-  return visibleButtons.filter((button) => {
-    const searchableValues = [
-      button.label,
-      button.group?.trim() || DEFAULT_BUTTON_GROUP,
-      getOverlayPageNameForButton(button, overlayPages),
-      button.description ?? "",
-      ...(button.aliases ?? []),
+  const found: Array<{ button: LauncherButton; rank: number; order: number }> = [];
+  visibleButtons.forEach((button, order) => {
+    const label = normalizeForSearch(button.label);
+    const aliases = (button.aliases ?? []).map(normalizeForSearch);
+    const values = [
+      label,
+      ...aliases,
+      normalizeForSearch(button.group?.trim() || DEFAULT_BUTTON_GROUP),
+      normalizeForSearch(getOverlayPageNameForButton(button, overlayPages)),
+      normalizeForSearch(button.description ?? ""),
+      ...button.actions.flatMap(searchableTargets).map(normalizeForSearch),
     ];
-    return searchableValues.some((value) => value.toLocaleLowerCase().includes(normalizedQuery));
+    if (!words.every((word) => values.some((value) => value.includes(word)))) return;
+    const rank =
+      label === whole
+        ? 0
+        : label.startsWith(whole)
+          ? 1
+          : label.split(/[\s_\-.・]+/).some((part) => part.startsWith(whole))
+            ? 2
+            : aliases.some((alias) => alias.startsWith(whole))
+              ? 3
+              : words.every((word) => label.includes(word))
+                ? 4
+                : 5;
+    found.push({ button, rank, order });
   });
+  return found
+    .sort((left, right) => left.rank - right.rank || left.order - right.order)
+    .map((entry) => entry.button);
 }
 
 export function getButtonsForOverlayPage(

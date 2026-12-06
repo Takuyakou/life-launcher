@@ -1,0 +1,347 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { AppConfig, LauncherButton } from "../../../src/types";
+import { createPublicFixture, FIXTURE_NOW, type VisualQaFixture } from "../support/fixtures";
+import { installTauriMock } from "../support/tauriMock";
+import { waitForBundledFonts } from "../support/bundledFonts";
+
+// V165 PR 3.12: the dictionary, as the owner asked (2026-12-06).
+// 1 A save (delete, ...) keeps every icon on screen and reads only what changed.
+// 2 No "deleted" line after deleting an item or a page.
+// 3 A drop registers at once, in the dictionary only, and the new tile is shown.
+// 4 ↻ left of the settings reads every icon again (the main window follows).
+// 5 The cursor starts in the search box; arrows and Enter work from there.
+// 6 The title: the dictionary icon and "Life Launcher 辞書", like the main window brand.
+
+type QaControl = {
+  emit: (event: string, payload?: unknown) => void;
+  invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
+  currentConfig: () => AppConfig;
+};
+
+const qa = (page: Page, event: string, payload?: unknown) =>
+  page.evaluate(
+    ([name, body]) =>
+      (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.emit(
+        name as string,
+        body,
+      ),
+    [event, payload] as const,
+  );
+
+const count = (page: Page, command: string) =>
+  page.evaluate(
+    (name) =>
+      (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(
+        (call) => call.command === name,
+      ).length,
+    command,
+  );
+
+const savedConfig = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.currentConfig(),
+  );
+
+const tile = (page: Page, id: string) =>
+  page.locator(`[data-dictionary-button-id="${id}"] .dictionaryTile`);
+
+async function openDictionary(
+  page: Page,
+  fixture: VisualQaFixture = createPublicFixture(),
+  iconCache: { missing?: string[] } | undefined = {},
+) {
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await page.setViewportSize({ width: 1000, height: 640 });
+  await installTauriMock(page, fixture, "dictionary", null, { iconCache });
+  await page.goto("/?view=dictionary");
+  await waitForBundledFonts(page);
+  await expect(page.locator(".dictionaryTile").first()).toBeVisible();
+}
+
+function withItems(count: number): VisualQaFixture {
+  const fixture = createPublicFixture();
+  const buttons: LauncherButton[] = Array.from({ length: count }, (_, index) => ({
+    id: `pr312-item-${index + 1}`,
+    label: `項目 ${String(index + 1).padStart(2, "0")}`,
+    showInSidebar: false,
+    showInOverlay: true,
+    aliases: [],
+    actions: [{ type: "open_file", payload: { path: `C:\\PublicDemo\\pr312-${index + 1}.txt` } }],
+  }));
+  fixture.config.buttons = buttons;
+  fixture.config.dictionaryOrder = buttons.map((button) => button.id);
+  return fixture;
+}
+
+async function dropPath(page: Page, path: string) {
+  await qa(page, "main-shell-drop-result", {
+    windowLabel: "dictionary",
+    stage: "drop",
+    paths: [path],
+    url: null,
+    label: null,
+    shellSpecial: null,
+  });
+}
+
+// 1 ---------------------------------------------------------------------------------------------
+
+test("V165-PR3.12 1 deleting an item keeps the other icons and reads no icon again", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  const editorIcon = tile(page, "sample-editor").locator("img");
+  await expect(editorIcon).toHaveAttribute("src", "C:/PublicDemo/Icons/sample-editor.png");
+  await expect(tile(page, "reference-site").locator("img")).toBeVisible();
+  const readsBefore = await count(page, "ensure_button_icon_cache");
+  expect(readsBefore).toBe(3);
+
+  await tile(page, "sample-documents").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+
+  await expect(tile(page, "sample-documents")).toHaveCount(0);
+  await page.clock.runFor(400);
+  expect(await count(page, "ensure_button_icon_cache")).toBe(readsBefore);
+  await expect(editorIcon).toHaveAttribute("src", "C:/PublicDemo/Icons/sample-editor.png");
+  await expect(tile(page, "reference-site").locator("img")).toBeVisible();
+});
+
+test("V165-PR3.12 1 changing an item's target reads only that icon, under a new address", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  await expect(tile(page, "sample-editor").locator("img")).toBeVisible();
+  const readsBefore = await count(page, "ensure_button_icon_cache");
+
+  await tile(page, "sample-editor").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "ボタン編集" });
+  const inputs = dialog.locator("input.textInput");
+  const values = await inputs.evaluateAll((elements) =>
+    elements.map((element) => (element as HTMLInputElement).value),
+  );
+  const target = inputs.nth(values.indexOf("C:\\PublicDemo\\Apps\\SampleEditor.exe"));
+  await target.fill("C:\\PublicDemo\\Apps\\OtherEditor.exe");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect.poll(() => count(page, "ensure_button_icon_cache")).toBe(readsBefore + 1);
+  await expect(tile(page, "sample-editor").locator("img")).toHaveAttribute("src", /\?v=\d+$/);
+  await expect(tile(page, "sample-documents").locator("img")).toHaveAttribute(
+    "src",
+    "C:/PublicDemo/Icons/sample-documents.png",
+  );
+});
+
+// 2 ---------------------------------------------------------------------------------------------
+
+test("V165-PR3.12 2 deleting an item or a page shows no deleted line", async ({ page }) => {
+  await openDictionary(page);
+  await tile(page, "sample-editor").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(tile(page, "sample-editor")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: /参考資料/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "ページを削除" }).click();
+  await page.getByRole("button", { name: "ページを削除" }).click();
+  await expect(page.getByRole("tab", { name: /参考資料/ })).toHaveCount(0);
+
+  await expect(page.getByText(/削除しました/)).toHaveCount(0);
+  await expect(page.locator(".dictionaryLaunchStatus")).toHaveCount(0);
+});
+
+// 3 ---------------------------------------------------------------------------------------------
+
+test("V165-PR3.12 3 a drop registers at once, in the dictionary only, on the open page", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  await page.getByRole("tab", { name: /ツール/ }).click();
+  await dropPath(page, "C:\\PublicDemo\\Notes\\plan.txt");
+
+  const added = page.locator(".dictionaryTile", { hasText: "plan.txt" });
+  await expect(added).toBeVisible();
+  await expect(added).toHaveClass(/dictionaryTile--selected/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".dictionaryLaunchStatus")).toHaveCount(0);
+
+  const saved = (await savedConfig(page)).buttons.find((button) => button.label === "plan.txt");
+  expect(saved).toMatchObject({
+    showInSidebar: false,
+    showInOverlay: true,
+    overlayPageId: "tools",
+    actions: [{ type: "open_file", payload: { path: "C:\\PublicDemo\\Notes\\plan.txt" } }],
+  });
+});
+
+test("V165-PR3.12 3 a drop on すべて goes to 未分類, and the same target again only shows it", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  await dropPath(page, "C:\\PublicDemo\\Notes\\plan.txt");
+  await expect(page.locator(".dictionaryTile", { hasText: "plan.txt" })).toBeVisible();
+  let buttons = (await savedConfig(page)).buttons.filter((button) => button.label === "plan.txt");
+  expect(buttons).toHaveLength(1);
+  expect(buttons[0].overlayPageId).toBeUndefined();
+
+  await page.clock.runFor(1_100);
+  await tile(page, "sample-editor").focus();
+  await dropPath(page, "c:\\publicdemo\\notes\\PLAN.txt");
+  await expect(page.getByText("「plan.txt」はもう辞書にあります")).toBeVisible();
+  await expect(page.locator(".dictionaryTile", { hasText: "plan.txt" })).toHaveClass(
+    /dictionaryTile--selected/,
+  );
+  buttons = (await savedConfig(page)).buttons.filter((button) => button.label === "plan.txt");
+  expect(buttons).toHaveLength(1);
+});
+
+test("V165-PR3.12 3 a drop while searching clears the search and shows the new tile", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  await page.getByRole("tab", { name: /ツール/ }).click();
+  await page.getByRole("searchbox", { name: "辞書を検索" }).fill("参考");
+  await dropPath(page, "C:\\PublicDemo\\Notes\\draft.txt");
+
+  await expect(page.getByRole("searchbox", { name: "辞書を検索" })).toHaveValue("");
+  await expect(page.getByRole("tab", { name: /未分類/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".dictionaryTile", { hasText: "draft.txt" })).toHaveClass(
+    /dictionaryTile--selected/,
+  );
+});
+
+// 4 ---------------------------------------------------------------------------------------------
+
+test("V165-PR3.12 4 ↻ sits left of the settings and reads every icon again", async ({ page }) => {
+  await openDictionary(page);
+  const actions = page.locator(".dictionaryWindowTitleActions button");
+  await expect(actions).toHaveCount(4);
+  await expect(actions.first()).toHaveAccessibleName("アイコンを読み込み直す");
+  await expect(actions.nth(1)).toHaveAccessibleName("辞書の設定");
+  await expect(tile(page, "sample-editor").locator("img")).toBeVisible();
+  const reads = await count(page, "ensure_button_icon_cache");
+
+  await actions.first().click();
+  await expect.poll(() => count(page, "delete_button_icon_cache")).toBe(3);
+  await expect.poll(() => count(page, "ensure_button_icon_cache")).toBe(reads + 3);
+  for (const id of ["sample-editor", "sample-documents", "reference-site"]) {
+    await expect(tile(page, id).locator("img")).toHaveAttribute("src", /\?v=\d+$/);
+  }
+  await expect(actions.first()).toHaveAttribute("aria-busy", "false");
+  await expect(page.locator(".dictionaryLaunchStatus")).toHaveCount(0);
+});
+
+test("V165-PR3.12 4 ↻ says how many icons could not be read", async ({ page }) => {
+  await openDictionary(page, createPublicFixture(), { missing: ["sample-documents"] });
+  await page.getByRole("button", { name: "アイコンを読み込み直す" }).click();
+  await expect(page.locator(".dictionaryLaunchStatus")).toHaveText(
+    "1件のアイコンは読み込めませんでした(ファイルやフォルダが見つからない時など)",
+  );
+  await expect(tile(page, "sample-documents").locator("img")).toHaveCount(0);
+  await expect(tile(page, "sample-editor").locator("img")).toHaveAttribute("src", /\?v=\d+$/);
+});
+
+test("V165-PR3.12 4 the main window shows the icons the dictionary read again", async ({ page }) => {
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await installTauriMock(page, createPublicFixture(), "main", null, { iconCache: {} });
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  const icon = page
+    .getByRole("button", { name: /サンプルエディター/ })
+    .first()
+    .locator(".quickButtonIcon img");
+  await expect(icon).toHaveAttribute("src", "C:/PublicDemo/Icons/sample-editor.png");
+
+  await qa(page, "button-icons-refreshed", ["sample-editor"]);
+  await expect(icon).toHaveAttribute("src", /sample-editor\.png\?v=\d+$/);
+});
+
+// 5 ---------------------------------------------------------------------------------------------
+
+test("V165-PR3.12 5 the cursor starts in the search box with the first tile chosen", async ({
+  page,
+}) => {
+  await openDictionary(page, withItems(14));
+  const search = page.getByRole("searchbox", { name: "辞書を検索" });
+  await expect(search).toBeFocused();
+  await expect(tile(page, "pr312-item-1")).toHaveClass(/dictionaryTile--selected/);
+  await page.keyboard.type("項目 03");
+  await expect(search).toHaveValue("項目 03");
+});
+
+test("V165-PR3.12 5 arrows in the empty search box move the chosen tile; Enter opens it", async ({
+  page,
+}) => {
+  await openDictionary(page, withItems(14));
+  const search = page.getByRole("searchbox", { name: "辞書を検索" });
+  await expect(search).toBeFocused();
+  const boxes = await page.locator(".dictionaryTile").evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().top),
+  );
+  const columns = boxes.findIndex((top) => top > boxes[0] + 4);
+  expect(columns).toBeGreaterThan(1);
+
+  await page.keyboard.press("ArrowRight");
+  await expect(tile(page, "pr312-item-2")).toHaveClass(/dictionaryTile--selected/);
+  await page.keyboard.press("ArrowDown");
+  await expect(tile(page, `pr312-item-${columns + 2}`)).toHaveClass(/dictionaryTile--selected/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(tile(page, `pr312-item-${columns + 1}`)).toHaveClass(/dictionaryTile--selected/);
+  await page.keyboard.press("ArrowUp");
+  await expect(tile(page, "pr312-item-1")).toHaveClass(/dictionaryTile--selected/);
+  await page.keyboard.press("ArrowUp");
+  await expect(tile(page, "pr312-item-1")).toHaveClass(/dictionaryTile--selected/);
+  await expect(search).toBeFocused();
+
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => {
+      const calls = await page.evaluate(
+        () =>
+          (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls,
+      );
+      return calls.filter((call) => call.command === "execute_actions").map((call) => call.args.actions);
+    })
+    .toEqual([[{ type: "open_file", payload: { path: "C:\\PublicDemo\\pr312-2.txt" } }]]);
+});
+
+test("V165-PR3.12 5 reopening keeps the page and the chosen tile, with the cursor in the search box", async ({
+  page,
+}) => {
+  await openDictionary(page, withItems(14));
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(tile(page, "pr312-item-3")).toHaveClass(/dictionaryTile--selected/);
+
+  await page.getByRole("button", { name: "辞書ウィンドウを閉じる" }).click();
+  await qa(page, "dictionary-shown");
+
+  const search = page.getByRole("searchbox", { name: "辞書を検索" });
+  await expect(search).toBeFocused();
+  await expect(tile(page, "pr312-item-3")).toHaveClass(/dictionaryTile--selected/);
+});
+
+// 6 ---------------------------------------------------------------------------------------------
+
+test("V165-PR3.12 6 the title shows the dictionary icon and its Start menu name like the main brand", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  const title = page.locator(".dictionaryWindowTitle");
+  await expect(title.locator(".dictionaryWindowTitleIcon img")).toHaveAttribute(
+    "src",
+    "/life-launcher-dictionary-icon.svg",
+  );
+  await expect(title.locator(".dictionaryWindowTitleIcon img")).toHaveJSProperty("complete", true);
+  expect(
+    await title.locator(".dictionaryWindowTitleIcon img").evaluate((img) => (img as HTMLImageElement).naturalWidth),
+  ).toBeGreaterThan(0);
+  await expect(title.locator(".dictionaryWindowTitleName")).toHaveText("Life Launcher 辞書");
+  await expect(title.locator(".dictionaryWindowTitleIcon")).toHaveCSS("width", "30px");
+  await expect(title.locator(".dictionaryWindowTitleName")).toHaveCSS("font-size", "13px");
+  await expect(title.locator(".dictionaryWindowTitleName")).toHaveCSS("font-weight", "700");
+});

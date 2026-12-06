@@ -24,6 +24,7 @@ import {
 import {
   getButtonsForOverlayPage,
   getOverlayPageCounts,
+  getOverlayPageKeyForButton,
   getOverlayPageNameForButton,
   isOverlayPageKeyAvailable,
   OVERLAY_ALL_PAGE_KEY,
@@ -33,10 +34,12 @@ import {
   searchOverlayButtons,
 } from "../overlayPages";
 import {
+  deleteButtonIconCache,
   ensureButtonIconCache,
   executeActions,
   listenForConfigChanges,
   loadConfig,
+  notifyMainButtonIconsRefreshed,
 } from "../tauri";
 import type { AppConfig, LauncherAction, LauncherButton } from "../types";
 import { useDictionaryFeatureParity } from "./DictionaryFeatureParity";
@@ -207,6 +210,19 @@ function isSafeIconSourcePath(path: string): boolean {
   return Boolean(cleanPath) && !/^https?:\/\//i.test(cleanPath);
 }
 
+/** V165 PR 3.12: what an icon is made from; when it changes, that one icon is read again. */
+function iconSourceKey(button: LauncherButton): string {
+  return JSON.stringify([button.iconSource ?? null, button.actions]);
+}
+
+/**
+ * V165 PR 3.12: the cached icon keeps its file name, so a refreshed icon gets a new address
+ * (the asset protocol ignores the query) or the window would keep showing the old picture.
+ */
+function freshIconSource(source: string, version: number): string {
+  return `${source}${source.includes("?") ? "&" : "?"}v=${version}`;
+}
+
 function buttonHasIconCacheSource(button: LauncherButton): boolean {
   if (button.iconSource?.trim()) return isSafeIconSourcePath(button.iconSource);
   return button.actions.some((action) => {
@@ -237,6 +253,11 @@ export function DictionaryWindow() {
   const [launchingButtonId, setLaunchingButtonId] = useState<string | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [buttonIconSources, setButtonIconSources] = useState<Record<string, string>>({});
+  // V165 PR 3.12: the icon key each shown icon was read for, so a save reads only what changed.
+  const iconKeysRef = useRef<Map<string, string>>(new Map());
+  const iconVersionRef = useRef(0);
+  const [iconsReloading, setIconsReloading] = useState(false);
+  const [iconReloadNote, setIconReloadNote] = useState<string | null>(null);
   const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const pagePointerDragRef = useRef<DictionaryPagePointerDrag | null>(null);
   const pageClickSuppressionRef = useRef<string | null>(null);
@@ -480,37 +501,90 @@ export function DictionaryWindow() {
     };
   }, [refreshConfig]);
 
+  // V165 PR 3.12: a save (delete, reorder, rename, ...) keeps every icon on screen. Only a new
+  // item, or one whose target or icon changed, is read; a removed item just drops its icon.
   useEffect(() => {
     if (!config) return;
-    let disposed = false;
     const visibleButtons = config.buttons.filter(
       (button) => button.showInOverlay !== false && buttonHasIconCacheSource(button),
     );
-    setButtonIconSources({});
-
-    void Promise.all(
-      visibleButtons.map(async (button) => {
-        try {
-          return [button.id, await ensureButtonIconCache(button)] as const;
-        } catch {
-          return [button.id, null] as const;
-        }
-      }),
-    ).then((entries) => {
-      if (disposed) return;
-      setButtonIconSources(() => {
-        const next: Record<string, string> = {};
-        for (const [buttonId, source] of entries) {
-          if (source) next[buttonId] = source;
-        }
-        return next;
-      });
+    const visibleIds = new Set(visibleButtons.map((button) => button.id));
+    const keys = iconKeysRef.current;
+    for (const id of Array.from(keys.keys())) {
+      if (!visibleIds.has(id)) keys.delete(id);
+    }
+    setButtonIconSources((current) => {
+      const kept = Object.entries(current).filter(([id]) => visibleIds.has(id));
+      return kept.length === Object.keys(current).length ? current : Object.fromEntries(kept);
     });
 
-    return () => {
-      disposed = true;
-    };
+    const changed = visibleButtons.flatMap((button) => {
+      const key = iconSourceKey(button);
+      const previous = keys.get(button.id);
+      if (previous === key) return [];
+      keys.set(button.id, key);
+      return [{ button, key, refreshed: previous !== undefined }];
+    });
+    for (const { button, key, refreshed } of changed) {
+      void ensureButtonIconCache(button)
+        .catch(() => null)
+        .then((source) => {
+          if (keys.get(button.id) !== key) return;
+          setButtonIconSources((current) => {
+            if (!source) {
+              if (!(button.id in current)) return current;
+              const next = { ...current };
+              delete next[button.id];
+              return next;
+            }
+            iconVersionRef.current += 1;
+            return {
+              ...current,
+              [button.id]: refreshed ? freshIconSource(source, iconVersionRef.current) : source,
+            };
+          });
+        });
+    }
   }, [config]);
+
+  // V165 PR 3.12: the ↻ button. Every item with an icon source is read again from its file,
+  // app or site; the old picture stays until the new one arrives. The main window follows.
+  const reloadAllIcons = useCallback(async () => {
+    if (!config || iconsReloading) return;
+    const targets = config.buttons.filter(buttonHasIconCacheSource);
+    setIconsReloading(true);
+    setIconReloadNote(null);
+    const results = await Promise.all(
+      targets.map(async (button) => {
+        try {
+          await deleteButtonIconCache(button.id);
+          return { button, source: await ensureButtonIconCache(button) };
+        } catch {
+          return { button, source: null };
+        }
+      }),
+    );
+    iconVersionRef.current += 1;
+    const version = iconVersionRef.current;
+    setButtonIconSources((current) => {
+      const next = { ...current };
+      for (const { button, source } of results) {
+        if (button.showInOverlay === false) continue;
+        iconKeysRef.current.set(button.id, iconSourceKey(button));
+        if (source) next[button.id] = freshIconSource(source, version);
+        else delete next[button.id];
+      }
+      return next;
+    });
+    await notifyMainButtonIconsRefreshed(targets.map((button) => button.id));
+    const failed = results.filter((result) => !result.source).length;
+    setIconReloadNote(
+      failed > 0
+        ? `${failed}件のアイコンは読み込めませんでした(ファイルやフォルダが見つからない時など)`
+        : null,
+    );
+    setIconsReloading(false);
+  }, [config, iconsReloading]);
 
   const overlayPages = useMemo(() => config?.overlayPages ?? [], [config?.overlayPages]);
   const pageTabs = useMemo<DictionaryPageTab[]>(
@@ -554,12 +628,19 @@ export function DictionaryWindow() {
     },
     [effectiveSelectedPageKey, selectDictionaryPage],
   );
+  // V165 PR 3.12: after a drop, the new (or already registered) item is selected and shown.
+  const [pendingReveal, setPendingReveal] = useState<string | null>(null);
+  const showRegisteredButton = useCallback((buttonId: string) => {
+    setSearchQuery("");
+    setPendingReveal(buttonId);
+  }, []);
   const parity = useDictionaryFeatureParity({
     config,
     setConfig,
     selectedPageKey: effectiveSelectedPageKey,
     searchActive: Boolean(searchQuery.trim()),
     selectPage: selectDictionaryPage,
+    showRegisteredButton,
   });
   dictionaryBlockingRef.current = parity.blocking || parity.dragActive;
   const pageCounts = useMemo(
@@ -613,6 +694,27 @@ export function DictionaryWindow() {
   const selectedResultIndex = effectiveSelectedButtonId
     ? displayedButtonIds.indexOf(effectiveSelectedButtonId)
     : -1;
+
+  useEffect(() => {
+    if (!pendingReveal || !config) return;
+    const button = config.buttons.find((item) => item.id === pendingReveal);
+    if (!button) return;
+    const pageKey = getOverlayPageKeyForButton(button, overlayPages);
+    if (effectiveSelectedPageKey !== OVERLAY_ALL_PAGE_KEY && effectiveSelectedPageKey !== pageKey) {
+      setSelectedPageKey(pageKey);
+      return;
+    }
+    if (searchQuery.trim()) return;
+    setPendingReveal(null);
+    setFocusLayer("item");
+    setSelectedButtonId(button.id);
+    lastFocusedButtonIdsRef.current[effectiveSelectedPageKey] = button.id;
+    window.requestAnimationFrame(() => {
+      tileItemRefs.current
+        .get(button.id)
+        ?.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+    });
+  }, [config, effectiveSelectedPageKey, overlayPages, pendingReveal, searchQuery]);
 
   useEffect(() => {
     setSelectedButtonId((current) => {
@@ -718,12 +820,13 @@ export function DictionaryWindow() {
     if (target) focusTile(target.id);
   }, [effectiveSelectedPageKey, focusTile, selectedButtonId, selectedButtons]);
 
-  const moveTileFocus = useCallback(
-    (buttonId: string, direction: "left" | "right" | "up" | "down") => {
+  /** The tile next to `buttonId` on screen in that direction (by position, so rows follow the width). */
+  const neighborTileId = useCallback(
+    (buttonId: string, direction: "left" | "right" | "up" | "down"): string | null => {
       const current = tileItemRefs.current
         .get(buttonId)
         ?.querySelector<HTMLButtonElement>(".dictionaryTile");
-      if (!current) return;
+      if (!current) return null;
       const currentRect = current.getBoundingClientRect();
       const currentCenter = {
         x: currentRect.left + currentRect.width / 2,
@@ -770,15 +873,39 @@ export function DictionaryWindow() {
         (left, right) =>
           left.primaryDistance - right.primaryDistance || left.crossDistance - right.crossDistance,
       );
-      if (candidates[0]) {
-        focusTile(candidates[0].button.id);
+      return candidates[0]?.button.id ?? null;
+    },
+    [selectedButtons],
+  );
+
+  const moveTileFocus = useCallback(
+    (buttonId: string, direction: "left" | "right" | "up" | "down") => {
+      if (!tileItemRefs.current.get(buttonId)?.querySelector(".dictionaryTile")) return;
+      const next = neighborTileId(buttonId, direction);
+      if (next) {
+        focusTile(next);
       } else if (direction === "up") {
         setFocusLayer("page");
         setFocusedPageKey(effectiveSelectedPageKey);
         tabRefs.current.get(effectiveSelectedPageKey)?.focus();
       }
     },
-    [effectiveSelectedPageKey, focusTile, selectedButtons],
+    [effectiveSelectedPageKey, focusTile, neighborTileId],
+  );
+
+  /** V165 PR 3.12: arrows in the empty search box move the chosen tile; the cursor stays put. */
+  const selectTileFromSearch = useCallback(
+    (buttonId: string, direction: "left" | "right" | "up" | "down") => {
+      const next = tileItemRefs.current.get(buttonId)
+        ? neighborTileId(buttonId, direction)
+        : buttonId;
+      if (!next) return;
+      rememberTileFocus(next);
+      tileItemRefs.current
+        .get(next)
+        ?.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+    },
+    [neighborTileId, rememberTileFocus],
   );
 
   const runButton = useCallback(
@@ -1193,16 +1320,22 @@ export function DictionaryWindow() {
     const saved = dictionaryReopenState;
     setSearchQuery("");
     setLaunchError(null);
+    setIconReloadNote(null);
     if (searchFocusFrameRef.current !== null) {
       window.cancelAnimationFrame(searchFocusFrameRef.current);
     }
 
+    // V165 PR 3.12: the cursor always starts in the search box, so typing works with Japanese
+    // input on from the first key (a focused tile cannot take IME input, and the first letter came
+    // out half-width). The page, the chosen item (its frame) and the scroll come back as before;
+    // arrows and Enter work from the search box.
+    const focusSearch = () => searchInputRef.current?.focus();
+    setFocusLayer("item");
     if (!saved) {
-      setFocusLayer("item");
       setSelectedButtonId(null);
       searchFocusFrameRef.current = window.requestAnimationFrame(() => {
         searchFocusFrameRef.current = null;
-        if (!focusFirstTile()) searchInputRef.current?.focus();
+        focusSearch();
       });
       return;
     }
@@ -1210,42 +1343,23 @@ export function DictionaryWindow() {
     const activePageKey = pageTabs.some((tab) => tab.key === saved.activePageKey)
       ? saved.activePageKey
       : OVERLAY_ALL_PAGE_KEY;
-    const focusedPage = pageTabs.some((tab) => tab.key === saved.focusedPageKey)
-      ? saved.focusedPageKey
-      : activePageKey;
     lastFocusedButtonIdsRef.current = { ...saved.lastFocusedButtonIds };
     const rememberedButtonId =
       saved.focusedButtonId ?? saved.lastFocusedButtonIds[activePageKey] ?? null;
     setSelectedPageKey(activePageKey);
-    setFocusedPageKey(focusedPage);
-    setFocusLayer(saved.focusLayer);
+    setFocusedPageKey(activePageKey);
     setSelectedButtonId(rememberedButtonId);
 
     searchFocusFrameRef.current = window.requestAnimationFrame(() => {
       searchFocusFrameRef.current = window.requestAnimationFrame(() => {
         searchFocusFrameRef.current = null;
-        if (saved.focusLayer === "page") {
-          const tab = tabRefs.current.get(focusedPage) ?? tabRefs.current.get(activePageKey);
-          tab?.focus();
-        } else {
-          const rememberedTile = rememberedButtonId
-            ? tileItemRefs.current
-                .get(rememberedButtonId)
-                ?.querySelector<HTMLButtonElement>(".dictionaryTile")
-            : null;
-          if (rememberedTile) {
-            rememberTileFocus(rememberedButtonId!);
-            rememberedTile.focus();
-          } else {
-            focusFirstTile();
-          }
-        }
+        focusSearch();
         if (dictionaryBodyRef.current) {
           dictionaryBodyRef.current.scrollTop = saved.scrollTop;
         }
       });
     });
-  }, [focusFirstTile, pageTabs, rememberTileFocus]);
+  }, [pageTabs]);
 
   useEffect(() => {
     if (!dictionaryWindow) {
@@ -1307,15 +1421,15 @@ export function DictionaryWindow() {
     };
   }, [dictionaryWindow, enterFromRest]);
 
+  // V165 PR 3.12: the empty search box keeps the cursor (it used to hand it to the first tile).
+  // When the focus is lost to the page (a focused tile was removed), it goes to the search box.
   useEffect(() => {
-    if (searchQuery || selectedButtons.length === 0 || parity.blocking) return;
-    const activeElement = document.activeElement;
-    if (activeElement !== searchInputRef.current && activeElement !== document.body) return;
+    if (parity.blocking) return;
     const frame = window.requestAnimationFrame(() => {
-      focusFirstTile();
+      if (document.activeElement === document.body) searchInputRef.current?.focus();
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [focusFirstTile, parity.blocking, searchQuery, selectedButtons]);
+  }, [parity.blocking, searchQuery, selectedButtons]);
 
   useEffect(() => {
     if (!searchQuery.trim() || selectedResultIndex < 0) return;
@@ -1383,6 +1497,12 @@ export function DictionaryWindow() {
               : event.key === "ArrowDown"
                 ? "down"
                 : null;
+
+      if (searchHasFocus && !searchQuery.trim() && arrowDirection) {
+        event.preventDefault();
+        if (effectiveSelectedButtonId) selectTileFromSearch(effectiveSelectedButtonId, arrowDirection);
+        return;
+      }
 
       if (searchHasFocus && searchQuery.trim() && (arrowDirection === "down" || arrowDirection === "up")) {
         const nextIndex = Math.max(0, Math.min(searchResults.length - 1,
@@ -1457,9 +1577,11 @@ export function DictionaryWindow() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    effectiveSelectedButtonId,
     focusFirstTile,
     hideWindow,
     moveTileFocus,
+    selectTileFromSearch,
     runButton,
     searchQuery,
     searchResults,
@@ -1649,12 +1771,26 @@ export function DictionaryWindow() {
         }}
         onPointerDown={startDragging}
       >
+        {/* V165 PR 3.12: the dictionary's own icon and the name it has in the Start menu and the
+            taskbar, in the same frame and type as the main window's brand. */}
         <div className="dictionaryWindowTitle">
-          <UiIcon name="book" size={16} />
-          <span>Life Launcher</span>
-          <strong>辞書</strong>
+          <span aria-hidden="true" className="dictionaryWindowTitleIcon">
+            <img alt="" draggable={false} src="/life-launcher-dictionary-icon.svg" />
+          </span>
+          <span className="dictionaryWindowTitleName">Life Launcher 辞書</span>
         </div>
         <div className="dictionaryWindowTitleActions">
+          <button
+            aria-busy={iconsReloading}
+            aria-disabled={iconsReloading}
+            aria-label="アイコンを読み込み直す"
+            className="dictionaryWindowReloadIcons"
+            onClick={() => void reloadAllIcons()}
+            {...tip("アイコンを読み込み直す")}
+            type="button"
+          >
+            <UiIcon name="refresh" size={16} />
+          </button>
           <button
             aria-label="辞書の設定"
             className="dictionaryWindowSettings"
@@ -1881,6 +2017,11 @@ export function DictionaryWindow() {
           ) : launchingButtonId ? (
             <div className="dictionaryLaunchStatus" role="status">
               項目を起動しています...
+            </div>
+          ) : null}
+          {iconReloadNote ? (
+            <div className="dictionaryLaunchStatus" role="status">
+              {iconReloadNote}
             </div>
           ) : null}
           {!config ? (

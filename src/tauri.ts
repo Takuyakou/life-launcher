@@ -126,6 +126,13 @@ export async function notifyDictionaryConfigChanged(): Promise<void> {
   await emitTo("dictionary", "config-changed").catch(() => undefined);
 }
 
+/** V165 PR 3.12: the dictionary read these icons again; the main window shows the new ones. */
+export const BUTTON_ICONS_REFRESHED_EVENT = "button-icons-refreshed";
+
+export async function notifyMainButtonIconsRefreshed(buttonIds: string[]): Promise<void> {
+  await emitTo("main", BUTTON_ICONS_REFRESHED_EVENT, buttonIds).catch(() => undefined);
+}
+
 export async function executeActions(actions: LauncherAction[]): Promise<ActionResult[]> {
   return invoke<ActionResult[]>("execute_actions", { actions });
 }

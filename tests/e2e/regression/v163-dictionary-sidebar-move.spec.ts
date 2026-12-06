@@ -249,13 +249,13 @@ test("V163-C8 6 coming forward after a rename shows the new name and focuses the
   await expect(
     dictionary.locator(".dictionaryTile", { hasText: "隠れている間に改名" }),
   ).toBeVisible();
-  // The window puts the focus back on the first tile (that is what coming forward does today;
-  // the search box is only focused when there is no tile to focus).
+  // V165 PR 3.12: coming forward always puts the cursor in the search box (Japanese input works
+  // from the first key); the chosen tile keeps its frame.
   await expect
     .poll(async () =>
       dictionary.evaluate(
         () => (document.activeElement as HTMLElement | null)?.className ?? "",
       ),
     )
-    .toContain("dictionaryTile");
+    .toContain("dictionarySearchInput");
 });

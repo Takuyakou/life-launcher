@@ -114,7 +114,6 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
     confirmation,
     deleteButton,
     deletePage,
-    dropDraft,
     editButton,
     error,
     groups,
@@ -124,14 +123,12 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
     pageDraft,
     pageError,
     pages,
-    register,
     revealButton,
     requestCloseButtonEdit,
     saveButton,
     savePage,
     setButtonDraft,
     setConfirmation,
-    setDropDraft,
     setError,
     setMenu,
     setPageDraft,
@@ -295,122 +292,6 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
           </ExitPresence>
         )}
       </AnimatePresence>{" "}
-      <AnimatePresence initial={false}>
-        {dropDraft && (
-          <ExitPresence key="dictionary-drop-dialog">
-            {(exiting, exitProps) => (
-              <div className="modalBackdrop" role="presentation" {...exitProps}>
-                <section
-                  aria-label="ボタン登録"
-                  aria-modal="true"
-                  className="dropDialog modalLongForm dictionaryParityDialog app-scrollbar"
-                  role="dialog"
-                  tabIndex={-1}
-                >
-                  <DictionaryDialogBehavior
-                    onRequestClose={() => {
-                      setError(null);
-                      setDropDraft(null);
-                    }}
-                    exiting={exiting}
-                    suspended={Boolean(confirmation)}
-                  />
-                  <div>
-                    <p className="eyebrow">Register</p>
-                    <h2>辞書へ登録</h2>
-                  </div>
-                  <label className="fieldStack">
-                    <span>ラベル</span>
-                    <input autoComplete="off"
-                      autoFocus
-                      className="textInput"
-                      maxLength={48}
-                      onChange={(event) => setDropDraft({ ...dropDraft, label: event.target.value })}
-                      value={dropDraft.label}
-                    />
-                  </label>
-                  <label className="fieldStack">
-                    <span>グループ</span>
-                    <input autoComplete="off"
-                      className="textInput"
-                      list="dictionary-groups"
-                      onChange={(event) => setDropDraft({ ...dropDraft, group: event.target.value })}
-                      value={dropDraft.group}
-                    />
-                  </label>
-                  <datalist id="dictionary-groups">
-                    {groups.map((group) => (
-                      <option key={group} value={group} />
-                    ))}
-                  </datalist>
-                  <div className="displayTargetList">
-                    <label className="displayTargetItem">
-                      <input
-                        checked={dropDraft.showInSidebar}
-                        onChange={(event) =>
-                          setDropDraft({ ...dropDraft, showInSidebar: event.target.checked })
-                        }
-                        type="checkbox"
-                      />
-                      <strong>左サイドバーに表示</strong>
-                    </label>
-                    <label className="displayTargetItem">
-                      <input
-                        checked={dropDraft.showInOverlay}
-                        onChange={(event) =>
-                          setDropDraft({ ...dropDraft, showInOverlay: event.target.checked })
-                        }
-                        type="checkbox"
-                      />
-                      <strong>辞書に表示</strong>
-                    </label>
-                  </div>
-                  {dropDraft.showInOverlay ? (
-                    <label className="fieldStack">
-                      <span>辞書ページ</span>
-                      <select
-                        className="textInput"
-                        onChange={(event) =>
-                          setDropDraft({ ...dropDraft, overlayPageId: event.target.value || null })
-                        }
-                        value={dropDraft.overlayPageId ?? ""}
-                      >
-                        <option value="">未分類</option>
-                        {pages.map((page) => (
-                          <option key={page.id} value={page.id}>
-                            {page.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                  <p className="dropSource">{dropDraft.source}</p>
-                  {error ? (
-                    <p className="fieldError" role="alert">
-                      {error}
-                    </p>
-                  ) : null}
-                  <div className="dialogActions">
-                    <button
-                      className="secondaryButton"
-                      onClick={() => {
-                        setError(null);
-                        setDropDraft(null);
-                      }}
-                      type="button"
-                    >
-                      キャンセル
-                    </button>
-                    <button className="primaryButton" onClick={() => void register()} type="button">
-                      登録
-                    </button>
-                  </div>
-                </section>
-              </div>
-            )}
-          </ExitPresence>
-        )}
-      </AnimatePresence>
       <AnimatePresence initial={false}>
         {buttonDraft && (
           <ExitPresence key="dictionary-button-dialog">

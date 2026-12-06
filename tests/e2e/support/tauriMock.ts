@@ -48,6 +48,11 @@ export async function installTauriMock(
     launchRequest?: string | null;
     /** V165 PR 3.11: the dictionary's Start menu shortcut. */
     dictionaryShortcut?: { supported: boolean; exists: boolean; failCreate?: string };
+    /**
+     * V165 PR 3.12: icon cache answers. When set, `ensure_button_icon_cache` gives every button a
+     * cached icon file, except the ids in `missing` (their file or folder cannot be read).
+     */
+    iconCache?: { missing?: string[] };
   } = {},
 ): Promise<void> {
   recordQaNetwork(page);
@@ -1015,7 +1020,13 @@ export async function installTauriMock(
                 if (!encoded) throw new Error("MHTML fixture is missing");
                 return decodeBase64(encoded);
               }
-              case "ensure_button_icon_cache":
+              case "ensure_button_icon_cache": {
+                if (!options.iconCache) return null;
+                const button = args.button as { id: string };
+                return options.iconCache.missing?.includes(button.id)
+                  ? null
+                  : `C:/PublicDemo/Icons/${button.id}.png`;
+              }
               case "select_backup_folder":
                 return null;
               case "select_backup_zip":

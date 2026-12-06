@@ -32,6 +32,7 @@ import {
 } from "./constants";
 import {
   acknowledgeSoftwareResetRecovery,
+  BUTTON_ICONS_REFRESHED_EVENT,
   deleteButtonIconCache,
   ensureButtonIconCache,
   executeActions,
@@ -1287,6 +1288,33 @@ function DashboardApp() {
       }
     });
   }, [buttonIconSources, config, refreshButtonIcon]);
+
+  // V165 PR 3.12: the dictionary's ↻ read the icons again. Same file names, so each new picture
+  // gets a new address, or the sidebar would keep the old one.
+  useEffect(() => {
+    let version = 0;
+    const unlisten = listen<string[]>(BUTTON_ICONS_REFRESHED_EVENT, (event) => {
+      const ids = new Set(event.payload);
+      const buttons = (configRef.current?.buttons ?? []).filter((button) => ids.has(button.id));
+      version += 1;
+      const stamp = version;
+      for (const button of buttons) {
+        void ensureButtonIconCache(button)
+          .catch(() => null)
+          .then((source) =>
+            setButtonIconSources((current) => {
+              const next = { ...current };
+              if (source) next[button.id] = `${source}${source.includes("?") ? "&" : "?"}v=${stamp}`;
+              else delete next[button.id];
+              return next;
+            }),
+          );
+      }
+    });
+    return () => {
+      unlisten.then((dispose) => dispose()).catch(() => undefined);
+    };
+  }, []);
 
   // V165 PR 2.7: the save queue owns the ordering and the failure fallback; this component only
   // supplies the real write, the React state and the toasts.

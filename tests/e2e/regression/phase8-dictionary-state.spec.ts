@@ -31,7 +31,9 @@ async function prepare(
   await page.setViewportSize(viewport);
   await installTauriMock(page, fixture, "dictionary");
   await page.goto("/?view=dictionary");
-  await expect(page.locator(".dictionaryTile").first()).toBeFocused();
+  // V165 PR 3.12: the dictionary opens with the cursor in the search box, the first tile chosen.
+  await expect(page.getByRole("searchbox", { name: "辞書を検索" })).toBeFocused();
+  await expect(page.locator(".dictionaryTile").first()).toHaveClass(/dictionaryTile--selected/);
   await page.evaluate(async () => document.fonts.ready);
   await page.addStyleTag({
     content: "*,*::before,*::after{animation:none!important;transition:none!important}",
@@ -100,7 +102,9 @@ test("active page and keyboard focus are independent, and ArrowDown restores the
   await expect(page.locator(".dictionaryTile--selected")).toHaveCount(0);
 });
 
-test("reopen restores the active page, focused item and body scroll position", async ({ page }) => {
+// V165 PR 3.12: coming back keeps the page, the chosen item (its frame) and the scroll; the cursor
+// goes to the search box (it used to go back to the tile).
+test("reopen restores the active page, chosen item and body scroll position", async ({ page }) => {
   await prepare(page);
   const toolsTab = page.getByRole("tab", { name: /ツール/ });
   await toolsTab.click();
@@ -114,11 +118,16 @@ test("reopen restores the active page, focused item and body scroll position", a
   await emitDictionaryShown(page);
 
   await expect(toolsTab).toHaveAttribute("aria-selected", "true");
-  await expect(target).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "辞書を検索" })).toBeFocused();
+  await expect(target).toHaveClass(/dictionaryTile--selected/);
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(savedScroll);
 });
 
-test("reopen restores the page focus layer but clears temporary search", async ({ page }) => {
+// V165 PR 3.12: a focused page tab is not restored any more; the cursor goes to the search box and
+// the open page's first tile is chosen.
+test("reopen keeps the active page, clears temporary search and focuses the search box", async ({
+  page,
+}) => {
   await prepare(page);
   const allTab = page.getByRole("tab", { name: /すべて/ });
   const toolsTab = page.getByRole("tab", { name: /ツール/ });
@@ -132,8 +141,8 @@ test("reopen restores the page focus layer but clears temporary search", async (
 
   await expect(search).toHaveValue("");
   await expect(toolsTab).toHaveAttribute("aria-selected", "true");
-  await expect(allTab).toBeFocused();
-  await expect(page.locator(".dictionaryTile--selected")).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await expect(page.locator(".dictionaryTile").first()).toHaveClass(/dictionaryTile--selected/);
 });
 
 test("a deleted remembered item falls back to the first valid tile", async ({ page }) => {
@@ -151,7 +160,8 @@ test("a deleted remembered item falls back to the first valid tile", async ({ pa
   await emitDictionaryShown(page);
 
   await expect(toolsTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".dictionaryTile").first()).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "辞書を検索" })).toBeFocused();
+  await expect(page.locator(".dictionaryTile").first()).toHaveClass(/dictionaryTile--selected/);
   await expect(removed).toHaveCount(0);
 });
 

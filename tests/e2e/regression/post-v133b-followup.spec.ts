@@ -228,6 +228,9 @@ test("mouse-free arrows traverse Sidebar, Dictionary, Main, toolbar, Settings an
   await expect(lock).toBeVisible();
   await expect(firstPageTab).toBeVisible();
   await titleAction.focus();
+  // V165 PR 3.12: ↻ (read the icons again) is the first title action, left of the settings.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".dictionaryWindowSettings")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(lock).toBeFocused();
   await page.keyboard.press("ArrowDown");
