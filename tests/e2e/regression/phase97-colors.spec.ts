@@ -31,9 +31,7 @@ async function openProjectEditor(page: Page, projectId: string) {
   return page.getByRole("dialog", { name: "プロジェクトを編集" });
 }
 
-test("the project editor shows twelve colors and every color survives save and reload", async ({
-  page,
-}) => {
+test("the project editor shows twelve colors", async ({ page }) => {
   await prepare(page);
 
   const editor = await openProjectEditor(page, "sample-learning");
@@ -44,8 +42,14 @@ test("the project editor shows twelve colors and every color survives save and r
   }
   await expect(palette).toHaveScreenshot("phase97-project-colors.png");
   await editor.getByRole("button", { name: "キャンセル" }).click();
+});
 
-  for (const color of PROJECT_COLOR_IDS) {
+// One test per color: twelve save-and-reload rounds in a single test ran close to the 30 s limit
+// on a busy machine (23 s alone on Linux). Each color is still saved, reloaded and checked.
+for (const color of PROJECT_COLOR_IDS) {
+  test(`the project color ${color} survives save and reload`, async ({ page }) => {
+    await prepare(page);
+
     const open = await openProjectEditor(page, "sample-learning");
     await open
       .locator(".projectColorPalette")
@@ -66,8 +70,8 @@ test("the project editor shows twelve colors and every color survives save and r
         .getByRole("radio", { name: PROJECT_COLOR_LABELS[color] }),
     ).toHaveAttribute("aria-checked", "true");
     await reopened.getByRole("button", { name: "キャンセル" }).click();
-  }
-});
+  });
+}
 
 test("the twelve-color palette stays inside the editor without overlapping at 560px", async ({
   page,

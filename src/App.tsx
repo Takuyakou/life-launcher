@@ -3222,7 +3222,7 @@ function DashboardApp() {
   );
   const doNowReason = doNowSelection
     ? doNowRestartPreferred
-      ? "14日以上空いているため、短時間から再開できます"
+      ? "14日以上あいています" // V165 PR 3.10: the owner's wording (the old one was unclear).
       : doNowCandidateIndex > 0
         ? "「他の一手」で選んだ候補です"
         : doNowSelection.candidate.reason === "today3"

@@ -62,7 +62,8 @@ test("P9-05 the restart guidance after 14 idle days outranks the Today3 reason",
   page,
 }) => {
   await prepare(page, [candidate(LEARNING, "today3", true), candidate(STRETCH, "noToday")]);
-  await expect(reason(page)).toHaveText("14日以上空いているため、短時間から再開できます");
+  // V165 PR 3.10: the owner's wording.
+  await expect(reason(page)).toHaveText("14日以上あいています");
 });
 
 test("P9-05 every Today3 change asks for the candidates again", async ({ page }) => {

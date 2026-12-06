@@ -212,8 +212,13 @@ test("P9-07 border-less buttons still react to hover and show the yellow focus r
   // Today "＋ きっかけ" appears when its zone is hovered, then reacts like the other text buttons.
   const row = page.locator(".todayRow").first();
   const trigger = ".todayRow:first-child .todayTriggerButton--empty";
-  await row.locator(".todayTriggerZone").hover();
-  await row.locator(".todayTriggerButton--empty").hover();
+  // The button only takes the pointer while its zone is hovered. Under load the page can still
+  // move after the zone hover (focus scrolling from the steps above), leaving the mouse outside
+  // the zone; each try therefore moves onto the zone again, the way a person reaches the button.
+  await expect(async () => {
+    await row.locator(".todayTriggerZone").hover();
+    await row.locator(".todayTriggerButton--empty").hover({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await expectLook(page, trigger, { background: hoverBackground, visibleBorder: false }, "trigger hover");
   await page.mouse.move(0, 0);
   await row.locator(".todayTriggerButton--empty").focus();
