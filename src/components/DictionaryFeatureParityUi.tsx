@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence } from "motion/react";
 import { OVERLAY_PAGE_NAME_MAX_CHARS } from "../constants";
+import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../projectIdentity";
 import type { LauncherAction } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ContextMenu, ContextMenuItem } from "./ContextMenu";
@@ -131,6 +132,7 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
     setConfirmation,
     setError,
     setMenu,
+    setPageColor,
     setPageDraft,
     searchActive,
   } = c;
@@ -212,7 +214,42 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
               >
                 名前を変更
               </ContextMenuItem>
-              <ContextMenuItem className="contextMenuDanger" onClick={() => deletePage(menu.page)}>
+              {/* V165 PR 4a.4: the color of this custom tab, saved as soon as it is picked. */}
+              <div
+                aria-label="タブの色"
+                className="contextMenuColors contextMenuSeparatorBefore"
+                role="group"
+              >
+                <div className="contextMenuColorsHeader">
+                  <span>タブの色</span>
+                  <button
+                    aria-pressed={(menu.page.colorId ?? null) === null}
+                    className="contextMenuColorNone"
+                    onClick={() => void setPageColor(menu.page, null)}
+                    type="button"
+                  >
+                    色なし
+                  </button>
+                </div>
+                <div className="contextMenuColorGrid">
+                  {PROJECT_COLOR_IDS.map((colorId) => (
+                    <button
+                      aria-label={PROJECT_COLOR_LABELS[colorId]}
+                      aria-pressed={(menu.page.colorId ?? null) === colorId}
+                      className="contextMenuColorSwatch"
+                      data-project-color={colorId}
+                      key={colorId}
+                      onClick={() => void setPageColor(menu.page, colorId)}
+                      type="button"
+                      {...tip(PROJECT_COLOR_LABELS[colorId])}
+                    />
+                  ))}
+                </div>
+              </div>
+              <ContextMenuItem
+                className="contextMenuDanger contextMenuSeparatorBefore"
+                onClick={() => deletePage(menu.page)}
+              >
                 ページを削除
               </ContextMenuItem>
             </>
@@ -266,17 +303,7 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                       {error}
                     </p>
                   ) : null}
-                  <div className="dialogActions">
-                    <button
-                      className="secondaryButton"
-                      onClick={() => {
-                        setError(null);
-                        setPageDraft(null);
-                      }}
-                      type="button"
-                    >
-                      キャンセル
-                    </button>
+                  <div className="dialogActions formDialogActions">
                     <button
                       className="primaryButton"
                       disabled={Boolean(pageError(pageDraft.name, pageDraft.pageId))}
@@ -284,6 +311,16 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                       type="button"
                     >
                       {pageDraft.mode === "add" ? "追加" : "保存"}
+                    </button>
+                    <button
+                      className="secondaryButton dialogCancelButton"
+                      onClick={() => {
+                        setError(null);
+                        setPageDraft(null);
+                      }}
+                      type="button"
+                    >
+                      キャンセル
                     </button>
                   </div>
                 </section>

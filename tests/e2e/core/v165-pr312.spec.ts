@@ -444,3 +444,134 @@ test("V165-PR4a in the dictionary only typed text can be selected", async ({ pag
       .evaluate((element) => getComputedStyle(element).userSelect),
   ).toBe("text");
 });
+
+// V165 PR 4a.4 ----------------------------------------------------------------------------------
+
+const dropStage = (stage: string, path = "C:\\PublicDemo\\Notes\\hover.txt") => ({
+  windowLabel: "dictionary",
+  stage,
+  paths: [path],
+  url: null,
+  label: null,
+  shellSpecial: null,
+});
+
+test("V165-PR4a.4 a custom tab takes a color from its menu, keeps it and can go back to none", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  const tab = () => page.getByRole("tab", { name: /ツール/ });
+  await expect(tab()).not.toHaveAttribute("data-project-color", /.*/);
+
+  await tab().click({ button: "right" });
+  const colors = page.getByRole("group", { name: "タブの色" });
+  await expect(colors).toBeVisible();
+  // Twelve swatches plus 色なし, and the delete row keeps the red hover and the rule above it.
+  await expect(colors.locator(".contextMenuColorSwatch")).toHaveCount(12);
+  await expect(colors.getByRole("button", { name: "アンバー" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(page.getByRole("menuitem", { name: "ページを削除" })).toHaveClass(
+    /contextMenuDanger/,
+  );
+  await expect(page.getByRole("menuitem", { name: "ページを削除" })).toHaveClass(
+    /contextMenuSeparatorBefore/,
+  );
+
+  await colors.getByRole("button", { name: "バイオレット" }).click();
+  await expect(tab()).toHaveAttribute("data-project-color", "violet");
+  await expect(tab().locator(".dictionaryPageTabColorDot")).toBeVisible();
+  expect((await savedConfig(page)).overlayPages?.find((item) => item.id === "tools")?.colorId).toBe(
+    "violet",
+  );
+
+  await page.reload();
+  await waitForBundledFonts(page);
+  await expect(page.getByRole("tab", { name: /ツール/ })).toHaveAttribute(
+    "data-project-color",
+    "violet",
+  );
+
+  await page.getByRole("tab", { name: /ツール/ }).click({ button: "right" });
+  await expect(
+    page.getByRole("group", { name: "タブの色" }).getByRole("button", { name: "バイオレット" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page
+    .getByRole("group", { name: "タブの色" })
+    .getByRole("button", { name: "色なし" })
+    .click();
+  await expect(page.getByRole("tab", { name: /ツール/ })).not.toHaveAttribute(
+    "data-project-color",
+    /.*/,
+  );
+  await expect(
+    page.getByRole("tab", { name: /ツール/ }).locator(".dictionaryPageTabColorDot"),
+  ).toHaveCount(0);
+  expect(
+    (await savedConfig(page)).overlayPages?.find((item) => item.id === "tools")?.colorId,
+  ).toBeUndefined();
+
+  // The fixed tabs keep the plain menu they had: no color block.
+  await page.getByRole("tab", { name: /すべて/ }).click({ button: "right" });
+  await expect(page.getByRole("group", { name: "タブの色" })).toHaveCount(0);
+});
+
+test("V165-PR4a.4 dragging over the dictionary saves nothing; only the drop registers", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  const savesBefore = await count(page, "save_config");
+  await qa(page, "main-shell-drop-result", dropStage("dragEnter"));
+  for (let index = 0; index < 3; index += 1) {
+    await qa(page, "main-shell-drop-result", dropStage("dragOver"));
+  }
+  await page.clock.runFor(60);
+  expect(await count(page, "save_config")).toBe(savesBefore);
+  await expect(page.locator(".dictionaryTile", { hasText: "hover.txt" })).toHaveCount(0);
+  await expect(page.getByText("もう辞書にあります")).toHaveCount(0);
+
+  await qa(page, "main-shell-drop-result", dropStage("dragLeave"));
+  await page.clock.runFor(60);
+  expect(await count(page, "save_config")).toBe(savesBefore);
+
+  await qa(page, "main-shell-drop-result", dropStage("drop"));
+  await expect.poll(() => count(page, "save_config")).toBe(savesBefore + 1);
+  await expect(page.locator(".dictionaryTile", { hasText: "hover.txt" })).toBeVisible();
+  await expect(page.getByText("もう辞書にあります")).toHaveCount(0);
+});
+
+test("V165-PR4a.4 the page dialog puts 保存 left of キャンセル, like the other dialogs", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  await page.getByRole("tab", { name: /ツール/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "名前を変更" }).click();
+  const dialog = page.getByRole("dialog", { name: "辞書ページ名変更" });
+  const buttons = dialog.locator(".dialogActions button");
+  await expect(buttons).toHaveCount(2);
+  await expect(buttons.nth(0)).toHaveClass(/primaryButton/);
+  await expect(buttons.nth(0)).toHaveText("保存");
+  await expect(buttons.nth(1)).toHaveClass(/secondaryButton/);
+  await expect(buttons.nth(1)).toHaveClass(/dialogCancelButton/);
+  await expect(buttons.nth(1)).toHaveText("キャンセル");
+  await expect(dialog.locator(".dialogActions")).toHaveClass(/formDialogActions/);
+});
+
+test("V165-PR4a.4 a message floats over the bottom of the window without moving the tiles", async ({
+  page,
+}) => {
+  await openDictionary(page, createPublicFixture(), { missing: ["sample-documents"] });
+  const tileBefore = await tile(page, "sample-editor").boundingBox();
+  await page.getByRole("button", { name: "アイコンを読み込み直す" }).click();
+  const note = page.locator(".dictionaryIconReloadNote");
+  await expect(note).toBeVisible();
+  const tileDuring = await tile(page, "sample-editor").boundingBox();
+  expect(tileDuring!.y).toBeCloseTo(tileBefore!.y, 1);
+  expect(tileDuring!.height).toBeCloseTo(tileBefore!.height, 1);
+  // It sits inside the window, near the bottom edge, above the tiles.
+  const windowBox = await page.locator(".dictionaryWindowShell").boundingBox();
+  const toastBox = await note.boundingBox();
+  expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(windowBox!.y + windowBox!.height);
+  expect(windowBox!.y + windowBox!.height - (toastBox!.y + toastBox!.height)).toBeLessThan(40);
+});

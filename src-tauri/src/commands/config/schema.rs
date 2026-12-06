@@ -57,7 +57,25 @@ pub(crate) fn config_schema_json() -> &'static str {
       "required": ["id", "name"],
       "properties": {
         "id": { "type": "string", "minLength": 1 },
-        "name": { "type": "string", "minLength": 1, "maxLength": 24 }
+        "name": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "colorId": {
+          "type": "string",
+          "description": "Optional color of a custom dictionary tab (the same twelve ids as project colors).",
+          "enum": [
+            "amber",
+            "blue",
+            "green",
+            "violet",
+            "rose",
+            "cyan",
+            "orange",
+            "slate",
+            "lime",
+            "magenta",
+            "sand",
+            "coral"
+          ]
+        }
       }
     },
     "button": {

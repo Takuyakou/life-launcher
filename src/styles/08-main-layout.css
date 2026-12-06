@@ -574,6 +574,78 @@
   color: #ffd0cb !important;
 }
 
+/* V165 PR 4a.4: the "タブの色" block of a custom dictionary tab: a label and 色なし on one row,
+   then the twelve swatches in 6 × 2. The menu closes as soon as one is picked (the generic menu
+   click handler), so a choice saves with one click. */
+.contextMenuColors {
+  display: grid;
+  gap: 6px;
+  padding: 6px 4px 2px;
+}
+
+.contextMenuColorsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  padding-inline: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.contextMenuColors .contextMenuColorNone {
+  width: auto;
+  min-height: 24px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+.contextMenuColors .contextMenuColorNone:hover,
+.contextMenuColors .contextMenuColorNone:focus-visible {
+  background: var(--menu-hover-bg);
+  color: var(--text);
+}
+
+.contextMenuColors .contextMenuColorNone[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.contextMenuColorGrid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.contextMenuColors .contextMenuColorSwatch {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  display: block;
+  justify-self: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0;
+  background: var(--project-color);
+}
+
+.contextMenuColors .contextMenuColorSwatch:hover,
+.contextMenuColors .contextMenuColorSwatch:focus-visible {
+  border-color: var(--text);
+}
+
+.contextMenuColors .contextMenuColorSwatch[aria-pressed="true"] {
+  border-color: var(--text);
+  box-shadow:
+    0 0 0 2px var(--menu-surface),
+    0 0 0 3px var(--text);
+}
+
 /* P10-14d (M6) follow-up: make sure the frame is gone and the name is 14px. */
 .quickButton {
   border: 0 !important;

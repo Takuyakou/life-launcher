@@ -15,6 +15,15 @@ const NEXT_STEP_RESUME_NOTE_MAX_CHARS: usize = 80;
 const OVERLAY_ALL_PAGE_NAME: &str = "すべて";
 const OVERLAY_UNCLASSIFIED_PAGE_NAME: &str = "未分類";
 const LEGACY_UNCLASSIFIED_GROUP_NAME: &str = "その他";
+/// V165 PR 4a.4: the twelve colors a dictionary tab may use (the same ids as project colors).
+const OVERLAY_PAGE_COLOR_IDS: [&str; 12] = [
+    "amber", "blue", "green", "violet", "rose", "cyan", "orange", "slate", "lime", "magenta",
+    "sand", "coral",
+];
+
+fn is_known_page_color(color_id: &str) -> bool {
+    OVERLAY_PAGE_COLOR_IDS.contains(&color_id)
+}
 
 pub(super) fn should_backup_before_config_rewrite(
     raw_version: u8,
@@ -67,6 +76,7 @@ pub(super) fn migrate_overlay_pages_from_groups(config: &mut AppConfig) -> bool 
         .map(|(index, name)| OverlayPage {
             id: format!("overlay-page-{}", index + 1),
             name: name.clone(),
+            color_id: None,
         })
         .collect();
     let page_ids_by_name: HashMap<String, String> = pages
@@ -317,9 +327,26 @@ fn normalize_overlay_pages(
                 id, OVERLAY_PAGE_NAME_MAX_CHARS
             ));
         }
+        // V165 PR 4a.4: only the twelve known colors are kept; anything else is dropped (the page
+        // itself stays, without a color).
+        let color_id = page
+            .color_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|color_id| !color_id.is_empty())
+            .map(str::to_string);
+        let color_id = match color_id {
+            Some(color_id) if is_known_page_color(&color_id) => Some(color_id),
+            Some(_) => {
+                warnings.push(format!("overlayPages.{}: removed an invalid colorId", id));
+                None
+            }
+            None => None,
+        };
         normalized_pages.push(OverlayPage {
             id: id.to_string(),
             name,
+            color_id,
         });
     }
 

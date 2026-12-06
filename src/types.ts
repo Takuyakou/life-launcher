@@ -32,9 +32,26 @@ export const ActionSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
+export const ProjectColorIdSchema = z.enum([
+  "amber",
+  "blue",
+  "green",
+  "violet",
+  "rose",
+  "cyan",
+  "orange",
+  "slate",
+  "lime",
+  "magenta",
+  "sand",
+  "coral",
+]);
+
+/** V165 PR 4a.4: a custom dictionary page can carry one of the twelve project colors. */
 export const OverlayPageSchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(OVERLAY_PAGE_NAME_MAX_CHARS),
+  colorId: ProjectColorIdSchema.optional().nullable(),
 });
 
 export const DictionaryOrderSchema = z
@@ -54,21 +71,6 @@ export const ButtonSchema = z.object({
   description: z.string().optional().nullable(),
   actions: z.array(ActionSchema),
 });
-
-export const ProjectColorIdSchema = z.enum([
-  "amber",
-  "blue",
-  "green",
-  "violet",
-  "rose",
-  "cyan",
-  "orange",
-  "slate",
-  "lime",
-  "magenta",
-  "sand",
-  "coral",
-]);
 
 const InstructionPathSchema = z
   .string()

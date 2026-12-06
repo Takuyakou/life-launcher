@@ -25,19 +25,12 @@ import type {
   LauncherAction,
   LauncherButton,
   OverlayPage,
+  ProjectColorId,
 } from "../types";
+import type { MainShellDropEvent } from "../app/dashboardTypes";
 import type { ConfirmDialogRequest } from "./ConfirmDialog";
 import type { GroupMode } from "./GroupModeField";
 
-type ShellDropEvent = {
-  windowLabel: string;
-  stage: "dragEnter" | "dragLeave" | "drop" | "error";
-  message: string;
-  paths: string[];
-  url?: string | null;
-  label?: string | null;
-  shellSpecial?: "recycle_bin" | null;
-};
 type ActionDraft = LauncherAction & { draftId: string };
 type ButtonDraft = {
   id: string;
@@ -479,15 +472,20 @@ export function useDictionaryFeatureParity({
   useEffect(() => {
     let alive = true;
     let unlisten: (() => void) | undefined;
-    listen<ShellDropEvent>("main-shell-drop-result", (event) => {
+    listen<MainShellDropEvent>("main-shell-drop-result", (event) => {
       const payload = event.payload;
       if (!alive || payload.windowLabel !== "dictionary") return;
+      // V165 PR 4a.4: only a real drop registers. `dragOver` used to fall into the old catch-all
+      // `else` and registered the file on every move over the window (the "already in the
+      // dictionary" line while the mouse was still dragging).
       if (payload.stage === "error") {
         setDragActive(false);
         setError(`D&Dを初期化できません: ${payload.message}`);
-      } else if (payload.stage === "dragEnter") setDragActive(true);
-      else if (payload.stage === "dragLeave") setDragActive(false);
-      else {
+      } else if (payload.stage === "dragEnter" || payload.stage === "dragOver") {
+        setDragActive(true);
+      } else if (payload.stage === "dragLeave") {
+        setDragActive(false);
+      } else if (payload.stage === "drop") {
         setDragActive(false);
         if (payload.paths.length) droppedPaths(payload.paths);
         else if (payload.url) void openDrop({ kind: "url", value: payload.url }, payload.label);
@@ -599,6 +597,27 @@ export function useDictionaryFeatureParity({
     const [page] = next.splice(from, 1);
     next.splice(to, 0, page);
     await persist({ ...config, overlayPages: next }, null);
+  };
+  // V165 PR 4a.4: the color of one custom tab, saved at once from its context menu (no dialog and
+  // no "saved" line: the tab shows the new color). A failed save keeps the old color and shows the
+  // error, because `persist` leaves the config untouched.
+  const setPageColor = async (page: OverlayPage, colorId: ProjectColorId | null) => {
+    const current = configRef.current;
+    if (!current) return false;
+    if ((page.colorId ?? null) === colorId) return true;
+    return persist(
+      {
+        ...current,
+        overlayPages: (current.overlayPages ?? []).map((item) => {
+          if (item.id !== page.id) return item;
+          const nextPage = { ...item };
+          if (colorId) nextPage.colorId = colorId;
+          else delete nextPage.colorId;
+          return nextPage;
+        }),
+      },
+      null,
+    );
   };
   const movePageTo = (pageId: string, targetId: string, after: boolean) => {
     const operation = pageMoveQueue.current.then(async () => {
@@ -904,6 +923,7 @@ export function useDictionaryFeatureParity({
     setConfirmation,
     setError,
     setMenu,
+    setPageColor,
     setPageDraft,
     status,
     searchActive,

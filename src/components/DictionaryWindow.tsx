@@ -1870,6 +1870,7 @@ export function DictionaryWindow() {
                   .join(" ")}
                 data-overlay-page-id={customPage?.id}
                 data-overlay-page-key={tab.key}
+                data-project-color={customPage?.colorId ?? undefined}
                 id={"dictionary-page-tab-" + index}
                 key={tab.key}
                 onContextMenu={
@@ -1931,6 +1932,9 @@ export function DictionaryWindow() {
                     layoutId="dictionary-page-tab-face"
                   />
                 )}
+                {customPage?.colorId ? (
+                  <span aria-hidden="true" className="dictionaryPageTabColorDot" />
+                ) : null}
                 <span {...tip(tab.name, { overflow: true })}>{tab.name}</span>
                 <small>{pageCounts.get(tab.key) ?? 0}</small>
               </button>
@@ -1993,43 +1997,9 @@ export function DictionaryWindow() {
               ここにドロップして辞書へ登録
             </div>
           ) : null}
-          {parity.error && !parity.blocking ? (
-            <div className="dictionaryLaunchStatus dictionaryLaunchStatus--error" role="alert">
-              {parity.error}
-            </div>
-          ) : parity.status ? (
-            <div className="dictionaryLaunchStatus" role="status">
-              {parity.status}
-            </div>
-          ) : null}
           {config && configError ? (
             <div className="dictionaryWindowConfigWarning" role="status">
               辞書の更新を読み込めません: {configError}
-            </div>
-          ) : null}
-          {launchError ? (
-            <div className="dictionaryLaunchStatus dictionaryLaunchStatus--error" role="alert">
-              {launchError}
-            </div>
-          ) : null}
-          {/* V165 PR 4a: no "starting" line while an item opens; the dictionary closes when it has
-              opened, which says it. The search box keeps aria-busy for screen readers. */}
-          {iconReloadNote ? (
-            // V165 PR 4a: the note stays until it is closed with ✖ (or the dictionary is opened again).
-            <div className="dictionaryLaunchStatus dictionaryIconReloadNote" role="status">
-              <span>{iconReloadNote}</span>
-              <button
-                aria-label="この知らせを閉じる"
-                className="dictionaryIconReloadNoteClose"
-                onClick={() => {
-                  setIconReloadNote(null);
-                  searchInputRef.current?.focus();
-                }}
-                {...tip("閉じる")}
-                type="button"
-              >
-                <UiIcon name="close" size={16} />
-              </button>
             </div>
           ) : null}
           {!config ? (
@@ -2331,6 +2301,78 @@ export function DictionaryWindow() {
           <span>{dragSourceButton.label}</span>
         </div>
       ) : null}{" "}
+      {/* V165 PR 4a.4: the dictionary's messages float over the bottom edge of the window. They used
+          to sit in the tab panel, so showing or hiding one pushed the tiles down; now the grid never
+          moves. Classes and ARIA roles stay as before, and the ✖ of the icon note works in the band. */}
+      <div className="dictionaryToastLayer">
+        <AnimatePresence initial={false}>
+          {parity.error && !parity.blocking ? (
+            <ExitPresence key="dictionary-parity-error">
+              {(exiting, exitProps) => (
+                <div
+                  className="dictionaryLaunchStatus dictionaryLaunchStatus--error"
+                  role="alert"
+                  {...exitProps}
+                >
+                  {parity.error}
+                </div>
+              )}
+            </ExitPresence>
+          ) : parity.status ? (
+            <ExitPresence key="dictionary-parity-status">
+              {(exiting, exitProps) => (
+                <div className="dictionaryLaunchStatus" role="status" {...exitProps}>
+                  {parity.status}
+                </div>
+              )}
+            </ExitPresence>
+          ) : null}
+        </AnimatePresence>
+        <AnimatePresence initial={false}>
+          {launchError ? (
+            <ExitPresence key="dictionary-launch-error">
+              {(exiting, exitProps) => (
+                <div
+                  className="dictionaryLaunchStatus dictionaryLaunchStatus--error"
+                  role="alert"
+                  {...exitProps}
+                >
+                  {launchError}
+                </div>
+              )}
+            </ExitPresence>
+          ) : null}
+        </AnimatePresence>
+        <AnimatePresence initial={false}>
+          {iconReloadNote ? (
+            <ExitPresence key="dictionary-icon-note">
+              {(exiting, exitProps) => (
+                // V165 PR 4a: the note stays until it is closed with ✖ (or the dictionary is
+                // opened again).
+                <div
+                  className="dictionaryLaunchStatus dictionaryIconReloadNote"
+                  role="status"
+                  {...exitProps}
+                >
+                  <span>{iconReloadNote}</span>
+                  <button
+                    aria-label="この知らせを閉じる"
+                    className="dictionaryIconReloadNoteClose"
+                    onClick={() => {
+                      setIconReloadNote(null);
+                      searchInputRef.current?.focus();
+                    }}
+                    {...tip("閉じる")}
+                    type="button"
+                  >
+                    <UiIcon name="close" size={16} />
+                  </button>
+                </div>
+              )}
+            </ExitPresence>
+          ) : null}
+        </AnimatePresence>
+      </div>
       <DictionaryFeatureParityUi c={parity} />
     </main>
   );

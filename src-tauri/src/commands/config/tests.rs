@@ -980,6 +980,7 @@ fn legacy_reserved_and_other_groups_stay_unclassified() {
         Some(vec![OverlayPage {
             id: "overlay-page-1".to_string(),
             name: "開発".to_string(),
+            color_id: None,
         }])
     );
     assert_eq!(config.buttons[0].overlay_page_id, None);
@@ -997,18 +998,22 @@ fn sanitizes_overlay_pages_and_unknown_button_page_ids() {
         OverlayPage {
             id: " page-a ".to_string(),
             name: " 開発 ".to_string(),
+            color_id: None,
         },
         OverlayPage {
             id: "page-b".to_string(),
             name: "開発".to_string(),
+            color_id: None,
         },
         OverlayPage {
             id: "page-reserved".to_string(),
             name: "未分類".to_string(),
+            color_id: None,
         },
         OverlayPage {
             id: "page-long".to_string(),
             name: "長".repeat(OVERLAY_PAGE_NAME_MAX_CHARS + 1),
+            color_id: None,
         },
     ]);
     config.buttons[0].overlay_page_id = Some(" page-a ".to_string());
@@ -1027,6 +1032,83 @@ fn sanitizes_overlay_pages_and_unknown_button_page_ids() {
     assert!(warnings
         .iter()
         .any(|warning| warning.contains("removed invalid or duplicate")));
+}
+
+#[test]
+fn overlay_page_color_round_trips_and_stays_absent_when_unset() {
+    // V165 PR 4a.4: a custom dictionary tab may carry one of the twelve project colors. A page
+    // without the field (every config written before this version) reads as None and stays
+    // byte-for-byte unchanged on the way out.
+    let page: OverlayPage = serde_json::from_value(serde_json::json!({
+        "id": "page-a",
+        "name": "開発",
+        "colorId": "violet"
+    }))
+    .expect("page with a color");
+    assert_eq!(page.color_id.as_deref(), Some("violet"));
+    assert_eq!(
+        serde_json::to_value(&page).expect("serialize"),
+        serde_json::json!({ "id": "page-a", "name": "開発", "colorId": "violet" })
+    );
+
+    let plain: OverlayPage =
+        serde_json::from_value(serde_json::json!({ "id": "page-b", "name": "資料" }))
+            .expect("page without a color");
+    assert_eq!(plain.color_id, None);
+    assert_eq!(
+        serde_json::to_value(&plain).expect("serialize"),
+        serde_json::json!({ "id": "page-b", "name": "資料" })
+    );
+}
+
+#[test]
+fn sanitize_keeps_a_known_page_color_and_drops_an_unknown_one() {
+    let mut config = sample_config();
+    config.overlay_pages = Some(vec![
+        OverlayPage {
+            id: "page-ok".to_string(),
+            name: "開発".to_string(),
+            color_id: Some("coral".to_string()),
+        },
+        OverlayPage {
+            id: "page-bad".to_string(),
+            name: "資料".to_string(),
+            color_id: Some("chartreuse".to_string()),
+        },
+        OverlayPage {
+            id: "page-none".to_string(),
+            name: "その他".to_string(),
+            color_id: Some("   ".to_string()),
+        },
+    ]);
+
+    let (config, changed, warnings) = sanitize_config(config);
+    let pages = config.overlay_pages.expect("sanitized pages");
+
+    assert!(changed);
+    assert_eq!(pages.len(), 3);
+    assert_eq!(pages[0].color_id.as_deref(), Some("coral"));
+    assert_eq!(pages[1].color_id, None);
+    assert_eq!(pages[2].color_id, None);
+    assert!(warnings
+        .iter()
+        .any(|warning| warning == "overlayPages.page-bad: removed an invalid colorId"));
+}
+
+#[test]
+fn overlay_page_colors_are_listed_in_the_generated_schema() {
+    let schema: serde_json::Value =
+        serde_json::from_str(config_schema_json()).expect("config schema must be valid JSON");
+    let colors = schema["$defs"]["overlayPage"]["properties"]["colorId"]["enum"]
+        .as_array()
+        .expect("overlay page color enum");
+    assert_eq!(colors.len(), 12);
+    for color in ["amber", "lime", "sand", "coral"] {
+        assert!(
+            colors.iter().any(|value| value == color),
+            "missing overlay page color {color}"
+        );
+    }
 }
 
 #[test]

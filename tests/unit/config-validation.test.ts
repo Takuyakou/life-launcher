@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { AppConfigSchema } from "../../src/types";
+import { PROJECT_COLOR_IDS } from "../../src/projectIdentity";
 import { createPublicFixture } from "../e2e/support/fixtures";
 
 test("legacy configuration loads defaults without changing saved choices", () => {
@@ -41,4 +42,25 @@ test("configuration rejects conflicting steps and duplicate instruction roots", 
       expect.objectContaining({ path: ["settings", "instructionFolders", 1] }),
     ]),
   );
+});
+
+// V165 PR 4a.4: a custom dictionary page may carry one of the twelve project colors, and every
+// config written before this version (no colorId at all) still loads unchanged.
+test("a dictionary page takes the twelve colors and may leave the color out", () => {
+  const config = createPublicFixture().config;
+  for (const colorId of PROJECT_COLOR_IDS) {
+    config.overlayPages = [{ id: "page-a", name: "開発", colorId }];
+    expect(AppConfigSchema.parse(config).overlayPages?.[0]?.colorId).toBe(colorId);
+  }
+  config.overlayPages = [{ id: "page-a", name: "開発" }];
+  expect(AppConfigSchema.parse(config).overlayPages?.[0]?.colorId).toBeUndefined();
+  config.overlayPages = [{ id: "page-a", name: "開発", colorId: null }];
+  expect(AppConfigSchema.parse(config).overlayPages?.[0]?.colorId).toBeNull();
+});
+
+test("a dictionary page rejects a color that is not one of the twelve", () => {
+  const config = createPublicFixture().config;
+  config.overlayPages = [{ id: "page-a", name: "開発", colorId: "chartreuse" as never }];
+  const result = AppConfigSchema.safeParse(config);
+  expect(result.success).toBe(false);
 });

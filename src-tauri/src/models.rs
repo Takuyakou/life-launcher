@@ -41,6 +41,10 @@ pub struct AppConfig {
 pub struct OverlayPage {
     pub id: String,
     pub name: String,
+    // V165 PR 4a.4: an optional color for a custom dictionary page (one of the twelve project
+    // colors). Missing in every config written before this version, and untouched when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -868,10 +872,12 @@ pub fn sample_config() -> AppConfig {
             OverlayPage {
                 id: "overlay-page-1".to_string(),
                 name: "サンプル学習".to_string(),
+                color_id: None,
             },
             OverlayPage {
                 id: "overlay-page-2".to_string(),
                 name: "資料".to_string(),
+                color_id: None,
             },
         ]),
         dictionary_order: Some(vec!["music-web".to_string(), "documents".to_string()]),
