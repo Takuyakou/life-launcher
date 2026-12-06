@@ -578,11 +578,7 @@ export function DictionaryWindow() {
     });
     await notifyMainButtonIconsRefreshed(targets.map((button) => button.id));
     const failed = results.filter((result) => !result.source).length;
-    setIconReloadNote(
-      failed > 0
-        ? `${failed}件のアイコンは読み込めませんでした(ファイルやフォルダが見つからない時など)`
-        : null,
-    );
+    setIconReloadNote(failed > 0 ? `${failed}件のアイコンは読み込めませんでした` : null);
     setIconsReloading(false);
   }, [config, iconsReloading]);
 
@@ -2014,14 +2010,25 @@ export function DictionaryWindow() {
             <div className="dictionaryLaunchStatus dictionaryLaunchStatus--error" role="alert">
               {launchError}
             </div>
-          ) : launchingButtonId ? (
-            <div className="dictionaryLaunchStatus" role="status">
-              項目を起動しています...
-            </div>
           ) : null}
+          {/* V165 PR 4a: no "starting" line while an item opens; the dictionary closes when it has
+              opened, which says it. The search box keeps aria-busy for screen readers. */}
           {iconReloadNote ? (
-            <div className="dictionaryLaunchStatus" role="status">
-              {iconReloadNote}
+            // V165 PR 4a: the note stays until it is closed with ✖ (or the dictionary is opened again).
+            <div className="dictionaryLaunchStatus dictionaryIconReloadNote" role="status">
+              <span>{iconReloadNote}</span>
+              <button
+                aria-label="この知らせを閉じる"
+                className="dictionaryIconReloadNoteClose"
+                onClick={() => {
+                  setIconReloadNote(null);
+                  searchInputRef.current?.focus();
+                }}
+                {...tip("閉じる")}
+                type="button"
+              >
+                <UiIcon name="close" size={16} />
+              </button>
             </div>
           ) : null}
           {!config ? (

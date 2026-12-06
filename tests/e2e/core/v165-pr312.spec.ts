@@ -233,14 +233,19 @@ test("V165-PR3.12 4 ↻ sits left of the settings and reads every icon again", a
   await expect(page.locator(".dictionaryLaunchStatus")).toHaveCount(0);
 });
 
-test("V165-PR3.12 4 ↻ says how many icons could not be read", async ({ page }) => {
+test("V165-PR3.12 4 ↻ says how many icons could not be read, and ✖ closes it", async ({ page }) => {
   await openDictionary(page, createPublicFixture(), { missing: ["sample-documents"] });
   await page.getByRole("button", { name: "アイコンを読み込み直す" }).click();
   await expect(page.locator(".dictionaryLaunchStatus")).toHaveText(
-    "1件のアイコンは読み込めませんでした(ファイルやフォルダが見つからない時など)",
+    "1件のアイコンは読み込めませんでした",
   );
   await expect(tile(page, "sample-documents").locator("img")).toHaveCount(0);
   await expect(tile(page, "sample-editor").locator("img")).toHaveAttribute("src", /\?v=\d+$/);
+
+  // The note stays until ✖ closes it; the cursor goes back to the search box.
+  await page.getByRole("button", { name: "この知らせを閉じる" }).click();
+  await expect(page.locator(".dictionaryLaunchStatus")).toHaveCount(0);
+  await expect(page.getByRole("searchbox", { name: "辞書を検索" })).toBeFocused();
 });
 
 test("V165-PR3.12 4 the main window shows the icons the dictionary read again", async ({ page }) => {
@@ -344,4 +349,55 @@ test("V165-PR3.12 6 the title shows the dictionary icon and its Start menu name 
   await expect(title.locator(".dictionaryWindowTitleIcon")).toHaveCSS("width", "30px");
   await expect(title.locator(".dictionaryWindowTitleName")).toHaveCSS("font-size", "13px");
   await expect(title.locator(".dictionaryWindowTitleName")).toHaveCSS("font-weight", "700");
+});
+
+test("V165-PR3.12 search results keep the icon left of the whole name, the chosen one too", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  await page.keyboard.type("サンプル");
+  const results = page.locator(".dictionarySearchResult");
+  await expect(results).toHaveCount(3);
+  await expect(results.first()).toHaveClass(/dictionarySearchResult--selected/);
+  for (const index of [0, 1, 2]) {
+    const row = results.nth(index);
+    const icon = await row.locator(".dictionarySearchResultIcon").boundingBox();
+    const name = row.locator(".dictionarySearchResultCopy strong");
+    const nameBox = await name.boundingBox();
+    expect(icon && nameBox).toBeTruthy();
+    // Same row, icon first, and the name is shown whole.
+    expect(Math.abs(icon!.y + icon!.height / 2 - (nameBox!.y + nameBox!.height))).toBeLessThan(30);
+    expect(icon!.x + icon!.width).toBeLessThanOrEqual(nameBox!.x);
+    expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+});
+
+test("V165-PR4a opening an item or showing it in Explorer adds no status line", async ({ page }) => {
+  await openDictionary(page);
+  await page.getByRole("searchbox", { name: "辞書を検索" }).press("Enter");
+  await expect
+    .poll(() => count(page, "execute_actions"))
+    .toBe(1);
+  await expect(page.locator(".dictionaryLaunchStatus")).toHaveCount(0);
+  await expect(page.getByText(/起動しています/)).toHaveCount(0);
+
+  await tile(page, "sample-documents").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "エクスプローラーで表示する" }).click();
+  await expect.poll(() => count(page, "reveal_launcher_item")).toBe(1);
+  await expect(page.getByText(/表示しました/)).toHaveCount(0);
+});
+
+test("V165-PR4a the button editor's close button sits at the dialog's right edge", async ({
+  page,
+}) => {
+  await openDictionary(page);
+  await tile(page, "sample-editor").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "ボタン編集" });
+  await expect(dialog).toBeVisible();
+  await page.clock.runFor(600);
+  const close = await dialog.getByRole("button", { name: "ボタン編集を閉じる" }).boundingBox();
+  const box = await dialog.boundingBox();
+  // The header's own 18px inset (plus the 1px frame), not the main window's 143px band.
+  expect(box!.x + box!.width - (close!.x + close!.width)).toBeLessThan(24);
 });

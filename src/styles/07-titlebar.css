@@ -195,6 +195,17 @@
   padding-right: max(0px, calc(50% - 50vw + 143px));
 }
 
+/* V165 PR 4a: 辞書の窓には、ずらす相手(メインの窓のボタンの帯)が無い。辞書のダイアログの × は
+   右端のまま(ボタンの編集は自分の右余白 18px、確認のダイアログは元の余白)。 */
+.dictionaryWindowShell .modalTitleRow,
+.dictionaryWindowShell .confirmDialogHeader {
+  padding-right: 0;
+}
+
+.dictionaryWindowShell .buttonEditDialogHeader {
+  padding-right: 18px;
+}
+
 /* 「今日やるものを選ぶ」の × は今の右余白 16px を下限にする。 */
 .todayPickerDialog .modalTitleRow {
   padding-right: max(16px, calc(50% - 50vw + 143px));
@@ -847,11 +858,15 @@
   z-index: 0;
   inset: 0;
   border-radius: 5px;
-  background: var(--surface-soft);
+  /* V165 PR 4a: the band is the chosen look (it covered the row's own accent line). */
+  background: var(--dictionary-selected-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
   pointer-events: none;
 }
 
-.dictionarySearchResult > * {
+/* V165 PR 4a: the band itself stays out of the grid. "> *" also caught it, made it relative and
+   put it in the first column, so the selected result pushed its icon over and cut its name. */
+.dictionarySearchResult > :not(.dictionarySearchHighlight) {
   position: relative;
   z-index: 1;
 }

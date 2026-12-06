@@ -690,6 +690,36 @@ body {
   font-size: 12px;
 }
 
+/* V165 PR 4a: the "N件のアイコンは読み込めませんでした" note closes with ✖ at its right end. */
+.dictionaryIconReloadNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 3px;
+  padding-right: 3px;
+}
+
+.dictionaryIconReloadNoteClose {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dictionaryIconReloadNoteClose:hover,
+.dictionaryIconReloadNoteClose:focus-visible {
+  border-color: var(--line);
+  background: var(--control-neutral-hover-bg);
+  color: var(--text);
+}
+
 .dictionaryLaunchStatus--error {
   border-left-color: var(--error);
   background: var(--menu-danger-hover-bg);

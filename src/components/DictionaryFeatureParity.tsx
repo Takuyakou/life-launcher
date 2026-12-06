@@ -807,8 +807,8 @@ export function useDictionaryFeatureParity({
     setMenu(null);
     setError(null);
     try {
+      // V165 PR 4a: no "shown" line; the Explorer window that opens says it.
       await revealLauncherItem(button.id);
-      showStatus("エクスプローラーで表示しました");
     } catch {
       setError("エクスプローラーで表示できませんでした");
     }
