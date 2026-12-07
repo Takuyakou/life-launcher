@@ -89,7 +89,9 @@ test("active page and keyboard focus are independent, and ArrowDown restores the
   await tiles.nth(1).focus();
   await page.keyboard.press("ArrowUp");
   await expect(search).toBeFocused();
-  await expect(tiles.nth(1)).toHaveClass(/dictionaryTile--selected/);
+  // V165 PR 4a.11: the yellow frame is on the search box now, not on the tile too.
+  await expect(search).not.toHaveClass(/dictionarySearchInput--below/);
+  await expect(page.locator(".dictionaryTile--selected")).toHaveCount(0);
   await page.keyboard.press("ArrowUp");
 
   await expect(toolsTab).toBeFocused();
@@ -100,6 +102,10 @@ test("active page and keyboard focus are independent, and ArrowDown restores the
 
   await page.keyboard.press("ArrowDown");
   await expect(search).toBeFocused();
+  await expect(page.locator(".dictionaryTile--selected")).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveClass(/dictionarySearchInput--below/);
   await expect(tiles.nth(1)).toHaveClass(/dictionaryTile--selected/);
 
   await allTab.focus();

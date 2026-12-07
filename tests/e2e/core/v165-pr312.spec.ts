@@ -298,13 +298,31 @@ test("V165-PR3.12 5 arrows in the empty search box move the chosen tile; Enter o
   await page.keyboard.press("ArrowUp");
   await expect(tile(page, "pr312-item-1")).toHaveClass(/dictionaryTile--selected/);
   await expect(search).toBeFocused();
-  // V165 PR 4a.10: up again from the top row goes to the page's tab; down comes back to the search
-  // box with the same tile chosen.
+  // V165 PR 4a.11: one yellow frame at a time. While a tile has it, the search box shows none.
+  await expect(search).toHaveClass(/dictionarySearchInput--below/);
+  await expect(search).toHaveCSS("box-shadow", "none");
+  await expect(search).toHaveCSS("outline-style", "none");
+  // V165 PR 4a.10/4a.11: up from the top row puts the frame on the search box (the tile keeps being
+  // the one chosen, without a frame); up again goes to the page's tab.
+  await page.keyboard.press("ArrowUp");
+  await expect(search).toBeFocused();
+  await expect(search).not.toHaveClass(/dictionarySearchInput--below/);
+  await expect(search).not.toHaveCSS("box-shadow", "none");
+  await expect(search).toHaveCSS("outline-style", "solid");
+  await expect(page.locator(".dictionaryTile--selected")).toHaveCount(0);
+  // Enter with the frame on the search box opens nothing.
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowUp");
   await expect(page.locator('.dictionaryPageTabs [role="tab"][aria-selected="true"]')).toBeFocused();
+  // Down from the tab: the frame on the search box; down again: back on the same tile.
   await page.keyboard.press("ArrowDown");
   await expect(search).toBeFocused();
+  await expect(search).not.toHaveClass(/dictionarySearchInput--below/);
+  await expect(page.locator(".dictionaryTile--selected")).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
   await expect(tile(page, "pr312-item-1")).toHaveClass(/dictionaryTile--selected/);
+  await expect(search).toHaveClass(/dictionarySearchInput--below/);
+  await expect(search).toBeFocused();
 
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
@@ -678,6 +696,17 @@ test("V165-PR4a.10 up from the first search result goes to the tab", async ({ pa
   await page.keyboard.press("ArrowUp");
   await expect(search).toHaveAttribute("aria-activedescendant", "dictionary-search-result-0");
   await expect(search).toBeFocused();
+  await expect(search).toHaveClass(/dictionarySearchInput--below/);
+  // V165 PR 4a.11: up on the first result puts the frame on the search box (no result chosen),
+  // down goes back to the first result, and up twice goes on to the tab.
+  await page.keyboard.press("ArrowUp");
+  await expect(search).not.toHaveAttribute("aria-activedescendant", /./);
+  await expect(search).not.toHaveClass(/dictionarySearchInput--below/);
+  await expect(page.locator(".dictionarySearchResult--selected")).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(search).toHaveAttribute("aria-activedescendant", "dictionary-search-result-0");
+  await expect(page.locator(".dictionarySearchResult--selected")).toHaveCount(1);
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(page.locator('.dictionaryPageTabs [role="tab"][aria-selected="true"]')).toBeFocused();
 });

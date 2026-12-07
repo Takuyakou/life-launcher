@@ -250,6 +250,10 @@ export function DictionaryWindow() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedButtonId, setSelectedButtonId] = useState<string | null>(null);
   const [focusLayer, setFocusLayer] = useState<DictionaryFocusLayer>("item");
+  /** V165 PR 4a.11: while the cursor (the caret) is in the search box, the arrows put one yellow
+      frame either on the search box itself (true) or on the chosen tile / result below it (false),
+      never on both. */
+  const [searchCursorHere, setSearchCursorHere] = useState(false);
   const lastFocusedButtonIdsRef = useRef<Record<string, string>>({});
   const [launchingButtonId, setLaunchingButtonId] = useState<string | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -788,6 +792,7 @@ export function DictionaryWindow() {
   const focusTile = useCallback(
     (buttonId: string) => {
       rememberTileFocus(buttonId);
+      setSearchCursorHere(false);
       window.requestAnimationFrame(() => {
         tileItemRefs.current
           .get(buttonId)
@@ -817,6 +822,8 @@ export function DictionaryWindow() {
       selectedButtons.find((button) => button.id === selectedButtonId) ??
       selectedButtons[0];
     if (target) rememberTileFocus(target.id);
+    // V165 PR 4a.11: the frame is on the search box; down goes on to that tile.
+    setSearchCursorHere(true);
     searchInputRef.current?.focus();
   }, [effectiveSelectedPageKey, rememberTileFocus, selectedButtonId, selectedButtons]);
 
@@ -894,7 +901,9 @@ export function DictionaryWindow() {
         focusTile(next);
       } else if (direction === "up") {
         // V165 PR 4a.10: up from the top row goes to the search box; this tile stays chosen.
+        // V165 PR 4a.11: the frame moves to the search box; down comes back to this tile.
         rememberTileFocus(buttonId);
+        setSearchCursorHere(true);
         searchInputRef.current?.focus();
       }
     },
@@ -1339,6 +1348,7 @@ export function DictionaryWindow() {
     // arrows and Enter work from the search box.
     const focusSearch = () => searchInputRef.current?.focus();
     setFocusLayer("item");
+    setSearchCursorHere(false);
     if (!saved) {
       setSelectedButtonId(null);
       searchFocusFrameRef.current = window.requestAnimationFrame(() => {
@@ -1506,26 +1516,42 @@ export function DictionaryWindow() {
                 ? "down"
                 : null;
 
+      // V165 PR 4a.11: with the frame on the search box itself, up goes to the tab and down goes
+      // back to the chosen tile / result (without moving it). Left and right stay in the box.
+      if (searchHasFocus && searchCursorHere && arrowDirection) {
+        if (arrowDirection === "up") {
+          event.preventDefault();
+          setSearchCursorHere(false);
+          focusSelectedTab();
+        } else if (arrowDirection === "down") {
+          event.preventDefault();
+          setSearchCursorHere(false);
+        }
+        return;
+      }
+
       if (searchHasFocus && !searchQuery.trim() && arrowDirection) {
         event.preventDefault();
-        // V165 PR 4a.10: up with the chosen tile in the top row (or no tile) goes to the tab.
+        // V165 PR 4a.10/4a.11: up with the chosen tile in the top row (or no tile) puts the frame
+        // on the search box.
         if (
           arrowDirection === "up" &&
           (!effectiveSelectedButtonId ||
             (tileItemRefs.current.get(effectiveSelectedButtonId) &&
               !neighborTileId(effectiveSelectedButtonId, "up")))
         ) {
-          focusSelectedTab();
+          setSearchCursorHere(true);
           return;
         }
         if (effectiveSelectedButtonId) selectTileFromSearch(effectiveSelectedButtonId, arrowDirection);
         return;
       }
 
-      // V165 PR 4a.10: up on the first result (or with no result) goes to the tab.
+      // V165 PR 4a.10/4a.11: up on the first result (or with no result) puts the frame on the
+      // search box.
       if (searchHasFocus && searchQuery.trim() && arrowDirection === "up" && selectedResultIndex <= 0) {
         event.preventDefault();
-        focusSelectedTab();
+        setSearchCursorHere(true);
         return;
       }
 
@@ -1583,6 +1609,8 @@ export function DictionaryWindow() {
       }
       if (searchHasFocus && event.key === "Enter") {
         event.preventDefault();
+        // V165 PR 4a.11: with the frame on the search box, nothing below is chosen to open.
+        if (searchCursorHere) return;
         void runButton(selectedButton);
         return;
       }
@@ -1596,12 +1624,14 @@ export function DictionaryWindow() {
         event.preventDefault();
         setSearchQuery((current) => current + event.key);
         setSelectedButtonId(null);
+        setSearchCursorHere(false);
         searchInputRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    searchCursorHere,
     effectiveSelectedButtonId,
     focusFirstTile,
     focusSelectedTab,
@@ -2007,7 +2037,7 @@ export function DictionaryWindow() {
           <span className="dictionarySearchLabel">辞書を検索</span>
           <input
             aria-activedescendant={
-              searchQuery.trim() && selectedResultIndex >= 0
+              searchQuery.trim() && selectedResultIndex >= 0 && !searchCursorHere
                 ? "dictionary-search-result-" + selectedResultIndex
                 : undefined
             }
@@ -2015,11 +2045,16 @@ export function DictionaryWindow() {
             aria-controls={searchQuery.trim() ? "dictionary-search-results" : undefined}
             aria-label="辞書を検索"
             autoComplete="off"
-            className="dictionarySearchInput"
+            className={
+              searchCursorHere ? "dictionarySearchInput" : "dictionarySearchInput dictionarySearchInput--below"
+            }
             onChange={(event) => {
               setSearchQuery(event.target.value);
               setSelectedButtonId(null);
+              // V165 PR 4a.11: typing chooses the first result, so the frame goes below.
+              setSearchCursorHere(false);
             }}
+            onPointerDown={() => setSearchCursorHere(true)}
             onKeyDown={(event) => {
               if (selectedButton)
                 parity.keyboardMenu(event, { kind: "button", button: selectedButton });
@@ -2073,7 +2108,7 @@ export function DictionaryWindow() {
                   <small>{searchResults.length}件</small>
                 </p>
                 {searchResults.map((button, index) => {
-                  const selected = button.id === effectiveSelectedButtonId;
+                  const selected = button.id === effectiveSelectedButtonId && !searchCursorHere;
                   const groupName = button.group?.trim() || DEFAULT_BUTTON_GROUP;
                   const pageName = getOverlayPageNameForButton(button, overlayPages);
                   return (
@@ -2145,7 +2180,7 @@ export function DictionaryWindow() {
             >
               {renderedPageButtons.map((button) => {
                 const selected = button.id === effectiveSelectedButtonId;
-                const keyboardFocused = focusLayer === "item" && selected;
+                const keyboardFocused = focusLayer === "item" && selected && !searchCursorHere;
                 const pointerPhase =
                   tilePointer.buttonId === button.id ? tilePointer.phase.toLowerCase() : "idle";
                 return (

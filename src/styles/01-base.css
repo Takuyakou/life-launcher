@@ -632,6 +632,21 @@ body {
   box-shadow: 0 0 0 2px rgba(231, 185, 77, 0.18);
 }
 
+/* V165 PR 4a.11: while the arrows have the yellow frame on the chosen tile or result below, the
+   search box (which keeps the caret for typing) does not show its own frame too. */
+.dictionarySearchInput--below:focus {
+  border-color: var(--line-soft);
+  box-shadow: none;
+}
+
+.dictionarySearchInput--below:focus-visible {
+  outline: none;
+}
+
+.dictionarySearchInput--below:focus:hover {
+  border-color: var(--line);
+}
+
 .dictionarySearchInput::placeholder {
   color: var(--muted);
 }
