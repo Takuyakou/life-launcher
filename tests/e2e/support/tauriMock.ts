@@ -58,6 +58,15 @@ export async function installTauriMock(
      * hidden), instead of the main window's state.
      */
     dictionaryStartsHidden?: boolean;
+    /**
+     * V165 PR 4a.9: what Rust answers for the shortcut key's anchor, the monitor at a point, and
+     * the dictionary window's outer position and size (physical pixels).
+     */
+    dictionaryPlacement?: {
+      anchor: { x: number; y: number } | null;
+      workArea: { x: number; y: number; width: number; height: number };
+      outer: { x: number; y: number; width: number; height: number };
+    };
   } = {},
 ): Promise<void> {
   recordQaNetwork(page);
@@ -1217,6 +1226,32 @@ export async function installTauriMock(
                 if (failWindowHide) throw new Error("Public demo mock: window hide failed");
                 if (tracksDictionary(args)) dictionaryVisible = false;
                 return null;
+              case "dictionary_shortcut_anchor":
+                return options.dictionaryPlacement?.anchor ?? null;
+              case "plugin:window|monitor_from_point": {
+                const area = options.dictionaryPlacement?.workArea;
+                if (!area) return null;
+                return {
+                  name: "mock",
+                  scaleFactor: 1,
+                  position: { x: area.x, y: area.y },
+                  size: { width: area.width, height: area.height },
+                  workArea: {
+                    position: { x: area.x, y: area.y },
+                    size: { width: area.width, height: area.height },
+                  },
+                };
+              }
+              case "plugin:window|outer_position": {
+                const outer = options.dictionaryPlacement?.outer;
+                return outer && args.label === "dictionary" ? { x: outer.x, y: outer.y } : null;
+              }
+              case "plugin:window|outer_size": {
+                const outer = options.dictionaryPlacement?.outer;
+                return outer && args.label === "dictionary"
+                  ? { width: outer.width, height: outer.height }
+                  : null;
+              }
               case "plugin:window|available_monitors":
                 return [];
               case "plugin:window|primary_monitor":

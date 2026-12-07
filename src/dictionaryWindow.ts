@@ -5,6 +5,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   availableMonitors,
   currentMonitor,
+  monitorFromPoint,
   primaryMonitor,
   type Monitor,
 } from "@tauri-apps/api/window";
@@ -48,6 +49,27 @@ type WindowGeometry = {
   size: { width: number; height: number };
 };
 
+/** V165 PR 4a.9: where a dictionary opened by the shortcut key goes (physical pixels; the
+    dictionary's centre is put here). Rust decides it: the mouse cursor, or the middle of the
+    monitor of the window in use when that window is on another monitor. */
+export type DictionaryAnchor = { x: number; y: number };
+
+/** V165 PR 4a.9: the position that puts the dictionary's centre on the anchor. The result still
+    goes through resolveDictionaryWindowGeometry, which keeps it inside the monitor. */
+export function anchoredDictionaryPosition(
+  anchor: DictionaryAnchor,
+  size: WindowGeometry["size"],
+): WindowGeometry["position"] {
+  return {
+    x: Math.round(anchor.x - size.width / 2),
+    y: Math.round(anchor.y - size.height / 2),
+  };
+}
+
+async function dictionaryShortcutAnchor(): Promise<DictionaryAnchor | null> {
+  return invoke<DictionaryAnchor | null>("dictionary_shortcut_anchor").catch(() => null);
+}
+
 export function resolveDictionaryWindowGeometry(
   position: WindowGeometry["position"],
   size: WindowGeometry["size"],
@@ -83,13 +105,17 @@ export function resolveDictionaryWindowGeometry(
   };
 }
 
-async function placeDictionaryWindowSafely(dictionaryWindow: WebviewWindow) {
-  const [monitors, ownerMonitor, fallbackMonitor] = await Promise.all([
+async function placeDictionaryWindowSafely(
+  dictionaryWindow: WebviewWindow,
+  anchor: DictionaryAnchor | null = null,
+) {
+  const [monitors, ownerMonitor, fallbackMonitor, anchorMonitor] = await Promise.all([
     availableMonitors(),
     currentMonitor().catch(() => null),
     primaryMonitor().catch(() => null),
+    anchor ? monitorFromPoint(anchor.x, anchor.y).catch(() => null) : Promise.resolve(null),
   ]);
-  const targetMonitor = ownerMonitor ?? fallbackMonitor ?? monitors[0];
+  const targetMonitor = anchorMonitor ?? ownerMonitor ?? fallbackMonitor ?? monitors[0];
   if (!targetMonitor) return;
 
   const [position, size] = await Promise.all([
@@ -98,7 +124,8 @@ async function placeDictionaryWindowSafely(dictionaryWindow: WebviewWindow) {
   ]);
   if (!position || !size) return;
 
-  const geometry = resolveDictionaryWindowGeometry(position, size, targetMonitor);
+  const wanted = anchor && anchorMonitor ? anchoredDictionaryPosition(anchor, size) : position;
+  const geometry = resolveDictionaryWindowGeometry(wanted, size, targetMonitor);
 
   if (geometry.size.width !== size.width || geometry.size.height !== size.height) {
     await dictionaryWindow.setSize(new PhysicalSize(geometry.size.width, geometry.size.height));
@@ -141,9 +168,13 @@ async function clearDictionaryTaskbarButton() {
   await invoke("clear_dictionary_taskbar_button").catch(() => undefined);
 }
 
-async function showAndFocusDictionaryWindow(dictionaryWindow: WebviewWindow) {
-  await placeDictionaryWindowSafely(dictionaryWindow);
+async function showAndFocusDictionaryWindow(
+  dictionaryWindow: WebviewWindow,
+  anchor: DictionaryAnchor | null = null,
+) {
   const comingOut = !(await dictionaryWindow.isVisible().catch(() => true));
+  // V165 PR 4a.9: only a dictionary coming out goes to the anchor; one already shown stays put.
+  await placeDictionaryWindowSafely(dictionaryWindow, comingOut ? anchor : null);
   if (comingOut) await prepareDictionaryTaskbarButton();
   await dictionaryWindow.show();
   await dictionaryWindow.unminimize();
@@ -209,10 +240,12 @@ async function createDictionaryReadyWaiter(timeoutMs = 10_000): Promise<{
   };
 }
 
-async function openDictionaryWindowInternal(): Promise<WebviewWindow> {
+async function openDictionaryWindowInternal(
+  anchor: DictionaryAnchor | null,
+): Promise<WebviewWindow> {
   const existing = await WebviewWindow.getByLabel(DICTIONARY_WINDOW_LABEL);
   if (existing) {
-    await showAndFocusDictionaryWindow(existing);
+    await showAndFocusDictionaryWindow(existing, anchor);
     return existing;
   }
 
@@ -238,7 +271,7 @@ async function openDictionaryWindowInternal(): Promise<WebviewWindow> {
   try {
     await Promise.all([waitForWindowCreated(dictionaryWindow), readyWaiter.promise]);
     await restoreDictionaryWindowBounds();
-    await showAndFocusDictionaryWindow(dictionaryWindow);
+    await showAndFocusDictionaryWindow(dictionaryWindow, anchor);
     return dictionaryWindow;
   } catch (error) {
     await dictionaryWindow.close().catch(() => undefined);
@@ -248,9 +281,11 @@ async function openDictionaryWindowInternal(): Promise<WebviewWindow> {
   }
 }
 
-export function openDictionaryWindow(): Promise<WebviewWindow> {
+export function openDictionaryWindow(
+  anchor: DictionaryAnchor | null = null,
+): Promise<WebviewWindow> {
   if (openInFlight) return openInFlight;
-  openInFlight = openDictionaryWindowInternal().finally(() => {
+  openInFlight = openDictionaryWindowInternal(anchor).finally(() => {
     openInFlight = null;
   });
   return openInFlight;
@@ -287,10 +322,12 @@ export async function focusDictionaryWindowIfVisible(): Promise<boolean> {
   return true;
 }
 
+/** Only the shortcut key toggles. V165 PR 4a.9: a dictionary that comes out goes to the anchor
+    (the mouse cursor, or the middle of the monitor in use); one already shown is only focused. */
 async function toggleDictionaryWindowInternal(): Promise<void> {
   const dictionaryWindow = await WebviewWindow.getByLabel(DICTIONARY_WINDOW_LABEL);
   if (!dictionaryWindow) {
-    await openDictionaryWindow();
+    await openDictionaryWindow(await dictionaryShortcutAnchor());
     return;
   }
 
@@ -303,7 +340,10 @@ async function toggleDictionaryWindowInternal(): Promise<void> {
     return;
   }
 
-  await showAndFocusDictionaryWindow(dictionaryWindow);
+  await showAndFocusDictionaryWindow(
+    dictionaryWindow,
+    visible ? null : await dictionaryShortcutAnchor(),
+  );
 }
 
 export function toggleDictionaryWindow(): Promise<void> {

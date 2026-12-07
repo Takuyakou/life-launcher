@@ -46,9 +46,10 @@ use commands::sessions::{
     record_session, update_session_entry,
 };
 use dictionary_launch::{
-    clear_dictionary_taskbar_button, create_dictionary_shortcut, dictionary_shortcut_status,
-    launch_request_from_args, prepare_dictionary_taskbar_button, repair_dictionary_shortcut_icon,
-    show_dictionary_taskbar_button, take_launch_request, LaunchRequestState, LAUNCH_REQUEST_EVENT,
+    clear_dictionary_taskbar_button, create_dictionary_shortcut, dictionary_shortcut_anchor,
+    dictionary_shortcut_status, launch_request_from_args, prepare_dictionary_taskbar_button,
+    repair_dictionary_shortcut_icon, show_dictionary_taskbar_button, take_launch_request,
+    LaunchRequestState, LAUNCH_REQUEST_EVENT,
 };
 use display_awake::{set_display_awake, DisplayAwakeState};
 use startup::{
@@ -405,7 +406,8 @@ pub fn run() {
             create_dictionary_shortcut,
             prepare_dictionary_taskbar_button,
             show_dictionary_taskbar_button,
-            clear_dictionary_taskbar_button
+            clear_dictionary_taskbar_button,
+            dictionary_shortcut_anchor
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

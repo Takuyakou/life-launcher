@@ -18,6 +18,11 @@ type MockOptions = {
   launchRequest?: string | null;
   dictionaryShortcut?: { supported: boolean; exists: boolean; failCreate?: string };
   dictionaryStartsHidden?: boolean;
+  dictionaryPlacement?: {
+    anchor: { x: number; y: number } | null;
+    workArea: { x: number; y: number; width: number; height: number };
+    outer: { x: number; y: number; width: number; height: number };
+  };
 };
 
 const calls = (page: Page) =>
@@ -125,6 +130,57 @@ test("V165-PR4a.8 the dictionary gets its taskbar button when it comes out", asy
   await expect.poll(shows).toBe(2);
   expect(await named("prepare_dictionary_taskbar_button")).toBe(1);
   expect(await named("show_dictionary_taskbar_button")).toBe(1);
+  // V165 PR 4a.9: not opened by the shortcut key, so no anchor is asked for.
+  expect(await named("dictionary_shortcut_anchor")).toBe(0);
+});
+
+// V165 PR 4a.9: the shortcut key puts a dictionary that comes out with its centre on the anchor Rust
+// gives (the mouse cursor, or the middle of the monitor in use), inside that monitor. One already
+// shown is not moved and no anchor is asked for again.
+test("V165-PR4a.9 the shortcut key opens the dictionary where the work is", async ({ page }) => {
+  await open(page, {
+    dictionaryStartsHidden: true,
+    dictionaryPlacement: {
+      anchor: { x: 2600, y: 500 },
+      workArea: { x: 1920, y: 0, width: 1920, height: 1040 },
+      outer: { x: 100, y: 100, width: 760, height: 520 },
+    },
+  });
+  await page.evaluate(() =>
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.setDictionaryWindowExists(
+      true,
+    ),
+  );
+  const toggle = () =>
+    page.evaluate(() =>
+      (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.emit(
+        "launcher-shortcut-toggle",
+      ),
+    );
+  const named = async (command: string) =>
+    (await calls(page)).filter((call) => call.command === command);
+
+  await toggle();
+  await expect.poll(async () => (await named("show_dictionary_taskbar_button")).length).toBe(1);
+  expect((await named("dictionary_shortcut_anchor")).length).toBe(1);
+  const moves = (await named("plugin:window|set_position")).filter(
+    (call) => call.args.label === "dictionary",
+  );
+  expect(moves).toHaveLength(1);
+  // The centre (380, 260 into a 760 × 520 window) is on the anchor (2600, 500).
+  const moved = JSON.stringify(moves[0].args.value);
+  expect(moved).toContain('"x":2220');
+  expect(moved).toContain('"y":240');
+  expect(moved).toContain("Physical");
+
+  // Pressed again while it is shown: it is hidden or only brought forward, never moved.
+  await page.clock.runFor(1_000);
+  await toggle();
+  await page.clock.runFor(1_000);
+  expect((await named("dictionary_shortcut_anchor")).length).toBe(1);
+  expect(
+    (await named("plugin:window|set_position")).filter((call) => call.args.label === "dictionary"),
+  ).toHaveLength(1);
 });
 
 async function openShortcutSettings(page: Page) {
