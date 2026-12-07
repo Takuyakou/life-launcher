@@ -82,13 +82,14 @@ async function nativeMenuPrevented(page: Page, selector: string): Promise<boolea
   }, selector);
 }
 
-test("the empty Do Now puts まとめて取り込む left of the gold action, on the same row", async ({ page }) => {
+test("the empty Do Now puts a gold まとめて取り込む left of the gold action, on the same row", async ({ page }) => {
   await prepare(page, emptyFixture());
 
   const empty = page.locator(".doNowEmpty");
   const importButton = empty.getByRole("button", { name: "まとめて取り込む" });
   const addButton = empty.getByRole("button", { name: "プロジェクトを追加" });
-  await expect(importButton).toHaveClass(/mainActionButton--neutral/);
+  // Both are ways to start, so both are gold (利用者 2026-12-07 22:13).
+  await expect(importButton).toHaveClass(/mainActionButton--gold/);
   await expect(addButton).toHaveClass(/mainActionButton--gold/);
   const [importBox, addBox] = await Promise.all([importButton.boundingBox(), addButton.boundingBox()]);
   expect(importBox && addBox).toBeTruthy();
@@ -253,4 +254,71 @@ test("the WebView menu stays only for typing and selected text", async ({ page }
     selection?.addRange(range);
   });
   expect(await nativeMenuPrevented(page, "#v166-plain")).toBe(false);
+});
+
+// 利用者 2026-12-07 22:13: after closing and opening 今日の3件, the gold frame's top line was cut off.
+// The section body stayed overflow: hidden once it had been closed and opened again.
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`a section opened again shows the whole hover frame (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await prepare(page, emptyFixture());
+    const box = page.locator(".todayEmptyState");
+    const disclosure = page.locator(".todaySectionDisclosure");
+    await disclosure.click();
+    await expect(box).toHaveCount(0);
+    await disclosure.click();
+    await expect(box).toBeVisible();
+    // The body clips only while it moves.
+    await expect
+      .poll(() => box.evaluate((node) => getComputedStyle(node.closest(".todayGridRegion")!.parentElement!).overflow))
+      .toBe("visible");
+
+    const rect = (await box.boundingBox())!;
+    await page.mouse.move(rect.x + rect.width - 12, rect.y + 30);
+    await expect(box).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, -1)");
+    // The top line of the lifted box is where the pointer would hit the box itself.
+    const topLineIsBox = await box.evaluate((node) => {
+      const now = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(now.left + now.width / 2, now.top + 0.5);
+      return hit === node;
+    });
+    expect(topLineIsBox).toBe(true);
+  });
+}
+
+test("the search box with nothing to list has no empty strip under it", async ({ page }) => {
+  await prepare(page, emptyFixture());
+  await page.keyboard.press("Control+f");
+  const palette = page.getByRole("dialog", { name: "検索" });
+  const input = palette.getByRole("combobox");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("aria-expanded", "false");
+  await expect(palette.locator(".searchPaletteList")).toBeHidden();
+  await expect(palette.locator(".searchPaletteEmpty")).toHaveCount(0);
+  await expect(palette.locator(".searchPaletteInputRow")).toHaveCSS(
+    "border-bottom-color",
+    "rgba(0, 0, 0, 0)",
+  );
+  // The palette is the input row and its own 1px border, nothing below.
+  const paletteBox = (await palette.boundingBox())!;
+  const rowBox = (await palette.locator(".searchPaletteInputRow").boundingBox())!;
+  expect(Math.abs(paletteBox.height - rowBox.height - 2)).toBeLessThanOrEqual(1);
+
+  // A word that matches nothing says so in one line.
+  await input.fill("zzzz");
+  await expect(palette.locator(".searchPaletteEmpty")).toHaveText("一致するものはありません");
+  await expect(palette.locator(".searchPaletteList")).toBeHidden();
+});
+
+test("the search box with results keeps its list and divider", async ({ page }) => {
+  await prepare(page, createPublicFixture());
+  await page.keyboard.press("Control+f");
+  const palette = page.getByRole("dialog", { name: "検索" });
+  await expect(palette.getByRole("listbox")).toBeVisible();
+  await expect(palette.getByRole("combobox")).toHaveAttribute("aria-expanded", "true");
+  await expect(palette.locator(".searchPaletteEmpty")).toHaveCount(0);
+  await expect(palette.locator(".searchPaletteInputRow")).not.toHaveCSS(
+    "border-bottom-color",
+    "rgba(0, 0, 0, 0)",
+  );
 });

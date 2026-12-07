@@ -420,7 +420,7 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
           <div className="doNowEmptyActions">
             {!doNowOnlyExcluded && (
               <button
-                className="mainActionButton mainActionButton--neutral"
+                className="mainActionButton mainActionButton--gold"
                 onClick={(event) => openImportDialog("", null, event.currentTarget)}
                 {...tip("ChatGPTやClaudeに作ってもらった内容を、まとめて足します")}
                 type="button"

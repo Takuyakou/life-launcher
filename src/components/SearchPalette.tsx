@@ -108,6 +108,7 @@ export function SearchPalette({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
   const flat = useMemo(() => sections.flatMap((section) => section.items), [sections]);
+  const hasResults = flat.length > 0;
   const [selectedIndex, setSelectedIndex] = useState(0);
   // Kept so Enter still tries the entry that was selected before the list shrank (the caller
   // looks it up again and warns when it is gone).
@@ -246,7 +247,7 @@ export function SearchPalette({
       <section
         aria-label="検索"
         aria-modal="true"
-        className="searchPalette"
+        className={hasResults ? "searchPalette" : "searchPalette searchPalette--noResults"}
         onKeyDown={handleKeyDown}
         ref={dialogRef}
         role="dialog"
@@ -257,7 +258,7 @@ export function SearchPalette({
             aria-autocomplete="list"
             aria-controls={LIST_ID}
             aria-activedescendant={selected ? `search-option-${selected.id}` : undefined}
-            aria-expanded="true"
+            aria-expanded={hasResults}
             aria-label="検索語"
             className="searchPaletteInput"
             onChange={(event) => onQueryChange(event.target.value)}
@@ -268,7 +269,20 @@ export function SearchPalette({
             value={query}
           />
         </div>
-        <div aria-label="検索結果" className="searchPaletteList app-scrollbar" id={LIST_ID} role="listbox">
+        {/* v1.6.6: with nothing to list, no empty strip under the box. A typed word that matches
+            nothing says so in one line; an empty box is just the box. */}
+        {!hasResults && query.trim() !== "" && (
+          <p className="searchPaletteEmpty" role="status">
+            一致するものはありません
+          </p>
+        )}
+        <div
+          aria-label="検索結果"
+          className="searchPaletteList app-scrollbar"
+          hidden={!hasResults}
+          id={LIST_ID}
+          role="listbox"
+        >
           {sections.map((section) => (
             <div className="searchPaletteGroup" key={section.id}>
               <p className="searchPaletteGroupTitle">
