@@ -10,12 +10,30 @@ fn normalizes_only_unique_local_drive_roots_up_to_limit() {
         "E:\\Two".to_string(),
         "F:\\Three".to_string(),
         "G:\\Four".to_string(),
-        "H:\\Ignored".to_string(),
+        "H:\\Five".to_string(),
+        "I:\\Six".to_string(),
+        "J:\\Seven".to_string(),
+        "K:\\Eight".to_string(),
+        "L:\\Nine".to_string(),
+        "M:\\Ignored".to_string(),
     ];
+    // v1.6.6: up to 10 (C:\Docs and nine more); the eleventh is dropped.
     assert_eq!(
         normalize_instruction_folder_settings(&roots),
-        vec!["C:\\Docs", "X:\\One", "E:\\Two", "F:\\Three", "G:\\Four"]
+        vec![
+            "C:\\Docs",
+            "X:\\One",
+            "E:\\Two",
+            "F:\\Three",
+            "G:\\Four",
+            "H:\\Five",
+            "I:\\Six",
+            "J:\\Seven",
+            "K:\\Eight",
+            "L:\\Nine",
+        ]
     );
+    assert_eq!(INSTRUCTION_FOLDER_LIMIT, 10);
 }
 
 #[cfg(windows)]

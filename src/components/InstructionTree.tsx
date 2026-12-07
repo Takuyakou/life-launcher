@@ -22,6 +22,7 @@ import {
   updateInstructionReferences,
 } from "../tauri";
 import type { AppConfig, InstructionEntry, InstructionRoot, ProjectColorId } from "../types";
+import { INSTRUCTION_FOLDER_LIMIT } from "../types";
 import { resolveProjectColorId } from "../projectIdentity";
 import { SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../sourceEdit";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -821,8 +822,10 @@ export function InstructionTree({
         (folder) => pathKey(folder) === pathKey(selected.path),
       );
       if (!alreadyRegistered) {
-        if (folders.length >= 5) {
-          setOperationStatus("手順書フォルダは最大5件までです。登録を整理してください");
+        if (folders.length >= INSTRUCTION_FOLDER_LIMIT) {
+          setOperationStatus(
+            `手順書フォルダは最大${INSTRUCTION_FOLDER_LIMIT}件までです。登録を整理してください`,
+          );
           return;
         }
         await saveConfigAndNotifyDashboard({
@@ -1362,9 +1365,13 @@ export function InstructionTree({
         </label>
         <button
           className="instructionTreeLoad"
-          disabled={treeLoading || registeringRoot || roots.length >= 5}
+          disabled={treeLoading || registeringRoot || roots.length >= INSTRUCTION_FOLDER_LIMIT}
           onClick={() => void registerInstructionFolder()}
-          {...tip(roots.length >= 5 ? "手順書フォルダは最大5件です" : undefined)}
+          {...tip(
+            roots.length >= INSTRUCTION_FOLDER_LIMIT
+              ? `手順書フォルダは最大${INSTRUCTION_FOLDER_LIMIT}件です`
+              : undefined,
+          )}
           type="button"
         >
           <UiIcon name="folder" size={16} />

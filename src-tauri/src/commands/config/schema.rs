@@ -340,7 +340,7 @@ pub(crate) fn config_schema_json() -> &'static str {
         "mainDisplaySize": { "type": "string", "enum": ["standard", "large", "xlarge"], "default": "standard" },
         "instructionFolders": {
           "type": "array",
-          "maxItems": 5,
+          "maxItems": 10,
           "uniqueItems": true,
           "items": {
             "type": "string",
@@ -350,7 +350,7 @@ pub(crate) fn config_schema_json() -> &'static str {
         },
         "instructionFolderIdentities": {
           "type": "array",
-          "maxItems": 5,
+          "maxItems": 10,
           "items": {
             "type": "object",
             "additionalProperties": false,

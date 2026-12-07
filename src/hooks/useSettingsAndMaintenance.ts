@@ -62,6 +62,7 @@ import type {
   ToastTone,
 } from "../app/dashboardTypes";
 import type { AppConfig, SoftwareResetStorageSnapshot } from "../types";
+import { INSTRUCTION_FOLDER_LIMIT } from "../types";
 import type { PersistResult } from "../app/saveQueue";
 
 // V164-A5: the settings centre, the maintenance actions and the software reset, moved out of
@@ -479,7 +480,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   };
 
   const addInstructionFolder = async () => {
-    if (!settingsDraft || settingsDraft.instructionFolders.length >= 5) return;
+    if (!settingsDraft || settingsDraft.instructionFolders.length >= INSTRUCTION_FOLDER_LIMIT) return;
     setInstructionSettingsBusy(true);
     try {
       const selected = await chooseInstructionRoot();
