@@ -115,7 +115,10 @@ test("tile arrows recover from blur, follow visual rows and adapt after resize",
     .poll(() => tileContentY(page.locator(".dictionaryTile:focus")))
     .toBeLessThan(downRowY);
 
+  // V165 PR 4a.10: up from the top row goes to the search box, then to the tab.
   await first.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("searchbox", { name: "辞書を検索" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(toolsTab).toBeFocused();
 

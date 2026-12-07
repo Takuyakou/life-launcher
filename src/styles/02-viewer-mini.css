@@ -726,7 +726,12 @@ h3 {
   flex-direction: column;
   gap: 8px;
   overflow-y: auto;
-  padding-right: 2px;
+  /* V165 PR 4a.10: the keyboard focus ring (2px outline + 2px offset) of the first group heading
+     was cut by the scroller at the top (and could be at the left and the bottom). The padding gives
+     it room and the negative margin puts the list back exactly where it was. The right side keeps
+     its old 2px so the scrollbar does not move. */
+  padding: 4px 2px 4px 4px;
+  margin: -4px 0 -4px -4px;
 }
 
 .quickGroup {

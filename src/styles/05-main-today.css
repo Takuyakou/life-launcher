@@ -1519,6 +1519,12 @@
   gap: 8px;
 }
 
+/* V165 PR 4a.10: a keyboard-focused Next Step row shows the Enter hint. It needs its own column;
+   in the … column it was cut to "En" and pushed the … to a second line. */
+.nextStepRow:focus-visible .nextStepActionRegion {
+  grid-template-columns: minmax(0, 1fr) max-content max-content 32px;
+}
+
 .nextStepActionRegion p {
   min-width: 0;
   margin: 0;

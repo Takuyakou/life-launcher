@@ -75,15 +75,21 @@ async function removeButton(page: Page, buttonId: string) {
   );
 }
 
+// V165 PR 4a.10: the arrows go tabs → search box → tiles and back the same way (the search box sits
+// between them). Down from the tab chooses the page's last tile again, with the cursor in the search.
 test("active page and keyboard focus are independent, and ArrowDown restores the last tile", async ({
   page,
 }) => {
   await prepare(page);
   const allTab = page.getByRole("tab", { name: /すべて/ });
   const toolsTab = page.getByRole("tab", { name: /ツール/ });
+  const search = page.getByRole("searchbox", { name: "辞書を検索" });
   await toolsTab.click();
   const tiles = page.locator(".dictionaryTile");
   await tiles.nth(1).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(search).toBeFocused();
+  await expect(tiles.nth(1)).toHaveClass(/dictionaryTile--selected/);
   await page.keyboard.press("ArrowUp");
 
   await expect(toolsTab).toBeFocused();
@@ -93,7 +99,7 @@ test("active page and keyboard focus are independent, and ArrowDown restores the
   await expect(toolsTab).toHaveCSS("box-shadow", /inset/);
 
   await page.keyboard.press("ArrowDown");
-  await expect(tiles.nth(1)).toBeFocused();
+  await expect(search).toBeFocused();
   await expect(tiles.nth(1)).toHaveClass(/dictionaryTile--selected/);
 
   await allTab.focus();

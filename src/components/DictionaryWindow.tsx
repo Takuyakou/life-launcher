@@ -808,14 +808,17 @@ export function DictionaryWindow() {
     return true;
   }, [rememberTileFocus]);
 
-  const focusTileFromTab = useCallback(() => {
+  /** V165 PR 4a.10: down from a tab goes to the search box (it sits between the tabs and the
+      tiles), with the page's last tile chosen again, so Enter or the arrows carry on from it. */
+  const focusSearchFromTab = useCallback(() => {
     const remembered = lastFocusedButtonIdsRef.current[effectiveSelectedPageKey];
     const target =
       selectedButtons.find((button) => button.id === remembered) ??
       selectedButtons.find((button) => button.id === selectedButtonId) ??
       selectedButtons[0];
-    if (target) focusTile(target.id);
-  }, [effectiveSelectedPageKey, focusTile, selectedButtonId, selectedButtons]);
+    if (target) rememberTileFocus(target.id);
+    searchInputRef.current?.focus();
+  }, [effectiveSelectedPageKey, rememberTileFocus, selectedButtonId, selectedButtons]);
 
   /** The tile next to `buttonId` on screen in that direction (by position, so rows follow the width). */
   const neighborTileId = useCallback(
@@ -875,6 +878,14 @@ export function DictionaryWindow() {
     [selectedButtons],
   );
 
+  /** V165 PR 4a.10: the arrows go down tabs → search box → tiles and back up the same way
+      (the search box sits between the tabs and the tiles). */
+  const focusSelectedTab = useCallback(() => {
+    setFocusLayer("page");
+    setFocusedPageKey(effectiveSelectedPageKey);
+    tabRefs.current.get(effectiveSelectedPageKey)?.focus();
+  }, [effectiveSelectedPageKey]);
+
   const moveTileFocus = useCallback(
     (buttonId: string, direction: "left" | "right" | "up" | "down") => {
       if (!tileItemRefs.current.get(buttonId)?.querySelector(".dictionaryTile")) return;
@@ -882,12 +893,12 @@ export function DictionaryWindow() {
       if (next) {
         focusTile(next);
       } else if (direction === "up") {
-        setFocusLayer("page");
-        setFocusedPageKey(effectiveSelectedPageKey);
-        tabRefs.current.get(effectiveSelectedPageKey)?.focus();
+        // V165 PR 4a.10: up from the top row goes to the search box; this tile stays chosen.
+        rememberTileFocus(buttonId);
+        searchInputRef.current?.focus();
       }
     },
-    [effectiveSelectedPageKey, focusTile, neighborTileId],
+    [focusTile, neighborTileId, rememberTileFocus],
   );
 
   /** V165 PR 3.12: arrows in the empty search box move the chosen tile; the cursor stays put. */
@@ -1497,7 +1508,24 @@ export function DictionaryWindow() {
 
       if (searchHasFocus && !searchQuery.trim() && arrowDirection) {
         event.preventDefault();
+        // V165 PR 4a.10: up with the chosen tile in the top row (or no tile) goes to the tab.
+        if (
+          arrowDirection === "up" &&
+          (!effectiveSelectedButtonId ||
+            (tileItemRefs.current.get(effectiveSelectedButtonId) &&
+              !neighborTileId(effectiveSelectedButtonId, "up")))
+        ) {
+          focusSelectedTab();
+          return;
+        }
         if (effectiveSelectedButtonId) selectTileFromSearch(effectiveSelectedButtonId, arrowDirection);
+        return;
+      }
+
+      // V165 PR 4a.10: up on the first result (or with no result) goes to the tab.
+      if (searchHasFocus && searchQuery.trim() && arrowDirection === "up" && selectedResultIndex <= 0) {
+        event.preventDefault();
+        focusSelectedTab();
         return;
       }
 
@@ -1576,8 +1604,10 @@ export function DictionaryWindow() {
   }, [
     effectiveSelectedButtonId,
     focusFirstTile,
+    focusSelectedTab,
     hideWindow,
     moveTileFocus,
+    neighborTileId,
     selectTileFromSearch,
     runButton,
     searchQuery,
@@ -1927,7 +1957,7 @@ export function DictionaryWindow() {
                   if (event.key === "ArrowDown") {
                     event.preventDefault();
                     event.stopPropagation();
-                    focusTileFromTab();
+                    focusSearchFromTab();
                     return;
                   }
                   let nextIndex: number | null = null;

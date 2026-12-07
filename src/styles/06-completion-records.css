@@ -394,6 +394,18 @@
     grid-row: 2;
   }
 
+  /* V165 PR 4a.10: narrow rows keep two columns; the Enter hint sits at the end of the second
+     line, before the …. */
+  .nextStepRow:focus-visible .nextStepActionRegion {
+    grid-template-columns: minmax(0, 1fr) 32px;
+  }
+
+  .nextStepActionRegion .rowKeyHint {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: end;
+  }
+
   .nextStepRowAction {
     justify-self: start;
   }

@@ -297,9 +297,14 @@ test("V165-PR3.12 5 arrows in the empty search box move the chosen tile; Enter o
   await expect(tile(page, `pr312-item-${columns + 1}`)).toHaveClass(/dictionaryTile--selected/);
   await page.keyboard.press("ArrowUp");
   await expect(tile(page, "pr312-item-1")).toHaveClass(/dictionaryTile--selected/);
-  await page.keyboard.press("ArrowUp");
-  await expect(tile(page, "pr312-item-1")).toHaveClass(/dictionaryTile--selected/);
   await expect(search).toBeFocused();
+  // V165 PR 4a.10: up again from the top row goes to the page's tab; down comes back to the search
+  // box with the same tile chosen.
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator('.dictionaryPageTabs [role="tab"][aria-selected="true"]')).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(search).toBeFocused();
+  await expect(tile(page, "pr312-item-1")).toHaveClass(/dictionaryTile--selected/);
 
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
@@ -659,4 +664,20 @@ test("V165-PR4a.7 hiding the dictionary clears its taskbar button", async ({ pag
     ),
   );
   expect(all.lastIndexOf("plugin:window|hide")).toBeLessThan(all.indexOf("clear_dictionary_taskbar_button"));
+});
+
+// V165 PR 4a.10: with a search word, up on the first result goes to the page's tab; the results
+// move as before below it.
+test("V165-PR4a.10 up from the first search result goes to the tab", async ({ page }) => {
+  await openDictionary(page, withItems(14));
+  const search = page.getByRole("searchbox", { name: "辞書を検索" });
+  await search.fill("項目");
+  await expect(search).toHaveAttribute("aria-activedescendant", "dictionary-search-result-0");
+  await page.keyboard.press("ArrowDown");
+  await expect(search).toHaveAttribute("aria-activedescendant", "dictionary-search-result-1");
+  await page.keyboard.press("ArrowUp");
+  await expect(search).toHaveAttribute("aria-activedescendant", "dictionary-search-result-0");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator('.dictionaryPageTabs [role="tab"][aria-selected="true"]')).toBeFocused();
 });
