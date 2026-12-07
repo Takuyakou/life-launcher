@@ -150,15 +150,20 @@ flowchart LR
 
 ## 開発・技術情報
 
+<details>
+<summary>技術スタック・設計</summary>
+
 - **技術スタック**: Tauri 2 / Rust / React 18 / TypeScript / Vite 8 / Zod / Motion / Vitest / Playwright
 - **設計と仕様**: [全体概要とアーキテクチャ（OVERVIEW）](docs/OVERVIEW.md) · [現行仕様書](docs/spec/current-spec.md) · [ドキュメント一覧](docs/README.md)
 
-### 設計の見どころ
+### 設計
 
 - **ウィンドウごとの最小権限**: Tauri 2 の capabilities をメイン・辞書・手順書・ミニの 4 ウィンドウ単位で分離。favicon 取得の SSRF 対策とサイズ／時間上限は Rust 側で実装・自動検証しています。
 - **壊れない保存と移行**: 設定変更は直列キューと検証を通し、一時ファイル経由のアトミック置換で保存。旧形式移行は事前バックアップを取り、失敗時は元ファイルを変更しません。
 - **3 層の自動品質ゲート**: CI で公開安全検査（秘密情報・開発環境のパス・リポジトリ外の個人語リスト）・ESLint（警告 0）・ビルド・Vitest 単体テスト・Playwright 画面テスト（時計固定＋基準画像比較、変更時は主要層 CORE・公開前は全件 FULL）・Rust `fmt` / `clippy -D warnings` / `cargo test`・`npm audit` を実行しています。
 - **軽快な操作感**: タイマーの毎秒ティックをダッシュボード全体の再描画から隔離し、本形式の手順書は裏で先読み、画面はチャンク分割＋「動きを減らす」設定に対応しています。
+
+</details>
 
 <details>
 <summary>開発環境のセットアップ・ビルド・テスト用プロファイル・同梱アセット</summary>

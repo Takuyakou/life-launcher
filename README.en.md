@@ -150,15 +150,20 @@ Your settings, session history, and window positions carry over.
 
 ## Development and Technical Information
 
+<details>
+<summary>Tech stack and design</summary>
+
 - **Tech stack:** Tauri 2 / Rust / React 18 / TypeScript / Vite 8 / Zod / Motion / Vitest / Playwright
 - **Design and specs:** [Overview and architecture](docs/OVERVIEW.md) · [Current specification](docs/spec/current-spec.md) · [Documentation index](docs/README.md)
 
-### Engineering highlights
+### Design
 
 - **Least privilege per window.** Tauri 2 capabilities are split across all four windows (main, dictionary, instructions, mini), with Rust-verified favicon SSRF and size/timeout guards.
 - **Safe saves and migrations.** Config writes go through a serialized queue, validation, and atomic temp-file replacement; migrations always back up first and never overwrite on failure.
 - **Three-layer CI quality gates.** Every PR runs the public-safety scan (secrets, local paths, external personal word list), zero-warning ESLint, production build, Vitest unit tests, deterministic Playwright tests (fixed clock + 27 baselines; CORE on every change, FULL before release), Rust `fmt` / `clippy -D warnings` / `cargo test`, and `npm audit`.
 - **Responsive by design.** Per-second timer ticks are isolated from dashboard re-renders, book-style instructions prefetch in the background, views are code-split, and `prefers-reduced-motion` is respected.
+
+</details>
 
 <details>
 <summary>Development setup, builds, test profile, and bundled assets</summary>
