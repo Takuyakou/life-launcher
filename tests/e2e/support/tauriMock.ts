@@ -1,0 +1,1269 @@
+import { test, type Page } from "@playwright/test";
+import type { VisualQaFixture } from "./fixtures";
+
+const TEST_PATHS = {
+  config: "C:\\\\PublicDemo\\\\config.json",
+  sessions: "C:\\\\PublicDemo\\\\sessions.jsonl",
+  notes: "C:\\\\PublicDemo\\\\notes.json",
+};
+
+// Record only: failed requests and same-origin answers of 400 or more, so a page that
+// loses its stylesheet under load shows why in the report. It never fails a test.
+function recordQaNetwork(page: Page): void {
+  const note = (description: string) => {
+    try {
+      test.info().annotations.push({ type: "qa-net", description });
+    } catch {
+      console.warn("[qa-net]", description);
+    }
+  };
+  page.on("requestfailed", (request) => {
+    note(`failed ${request.url()} ${request.failure()?.errorText ?? ""}`);
+  });
+  page.on("response", (response) => {
+    if (response.status() < 400) return;
+    const url = new URL(response.url());
+    const frameUrl = response.frame().url();
+    if (frameUrl.startsWith("http") && new URL(frameUrl).origin !== url.origin) return;
+    note(`status ${response.status()} ${response.url()}`);
+  });
+}
+
+export async function installTauriMock(
+  page: Page,
+  fixture: VisualQaFixture,
+  currentWindowLabel = "main",
+  softwareResetRecovery: unknown = null,
+  options: {
+    cleanStartReset?: boolean;
+    cleanStartNow?: string;
+    rolloverOnLoadConfig?: boolean;
+    /** テスト用の起動（普段のデータから切り離した起動）として動かす。 */
+    testProfile?: boolean;
+    /** load_config が「保存を止めている」を返す（P10-11 のはじめての案内の条件用）。 */
+    saveBlocked?: boolean;
+    /** V165 PR 3.9: yesterday's unachieved victory condition, as load_config reports it. */
+    morningVictorySuggestion?: string | null;
+    /** V165 PR 3.11: what `take_launch_request` returns once (e.g. "dictionary"). */
+    launchRequest?: string | null;
+    /** V165 PR 3.11: the dictionary's Start menu shortcut. */
+    dictionaryShortcut?: { supported: boolean; exists: boolean; failCreate?: string };
+    /**
+     * V165 PR 3.12: icon cache answers. When set, `ensure_button_icon_cache` gives every button a
+     * cached icon file, except the ids in `missing` (their file or folder cannot be read).
+     */
+    iconCache?: { missing?: string[] };
+    /**
+     * V165 PR 4a.7: answer `is_visible` for the dictionary window from its own show/hide (it starts
+     * hidden), instead of the main window's state.
+     */
+    dictionaryStartsHidden?: boolean;
+    /**
+     * V165 PR 4a.9: what Rust answers for the shortcut key's anchor, the monitor at a point, and
+     * the dictionary window's outer position and size (physical pixels).
+     */
+    dictionaryPlacement?: {
+      anchor: { x: number; y: number } | null;
+      workArea: { x: number; y: number; width: number; height: number };
+      outer: { x: number; y: number; width: number; height: number };
+    };
+  } = {},
+): Promise<void> {
+  recordQaNetwork(page);
+
+  await page.addInitScript(
+    ({ fixture, paths, currentWindowLabel, softwareResetRecovery, options }) => {
+      const configStorageKey = "life-launcher-visual-qa-config";
+      const cleanStartStorageKey = "life-launcher-visual-qa-clean-start";
+      const resetBackupPath = "C:\\PublicDemo\\Backups\\lifelauncher-clean-start.zip";
+      const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+      const decodeBase64 = (value: string): ArrayBuffer => {
+        const binary = atob(value);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+        return bytes.buffer;
+      };
+      const parentDirectory = (value: string): string => {
+        const separator = Math.max(value.lastIndexOf("\\"), value.lastIndexOf("/"));
+        return separator > 0 ? value.slice(0, separator) : value;
+      };
+      const extensionOf = (value: string): string => {
+        const dot = value.lastIndexOf(".");
+        return dot >= 0 ? value.slice(dot + 1).toLocaleLowerCase() : "";
+      };
+      let doNowCandidates = fixture.doNowCandidates;
+      // V163-C8: the saved config lives in localStorage so that a second page of the same test
+      // (the main window and the Dictionary window) sees one save, like the real config file.
+      let currentConfig = (() => {
+        try {
+          const stored = window.localStorage.getItem(configStorageKey);
+          return stored ? (JSON.parse(stored) as typeof fixture.config) : fixture.config;
+        } catch {
+          return fixture.config;
+        }
+      })();
+      let testProfileInfo = options.testProfile
+        ? {
+            testProfile: true,
+            profilePath: "C:\\PublicDemo\\TestProfile",
+            webviewDataDir: "C:\\PublicDemo\\TestProfile\\webview",
+          }
+        : { testProfile: false, profilePath: null, webviewDataDir: null };
+      const persistCurrentConfig = () => {
+        window.localStorage.setItem(configStorageKey, JSON.stringify(currentConfig));
+      };
+      const bookStateStorageKey = "life-launcher-visual-qa-book-state";
+      const readBookStates = (): Record<string, Record<string, unknown>> => {
+        try {
+          return JSON.parse(window.sessionStorage.getItem(bookStateStorageKey) ?? "{}");
+        } catch {
+          return {};
+        }
+      };
+      const writeBookStates = (states: Record<string, Record<string, unknown>>) => {
+        window.sessionStorage.setItem(bookStateStorageKey, JSON.stringify(states));
+      };
+      type CleanStartState = {
+        sessions: typeof fixture.sessionEntries.entries;
+        notes: string[];
+        notesHistory: typeof fixture.notesHistory;
+        backup: null | {
+          path: string;
+          config: typeof fixture.config;
+          sessions: typeof fixture.sessionEntries.entries;
+          notes: string[];
+          notesHistory: typeof fixture.notesHistory;
+        };
+      };
+      const initialCleanStartState = (): CleanStartState => ({
+        sessions: clone(fixture.sessionEntries.entries),
+        notes: clone(fixture.todayNotes),
+        notesHistory: clone(fixture.notesHistory),
+        backup: null,
+      });
+      const cleanStartState: CleanStartState | null = (() => {
+        if (!options.cleanStartReset) return null;
+        try {
+          const stored = window.sessionStorage.getItem(cleanStartStorageKey);
+          return stored ? (JSON.parse(stored) as CleanStartState) : initialCleanStartState();
+        } catch {
+          return initialCleanStartState();
+        }
+      })();
+      const persistCleanStartState = () => {
+        if (!cleanStartState) return;
+        window.sessionStorage.setItem(cleanStartStorageKey, JSON.stringify(cleanStartState));
+      };
+      // V165 PR 2.5: the manual add and the session delete change the list the records read, so a
+      // test can see the change without a reload (the fixture object itself is a clone in the page).
+      const liveSessions: typeof fixture.sessionEntries.entries = clone(fixture.sessionEntries.entries);
+      const sessionRows = () => (cleanStartState ? cleanStartState.sessions : liveSessions);
+      const persistSessions = () => {
+        if (cleanStartState) persistCleanStartState();
+      };
+      const dateKeyAt = (isoNow: string, dayStartHour: number) => {
+        const offsetMatch = isoNow.match(/([+-])(\d{2}):(\d{2})$/);
+        const instant = new Date(isoNow);
+        const offsetMinutes = offsetMatch
+          ? (offsetMatch[1] === "+" ? 1 : -1) *
+            (Number(offsetMatch[2]) * 60 + Number(offsetMatch[3]))
+          : 0;
+        const localAtBoundary = new Date(
+          instant.getTime() + offsetMinutes * 60_000 - dayStartHour * 60 * 60_000,
+        );
+        return localAtBoundary.toISOString().slice(0, 10);
+      };
+      const freshConfig = () => ({
+        $schema: "./config.schema.json",
+        version: 3 as const,
+        groups: [],
+        overlayPages: [],
+        dictionaryOrder: [],
+        buttons: [],
+        projects: [],
+        today: {
+          date: dateKeyAt(options.cleanStartNow ?? new Date().toISOString(), 4),
+          victory: { text: "", done: false },
+          items: [],
+          candidateExcludedSourceKeys: [],
+          selectionMutationTokens: {},
+        },
+        inbox: [],
+        sourceCompletions: [],
+        settings: {
+          alwaysOnTop: false,
+          focusHotkey: "Ctrl+Alt+Space",
+          launcherHotkey: "Ctrl+K",
+          miniHotkey: null,
+          autoStart: false,
+          defaultTimerMinutes: 25,
+          shortTimerMinutes: 5,
+          dayStartHour: 4,
+          backupFolder: null,
+          backupKeep: 30,
+          miniMode: true,
+          miniWindowPosition: null,
+          restartShortFirst: true,
+          instructionFolders: [],
+          instructionFolderIdentities: [],
+          instructionHotkey: null,
+          // P10-11: reset tests assert the normal empty dashboard, not the first-run guide.
+          firstRunDoneAt: "2026-08-13T09:30:00+09:00",
+        },
+      });
+      const cleanStartTotalMinutes = () =>
+        cleanStartState?.sessions
+          .filter((entry) => entry.date === currentConfig.today.date)
+          .reduce((total, entry) => total + entry.minutes, 0) ?? fixture.todayMinutes;
+      const cleanStartSessionSummary = () => {
+        if (!cleanStartState) return fixture.sessionSummary;
+        const totals = new Map<
+          string,
+          { projectId?: string | null; label: string; activeDates: Set<string>; totalMinutes: number }
+        >();
+        for (const entry of cleanStartState.sessions) {
+          const key = entry.projectId ?? `label:${entry.label}`;
+          const total = totals.get(key) ?? {
+            projectId: entry.projectId,
+            label: entry.label,
+            activeDates: new Set<string>(),
+            totalMinutes: 0,
+          };
+          total.activeDates.add(entry.date);
+          total.totalMinutes += entry.minutes;
+          totals.set(key, total);
+        }
+        const projects = [...totals.values()].map((entry) => ({
+          projectId: entry.projectId,
+          label: entry.label,
+          activeDays: entry.activeDates.size,
+          totalMinutes: entry.totalMinutes,
+        }));
+        const activeDays = new Set(cleanStartState.sessions.map((entry) => entry.date)).size;
+        const totalMinutes = cleanStartState.sessions.reduce(
+          (total, entry) => total + entry.minutes,
+          0,
+        );
+        return {
+          date: currentConfig.today.date,
+          todayMinutes: cleanStartTotalMinutes(),
+          weekMinutes: totalMinutes,
+          activeDays,
+          projects,
+          allTimeProjects: projects,
+          recentSessions: clone(cleanStartState.sessions),
+          path: paths.sessions,
+        };
+      };
+      // V165 PR 2.6: the normal (outside clean start) summary now follows the same list the add /
+      // edit / delete commands change, so "今日 ○分" and the project totals move with an edit.
+      // Only today's slice is known to the fixture, so week and project totals take its delta.
+      const liveSessionSummary = () => {
+        const base = fixture.sessionSummary;
+        const today = currentConfig.today.date;
+        const rows = sessionRows();
+        const sessionsOnToday = (entries: typeof rows) =>
+          entries.filter((entry) => entry.date === today);
+        const minutesOf = (entries: typeof rows) =>
+          entries.reduce((total, entry) => total + entry.minutes, 0);
+        const baseline = fixture.sessionEntries.entries;
+        const todayDelta = minutesOf(sessionsOnToday(rows)) - minutesOf(sessionsOnToday(baseline));
+        const projectDelta = (projectId?: string | null, label?: string) => {
+          const inProject = (entry: (typeof rows)[number]) =>
+            projectId ? entry.projectId === projectId : !entry.projectId && entry.label === label;
+          return (
+            minutesOf(sessionsOnToday(rows).filter(inProject)) -
+            minutesOf(sessionsOnToday(baseline).filter(inProject))
+          );
+        };
+        const adjust = (totals: typeof base.projects) =>
+          totals.map((project) => ({
+            ...project,
+            totalMinutes: project.totalMinutes + projectDelta(project.projectId, project.label),
+          }));
+        return {
+          ...base,
+          date: today,
+          todayMinutes: minutesOf(sessionsOnToday(rows)),
+          weekMinutes: base.weekMinutes + todayDelta,
+          projects: adjust(base.projects),
+          allTimeProjects: adjust(base.allTimeProjects),
+          recentSessions: clone(rows),
+          path: paths.sessions,
+        };
+      };
+      let callbackId = 1;
+      let eventId = 1;
+      let executeMode: "success" | "failure" | "delayed" = "success";
+      let failWindowHide = false;
+      let failSaveConfig = false;
+      let failReapplyDashboardSettings = false;
+      let failRecordSession = false;
+      let failMissingLaunchTargets = false;
+      let missingLaunchTargets = clone(
+        fixture.missingLaunchTargets ?? {
+          missingButtonIds: [],
+          missingInstructionProjectIds: [],
+        },
+      );
+      // V165 PR 3.11: the launch request (taken once) and the dictionary's Start menu shortcut.
+      let pendingLaunchRequest: string | null = options.launchRequest ?? null;
+      let dictionaryShortcut = options.dictionaryShortcut ?? { supported: true, exists: false };
+      let dictionaryVisible = false;
+      const tracksDictionary = (args: Record<string, unknown>) =>
+        options.dictionaryStartsHidden === true && args.label === "dictionary";
+      let mainWindowState = {
+        visible: true,
+        minimized: false,
+        focused: true,
+        maximized: false,
+      };
+      // V163-C4: the tests can tell the main window that a Dictionary window exists.
+      let dictionaryWindowExists = false;
+      // V163-C5: the tests can make the config save slower to look for frames that flicker.
+      let saveConfigDelayMs = 0;
+      type InstructionRootChoice = {
+        name: string;
+        path: string;
+        available: boolean;
+        readOnly: boolean;
+      } | null;
+      let instructionRootChoices: InstructionRootChoice[] = [];
+      let launcherPickerResult: string | null = null;
+      let instructionRootDelayed = false;
+      const pendingInstructionRootChoices: Array<(choice: InstructionRootChoice) => void> = [];
+      const heldBookPages = new Set<number>();
+      const pendingBookPageResolvers = new Map<number, Array<() => void>>();
+      const invokeCalls: Array<{ command: string; args: Record<string, unknown> }> = [];
+      const callbacks = new Map<number, (event: unknown) => void>();
+      const eventListeners = new Map<string, Map<number, number>>();
+      const pendingExecuteActions: Array<() => void> = [];
+      let currentNotes = cleanStartState ? clone(cleanStartState.notes) : fixture.todayNotes;
+
+      const dispatchEvent = (event: string, payload: unknown = null) => {
+        const listeners = eventListeners.get(event);
+        if (!listeners) return;
+        for (const [listenerId, handlerId] of listeners) {
+          callbacks.get(handlerId)?.({ event, id: listenerId, payload });
+        }
+      };
+      const unregisterEventListener = (event: string, listenerId: number) => {
+        eventListeners.get(event)?.delete(listenerId);
+      };
+      const visualQaControl = {
+        invokeCalls,
+        setTestProfile: (enabled: boolean) => {
+          testProfileInfo = enabled
+            ? {
+                testProfile: true,
+                profilePath: "C:\\PublicDemo\\TestProfile",
+                webviewDataDir: "C:\\PublicDemo\\TestProfile\\webview",
+              }
+            : { testProfile: false, profilePath: null, webviewDataDir: null };
+        },
+        setExecuteMode: (mode: "success" | "failure" | "delayed") => {
+          executeMode = mode;
+        },
+        setWindowHideFailure: (shouldFail: boolean) => {
+          failWindowHide = shouldFail;
+        },
+        setSaveConfigFailure: (shouldFail: boolean) => {
+          failSaveConfig = shouldFail;
+        },
+        setReapplyDashboardSettingsFailure: (shouldFail: boolean) => {
+          failReapplyDashboardSettings = shouldFail;
+        },
+        setRecordSessionFailure: (shouldFail: boolean) => {
+          failRecordSession = shouldFail;
+        },
+        setMissingLaunchTargets: (next: {
+          missingButtonIds: string[];
+          missingInstructionProjectIds: string[];
+        }) => {
+          missingLaunchTargets = clone(next);
+        },
+        setMissingLaunchTargetsFailure: (shouldFail: boolean) => {
+          failMissingLaunchTargets = shouldFail;
+        },
+        setMainWindowState: (state: typeof mainWindowState) => {
+          mainWindowState = { ...state };
+        },
+        setDictionaryWindowExists: (exists: boolean) => {
+          dictionaryWindowExists = exists;
+        },
+        setSaveConfigDelay: (ms: number) => {
+          saveConfigDelayMs = ms;
+        },
+        mainWindowState: () => ({ ...mainWindowState }),
+        setInstructionRootChoices: (choices: typeof instructionRootChoices) => {
+          instructionRootChoices = [...choices];
+        },
+        setLauncherPickerResult: (result: string | null) => {
+          launcherPickerResult = result;
+        },
+        setInstructionModifiedAt: (path: string, modifiedAt: number) => {
+          const entry = (fixture.instructionExtraEntries ?? []).find(
+            (item) => item.path.toLocaleLowerCase() === path.toLocaleLowerCase(),
+          );
+          if (entry) entry.modifiedAt = modifiedAt;
+        },
+        setInstructionRootDelayed: (delayed: boolean) => {
+          instructionRootDelayed = delayed;
+        },
+        resolveInstructionRootChoice: () => {
+          pendingInstructionRootChoices.shift()?.(instructionRootChoices.shift() ?? null);
+        },
+        holdBookPage: (page: number) => {
+          heldBookPages.add(page);
+        },
+        releaseBookPage: (page: number) => {
+          heldBookPages.delete(page);
+          const waiting = pendingBookPageResolvers.get(page);
+          if (waiting) {
+            pendingBookPageResolvers.delete(page);
+            for (const resolve of waiting) resolve();
+          }
+        },
+        currentConfig: () => currentConfig,
+        resolveExecuteActions: () => {
+          for (const resolve of pendingExecuteActions.splice(0)) resolve();
+        },
+        updateConfig: (nextConfig: typeof currentConfig) => {
+          currentConfig = nextConfig;
+          persistCurrentConfig();
+          dispatchEvent("config-changed");
+        },
+        /** V163-C8: change the stored config without telling this window (another window saved). */
+        setConfigSilently: (nextConfig: typeof currentConfig) => {
+          currentConfig = nextConfig;
+          persistCurrentConfig();
+        },
+        setDoNowCandidates: (candidates: typeof fixture.doNowCandidates) => {
+          doNowCandidates = candidates;
+        },
+        emit: (event: string, payload: unknown = null) => {
+          dispatchEvent(event, payload);
+        },
+      };
+
+      Object.defineProperty(globalThis, "isTauri", {
+        configurable: true,
+        value: true,
+      });
+      Object.defineProperty(window, "__LIFE_LAUNCHER_VISUAL_QA__", {
+        configurable: true,
+        value: visualQaControl,
+      });
+      Object.defineProperty(window, "__TAURI_EVENT_PLUGIN_INTERNALS__", {
+        configurable: true,
+        value: { unregisterListener: unregisterEventListener },
+      });
+      Object.defineProperty(window, "__TAURI_INTERNALS__", {
+        configurable: true,
+        value: {
+          metadata: {
+            currentWindow: { label: currentWindowLabel },
+            currentWebview: { label: currentWindowLabel },
+          },
+          transformCallback: (callback: (event: unknown) => void) => {
+            const id = callbackId++;
+            callbacks.set(id, callback);
+            return id;
+          },
+          unregisterCallback: (id: number) => callbacks.delete(id),
+          convertFileSrc: (path: string) => {
+            const normalized = path.replace(/\\/g, "/");
+            const instructionPrefix = "C:/PublicDemo/Instructions/";
+            if (!normalized.startsWith(instructionPrefix)) return path;
+            const relative = normalized.slice(instructionPrefix.length);
+            return "http://asset.localhost/instructions/" + encodeURI(relative);
+          },
+          invoke: async (command: string, args: Record<string, unknown> = {}) => {
+            invokeCalls.push({ command, args });
+            switch (command) {
+              case "set_display_awake":
+                return null;
+              case "test_profile_info":
+          return testProfileInfo;
+        case "load_config":
+                {
+                  // V163-C8: read the shared store again, like the real app reads the file, so a
+                  // second window (the Dictionary) sees what the other window saved.
+                  const stored = window.localStorage.getItem(configStorageKey);
+                  if (stored) {
+                    try {
+                      currentConfig = JSON.parse(stored);
+                    } catch {
+                      // Keep the value this window already has.
+                    }
+                  }
+                }
+                if (options.rolloverOnLoadConfig) {
+                  const date = new Date();
+                  if (date.getHours() < currentConfig.settings.dayStartHour) {
+                    date.setDate(date.getDate() - 1);
+                  }
+                  const dayKey = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+                    .map((part, index) => index === 0 ? String(part) : String(part).padStart(2, "0"))
+                    .join("-");
+                  if (currentConfig.today.date !== dayKey) {
+                    currentConfig = {
+                      ...currentConfig,
+                      today: {
+                        ...currentConfig.today,
+                        date: dayKey,
+                        items: [],
+                        victory: { text: "", done: false },
+                        candidateExcludedSourceKeys: [],
+                        selectionMutationTokens: {},
+                      },
+                    };
+                    persistCurrentConfig();
+                  }
+                }
+                return {
+                  config: currentConfig,
+                  path: paths.config,
+                  backupPath: "",
+                  error: null,
+                  backupError: null,
+                  changed: false,
+                  saveBlocked: options.saveBlocked ?? false,
+                  morningVictorySuggestion: options.morningVictorySuggestion ?? null,
+                };
+              case "shortcut_registration_status":
+                return {
+                  main: Boolean(currentConfig.settings.focusHotkey) && !failReapplyDashboardSettings,
+                  launcher: Boolean(currentConfig.settings.launcherHotkey) && !failReapplyDashboardSettings,
+                  mini: Boolean(currentConfig.settings.miniHotkey) && !failReapplyDashboardSettings,
+                  instruction: Boolean(currentConfig.settings.instructionHotkey) && !failReapplyDashboardSettings,
+                };
+              case "save_config":
+                if (failSaveConfig) throw new Error("Public demo mock: config save failed");
+                if (saveConfigDelayMs > 0) {
+                  await new Promise((resolve) =>
+                    setTimeout(resolve, saveConfigDelayMs), // simulated-latency
+                  );
+                }
+                currentConfig = args.config as typeof currentConfig;
+                persistCurrentConfig();
+                return { config: currentConfig, path: paths.config };
+              case "undo_today_selection": {
+                if (failSaveConfig) throw new Error("Public demo mock: config save failed");
+                const input = args.input as {
+                  operationId: string;
+                  dayKey: string;
+                  sourceKey: string;
+                  item: (typeof currentConfig.today.items)[number] | null;
+                  previousSourceKey: string | null;
+                  nextSourceKey: string | null;
+                  sourceSnapshot: unknown | null;
+                  restoreExclusion: boolean;
+                };
+                if (currentConfig.today.date !== input.dayKey) {
+                  throw new Error("日付または今日の枠が変わったため元に戻せません");
+                }
+                if (
+                  currentConfig.today.selectionMutationTokens[input.sourceKey] !==
+                  input.operationId
+                ) {
+                  throw new Error("対象はこの後に変更されたため元に戻せません");
+                }
+                const currentSource = input.sourceKey.startsWith("project:")
+                  ? currentConfig.projects.find(
+                      (project) => `project:${project.id}` === input.sourceKey,
+                    ) ?? null
+                  : input.sourceKey.startsWith("wishlist:")
+                    ? currentConfig.inbox.find(
+                        (item) => `wishlist:${item.id}` === input.sourceKey,
+                      ) ?? null
+                    : null;
+                if (
+                  (input.sourceKey.startsWith("project:") ||
+                    input.sourceKey.startsWith("wishlist:")) &&
+                  JSON.stringify(currentSource) !== JSON.stringify(input.sourceSnapshot)
+                ) {
+                  throw new Error("元の次の一手・やりたいことが変更されたため元に戻せません");
+                }
+                if (
+                  currentConfig.today.items.some((item) => item.sourceKey === input.sourceKey)
+                ) {
+                  throw new Error("対象はすでに今日の3件へ戻っています");
+                }
+                if (input.item) {
+                  if (currentConfig.today.items.length >= 3) {
+                    throw new Error("今日の3件が埋まっているため元に戻せません");
+                  }
+                  const nextIndex = input.nextSourceKey
+                    ? currentConfig.today.items.findIndex(
+                        (item) => item.sourceKey === input.nextSourceKey,
+                      )
+                    : -1;
+                  const previousIndex = input.previousSourceKey
+                    ? currentConfig.today.items.findIndex(
+                        (item) => item.sourceKey === input.previousSourceKey,
+                      )
+                    : -1;
+                  const insertionIndex =
+                    nextIndex >= 0
+                      ? nextIndex
+                      : previousIndex >= 0
+                        ? previousIndex + 1
+                        : currentConfig.today.items.length;
+                  currentConfig.today.items.splice(insertionIndex, 0, input.item);
+                }
+                if (input.restoreExclusion) {
+                  currentConfig.today.candidateExcludedSourceKeys =
+                    currentConfig.today.candidateExcludedSourceKeys.filter(
+                      (key) => key !== input.sourceKey,
+                    );
+                }
+                delete currentConfig.today.selectionMutationTokens[input.sourceKey];
+                persistCurrentConfig();
+                return { config: currentConfig, path: paths.config };
+              }
+              case "resolve_drop_item": {
+                const input = args.input as {
+                  kind: "path" | "url";
+                  value: string;
+                  suggestedLabel?: string | null;
+                };
+                const isUrl = input.kind === "url";
+                const label =
+                  input.suggestedLabel ||
+                  (isUrl ? "Dropped bookmark" : input.value.split(/[\\/]/).pop()) ||
+                  "Dropped item";
+                return {
+                  label,
+                  group: null,
+                  iconSource: isUrl ? null : input.value,
+                  action: isUrl
+                    ? { type: "open_url", payload: { url: input.value } }
+                    : {
+                        type: input.value.endsWith("\\") ? "open_folder" : "open_file",
+                        payload: { path: input.value },
+                      },
+                  source: input.value,
+                };
+              }
+              case "choose_launcher_target":
+                return launcherPickerResult;
+              case "load_today_session_total":
+                return {
+                  date: currentConfig.today.date,
+                  totalMinutes: options.rolloverOnLoadConfig
+                    ? (cleanStartState?.sessions ?? fixture.sessionEntries.entries)
+                        .filter((entry) => entry.date === currentConfig.today.date)
+                        .reduce((sum, entry) => sum + entry.minutes, 0)
+                    : cleanStartTotalMinutes(),
+                  path: paths.sessions,
+                };
+              case "record_session": {
+                if (failRecordSession) throw new Error("Synthetic Session failure");
+                if (cleanStartState) {
+                  const session = args.session as {
+                    projectId?: string | null;
+                    label: string;
+                    startedAt: string;
+                    minutes: number;
+                    note: string;
+                  };
+                  if (session.minutes > 0) {
+                    const id = `clean-start-session-${cleanStartState.sessions.length + 1}`;
+                    cleanStartState.sessions.push({
+                      rowKey: id,
+                      id,
+                      date: currentConfig.today.date,
+                      projectId: session.projectId,
+                      label: session.label,
+                      startedAt: session.startedAt,
+                      minutes: session.minutes,
+                      note: session.note,
+                      manual: false,
+                    });
+                    persistCleanStartState();
+                  }
+                }
+                return {
+                  date: currentConfig.today.date,
+                  totalMinutes: cleanStartTotalMinutes(),
+                  path: paths.sessions,
+                };
+              }
+              case "record_manual_session": {
+                const input = args.session as
+                  | {
+                      projectId?: string | null;
+                      label: string;
+                      date: string;
+                      startedAt: string;
+                      minutes: number;
+                      note?: string;
+                    }
+                  | undefined;
+                if (input && Number.isFinite(input.minutes)) {
+                  const id = `manual-${sessionRows().length + 1}-${input.startedAt}`;
+                  sessionRows().push({
+                    rowKey: id,
+                    id,
+                    date: input.date,
+                    projectId: input.projectId ?? null,
+                    label: input.label,
+                    startedAt: input.startedAt,
+                    minutes: input.minutes,
+                    note: input.note ?? "",
+                    manual: true,
+                  });
+                  persistSessions();
+                }
+                return cleanStartState ? cleanStartSessionSummary() : liveSessionSummary();
+              }
+              case "load_do_now_candidates":
+                return {
+                  date: currentConfig.today.date,
+                  candidates: cleanStartState
+                    ? currentConfig.projects
+                        .filter((project) => project.nextStep?.text.trim())
+                        .map((project) => ({
+                          projectId: project.id,
+                          reason: "manualOrder",
+                          restartEligible: false,
+                        }))
+                    : doNowCandidates,
+                };
+              case "load_next_step_freshness":
+                return { staleProjectIds: fixture.staleProjectIds ?? [] };
+              case "load_missing_launch_targets":
+                if (failMissingLaunchTargets) {
+                  throw new Error("Public demo mock: missing launch targets check failed");
+                }
+                return clone(missingLaunchTargets);
+              case "load_today_notes":
+                return { date: currentConfig.today.date, items: currentNotes, path: paths.notes };
+              case "save_today_notes":
+                currentNotes = (
+                  (args.input as { items?: string[] } | undefined)?.items ?? []
+                ).slice();
+                if (cleanStartState) {
+                  cleanStartState.notes = [...currentNotes];
+                  persistCleanStartState();
+                }
+                return { date: currentConfig.today.date, items: currentNotes, path: paths.notes };
+              case "load_notes_history":
+                return {
+                  entries: cleanStartState?.notesHistory ?? fixture.notesHistory,
+                  path: paths.notes,
+                };
+              case "save_notes_for_date":
+                return { entries: fixture.notesHistory, path: paths.notes };
+              case "load_session_summary":
+                return cleanStartState ? cleanStartSessionSummary() : liveSessionSummary();
+              case "load_session_entries": {
+                const filter = args.filter as
+                  | { dateScope?: string; projectId?: string | null; query?: string | null }
+                  | undefined;
+                const query = filter?.query?.trim().toLocaleLowerCase("ja-JP") ?? "";
+                const sourceEntries = sessionRows();
+                const entries = sourceEntries.filter((entry) => {
+                  if (filter?.dateScope === "today" && entry.date !== currentConfig.today.date) {
+                    return false;
+                  }
+                  if (filter?.projectId && entry.projectId !== filter.projectId) return false;
+                  if (
+                    query &&
+                    !`${entry.label} ${entry.note}`.toLocaleLowerCase("ja-JP").includes(query)
+                  ) {
+                    return false;
+                  }
+                  return true;
+                });
+                return {
+                  ...fixture.sessionEntries,
+                  date: currentConfig.today.date,
+                  entries: clone(entries),
+                };
+              }
+              case "update_session_entry": {
+                const input = args.input as
+                  | {
+                      rowKey?: string;
+                      projectId?: string | null;
+                      label?: string;
+                      date?: string;
+                      startedAt?: string;
+                      minutes?: number;
+                      note?: string;
+                    }
+                  | undefined;
+                const rows = sessionRows();
+                const index = rows.findIndex((entry) => entry.rowKey === input?.rowKey);
+                if (input && index >= 0) {
+                  const row = rows[index];
+                  rows[index] = {
+                    ...row,
+                    projectId: "projectId" in input ? (input.projectId ?? null) : row.projectId,
+                    label: input.label ?? row.label,
+                    date: input.date ?? row.date,
+                    startedAt: input.startedAt ?? row.startedAt,
+                    minutes:
+                      input.minutes !== undefined && Number.isFinite(input.minutes)
+                        ? input.minutes
+                        : row.minutes,
+                    note: input.note ?? row.note,
+                  };
+                  persistSessions();
+                }
+                return {
+                  ...fixture.sessionEntries,
+                  date: currentConfig.today.date,
+                  entries: clone(rows),
+                };
+              }
+              case "delete_session_entry": {
+                const input = args.input as { rowKey?: string } | undefined;
+                const rowKey = input?.rowKey ?? (args as { rowKey?: string }).rowKey;
+                const rows = sessionRows();
+                const index = rows.findIndex((entry) => entry.rowKey === rowKey);
+                if (index >= 0) rows.splice(index, 1);
+                persistSessions();
+                return {
+                  ...fixture.sessionEntries,
+                  date: currentConfig.today.date,
+                  entries: clone(rows),
+                };
+              }
+              case "load_weekly_review":
+                return fixture.weeklyReview;
+              case "load_next_step_suggestions":
+                return ["資料を1ページ読む"];
+              case "list_instruction_roots": {
+                const folders = currentConfig.settings.instructionFolders ?? [];
+                return folders.map((path) => ({
+                  name: path.split(/[\\/]/).filter(Boolean).at(-1) ?? path,
+                  path,
+                  available: true,
+                  readOnly: false,
+                }));
+              }
+              case "list_instruction_directory": {
+                const path = String(args.path ?? "");
+                const folders = currentConfig.settings.instructionFolders ?? [];
+                const normalizedPath = path.toLocaleLowerCase();
+                if (
+                  !folders.some((folder) => {
+                    const normalized = folder.toLocaleLowerCase();
+                    return (
+                      normalized === normalizedPath ||
+                      normalizedPath.startsWith(`${normalized}\\`)
+                    );
+                  })
+                ) {
+                  return [];
+                }
+                const extraEntries = (fixture.instructionExtraEntries ?? []).filter(
+                  (entry) =>
+                    parentDirectory(entry.path).toLocaleLowerCase() === path.toLocaleLowerCase(),
+                );
+                const isRoot = folders.some(
+                  (folder) => folder.toLocaleLowerCase() === normalizedPath,
+                );
+                const baseEntries = isRoot
+                  ? [
+                  {
+                    name: "guide.md",
+                    path: `${path}\\guide.md`,
+                    kind: "file",
+                    extension: "md",
+                    size: 32,
+                    modifiedAt: 1,
+                    readOnly: false,
+                  },
+                  {
+                    name: "notes.txt",
+                    path: `${path}\\notes.txt`,
+                    kind: "file",
+                    extension: "txt",
+                    size: 18,
+                    modifiedAt: 2,
+                    readOnly: false,
+                  },
+                  {
+                    name: "reference.html",
+                    path: `${path}\\reference.html`,
+                    kind: "file",
+                    extension: "html",
+                    size: 64,
+                    modifiedAt: 3,
+                    readOnly: true,
+                  },
+                    ]
+                  : [];
+                return [...baseEntries, ...clone(extraEntries)];
+              }
+              case "search_instruction_files": {
+                const query = String(args.query ?? "").toLocaleLowerCase();
+                const root = (currentConfig.settings.instructionFolders ?? [])[0];
+                if (!root) return [];
+                const base = ["guide.md", "notes.txt", "reference.html"]
+                  .filter((name) => name.toLocaleLowerCase().includes(query))
+                  .map((name) => ({
+                    name,
+                    path: `${root}\\${name}`,
+                    kind: "file",
+                    extension: name.split(".").at(-1),
+                    size: 32,
+                    modifiedAt: 1,
+                    readOnly: name.endsWith(".html"),
+                  }));
+                const extra = (fixture.instructionExtraEntries ?? []).filter(
+                  (entry) =>
+                    entry.kind === "file" &&
+                    entry.name.toLocaleLowerCase().includes(query),
+                );
+                return [...base, ...clone(extra)];
+              }
+              case "read_instruction": {
+                const path = String(args.path ?? "");
+                if (fixture.instructionBytes?.[path]) {
+                  throw new Error("MHTML instruction files must be read as bytes");
+                }
+                const name = path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+                if (name.toLocaleLowerCase().endsWith(".zip")) {
+                  throw new Error("ZIP instruction files are read as a book");
+                }
+                const html = name.endsWith(".html");
+                const content =
+                  fixture.instructionDocuments?.[path] ??
+                  (html
+                    ? "<!doctype html><html><head><style>body{margin:0;background:rgb(232,240,254);font-family:Arial,sans-serif}main{max-width:640px;margin:0 auto;padding:48px}h1{color:rgb(11,87,208)}</style></head><body><main><h1>HTML手順書</h1><p>読み取り専用の参考資料です。</p></main><script>window.__unsafe=true</script></body></html>"
+                    : name.endsWith(".md")
+                      ? "# Markdown手順書"
+                      : "テキスト手順書");
+                return {
+                  name,
+                  path,
+                  content,
+                  size: content.length,
+                  modifiedAt: 1,
+                  extension: name.split(".").at(-1),
+                  readOnly: html,
+                };
+              }
+              case "read_instruction_info": {
+                const path = String(args.path ?? "");
+                const name = path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+                const entry = (fixture.instructionExtraEntries ?? []).find(
+                  (item) => item.path.toLocaleLowerCase() === path.toLocaleLowerCase(),
+                );
+                const encoded = fixture.instructionBytes?.[path];
+                const extension = extensionOf(name);
+                return {
+                  name: entry?.name ?? name,
+                  path,
+                  modifiedAt: entry?.modifiedAt ?? 1,
+                  size: entry?.size ?? (encoded ? decodeBase64(encoded).byteLength : 0),
+                  readOnly:
+                    entry?.readOnly ??
+                    (extension === "html" ||
+                      extension === "mhtml" ||
+                      extension === "mht" ||
+                      extension === "zip"),
+                };
+              }
+              case "open_instruction_book": {
+                const path = String(args.path ?? "");
+                const book = fixture.instructionBookPages?.[path];
+                if (!book || book.pages.length === 0) {
+                  throw new Error("この ZIP には開ける画像がありません");
+                }
+                return {
+                  pageCount: book.pages.length,
+                  truncated: book.truncated ?? false,
+                  skippedCount: book.skippedCount ?? 0,
+                };
+              }
+              case "close_instruction_book":
+              case "release_instruction_books":
+                return null;
+              case "read_instruction_book_page": {
+                const path = String(args.path ?? "");
+                const index = Number(args.index ?? -1);
+                const pageNumber = index + 1;
+                if (heldBookPages.has(pageNumber)) {
+                  await new Promise<void>((resolve) => {
+                    const queue = pendingBookPageResolvers.get(pageNumber) ?? [];
+                    queue.push(resolve);
+                    pendingBookPageResolvers.set(pageNumber, queue);
+                  });
+                }
+                const encoded = fixture.instructionBookPages?.[path]?.pages[index];
+                if (!encoded) throw new Error("page index is out of range");
+                const image = new Uint8Array(decodeBase64(encoded));
+                const page = new Uint8Array(image.byteLength + 1);
+                page[0] = 2;
+                page.set(image, 1);
+                return page.buffer;
+              }
+              case "load_instruction_book_state": {
+                const path = String(args.path ?? "");
+                const stored = readBookStates()[path];
+                return {
+                  direction: "rtl",
+                  spread: true,
+                  coverSingle: true,
+                  lastPage: 1,
+                  zoomPercent: 100,
+                  ...fixture.instructionBookState?.[path],
+                  ...stored,
+                };
+              }
+              case "save_instruction_book_state": {
+                const path = String(args.path ?? "");
+                const state = args.state as Record<string, unknown>;
+                const states = readBookStates();
+                states[path] = { ...state, updatedAt: "2026-11-21T02:00:00.000Z" };
+                writeBookStates(states);
+                dispatchEvent("instruction-book-state-changed", { path });
+                return states[path];
+              }
+              case "read_instruction_bytes": {
+                const path = String(args.path ?? "");
+                if ((fixture.instructionTooLargePaths ?? []).includes(path)) {
+                  throw new Error("instruction file exceeds the 20 MiB limit");
+                }
+                const encoded = fixture.instructionBytes?.[path];
+                if (!encoded) throw new Error("MHTML fixture is missing");
+                return decodeBase64(encoded);
+              }
+              case "ensure_button_icon_cache": {
+                if (!options.iconCache) return null;
+                const button = args.button as { id: string };
+                return options.iconCache.missing?.includes(button.id)
+                  ? null
+                  : `C:/PublicDemo/Icons/${button.id}.png`;
+              }
+              case "select_backup_folder":
+                return null;
+              case "select_backup_zip":
+                return cleanStartState?.backup?.path ?? null;
+              case "create_software_reset_backup":
+                if (!cleanStartState) return { path: resetBackupPath };
+                cleanStartState.backup = {
+                  path: resetBackupPath,
+                  config: clone(currentConfig),
+                  sessions: clone(cleanStartState.sessions),
+                  notes: clone(cleanStartState.notes),
+                  notesHistory: clone(cleanStartState.notesHistory),
+                };
+                persistCleanStartState();
+                return { path: resetBackupPath };
+              case "software_reset":
+                if (!cleanStartState) return { restartRequested: true };
+                currentConfig = freshConfig();
+                currentNotes = [];
+                cleanStartState.sessions = [];
+                cleanStartState.notes = [];
+                cleanStartState.notesHistory = [];
+                persistCurrentConfig();
+                persistCleanStartState();
+                return { restartRequested: true };
+              case "restore_backup": {
+                if (!cleanStartState?.backup) return null;
+                currentConfig = clone(cleanStartState.backup.config);
+                currentNotes = clone(cleanStartState.backup.notes);
+                cleanStartState.sessions = clone(cleanStartState.backup.sessions);
+                cleanStartState.notes = clone(cleanStartState.backup.notes);
+                cleanStartState.notesHistory = clone(cleanStartState.backup.notesHistory);
+                persistCurrentConfig();
+                persistCleanStartState();
+                return {
+                  config: currentConfig,
+                  path: paths.config,
+                  backupPath: "",
+                  error: null,
+                  backupError: null,
+                  changed: false,
+                  saveBlocked: false,
+                  morningVictorySuggestion: null,
+                };
+              }
+              case "load_software_reset_recovery": {
+                const recovery = softwareResetRecovery;
+                softwareResetRecovery = null;
+                return recovery;
+              }
+              case "acknowledge_software_reset_recovery":
+              case "prepare_software_reset":
+                return null;
+              case "choose_instruction_root":
+                if (instructionRootDelayed) {
+                  return new Promise((resolve) => pendingInstructionRootChoices.push(resolve));
+                }
+                return instructionRootChoices.shift() ?? null;
+              case "execute_actions": {
+                const actions = args.actions as Array<{ type: string }>;
+                const results = (ok: boolean) =>
+                  actions.map((action, index) => ({
+                    index,
+                    actionType: action.type,
+                    ok,
+                    message: ok
+                      ? "Public demo mock: action not executed"
+                      : "Public demo mock: action failed",
+                  }));
+                if (executeMode === "failure") return results(false);
+                if (executeMode === "delayed") {
+                  return new Promise((resolve) => {
+                    pendingExecuteActions.push(() => resolve(results(true)));
+                  });
+                }
+                return results(true);
+              }
+              case "open_config_backups":
+              case "open_data_folder":
+              case "open_instruction_in_default_editor":
+              case "open_instruction_folder":
+              case "reveal_instruction_in_explorer":
+              case "reveal_launcher_item":
+                return "Public demo mock: native action not executed";
+              case "plugin:window|get_all_windows":
+                return dictionaryWindowExists
+                  ? [currentWindowLabel, "dictionary"]
+                  : [currentWindowLabel];
+              case "plugin:event|listen": {
+                const event = String(args.event);
+                const listenerId = eventId++;
+                const listeners = eventListeners.get(event) ?? new Map<number, number>();
+                listeners.set(listenerId, Number(args.handler));
+                eventListeners.set(event, listeners);
+                return listenerId;
+              }
+              case "plugin:event|unlisten":
+                unregisterEventListener(String(args.event), Number(args.eventId));
+                return null;
+              case "plugin:event|emit":
+                dispatchEvent(String(args.event), args.payload);
+                return null;
+              case "plugin:event|emit_to": {
+                // V163-C8: like Tauri, a targeted event only reaches the window it names.
+                const target = args.target as string | { label?: string } | null;
+                const label = typeof target === "string" ? target : (target?.label ?? "");
+                if (label && label !== currentWindowLabel) return null;
+                dispatchEvent(String(args.event), args.payload);
+                return null;
+              }
+              case "plugin:window|set_skip_taskbar":
+              case "plugin:window|set_focusable":
+              case "plugin:window|set_always_on_top":
+                return null;
+              case "plugin:window|is_visible":
+                if (tracksDictionary(args)) return dictionaryVisible;
+                return mainWindowState.visible;
+              case "plugin:window|is_minimized":
+                return mainWindowState.minimized;
+              case "plugin:window|is_focused":
+                return mainWindowState.focused;
+              case "plugin:window|is_maximized":
+                return mainWindowState.maximized === true;
+              case "plugin:window|minimize":
+                mainWindowState = { ...mainWindowState, minimized: true };
+                return null;
+              case "plugin:window|toggle_maximize":
+              case "plugin:window|internal-toggle-maximize":
+                mainWindowState = { ...mainWindowState, maximized: !mainWindowState.maximized };
+                return null;
+              case "plugin:window|close":
+                mainWindowState = {
+                  visible: false,
+                  minimized: false,
+                  focused: false,
+                  maximized: false,
+                };
+                return null;
+              case "plugin:window|show":
+              case "plugin:window|set_focus":
+              case "plugin:webview|set_focus":
+              case "reapply_dashboard_settings":
+                if (command === "plugin:window|show" && tracksDictionary(args)) {
+                  dictionaryVisible = true;
+                }
+                if (failReapplyDashboardSettings) {
+                  throw new Error("failed to register shortcut: HotKey already registered");
+                }
+                return null;
+              case "suspend_dashboard_shortcuts":
+              case "resume_dashboard_shortcuts":
+                return null;
+              case "focus_dashboard_window":
+                mainWindowState = {
+                  visible: true,
+                  minimized: false,
+                  focused: true,
+                  maximized: false,
+                };
+                return null;
+              case "take_launch_request": {
+                const request = pendingLaunchRequest;
+                pendingLaunchRequest = null;
+                return request;
+              }
+              case "dictionary_shortcut_status":
+                return {
+                  supported: dictionaryShortcut.supported,
+                  exists: dictionaryShortcut.exists,
+                };
+              case "create_dictionary_shortcut":
+                if (dictionaryShortcut.failCreate) throw new Error(dictionaryShortcut.failCreate);
+                dictionaryShortcut = { ...dictionaryShortcut, exists: true };
+                return null;
+              case "enable_main_shell_drop":
+              case "delete_button_icon_cache":
+              case "backup_config_before_instruction_change":
+                return null;
+              case "plugin:window|hide":
+                if (failWindowHide) throw new Error("Public demo mock: window hide failed");
+                if (tracksDictionary(args)) dictionaryVisible = false;
+                return null;
+              case "dictionary_shortcut_anchor":
+                return options.dictionaryPlacement?.anchor ?? null;
+              case "plugin:window|monitor_from_point": {
+                const area = options.dictionaryPlacement?.workArea;
+                if (!area) return null;
+                return {
+                  name: "mock",
+                  scaleFactor: 1,
+                  position: { x: area.x, y: area.y },
+                  size: { width: area.width, height: area.height },
+                  workArea: {
+                    position: { x: area.x, y: area.y },
+                    size: { width: area.width, height: area.height },
+                  },
+                };
+              }
+              case "plugin:window|outer_position": {
+                const outer = options.dictionaryPlacement?.outer;
+                return outer && args.label === "dictionary" ? { x: outer.x, y: outer.y } : null;
+              }
+              case "plugin:window|outer_size": {
+                const outer = options.dictionaryPlacement?.outer;
+                return outer && args.label === "dictionary"
+                  ? { width: outer.width, height: outer.height }
+                  : null;
+              }
+              case "plugin:window|available_monitors":
+                return [];
+              case "plugin:window|primary_monitor":
+              case "plugin:window|current_monitor":
+                return null;
+              default:
+                return null;
+            }
+          },
+        },
+      });
+    },
+    { fixture, paths: TEST_PATHS, currentWindowLabel, softwareResetRecovery, options },
+  );
+}

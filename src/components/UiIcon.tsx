@@ -21,6 +21,7 @@ export type UiIconName =
   | "flag"
   | "fileWeb"
   | "folder"
+  | "grid"
   | "help"
   | "lock"
   | "maximize"
@@ -129,6 +130,13 @@ export function UiIcon({ name, size = 18, className, ...props }: UiIconProps) {
         {...common}
         d="M3.5 6.5h6l2 2h9v9.8A1.7 1.7 0 0 1 18.8 20H5.2a1.7 1.7 0 0 1-1.7-1.7V6.5Z"
       />
+    ) : name === "grid" ? (
+      <>
+        <rect {...common} height="7" rx="1.6" width="7" x="4" y="4" />
+        <rect {...common} height="7" rx="1.6" width="7" x="13" y="4" />
+        <rect {...common} height="7" rx="1.6" width="7" x="4" y="13" />
+        <rect {...common} height="7" rx="1.6" width="7" x="13" y="13" />
+      </>
     ) : name === "help" ? (
       <>
         <path {...common} d="M9.6 9a2.5 2.5 0 1 1 4.3 1.7c-1.2 1-1.9 1.5-1.9 3.3" />

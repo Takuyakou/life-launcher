@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -77,18 +77,96 @@ test("tracked AI tool files fail even when ignored; ignored untracked files are 
   assert.equal(forbiddenAiToolFinding("src/App.tsx", new Set(), new Set()), null);
 });
 
+// V165 PR 4a: personal words live only outside the repository; the scan stops without them.
+import {
+  containsPrivateTerm,
+  findPrivateTermFindings,
+  loadPrivateTerms,
+  parsePrivateTerms,
+} from "./public-safety-private-terms.mjs";
+
+test("the rules and the scanner carry no personal word, not even as a sample", () => {
+  // The only personal checks are the ones read from the private list at run time.
+  for (const file of ["scripts/check-public-safety.mjs", "scripts/public-safety-rules.mjs"]) {
+    const body = readFileSync(file, "utf8");
+    assert.doesNotMatch(body, /known local username|prior-use external URL/, file);
+    assert.doesNotMatch(body, /\bSELF\b/, `${file} must not skip itself`);
+  }
+});
+
+test("the list is read from the file and the environment, one word per line", () => {
+  const folder = mkdtempSync(join(tmpdir(), "ll-private-terms-"));
+  try {
+    const file = join(folder, "list.txt");
+    writeFileSync(file, "# comment\nSyntheticName\n\nab\nsynthetic.example\n");
+    const loaded = loadPrivateTerms(
+      {
+        PUBLIC_SAFETY_PRIVATE_TERMS_FILE: file,
+        PUBLIC_SAFETY_PRIVATE_TERMS: "syntheticname\nAnother Word",
+      },
+      folder,
+    );
+    assert.deepEqual(loaded.terms, ["SyntheticName", "synthetic.example", "Another Word"]);
+    assert.equal(loaded.tooShort, 1);
+    assert.deepEqual(loaded.sources, ["file", "PUBLIC_SAFETY_PRIVATE_TERMS"]);
+    assert.deepEqual(parsePrivateTerms(" a \r\n#x\r\nb"), ["a", "b"]);
+    assert.deepEqual(loadPrivateTerms({}, folder).terms, []);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("a word is found on its own, not inside a longer word or a checksum", () => {
+  assert.equal(containsPrivateTerm("by SyntheticName.", "syntheticname"), true);
+  assert.equal(containsPrivateTerm("C:\\x\\syntheticname\\y", "SyntheticName"), true);
+  assert.equal(containsPrivateTerm("checksum 1a2bsyntheticname9f", "syntheticname"), false);
+  assert.equal(containsPrivateTerm("https://synthetic.example/page", "synthetic.example"), true);
+  assert.deepEqual(findPrivateTermFindings("a SyntheticName b", ["other", "syntheticname"]), [
+    "private term #2 from the private list",
+  ]);
+});
+
+const runScan = (env) =>
+  spawnSync(process.execPath, ["scripts/check-public-safety.mjs"], {
+    encoding: "utf8",
+    env: { ...process.env, PUBLIC_SAFETY_PRIVATE_TERMS: "", ...env },
+  });
+
+// A word made at run time, so no file in the repository contains it.
+const runtimeWord = () => `synthetic-${process.pid}-${Date.now().toString(36)}`;
+
+test("the scan stops when the private list is missing, and passes with one", () => {
+  const word = runtimeWord();
+  const folder = mkdtempSync(join(tmpdir(), "ll-private-terms-"));
+  try {
+    const missing = runScan({ PUBLIC_SAFETY_PRIVATE_TERMS_FILE: join(folder, "none.txt") });
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /private word list is missing or empty/);
+    const listed = runScan({
+      PUBLIC_SAFETY_PRIVATE_TERMS_FILE: join(folder, "none.txt"),
+      PUBLIC_SAFETY_PRIVATE_TERMS: word,
+    });
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.equal(listed.stdout.includes(word), false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 // --- Which files the check scans ---------------------------------------------------------
 // The check reads the list of files from Git (tracked files plus new files that are not ignored)
 // when it runs at the top of a work tree, so ignored work files are not scanned.
 
 const script = new URL("./check-public-safety.mjs", import.meta.url);
 const rules = new URL("./public-safety-rules.mjs", import.meta.url);
+const privateTerms = new URL("./public-safety-private-terms.mjs", import.meta.url);
 
 function makeRepository() {
   const root = mkdtempSync(join(tmpdir(), "ll-public-check-"));
   mkdirSync(join(root, "scripts"));
   copyFileSync(script, join(root, "scripts/check-public-safety.mjs"));
   copyFileSync(rules, join(root, "scripts/public-safety-rules.mjs"));
+  copyFileSync(privateTerms, join(root, "scripts/public-safety-private-terms.mjs"));
   const git = (...args) =>
     spawnSync("git", args, { cwd: root, encoding: "utf8" });
   assert.equal(git("init", "-q").status, 0);
@@ -96,7 +174,12 @@ function makeRepository() {
   writeFileSync(join(root, "README.md"), "# Synthetic repository\n");
   return {
     root,
-    run: () => spawnSync(process.execPath, ["scripts/check-public-safety.mjs"], { cwd: root, encoding: "utf8" }),
+    run: () =>
+      spawnSync(process.execPath, ["scripts/check-public-safety.mjs"], {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, PUBLIC_SAFETY_PRIVATE_TERMS: runtimeWord() },
+      }),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }
@@ -111,8 +194,8 @@ test("work files that Git ignores are not scanned", () => {
     writeFileSync(join(repository.root, "ignored-work/run-record.json"), `{"path":"${blockerPath.replaceAll("\\", "\\\\")}"}`);
     const result = repository.run();
     assert.equal(result.status, 0, result.stderr);
-    // .gitignore, README.md and the two scripts. The ignored run record is not counted.
-    assert.match(result.stdout, /\b4 files scanned/);
+    // .gitignore, README.md and the three scripts. The ignored run record is not counted.
+    assert.match(result.stdout, /\b5 files scanned/);
   } finally {
     repository.cleanup();
   }
@@ -138,8 +221,13 @@ test("outside a Git work tree every file under the folder is scanned", () => {
     mkdirSync(join(root, "scripts"));
     copyFileSync(script, join(root, "scripts/check-public-safety.mjs"));
     copyFileSync(rules, join(root, "scripts/public-safety-rules.mjs"));
+    copyFileSync(privateTerms, join(root, "scripts/public-safety-private-terms.mjs"));
     writeFileSync(join(root, "notes.txt"), `see ${blockerPath}\n`);
-    const result = spawnSync(process.execPath, ["scripts/check-public-safety.mjs"], { cwd: root, encoding: "utf8" });
+    const result = spawnSync(process.execPath, ["scripts/check-public-safety.mjs"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, PUBLIC_SAFETY_PRIVATE_TERMS: runtimeWord() },
+    });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /notes\.txt: absolute D drive path/);
   } finally {

@@ -203,6 +203,17 @@ body {
   font-size: 13px;
 }
 
+/* V165 PR 4a: in the dictionary only the text you type can be selected (the search box, the
+   fields of its dialogs). Dragging over tiles or Ctrl+A outside a field no longer paints
+   everything blue. */
+.dictionaryWindowShell {
+  user-select: none;
+}
+
+.dictionaryWindowShell :is(input, textarea, select, [contenteditable="true"]) {
+  user-select: text;
+}
+
 .dictionaryWindowShell {
   position: relative;
   width: 100%;
@@ -214,6 +225,34 @@ body {
   overflow: hidden;
   color: var(--text);
   background: var(--surface-soft);
+}
+
+/* V165 PR 3.8: the dictionary opens with a motion of its own. Windows already plays a fade when
+   it hides the window; when it shows it again the page used to pop in. The page waits faded while
+   hidden and fades in (220ms, the same curve as the dialogs) when it is shown. */
+.dictionaryWindowShell[data-presence="resting"] {
+  opacity: 0;
+}
+
+.dictionaryWindowShell[data-presence="entering"] {
+  animation: dictionary-window-enter 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes dictionary-window-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictionaryWindowShell[data-presence="entering"] {
+    animation: none;
+  }
 }
 
 .dictionaryWindowTitlebar {
@@ -229,21 +268,40 @@ body {
   user-select: none;
 }
 
+/* V165 PR 3.12: the same frame and type as the main window's brand (.topBrandIcon / .topBrandName). */
 .dictionaryWindowTitle {
   min-width: 0;
   display: flex;
   pointer-events: none;
   align-items: center;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 720;
+  gap: 10px;
 }
 
-.dictionaryWindowTitle strong {
-  color: var(--text);
+.dictionaryWindowTitleIcon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background: #2b2922;
+}
+
+.dictionaryWindowTitleIcon img {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.dictionaryWindowTitleName {
+  min-width: 0;
+  overflow: hidden;
+  color: #f4f0e8;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dictionaryWindowTitleActions {
@@ -252,6 +310,7 @@ body {
   gap: 2px;
 }
 
+.dictionaryWindowReloadIcons,
 .dictionaryWindowSettings,
 .dictionaryWindowLock,
 .dictionaryWindowClose {
@@ -266,6 +325,8 @@ body {
   cursor: pointer;
 }
 
+.dictionaryWindowReloadIcons:hover,
+.dictionaryWindowReloadIcons:focus-visible,
 .dictionaryWindowSettings:hover,
 .dictionaryWindowSettings:focus-visible,
 .dictionaryWindowLock:hover,
@@ -277,11 +338,34 @@ body {
   color: var(--text);
 }
 
+.dictionaryWindowReloadIcons:active,
 .dictionaryWindowSettings:active,
 .dictionaryWindowLock:active,
 .dictionaryWindowClose:active {
   background: var(--control-neutral-active-bg);
   box-shadow: var(--control-neutral-press-shadow);
+}
+
+/* V165 PR 3.12: ↻ turns while the icons are read again, and takes no second press meanwhile. */
+.dictionaryWindowReloadIcons[aria-busy="true"] {
+  cursor: default;
+}
+
+.dictionaryWindowReloadIcons[aria-busy="true"] svg {
+  animation: dictionary-reload-icons-spin 0.9s linear infinite;
+}
+
+@keyframes dictionary-reload-icons-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictionaryWindowReloadIcons[aria-busy="true"] svg {
+    animation: none;
+    opacity: 0.55;
+  }
 }
 
 .dictionaryWindowLock[aria-pressed="true"] {
@@ -306,7 +390,11 @@ body {
   gap: 6px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-bottom: 4px;
+  /* V165 PR 4a.5: the keyboard focus ring (2px outline + 2px offset) was cut by the scroller at the
+     top and the left edge. The padding gives it room on every side and the negative margin puts the
+     row back exactly where it was, so nothing moves while no tab is focused. */
+  padding: 4px 4px 6px;
+  margin: -4px -4px -2px;
   white-space: nowrap;
 }
 
@@ -375,7 +463,81 @@ body {
   outline-offset: 2px;
 }
 
-.dictionaryPageTab span,
+/* V165 PR 4a.4: a custom tab may carry one of the twelve project colors (chosen in its context
+   menu). A tab without a color keeps exactly the look above; only a colored tab gets the extra
+   dot column and the tinted hover/selection. */
+.dictionaryPageTab[data-project-color] {
+  grid-template-columns: auto minmax(0, auto) auto;
+}
+
+.dictionaryPageTabColorDot {
+  position: relative;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--project-color);
+}
+
+.dictionaryPageTab[data-project-color]:hover {
+  border-color: color-mix(in srgb, var(--project-color) 42%, var(--line));
+  background: color-mix(in srgb, var(--project-color) 7%, var(--control-neutral-hover-bg));
+}
+
+.dictionaryPageTab[data-project-color].dictionaryPageTab--selected,
+.dictionaryPageTab[data-project-color].dictionaryPageTab--selected:hover,
+.dictionaryPageTab[data-project-color].dictionaryPageTab--selected:focus-visible {
+  border-color: color-mix(in srgb, var(--project-color) 42%, var(--line));
+  background: color-mix(in srgb, var(--project-color) 11%, var(--surface));
+  box-shadow: inset 0 -2px 0 var(--project-color);
+}
+
+/* The sliding face inherits --project-color from its tab, so the moving underline matches too. */
+.dictionaryPageTab[data-project-color] > .dictionaryPageTabFace {
+  border-color: color-mix(in srgb, var(--project-color) 42%, var(--line));
+  background: color-mix(in srgb, var(--project-color) 11%, var(--surface));
+  box-shadow: inset 0 -2px 0 var(--project-color);
+}
+
+/* V165 PR 3.8: like the settings tabs, a face carries the chosen look to the new tab. It is drawn
+   only while it moves; at rest the chosen tab draws its own look, so nothing changes when still. */
+.dictionaryPageTab {
+  position: relative;
+}
+
+.dictionaryPageTab > span:not(.dictionaryPageTabFace):not(.dictionaryPageTabColorDot),
+.dictionaryPageTab > small {
+  position: relative;
+  z-index: 1;
+}
+
+/* The face is a span too: the child selector keeps the label rules below off it. */
+.dictionaryPageTab > .dictionaryPageTabFace {
+  position: absolute;
+  inset: -1px;
+  width: auto;
+  max-width: none;
+  overflow: visible;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  background: var(--dictionary-selected-bg);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.dictionaryPageTab > .dictionaryPageTabFace[data-moving] {
+  visibility: visible;
+}
+
+.dictionaryPageTab--selected:has(> .dictionaryPageTabFace[data-moving]) {
+  border-color: var(--line-soft);
+  background: var(--control-neutral-bg);
+  box-shadow: none;
+}
+
+.dictionaryPageTab span:not(.dictionaryPageTabColorDot),
 .dictionaryTile > span:last-child,
 .dictionaryTileGhost > span:last-child {
   width: 100%;
@@ -468,6 +630,21 @@ body {
 .dictionarySearchInput:focus {
   border-color: var(--accent-strong);
   box-shadow: 0 0 0 2px rgba(231, 185, 77, 0.18);
+}
+
+/* V165 PR 4a.11: while the arrows have the yellow frame on the chosen tile or result below, the
+   search box (which keeps the caret for typing) does not show its own frame too. */
+.dictionarySearchInput--below:focus {
+  border-color: var(--line-soft);
+  box-shadow: none;
+}
+
+.dictionarySearchInput--below:focus-visible {
+  outline: none;
+}
+
+.dictionarySearchInput--below:focus:hover {
+  border-color: var(--line);
 }
 
 .dictionarySearchInput::placeholder {
@@ -580,10 +757,111 @@ body {
   font-size: 12px;
 }
 
+/* V165 PR 4a: the "N件のアイコンは読み込めませんでした" note closes with ✖ at its right end. */
+.dictionaryIconReloadNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 3px;
+  padding-right: 3px;
+}
+
+.dictionaryIconReloadNoteClose {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dictionaryIconReloadNoteClose:hover,
+.dictionaryIconReloadNoteClose:focus-visible {
+  border-color: var(--line);
+  background: var(--control-neutral-hover-bg);
+  color: var(--text);
+}
+
 .dictionaryLaunchStatus--error {
   border-left-color: var(--error);
   background: var(--menu-danger-hover-bg);
   color: var(--error);
+}
+
+/* V165 PR 4a.4: the dictionary's messages float over the bottom edge of the window instead of
+   sitting in the tab panel, so showing or hiding one never moves the tiles. They fade and slide up
+   from below; the close waits for `animationend` (the same path the dialogs use), so it also works
+   while the tests freeze the clock. */
+.dictionaryToastLayer {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  left: 16px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.dictionaryToastLayer > * {
+  width: auto;
+  max-width: min(560px, calc(100% - 8px));
+  margin: 0;
+  pointer-events: auto;
+}
+
+.dictionaryToastLayer .dictionaryLaunchStatus {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: rgba(41, 38, 31, 0.96);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  animation: dictionary-toast-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dictionaryToastLayer .dictionaryLaunchStatus--error {
+  border-left-color: var(--error);
+}
+
+.dictionaryToastLayer .dictionaryLaunchStatus[data-exiting="true"] {
+  animation: dictionary-toast-exit 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes dictionary-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dictionary-toast-exit {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictionaryToastLayer .dictionaryLaunchStatus,
+  .dictionaryToastLayer .dictionaryLaunchStatus[data-exiting="true"] {
+    animation: none;
+  }
 }
 
 .dictionaryWindowConfigWarning {
@@ -892,6 +1170,11 @@ body {
 
 .dictionarySettingsDialog {
   width: min(420px, 100%);
+  /* V165 PR 4a: with the taskbar part it can be taller than a short window; the middle scrolls
+     and the title and the buttons stay. */
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -900,6 +1183,10 @@ body {
 }
 
 .dictionarySettingsHeader {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--surface);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -975,6 +1262,10 @@ body {
 }
 
 .dictionarySettingsActions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  background: var(--surface);
   display: flex;
   justify-content: flex-end;
   gap: 10px;
@@ -2137,5 +2428,82 @@ select option:checked::after {
 @media (prefers-reduced-motion: reduce) {
   select::picker-icon {
     transition: none;
+  }
+}
+
+/* v1.6.5 PR 3.6: アプリのツールチップ(Windows 標準の title の代わり。src/tooltip/)。
+   右クリックメニュー・選ぶ欄と同じ地(--menu-surface)と枠(--line)。矢印は付けない。 */
+.appTooltip {
+  position: fixed;
+  z-index: 200;
+  max-width: 320px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 9px;
+  background: var(--menu-surface);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  user-select: none;
+  visibility: hidden;
+}
+
+.appTooltip--shown {
+  visibility: visible;
+  animation: appTooltipIn 120ms ease-out;
+}
+
+.appTooltip--shown[data-placement="above"] {
+  animation-name: appTooltipInAbove;
+}
+
+.appTooltip--quick {
+  animation: none;
+}
+
+.appTooltipText {
+  min-width: 0;
+}
+
+.appTooltipKey {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+@keyframes appTooltipIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes appTooltipInAbove {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appTooltip--shown,
+  .appTooltip--shown[data-placement="above"] {
+    animation: none;
   }
 }

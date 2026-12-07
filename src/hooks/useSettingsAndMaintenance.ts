@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type PointerEvent, type SetStateAction } from "react";
+import { useCallback, useRef, type Dispatch, type PointerEvent, type SetStateAction } from "react";
 import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -14,7 +14,6 @@ import {
   reapplyDashboardSettings,
   restoreBackup,
   resumeDashboardShortcuts,
-  saveConfig,
   selectBackupFolder,
   selectBackupZip,
   softwareReset,
@@ -32,6 +31,8 @@ import { instructionPathKey, instructionPathWithin } from "../app/dropTargets";
 import { normalizeTimerMinutes, validateShortcutSettings } from "../app/helpers";
 import {
   SOFTWARE_RESET_TIMER_MESSAGE,
+  TASK_RESET_STORAGE_KEYS,
+  TASK_RESET_TIMER_MESSAGE,
   captureSoftwareResetStorage,
   clearSoftwareResetStorage,
   restoreSoftwareResetStorage,
@@ -61,6 +62,7 @@ import type {
   ToastTone,
 } from "../app/dashboardTypes";
 import type { AppConfig, SoftwareResetStorageSnapshot } from "../types";
+import type { PersistResult } from "../app/saveQueue";
 
 // V164-A5: the settings centre, the maintenance actions and the software reset, moved out of
 // App.tsx. The body is the same code in the same order; every input arrives in one deps object.
@@ -68,16 +70,20 @@ import type { AppConfig, SoftwareResetStorageSnapshot } from "../types";
 
 export type SettingsMaintenanceDeps = {
   actions: {
+    /** V165 PR 2.7: a whole config returned by the server outside a save is a committed config too. */
+    commitServerConfig: (config: AppConfig) => void;
     persistConfig: (
       nextConfig: AppConfig,
       applySettingsAfterSave?: boolean,
       options?: { errorToastMessage?: string },
-    ) => Promise<boolean>;
+    ) => Promise<PersistResult>;
     refreshRecords: () => Promise<void>;
     refreshSessions: () => Promise<void>;
     refreshTodayActivity: () => Promise<void>;
     requestConfirmation: (request: ConfirmDialogRequest) => void;
     requestDiscardConfirmation: (onConfirm: () => void | boolean | Promise<void | boolean>) => void;
+    /** V165 PR 2.7: the apply-failed compensation write, through the same queue and sequence guard. */
+    rollbackSettingsSave: (previousConfig: AppConfig) => Promise<PersistResult>;
     saveDefaultTimerMinutes: (rawValue: string | number) => Promise<void>;
     showToast: (tone: ToastTone, message: string) => void;
   };
@@ -152,12 +158,14 @@ export type SettingsMaintenanceDeps = {
 export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   const { actions, refs, setters, state } = deps;
   const {
+    commitServerConfig,
     persistConfig,
     refreshRecords,
     refreshSessions,
     refreshTodayActivity,
     requestConfirmation,
     requestDiscardConfirmation,
+    rollbackSettingsSave,
     saveDefaultTimerMinutes,
     showToast,
   } = actions;
@@ -188,7 +196,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setButtonIconSources,
     setCompletionExtendDraft,
     setCompletionPrompt,
-    setConfig,
     setConfigSaveBlocked,
     setContextMenu,
     setDefaultTimerDraft,
@@ -330,6 +337,16 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setSettingsDraft(null);
   }, [requestDiscardConfirmation, setSettingsDraft, settingsHaveUnsavedChanges]);
 
+  // V165 PR 2.6: the waiting timer's big "25分" is now the way into the minute input. A drag that
+  // changed the number still ends with a click in the same task, and that click must not open the
+  // input, so the drag leaves a one-shot mark and the click handler takes it away.
+  const timerClockClickSuppressedRef = useRef(false);
+  const consumeTimerClockClickSuppression = useCallback(() => {
+    if (!timerClockClickSuppressedRef.current) return false;
+    timerClockClickSuppressedRef.current = false;
+    return true;
+  }, []);
+
   const setNumberDragValue = (field: NumberInputDragField, value: number) => {
     if (field === "timer") {
       setDefaultTimerDraft(String(value));
@@ -406,6 +423,14 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setNumberInputDragging(null);
     event.currentTarget.releasePointerCapture(event.pointerId);
     if (!drag.moved) return;
+
+    if (drag.field === "timer") {
+      timerClockClickSuppressedRef.current = true;
+      // The click after this pointer-up belongs to the same task, so this only clears a stale mark.
+      window.setTimeout(() => {
+        timerClockClickSuppressedRef.current = false;
+      }, 0);
+    }
 
     // V163-C11: a drag that changed the number must not leave the focus (and its yellow ring)
     // behind. The click that follows this pointer-up puts the focus back into the field, so the
@@ -511,7 +536,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
             const response = await loadConfig();
             configSaveBlockedRef.current = response.saveBlocked;
             setConfigSaveBlocked(response.saveBlocked);
-            setConfig(response.config);
+            commitServerConfig(response.config);
           }
           setSettingsDraft((current) =>
             current
@@ -733,7 +758,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
                 backupFolder,
               },
             });
-            if (!saved) throw new Error("バックアップ保存先を保存できませんでした");
+            if (saved !== "ok") throw new Error("バックアップ保存先を保存できませんでした");
             setSettingsDraft((draft) => (draft ? { ...draft, backupFolder } : draft));
           }
 
@@ -778,6 +803,99 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setSoftwareResetChoiceOpen,
     softwareResetChoiceOpenerRef,
   ]);
+
+  /**
+   * V165 PR 3.8: 「タスクを初期化」. Keeps the sidebar buttons, the dictionary (groups, pages, order),
+   * the settings and the records; empties the Projects (with their next steps and weekly focus),
+   * Today (items and the victory condition), the wishlist and the completion marks. A backup of
+   * the current data is always made first; without a backup folder the user picks one.
+   */
+  const rejectTaskResetForTimer = useCallback(() => {
+    if (!softwareResetIsTimerBlocked()) return false;
+    showToast("warn", TASK_RESET_TIMER_MESSAGE);
+    return true;
+  }, [showToast, softwareResetIsTimerBlocked]);
+
+  const executeTaskReset = useCallback(async (): Promise<boolean> => {
+    if (rejectTaskResetForTimer()) return false;
+    let backupFolder =
+      settingsDraft?.backupFolder.trim() || configRef.current?.settings.backupFolder?.trim() || "";
+    if (!backupFolder) {
+      const selected = await selectBackupFolder();
+      if (!selected) {
+        showToast("warn", "バックアップ保存先を選択してください");
+        return false;
+      }
+      backupFolder = selected;
+    }
+    const before = configRef.current;
+    if (!before) throw new Error("現在の設定を確認できませんでした");
+    if ((before.settings.backupFolder ?? "") !== backupFolder) {
+      const saved = await persistConfig({
+        ...before,
+        settings: { ...before.settings, backupFolder },
+      });
+      if (saved !== "ok") throw new Error("バックアップ保存先を保存できませんでした");
+      setSettingsDraft((draft) => (draft ? { ...draft, backupFolder } : draft));
+    }
+    const backup = await createSoftwareResetBackup();
+    if (!backup?.path) throw new Error("バックアップを作成できませんでした");
+
+    const current = configRef.current;
+    if (!current) throw new Error("現在の設定を確認できませんでした");
+    const saved = await persistConfig(
+      {
+        ...current,
+        projects: [],
+        today: {
+          ...current.today,
+          victory: { text: "", done: false },
+          items: [],
+          candidateExcludedSourceKeys: [],
+          selectionMutationTokens: {},
+        },
+        inbox: [],
+        sourceCompletions: [],
+      },
+      false,
+      { errorToastMessage: "タスクを初期化できませんでした" },
+    );
+    if (saved !== "ok") throw new Error("タスクを初期化できませんでした");
+    TASK_RESET_STORAGE_KEYS.forEach((key) => window.localStorage.removeItem(key));
+    // V165 PR 3.9: yesterday's unachieved victory condition is remembered since launch; without
+    // this it stayed in the victory suggestions until the next launch.
+    setMorningVictorySuggestion(null);
+    // V165 PR 3.9: the open settings still held this week's focus of the Projects just removed,
+    // so closing them asked 「入力内容を破棄して閉じますか？」 for a change nobody made.
+    setSettingsDraft((draft) => (draft ? { ...draft, weeklyFocusProjectIds: [] } : draft));
+    showToast("ok", "タスクを初期化しました。初期化の前のデータはバックアップに保存しました");
+    return true;
+  }, [
+    configRef,
+    persistConfig,
+    rejectTaskResetForTimer,
+    setMorningVictorySuggestion,
+    setSettingsDraft,
+    settingsDraft?.backupFolder,
+    showToast,
+  ]);
+
+  const requestTaskReset = useCallback(() => {
+    if (rejectTaskResetForTimer()) return;
+    requestConfirmation({
+      title: "タスクを初期化しますか？",
+      message:
+        "プロジェクト・次の一手・今日の3件・今日の勝利条件・やりたいことを消します。\n" +
+        "サイドバーのボタン・辞書・設定・記録は残ります。\n\n" +
+        "初期化の前に、今のデータをバックアップします。",
+      confirmLabel: "タスクを初期化",
+      processingLabel: "初期化しています…",
+      tone: "danger",
+      initialFocus: "cancel",
+      closeOnBackdrop: true,
+      onConfirm: executeTaskReset,
+    });
+  }, [executeTaskReset, rejectTaskResetForTimer, requestConfirmation]);
 
   const requestClearBackupFolder = () => {
     if (!settingsDraft?.backupFolder) return;
@@ -876,10 +994,17 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         },
         hotkeysChanged,
       );
-      if (!saved) {
+      if (saved === "apply_failed") {
+        // V165 PR 2.7: the write itself succeeded but applying it failed, so the previous settings
+        // go back through the same queue. The queue itself refuses once a newer save is queued
+        // behind this one ("stale"), so a later save is never overwritten by the old settings.
+        const restored = await rollbackSettingsSave(previousConfig);
+        if (restored === "stale") return;
+        if (restored !== "ok") {
+          showToast("error", "以前の設定へ戻せません: 保存に失敗しました");
+          return;
+        }
         try {
-          const restored = await saveConfig(previousConfig);
-          setConfig(restored.config);
           await reapplyDashboardSettings();
           setShortcutRegistration(await loadShortcutRegistrationStatus().catch(() => null));
           setBanner(null);
@@ -892,6 +1017,10 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
             }`,
           );
         }
+        return;
+      }
+      if (saved !== "ok") {
+        // save_failed: App already put the last committed config back, so nothing is written here.
         return;
       }
       let windowWarning: string | null = null;
@@ -955,7 +1084,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     iconRefreshGenerationRef.current += 1;
     iconRequestIdsRef.current.clear();
     setButtonIconSources({});
-    setConfig(response.config);
+    commitServerConfig(response.config);
     setMorningVictorySuggestion(response.morningVictorySuggestion ?? null);
     setBackupPath(response.backupPath);
     setBanner(response.error ?? null);
@@ -1002,6 +1131,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     chooseBackupFolder,
     chooseBackupZipForRestore,
     closeSoftwareResetChoice,
+    consumeTimerClockClickSuppression,
     continueSoftwareReset,
     finishNumberInputDrag,
     finishShortcutRecording,
@@ -1012,7 +1142,9 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     requestCloseSettings,
     requestInstructionWindowPositionReset,
     requestSoftwareReset,
+    requestTaskReset,
     saveSettingsCenter,
+    settingsHaveUnsavedChanges,
     startNumberInputDrag,
     updateNumberInputDrag,
   };

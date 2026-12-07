@@ -1,6 +1,7 @@
 import type { LauncherProject } from "../types";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 type InboxAddDialogProps = {
   draft: string;
@@ -50,7 +51,7 @@ export function InboxAddDialog({
             className="iconButton"
             disabled={saving}
             onClick={onClose}
-            title="閉じる"
+            {...tip("閉じる")}
             type="button"
           >
             <UiIcon name="close" size={16} />

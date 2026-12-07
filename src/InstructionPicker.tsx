@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { UiIcon } from "./components/UiIcon";
 import { ExitPresence } from "./components/ExitPresence";
+import { tip } from "./tooltip/tooltip";
 
 export type InstructionChoice = { path: string; label: string };
 
@@ -92,7 +93,9 @@ export function InstructionPicker({
           </div>
           <div className="instructionPickerSelection">
             <UiIcon name="fileText" size={16} />
-            <span title={selectedChoice?.label ?? selectedPath}>
+            <span {...tip(selectedChoice ? selectedChoice.label : selectedPath || undefined, {
+              overflow: Boolean(selectedChoice),
+            })}>
               {selectedPath ? (selectedChoice?.label ?? "現在の設定") : "手順書は選択されていません"}
             </span>
             {selectedPath ? (

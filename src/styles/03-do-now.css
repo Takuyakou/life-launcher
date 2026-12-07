@@ -254,12 +254,6 @@
   padding: 14px 0;
   border-top: 1px solid var(--line-soft);
 }
-.todayActivityBody {
-  display: grid;
-  gap: 8px;
-  padding-top: 10px;
-}
-
 .todayActivityList {
   display: grid;
 }
@@ -1511,6 +1505,14 @@ body:has([aria-modal="true"]) .toastStack {
   z-index: 33;
   background: var(--overlay-scrim);
   pointer-events: none;
+  /* V165 PR 3.8: the dim behind the dictionary fades in with it. */
+  animation: ui-backdrop-enter 140ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictionaryMainScrim {
+    animation: none;
+  }
 }
 
 /* V163-C4: with 「範囲外クリックで閉じる: オフ」 the scrim also stops the clicks, so the main
@@ -1857,12 +1859,6 @@ body:has([aria-modal="true"]) .toastStack {
   color: var(--text);
   font-size: 12px;
   font-weight: 700;
-}
-
-.helpGuideCopyButton {
-  min-height: 28px;
-  padding: 4px 10px;
-  font-size: 11px;
 }
 
 .helpGuideCodeBlock pre {
@@ -2269,34 +2265,9 @@ body:has([aria-modal="true"]) .toastStack {
   gap: 12px;
 }
 
-.launcherSearchScope {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 2px;
-  color: var(--text-muted-readable);
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .launcherSearchScope small {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-
-.launcherSearchResult {
-  min-height: 61px;
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  padding: 9px 11px;
-  background: var(--surface);
-  color: var(--text);
-  text-align: left;
 }
 
 .launcherSearchResult:hover {
@@ -2304,26 +2275,8 @@ body:has([aria-modal="true"]) .toastStack {
   background: var(--control-neutral-hover-bg);
 }
 
-.launcherSearchResult--selected {
-  border-color: var(--accent);
-  background: var(--dictionary-selected-bg);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
 .launcherSearchResult:focus-visible {
   border-color: var(--accent-strong);
-}
-
-.launcherSearchResultIcon {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
-}
-
-.launcherSearchResultCopy {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
 }
 
 .launcherSearchResultCopy strong,

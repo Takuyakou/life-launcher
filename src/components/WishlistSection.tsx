@@ -26,6 +26,8 @@ import type { AppConfig, LauncherProject } from "../types";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SectionCollapse } from "./SectionCollapse";
 import { UiIcon } from "./UiIcon";
+import { probeRender } from "../app/renderProbe";
+import { tip } from "../tooltip/tooltip";
 
 // V164-A4: the 「やりたいこと」 band, moved out of App.tsx (same DOM, text and handlers).
 
@@ -106,6 +108,7 @@ export function WishlistSection({
   wishlistGroupViews,
   wishlistItemIsCurrentNextStep,
 }: WishlistSectionProps) {
+  probeRender("WishlistSection");
   const {
     beginInboxEdit,
     cancelInboxPointerDrag,
@@ -198,7 +201,7 @@ export function WishlistSection({
         className="disclosureDescription inboxGroupSummary"
         data-overflow={inboxSummaryOverflow ? "true" : "false"}
         ref={inboxSummaryRef}
-        title={inboxSummaryTitle}
+        {...tip(inboxSummaryOverflow ? inboxSummaryTitle : undefined)}
       >
         <span className="inboxGroupSummaryTrack">
           {renderInboxGroupSummaryItems(false)}
@@ -221,7 +224,6 @@ export function WishlistSection({
           event.stopPropagation();
           openInboxAddDialog(event.currentTarget);
         }}
-        title="やりたいことを追加"
         type="button"
       >
         ＋ やりたいこと
@@ -241,7 +243,7 @@ export function WishlistSection({
           );
         }}
         onPointerDown={(event) => event.stopPropagation()}
-        title="やりたいことの操作"
+        {...tip("やりたいことの操作")}
         type="button"
       >
         <span aria-hidden="true">…</span>
@@ -356,13 +358,11 @@ export function WishlistSection({
                     });
                   }
                 }}
-                title={
-                  group.key === "unassigned"
+                {...tip(group.key === "unassigned"
                     ? "未分類は並べ替えできません"
                     : groupProject
                       ? `${group.name}（ドラッグでグループを並べ替え、右クリックで編集）`
-                      : "ドラッグでグループを並べ替え"
-                }
+                      : "ドラッグでグループを並べ替え")}
                 type="button"
               >
                 <UiIcon
@@ -462,13 +462,13 @@ export function WishlistSection({
                           onPointerUp={finishInboxPointerDrag}
                           tabIndex={0}
                         >
-                          <span className="inboxItemText" title={item.text}>
+                          <span className="inboxItemText" {...tip(item.text, { overflow: true })}>
                             {sourceLocked && (
                               <span
                                 aria-label="今日の3件で使用中のためロック中"
                                 className="sourceLockBadge sourceLockBadge--wishlist"
                                 tabIndex={0}
-                                title={SOURCE_LOCK_REASON}
+                                {...tip(SOURCE_LOCK_REASON)}
                               >
                                 <UiIcon name="lock" size={16} />
                               </span>
@@ -494,13 +494,7 @@ groupNeedsNextStep
                                     promoteInboxToNextStep(index);
                                   }}
                                   onPointerDown={(event) => event.stopPropagation()}
-                                  title={
-                                    item.id
-                                      ? (sourceEditBlockReason(
-                                          `wishlist:${item.id}`,
-                                        ) ?? "次の一手にする")
-                                      : "次の一手にする"
-                                  }
+                                  {...tip(item.id ? sourceEditBlockReason(`wishlist:${item.id}`) : undefined)}
                                   type="button"
                                 >
                                   ▷ 次の一手にする
@@ -534,7 +528,7 @@ groupNeedsNextStep
                                   event.currentTarget,
                                 );
                               }}
-                              title="操作メニュー"
+                              {...tip("操作メニュー")}
                               type="button"
                             >
                               <span aria-hidden="true">…</span>

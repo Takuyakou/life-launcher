@@ -1,23 +1,25 @@
 {
   "name": "life-launcher",
   "private": true,
-  "version": "1.6.4",
+  "version": "1.6.5",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",
     "build": "tsc && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 1420",
-    "serve:qa": "vite build --outDir dist-qa --emptyOutDir && vite preview --outDir dist-qa --host 127.0.0.1 --port 1437 --strictPort",
     "tauri": "tauri",
     "package:windows": "powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1",
     "package:windows:installer": "powershell -ExecutionPolicy Bypass -File scripts/package-windows-installer.ps1",
     "package:windows:rc": "powershell -ExecutionPolicy Bypass -File scripts/prepare-release-candidate.ps1",
     "lint": "eslint . --ext ts,tsx --max-warnings=0",
     "format": "prettier --write .",
-    "test:visual": "playwright test --grep-invert \"@manual\"",
-    "test:fast": "playwright test -c playwright.fast.config.ts",
+    "test:visual": "node scripts/run-playwright.mjs --grep-invert \"@manual\"",
+    "test:e2e:core": "node scripts/run-playwright.mjs --project=core --project=visual --grep-invert \"@manual\"",
+    "test:e2e:full": "node scripts/run-playwright.mjs --grep-invert \"@manual\"",
+    "test:unit": "vitest run",
+    "test:fast": "vitest run",
     "test:public-safety": "node --test scripts/check-public-safety.test.mjs",
-    "screenshot:public": "playwright test tests/visual/public-screenshots.spec.ts --grep \"@manual\"",
+    "screenshot:public": "node scripts/run-playwright.mjs tests/e2e/manual/public-screenshots.spec.ts --project=manual --grep \"@manual\"",
     "public:check": "node scripts/check-public-safety.mjs"
   },
   "dependencies": {
@@ -25,7 +27,7 @@
     "@fontsource-variable/noto-sans-jp": "^5.3.1",
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-autostart": "^2.5.1",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "marked": "18.0.6",
     "motion": "^14.14.0",
     "react": "^18.3.1",
@@ -36,6 +38,7 @@
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.55.1",
     "@tauri-apps/cli": "^2.0.0",
+    "@types/node": "26.6.6",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^6.0.3",
@@ -46,6 +49,10 @@
     "prettier": "^3.3.3",
     "typescript": "^5.6.3",
     "typescript-eslint": "8.72.1",
-    "vite": "8.1.6"
+    "vite": "8.1.6",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "tinyexec": "1.3.1"
   }
 }

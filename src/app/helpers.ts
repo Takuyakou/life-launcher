@@ -5,6 +5,12 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { SOURCE_LIST_COMPACT_LIMIT, SOURCE_LIST_PAGE_SIZE, SOURCE_LIST_PAGINATION_THRESHOLD } from "./constants";
 import { findShortcutConflicts } from "../shortcutConflicts";
 
+// V165 PR 2.7: one condition for "the Today3 batch is finished" so the button that starts the next
+// batch and the save it triggers can never disagree. Exactly TODAY_ITEM_LIMIT items, all done.
+export function todayBatchComplete(items: readonly TodayItem[]): boolean {
+  return items.length === TODAY_ITEM_LIMIT && items.every((item) => item.done === true);
+}
+
 export function sourceListRange(total: number, expanded: boolean, page: number) {
   if (total < SOURCE_LIST_PAGINATION_THRESHOLD) {
     return {

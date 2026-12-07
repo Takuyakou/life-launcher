@@ -12,7 +12,6 @@ export const secretChecks = [
   [/AKIA[0-9A-Z]{16}/, "AWS access key"],
   [/(?:api[_-]?key|password|client[_-]?secret)\s*[:=]\s*["'][^"']{8,}["']/i, "credential assignment"],
   [/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/, "private key"],
-  [/https?:\/\/pianowithjonny\.com/i, "prior-use external URL"],
 ];
 
 export function findSecretFindings(body) {

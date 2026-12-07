@@ -18,6 +18,49 @@ pub(crate) fn config_schema_json() -> &'static str {
       "description": "Optional custom pages for the Ctrl+K dictionary. Fixed pages are derived and not stored.",
       "items": { "$ref": "#/$defs/overlayPage" }
     },
+    "overlayFixedPageColors": {
+      "type": "object",
+      "description": "Optional colors of the two fixed dictionary tabs.",
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "string",
+          "description": "Color of the fixed すべて tab.",
+          "enum": [
+            "amber",
+            "blue",
+            "green",
+            "violet",
+            "rose",
+            "cyan",
+            "orange",
+            "slate",
+            "lime",
+            "magenta",
+            "sand",
+            "coral"
+          ]
+        },
+        "unclassified": {
+          "type": "string",
+          "description": "Color of the fixed 未分類 tab.",
+          "enum": [
+            "amber",
+            "blue",
+            "green",
+            "violet",
+            "rose",
+            "cyan",
+            "orange",
+            "slate",
+            "lime",
+            "magenta",
+            "sand",
+            "coral"
+          ]
+        }
+      }
+    },
     "dictionaryOrder": {
       "type": "array",
       "description": "Optional dictionary-only order of visible button ids. Sidebar order remains the buttons array order.",
@@ -57,7 +100,25 @@ pub(crate) fn config_schema_json() -> &'static str {
       "required": ["id", "name"],
       "properties": {
         "id": { "type": "string", "minLength": 1 },
-        "name": { "type": "string", "minLength": 1, "maxLength": 24 }
+        "name": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "colorId": {
+          "type": "string",
+          "description": "Optional color of a custom dictionary tab (the same twelve ids as project colors).",
+          "enum": [
+            "amber",
+            "blue",
+            "green",
+            "violet",
+            "rose",
+            "cyan",
+            "orange",
+            "slate",
+            "lime",
+            "magenta",
+            "sand",
+            "coral"
+          ]
+        }
       }
     },
     "button": {

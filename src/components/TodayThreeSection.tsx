@@ -24,7 +24,9 @@ import type {
 } from "../types";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SectionCollapse } from "./SectionCollapse";
+import { MeasureElapsedClock } from "./TimerLiveParts";
 import { UiIcon } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 
 // V164-A3: the 「今日の3件」 band, moved out of App.tsx (same DOM, text and handlers).
 
@@ -90,7 +92,6 @@ export type TodayThreeSectionProps = {
     doNowSelection: { candidate: DoNowCandidate; project: LauncherProject };
     isTimerOnTodayItem: (item: TodayItem, index: number) => boolean;
     projectsById: Map<string, LauncherProject>;
-    timerClock: string;
     todayAllCompleted: boolean;
     todayCompletedCount: number;
     todayOpen: boolean;
@@ -139,7 +140,6 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
     doNowSelection,
     isTimerOnTodayItem,
     projectsById,
-    timerClock,
     todayAllCompleted,
     todayCompletedCount,
     todayOpen,
@@ -353,7 +353,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                       );
                     }}
                     onPointerDown={(event) => event.stopPropagation()}
-                    title="操作メニュー"
+                    {...tip("操作メニュー")}
                     type="button"
                   >
                     <span aria-hidden="true">…</span>
@@ -411,7 +411,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                         ? "todayTextButton todayTextButton--done"
                         : "todayTextButton"
                     }
-                    title={item.text || "未入力"}
+                    {...tip(item.text, { overflow: true })}
                   >
                     {item.text || "未入力"}
                   </span>
@@ -434,7 +434,6 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                           });
                         }}
                         onPointerDown={(event) => event.stopPropagation()}
-                        title="手順書を開く"
                         type="button"
                       >
                         <UiIcon name="book" size={16} /> 手順書
@@ -448,11 +447,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                         void removeTodayItem(todaySourceKey(item, index))
                       }
                       onPointerDown={(event) => event.stopPropagation()}
-                      title={
-                        isRunningTodayItem
-                          ? "タイマーを停止してから外してください"
-                          : "今日の3件から外す"
-                      }
+                      {...tip(isRunningTodayItem ? "タイマーを停止してから外してください" : undefined)}
                       type="button"
                     >
                       <UiIcon name="back" size={16} />
@@ -504,7 +499,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                         }
                       >
                         {activeTimer.mode === "measure" && (
-                          <span className="measureElapsedClock">{timerClock}</span>
+                          <MeasureElapsedClock timer={activeTimer} />
                         )}
                         <button
                           aria-label={
@@ -514,11 +509,6 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                           }
                           className="runningPauseButton"
                           onClick={togglePause}
-                          title={
-                            activeTimer.paused
-                              ? "このセッションを再開"
-                              : "このセッションを一時停止"
-                          }
                           type="button"
                         >
                           <UiIcon
@@ -534,7 +524,6 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                         <button
                           className="runningStopButton"
                           onClick={() => finishActiveTimer(activeTimer)}
-                          title="このセッションを終了"
                           type="button"
                         >
                           <UiIcon name="stop" size={16} /> 終了
@@ -547,7 +536,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                           className="todayStartButton todayStartButton--short"
                           disabled={!item.text.trim()}
                           onClick={() => void startTodayItemShort(item, index, timerSourceId, shortMinutes)}
-                          title={`短時間タイマー: ${shortMinutes}分`}
+                          {...tip(`短時間タイマー: ${shortMinutes}分`)}
                           type="button"
                         >
                           <span aria-hidden="true" className="nextStepStartGlyph">
@@ -588,7 +577,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                                 item.expandTimerOnStart === true,
                             )
                           }
-                          title={`通常タイマー: ${defaultMinutes}分`}
+                          {...tip(`通常タイマー: ${defaultMinutes}分`)}
                           type="button"
                         >
                           <span aria-hidden="true" className="nextStepStartGlyph">
@@ -629,7 +618,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                                 item.expandTimerOnStart === true,
                             )
                           }
-                          title="時間を決めずに計測"
+                          {...tip("時間を決めずに計測")}
                           type="button"
                         >
                           <UiIcon name="clock" size={16} />

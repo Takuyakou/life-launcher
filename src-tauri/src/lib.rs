@@ -1,6 +1,8 @@
 mod app_paths;
+mod autostart_path;
 mod commands;
 mod datetime;
+mod dictionary_launch;
 mod display_awake;
 mod models;
 mod startup;
@@ -42,6 +44,12 @@ use commands::sessions::{
     delete_session_entry, load_do_now_candidates, load_next_step_suggestions, load_session_entries,
     load_session_summary, load_today_session_total, load_weekly_review, record_manual_session,
     record_session, update_session_entry,
+};
+use dictionary_launch::{
+    clear_dictionary_taskbar_button, create_dictionary_shortcut, dictionary_shortcut_anchor,
+    dictionary_shortcut_status, launch_request_from_args, prepare_dictionary_taskbar_button,
+    repair_dictionary_shortcut_icon, show_dictionary_taskbar_button, take_launch_request,
+    LaunchRequestState, LAUNCH_REQUEST_EVENT,
 };
 use display_awake::{set_display_awake, DisplayAwakeState};
 use startup::{
@@ -132,6 +140,8 @@ pub fn run() {
         show_startup_error(&format!("保存先を決められません: {message}"));
         std::process::exit(2);
     }
+    // V165 PR 4a.6: 窓を作る前に、本体の AppUserModelID を決める(辞書のショートカットに取られない)。
+    dictionary_launch::use_main_app_user_model_id(test_profile);
 
     let mut builder = tauri::Builder::default();
 
@@ -139,8 +149,13 @@ pub fn run() {
     {
         // テスト用の起動は、普段のアプリと別に起動できるようにする（1つしか起動しない仕組みを付けない）。
         if !test_profile {
-            builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-                focus_main_window(app);
+            builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+                // V165 PR 3.11: 辞書だけのボタンから起動された時は、メインの窓は出さずに辞書を開く。
+                if let Some(request) = launch_request_from_args(&args) {
+                    let _ = app.emit_to("main", LAUNCH_REQUEST_EVENT, request);
+                } else {
+                    focus_main_window(app);
+                }
             }));
         }
         builder = builder.plugin(tauri_plugin_autostart::init(
@@ -149,9 +164,13 @@ pub fn run() {
         ));
     }
 
+    // V165 PR 3.11: `--dictionary` で起動した時は、メインの窓を出さずに辞書だけを開く。
+    let launch_request = launch_request_from_args(std::env::args());
+
     builder
         .manage(AppState::default())
         .manage(DisplayAwakeState::default())
+        .manage(LaunchRequestState(std::sync::Mutex::new(launch_request)))
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
             // メインの窓は tauri.conf.json で `create: false` にして、ここで作る。
@@ -168,6 +187,10 @@ pub fn run() {
                 let mut window_config = window_config;
                 if test_profile {
                     window_config.title = format!("{} (テスト)", window_config.title);
+                }
+                if launch_request.is_some() {
+                    // 辞書だけを開く起動。メインの窓はトレイから開くまで隠しておく。
+                    window_config.visible = false;
                 }
                 let mut window_builder =
                     tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)?;
@@ -189,6 +212,7 @@ pub fn run() {
             }
 
             recover_interrupted_software_reset(app.handle())?;
+            repair_dictionary_shortcut_icon();
             let mut window_state = tauri_plugin_window_state::Builder::default()
                 .with_state_flags(WINDOW_STATE_FLAGS)
                 .skip_initial_state("life-launcher-instruction")
@@ -376,7 +400,14 @@ pub fn run() {
             focus_dashboard_window,
             enable_main_shell_drop,
             set_display_awake,
-            test_profile_info
+            test_profile_info,
+            take_launch_request,
+            dictionary_shortcut_status,
+            create_dictionary_shortcut,
+            prepare_dictionary_taskbar_button,
+            show_dictionary_taskbar_button,
+            clear_dictionary_taskbar_button,
+            dictionary_shortcut_anchor
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -384,6 +415,8 @@ pub fn run() {
             if matches!(event, RunEvent::ExitRequested { .. }) {
                 app.state::<DisplayAwakeState>().shutdown();
                 remove_main_shell_drop_target(app);
+                // V165 PR 4a.7: 辞書が自分のボタンを持ったまま終わらないように外す。
+                let _ = clear_dictionary_taskbar_button(app.clone());
             }
         });
 }

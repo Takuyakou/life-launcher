@@ -4,16 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  # V165 PR 3 E2: the FULL layer (core + visual + regression) is still runnable, but on demand.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Every existing check is kept exactly as it was (public:check / test:public-safety / lint /
+  # build with tsc / Vitest / Vitest type-check / Rust 4 / npm audit 2 steps).
   verify:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -24,10 +28,16 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm.cmd ci
+      # V165 PR 4a: personal words come from the Secret, never from the repository. Without the
+      # Secret the scan stops (a check that looks for nothing must not pass).
       - run: npm.cmd run public:check
+        env:
+          PUBLIC_SAFETY_PRIVATE_TERMS: ${{ secrets.PUBLIC_SAFETY_PRIVATE_TERMS }}
       - run: npm.cmd run lint
       - run: npm.cmd run build
       - run: npm.cmd run test:fast
+      - run: npx.cmd tsc -p tsconfig.vitest.json --noEmit
+      - run: npm.cmd run test:public-safety
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
       - run: cargo check --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
@@ -36,31 +46,29 @@ jobs:
         continue-on-error: true
       - run: npm.cmd audit --omit=dev
 
-  visual-shard:
+  # CORE: tests/e2e/core + tests/e2e/visual in one job, through the dynamic-port launcher.
+  playwright:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
       - run: npm.cmd ci
       - run: npx.cmd playwright install chromium
-      - run: npm.cmd run test:visual -- --shard=${{ matrix.shard }}/3
+      - run: npm.cmd run test:e2e:core
 
-  visual:
-    if: ${{ always() }}
-    needs: visual-shard
-    runs-on: ubuntu-latest
+  # FULL: the regression layer as well. Manual / after the fact only.
+  playwright-full:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
     steps:
-      - name: Check every visual test shard
-        run: |
-          if [ "${{ needs.visual-shard.result }}" != "success" ]; then
-            echo "A visual test shard did not pass: ${{ needs.visual-shard.result }}"
-            exit 1
-          fi
-          echo "All visual test shards passed."
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm.cmd ci
+      - run: npx.cmd playwright install chromium
+      - run: npm.cmd run test:e2e:full

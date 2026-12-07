@@ -7,6 +7,7 @@ import type {
 } from "react";
 import type { CompletionFeedback } from "../app/dashboardTypes";
 import { UiIcon } from "./UiIcon";
+import { probeRender } from "../app/renderProbe";
 
 // V164-A1: the date and the victory condition row, moved out of App.tsx
 // (same DOM, text and handlers).
@@ -52,6 +53,7 @@ export function MainHeaderVictoryBand({
   text,
   value,
 }: MainHeaderVictoryBandProps) {
+  probeRender("MainHeaderVictoryBand");
   const {
     applyVictorySuggestion,
     clearVictoryAutoFocus,

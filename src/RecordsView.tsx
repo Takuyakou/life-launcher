@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from "react";
 import { motion } from "motion/react";
 import { springSnappy } from "./motion";
 import { ProjectIdentity } from "./components/ProjectIdentity";
+import { TodayActivitySection } from "./components/TodayActivitySection";
 import { UiIcon } from "./components/UiIcon";
 import { WeeklyPlanning } from "./components/WeeklyPlanning";
 import type {
@@ -13,6 +14,7 @@ import type {
   SessionSummaryResponse,
   WeeklyReviewResponse,
 } from "./types";
+import { tip } from "./tooltip/tooltip";
 
 type RecordsTab = "review" | "planning" | "all";
 type RecordsDateScope = "today" | "week" | "all";
@@ -26,6 +28,9 @@ type RecordsViewProps = {
   filteredSessions: SessionEntriesResponse | null;
   weekSessions: SessionEntryRow[];
   allSessions: SessionEntryRow[];
+  /** V165 PR 2.5: the sessions the timer recorded today ("今日やったこと"). */
+  todayActivityCount: number;
+  todayActivityEntries: SessionEntryRow[];
   notesHistory: NotesHistoryResponse | null;
   sessionSearch: string;
   sessionProjectFilter: string;
@@ -42,6 +47,7 @@ type RecordsViewProps = {
   onDone: () => void;
   onCopyError: () => void;
   onAddSession: () => void;
+  onOpenSessionEdit: (session: SessionEntryRow) => void;
   onOpenSessionMenu: (session: SessionEntryRow, x: number, y: number, opener: HTMLElement) => void;
   onHistoryNoteChange: (date: string, index: number, value: string) => void;
   onHistoryNoteBlur: (date: string) => void;
@@ -80,6 +86,8 @@ export function RecordsView({
   filteredSessions,
   weekSessions,
   allSessions,
+  todayActivityCount,
+  todayActivityEntries,
   notesHistory,
   sessionSearch,
   sessionProjectFilter,
@@ -95,6 +103,7 @@ export function RecordsView({
   onDone,
   onCopyError,
   onAddSession,
+  onOpenSessionEdit,
   onOpenSessionMenu,
   onHistoryNoteChange,
   onHistoryNoteBlur,
@@ -151,6 +160,14 @@ export function RecordsView({
             <div><span>活動日数</span><strong>{sessionSummary?.activeDays ?? 0}日</strong></div>
           </div>
 
+          <TodayActivitySection
+            count={todayActivityCount}
+            entries={todayActivityEntries}
+            onOpenSessionEdit={onOpenSessionEdit}
+            onOpenSessionMenu={onOpenSessionMenu}
+            projects={config.projects}
+          />
+
           <section className="recordsSection">
             <div className="sectionHeading">
               <h2>プロジェクト別（今週）</h2>
@@ -184,7 +201,7 @@ export function RecordsView({
                           {sessions.length ? sessions.map((session) => (
                             <div className="recordsActionHistoryRow" key={session.rowKey}>
                               <time>{session.date}</time>
-                              <span title={actionSnapshot(session)}>{actionSnapshot(session)}</span>
+                              <span {...tip(actionSnapshot(session), { overflow: true })}>{actionSnapshot(session)}</span>
                               <strong>{session.minutes}分</strong>
                             </div>
                           )) : <p className="quietText quietText--small">該当する実行記録はありません。</p>}
@@ -232,7 +249,7 @@ export function RecordsView({
                           {pageSessions.length ? pageSessions.map((session) => (
                             <div className="recordsActionHistoryRow" key={session.rowKey}>
                               <time>{session.date}</time>
-                              <span title={actionSnapshot(session)}>{actionSnapshot(session)}</span>
+                              <span {...tip(actionSnapshot(session), { overflow: true })}>{actionSnapshot(session)}</span>
                               <strong>{session.minutes}分</strong>
                             </div>
                           )) : <p className="quietText quietText--small">該当する実行記録はありません。</p>}
@@ -348,9 +365,9 @@ export function RecordsView({
                     {session.projectId ? (
                       <ProjectIdentity colorId={config.projects.find((item) => item.id === session.projectId)?.colorId} compact name={session.label} projectId={session.projectId} />
                     ) : <strong>{session.label}</strong>}
-                    <span className="recordsCompactAction" title={actionSnapshot(session)}>{actionSnapshot(session)}</span>
+                    <span className="recordsCompactAction" {...tip(actionSnapshot(session), { overflow: true })}>{actionSnapshot(session)}</span>
                     <strong>{session.minutes}分</strong>
-                    <button aria-label={`${session.date} ${session.label}の操作`} className="sourceRowMenu recordsSessionMenuButton" onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); onOpenSessionMenu(session, rect.left, rect.bottom, event.currentTarget); }} type="button">⋯</button>
+                    <button aria-label={`${session.date} ${session.label}の操作`} className="sourceRowMenu recordsSessionMenuButton" onClick={(event) => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); onOpenSessionMenu(session, rect.left, rect.bottom, event.currentTarget); }} onPointerDown={(event) => event.stopPropagation()} type="button">⋯</button>
                   </article>
                 ))}
               </div>

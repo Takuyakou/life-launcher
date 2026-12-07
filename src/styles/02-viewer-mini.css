@@ -413,6 +413,40 @@
   background: rgba(240, 111, 104, 0.14);
 }
 
+/* V165 PR 3.8: the idle mini with a Do Now step. Same two rows as while running; the clock is
+   quiet (the time a start would run) and the start button is the short start in green. */
+.timerPanel--mini .timerClock--idle {
+  color: #6f6a5e;
+}
+
+.miniStartButton {
+  display: inline-flex;
+  height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px 0 9px;
+  border: 1px solid rgba(111, 207, 151, 0.5);
+  border-radius: 8px;
+  background: rgba(111, 207, 151, 0.12);
+  color: var(--good);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.miniStartButton:hover {
+  border-color: var(--good);
+  background: rgba(111, 207, 151, 0.2);
+}
+
+.miniStartButton:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
 .miniIconButton--expand {
   color: var(--muted);
 }
@@ -575,27 +609,6 @@ h3 {
   background: rgba(24, 23, 20, 0.94);
 }
 
-.brandBlock {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-}
-
-.brandIcon {
-  width: 40px;
-  height: 40px;
-  display: block;
-}
-
-.brandCopy {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px;
-}
-
 /* テスト用の起動のときだけ出る、小さな見分けの印（新しい色は作らない） */
 .testProfileBadge {
   justify-self: start;
@@ -713,7 +726,12 @@ h3 {
   flex-direction: column;
   gap: 8px;
   overflow-y: auto;
-  padding-right: 2px;
+  /* V165 PR 4a.10: the keyboard focus ring (2px outline + 2px offset) of the first group heading
+     was cut by the scroller at the top (and could be at the left and the bottom). The padding gives
+     it room and the negative margin puts the list back exactly where it was. The right side keeps
+     its old 2px so the scrollbar does not move. */
+  padding: 4px 2px 4px 4px;
+  margin: -4px 0 -4px -4px;
 }
 
 .quickGroup {
@@ -1024,12 +1042,6 @@ h3 {
   gap: 16px;
 }
 
-.expandedTimerEyebrow {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-
 .expandedTimerClose {
   display: inline-flex;
   width: auto;
@@ -1085,17 +1097,6 @@ h3 {
 .expandedTimerTask {
   margin: 0;
   font-size: clamp(16px, 2.2cqi, 28px);
-  font-weight: 700;
-}
-
-.expandedTimerState {
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.expandedTimerState--complete {
-  color: var(--accent-strong);
-  font-size: clamp(22px, 3cqi, 42px);
   font-weight: 700;
 }
 
@@ -1191,6 +1192,43 @@ h3 {
   background: rgba(231, 185, 77, 0.1);
 }
 
+/* V165 PR 2.6: the waiting clock switches to the minute input in the same place. */
+.timerClock--editing,
+.timerClock--editing:hover {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: rgba(231, 185, 77, 0.08);
+  cursor: text;
+}
+
+.timerClock--editing input {
+  width: 3.1em;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  caret-color: var(--accent);
+}
+
+.timerClock--editing input:focus {
+  outline: none;
+}
+
+.timerClock--editing input::-webkit-outer-spin-button,
+.timerClock--editing input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
 .timerProgress {
   height: 3px;
   overflow: hidden;
@@ -1219,13 +1257,13 @@ h3 {
 
 .timerPresetRow {
   display: grid;
-  grid-template-columns: 32px minmax(58px, 1fr) 32px;
-  gap: 5px;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
   align-items: center;
 }
 
 .timerPresetButton {
-  width: 32px;
+  min-width: 32px;
   height: 32px;
   display: grid;
   place-items: center;
@@ -1233,28 +1271,13 @@ h3 {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
-  font-size: 18px;
+  font-size: 12px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .timerPresetButton:hover {
   border-color: var(--muted);
-}
-
-.timerPresetInputWrap {
-  min-width: 0;
-  height: 32px;
-  display: grid;
-  grid-template-columns: minmax(28px, 1fr) auto 14px;
-  align-items: center;
-  gap: 3px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 0 7px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .timerPresetInputWrap input {
@@ -1375,14 +1398,6 @@ input[type="number"]::-webkit-inner-spin-button {
   left: 0;
   right: 0;
   z-index: 1;
-}
-
-.panelDragStrip--main {
-  height: 22px;
-}
-
-.panelDragStrip--sidebar {
-  height: 18px;
 }
 
 

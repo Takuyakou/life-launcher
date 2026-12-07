@@ -18,4 +18,6 @@ Life Launcher is a local-first Windows desktop application. Registered apps, fil
 
 ## Development Secrets
 
-AIツールの設定ファイルは Git に入れない。秘密の情報を含むコマンドは、常に許可しない。
+- AI tool settings files are never committed, and commands that contain secrets are never allowed.
+- The public-safety scan (`npm run public:check`) also stops personal words, such as names, usernames and sites the maintainer uses. Those words are never written in this repository, not even as samples or hashes. The scan reads them from a file outside the repository (`~/.life-launcher-private-terms.txt`, one word per line) or from the `PUBLIC_SAFETY_PRIVATE_TERMS` environment variable (a GitHub Secret in CI), and it stops when neither is set. Findings name a word only by its number in the list.
+- Examples and tests use synthetic values only.

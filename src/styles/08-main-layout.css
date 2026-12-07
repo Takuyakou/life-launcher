@@ -183,12 +183,21 @@
   border-radius: 10px;
 }
 
-/* P10-14d (M2): the Do Now box, its three content rows and the chip row. */
+/* V165 PR 3.7: the Do Now card's sizes, one place for each display size. 大 / 特大 set their own
+   values in 06-completion-records.css; the card's padding there stays var(--main-card-padding). */
+.mainScrollContent {
+  --do-now-title-size: 24px;
+  --do-now-button-height: 42px;
+  --do-now-button-font: 14px;
+}
+
+/* P10-14d (M2): the Do Now box, its three content rows and the chip row.
+   V165 PR 3.7: one size smaller (title 32px -> 24px, padding 28/32/30 -> 20/26/22, gaps 18 -> 14/12). */
 .doNowContent {
-  gap: 18px;
+  gap: 14px;
   border: 1px solid #4a4639;
   border-radius: 14px;
-  padding: 28px 32px 30px;
+  padding: 20px 26px 22px;
   background: #211f1a;
   transition:
     border-color 120ms ease,
@@ -196,11 +205,14 @@
     transform 120ms ease;
 }
 
-.doNowContent[data-project-color],
-.doNowContent[data-project-color]:hover {
+/* V165 PR 3.5: no :hover here. A hover selector at this specificity outranked the 大 / 特大
+   padding rule in 06-completion-records.css, so the card jumped from 17px/19px to 32px on hover.
+   The hover look (border colour, background, 1px lift) lives in 09-ui-parts-book.css and never
+   touches the padding. */
+.doNowContent[data-project-color] {
   border: 1px solid #4a4639;
-  padding-left: 32px;
-  padding-right: 32px;
+  padding-left: 26px;
+  padding-right: 26px;
   background: #211f1a;
 }
 
@@ -212,7 +224,7 @@
 }
 
 .doNowCopy {
-  gap: 18px;
+  gap: 12px;
   padding-inline-start: 0;
 }
 
@@ -254,7 +266,7 @@
 }
 
 .doNowCopy > strong {
-  font-size: 32px;
+  font-size: var(--do-now-title-size, 24px);
   line-height: 1.35;
 }
 
@@ -336,8 +348,8 @@
 .doNowActions .doNowStartSecondary {
   width: auto;
   min-width: 0;
-  height: 48px;
-  min-height: 48px;
+  height: var(--do-now-button-height, 42px);
+  min-height: var(--do-now-button-height, 42px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -346,12 +358,12 @@
 
 .doNowActions .doNowStartPrimary {
   padding: 0 26px 0 22px;
-  font-size: 15px;
+  font-size: var(--do-now-button-font, 14px);
 }
 
 .doNowActions .doNowStartSecondary {
   padding: 0 22px 0 18px;
-  font-size: 15px;
+  font-size: var(--do-now-button-font, 14px);
 }
 
 .doNowActions .doNowStartPrimary .timerStartDuration,
@@ -377,8 +389,8 @@
 }
 
 .doNowMeasureButton {
-  height: 48px;
-  font-size: 14px;
+  height: var(--do-now-button-height, 42px);
+  font-size: var(--do-now-button-font, 14px);
 }
 
 /* P10-14d (M3): the main content is capped at 1200px and centered. */
@@ -560,6 +572,78 @@
 .contextMenu button.contextMenuDanger:focus-visible {
   background: var(--control-danger-hover-bg) !important;
   color: #ffd0cb !important;
+}
+
+/* V165 PR 4a.4: the "タブの色" block of a custom dictionary tab: a label and 色なし on one row,
+   then the twelve swatches in 6 × 2. The menu closes as soon as one is picked (the generic menu
+   click handler), so a choice saves with one click. */
+.contextMenuColors {
+  display: grid;
+  gap: 6px;
+  padding: 6px 4px 2px;
+}
+
+.contextMenuColorsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  padding-inline: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.contextMenuColors .contextMenuColorNone {
+  width: auto;
+  min-height: 24px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+.contextMenuColors .contextMenuColorNone:hover,
+.contextMenuColors .contextMenuColorNone:focus-visible {
+  background: var(--menu-hover-bg);
+  color: var(--text);
+}
+
+.contextMenuColors .contextMenuColorNone[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.contextMenuColorGrid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.contextMenuColors .contextMenuColorSwatch {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  display: block;
+  justify-self: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0;
+  background: var(--project-color);
+}
+
+.contextMenuColors .contextMenuColorSwatch:hover,
+.contextMenuColors .contextMenuColorSwatch:focus-visible {
+  border-color: var(--text);
+}
+
+.contextMenuColors .contextMenuColorSwatch[aria-pressed="true"] {
+  border-color: var(--text);
+  box-shadow:
+    0 0 0 2px var(--menu-surface),
+    0 0 0 3px var(--text);
 }
 
 /* P10-14d (M6) follow-up: make sure the frame is gone and the name is 14px. */
@@ -760,17 +844,6 @@
   width: 10px;
   height: 10px;
   box-shadow: none;
-}
-
-.searchPaletteItemIcon--letter {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
 }
 
 .searchPaletteItemIcon--glyph {
@@ -1511,27 +1584,10 @@
   color: var(--text);
 }
 
-.todayPickerActions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-  margin-top: 20px;
-  border-top: 1px solid #4a4639;
-  padding: 18px 0 0;
-}
-
 .todayPickerActions > button {
   height: 44px;
   min-height: 44px;
   font-size: 14px;
-}
-
-.todayPickerNote {
-  margin: 0;
-  color: #a39c8e;
-  font-size: 12px;
-  line-height: 1.4;
 }
 
 .todayPickerCancelButton {

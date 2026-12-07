@@ -21,4 +21,4 @@
    - `docs/` の直下は `README.md`・`OVERVIEW.md`・`spec/`・`releases/`・`screenshots/`・`archive/` の 6 つだけにします。
    - 開発中の指示書や作業ログはリポジトリの外で管理します。リポジトリに残す監査記録・リリースの確認記録は `archive/release-gates/vX.Y.Z/` に置きます。
 3. **自動で確かめる**
-   - `docs/` 直下の 6 つ、現行 2 文書の対象バージョン、`releases/` のファイル名、主な文書の相対リンク切れを、CI のテスト（`tests/visual/readme-contract.spec.ts`）で毎回確かめます。
+   - `docs/` 直下の 6 つ、現行 2 文書の対象バージョン、`releases/` のファイル名、主な文書の相対リンク切れを、CI のテスト（`tests/unit/readme-contract.test.ts`）で毎回確かめます。

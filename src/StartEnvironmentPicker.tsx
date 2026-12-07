@@ -4,6 +4,7 @@ import type { LauncherButton, OverlayPage } from "./types";
 import { UiIcon } from "./components/UiIcon";
 import { AnimatePresence } from "motion/react";
 import { ExitPresence } from "./components/ExitPresence";
+import { tip } from "./tooltip/tooltip";
 
 type PickerTab = "all" | "sidebar" | "dictionary";
 
@@ -156,12 +157,12 @@ export function StartEnvironmentPicker({
                   ) : (
                     <span className="startEnvironmentIcon">?</span>
                   )}
-                  <span title={button?.label ?? id}>{button?.label ?? "登録が見つかりません"}</span>
+                  <span {...tip(button?.label, { overflow: true })}>{button?.label ?? "登録が見つかりません"}</span>
                   <button
                     aria-label={`${button?.label ?? id}を開始環境から外す`}
                     className="startEnvironmentRemove"
                     onClick={() => onChange(selectedIds.filter((selectedId) => selectedId !== id))}
-                    title="選択解除"
+                    {...tip("開始環境から外す")}
                     type="button"
                   >
                     <UiIcon name="close" size={16} />

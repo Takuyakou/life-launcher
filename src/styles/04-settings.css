@@ -17,6 +17,19 @@
   color: var(--good);
 }
 
+/* V165 PR 2.6: with nothing to save the button keeps its place but drops the green emphasis, so
+   "保存" only lights up when the draft really differs from the saved settings. */
+.settingsSaveButton--inactive,
+.settingsSaveButton--inactive:hover {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text-muted-readable);
+}
+
+.settingsSaveButton:disabled {
+  cursor: not-allowed;
+}
+
 .settingsSaveButton:hover:not(:disabled),
 .importDialogCommitButton:hover:not(:disabled) {
   border-color: var(--control-positive-hover-border);
@@ -56,6 +69,34 @@
   }
 }
 
+/* V165 PR 2.6: the section is the panel's only scroll container. The wrapper gives it a bottom
+   fade that is only painted while there is more below, and the section keeps enough bottom
+   padding that the last row never hides under the footer or under that fade. */
+.settingsSections {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  /* One row exactly as tall as the panel slot: the section inside scrolls, the panel never grows. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.settingsSections::after {
+  content: "";
+  position: absolute;
+  inset: auto 12px 0 0;
+  height: 22px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--dialog-surface), transparent);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.settingsSections--more::after {
+  opacity: 1;
+}
+
 .settingsSection {
   min-height: 0;
   display: grid;
@@ -63,7 +104,17 @@
   gap: 12px;
   overflow-y: auto;
   border-top: 1px solid var(--line);
-  padding: 14px 6px 14px 0;
+  padding: 14px 6px 26px 0;
+  scrollbar-gutter: stable;
+  scrollbar-color: rgba(210, 205, 190, 0.44) transparent;
+}
+
+.settingsSection::-webkit-scrollbar-thumb {
+  background: rgba(210, 205, 190, 0.44);
+}
+
+.settingsSection::-webkit-scrollbar-thumb:hover {
+  background: rgba(210, 205, 190, 0.6);
 }
 
 .settingsSection--hidden {
@@ -268,28 +319,8 @@
   font-weight: 700;
 }
 
-.projectTimerControl {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 34px;
-  gap: 6px;
-}
-
-.projectTimerStepButton {
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 18px;
-  font-weight: 700;
-}
-
 .projectTimerStepButton:hover {
   border-color: var(--muted);
-}
-
-.projectTimerInput {
-  min-width: 0;
 }
 
 .projectTimerInput .numberDragInput,
@@ -437,9 +468,97 @@
   color: #ffce5b;
 }
 
-.softwareResetButton {
+.softwareResetButton,
+.taskResetButton {
   width: fit-content;
   min-width: 172px;
+}
+
+/* V165 PR 3.8: the two ways to start over, each with one line on what it keeps. */
+.maintenanceResetList {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.maintenanceResetList dt {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.maintenanceResetList dd {
+  margin: 0;
+}
+
+/* V165 PR 3.11: 辞書をスタートメニューに置く(ショートカットの欄の下). */
+.dictionaryTaskbarSetting {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.dictionaryTaskbarSetting h4,
+.dictionaryTaskbarSetting p {
+  margin: 0;
+}
+
+.dictionaryTaskbarSetting p,
+.dictionaryTaskbarState {
+  color: var(--text-muted-readable);
+  font-size: 12px;
+}
+
+.dictionaryTaskbarSetting h4 {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.dictionaryTaskbarSetting .settingsButtonRow {
+  align-items: center;
+}
+
+.dictionaryTaskbarSetting .dictionaryTaskbarMessage {
+  color: var(--good);
+}
+
+.dictionaryTaskbarSetting .dictionaryTaskbarMessage--error {
+  color: var(--error);
+}
+
+/* V165 PR 4a: the taskbar part of the dictionary's settings acts at once (not on 保存), so a
+   line sets it apart from the display choices above. */
+.dictionaryTaskbarFieldset {
+  border-top: 1px solid var(--line-soft);
+}
+
+/* V165 PR 4a: inside the dictionary's settings, the fieldset already frames it. */
+.dictionaryTaskbarSetting--inDictionary {
+  margin-top: 5px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.dictionaryTaskbarSetting--inDictionary p {
+  margin: 0;
+}
+
+.dictionaryTaskbarSetting--inDictionary .dictionaryTaskbarState {
+  grid-column: 2 / -1;
+  align-self: center;
+}
+
+.dictionarySizeOptions button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.maintenanceResetButtons {
+  margin-top: 2px;
 }
 
 .softwareResetChoiceBackdrop {

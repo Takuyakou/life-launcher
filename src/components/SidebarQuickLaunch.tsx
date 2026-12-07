@@ -6,6 +6,7 @@ import type {
   RefObject,
   SetStateAction,
 } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type {
   ActiveTimer,
@@ -24,6 +25,7 @@ import { ProjectIdentity } from "./ProjectIdentity";
 import { ShortcutBadge } from "./ShortcutBadge";
 import { TimerPanel } from "./TimerPanel";
 import { UiIcon } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 
 // V164-A2: the sidebar (quick launch buttons, drag shadow and TimerPanel), moved out of App.tsx
 // (same DOM, text and handlers).
@@ -33,6 +35,7 @@ export type SidebarQuickLaunchProps = {
     cancelNumberInputDrag: (event: PointerEvent<HTMLElement>) => void;
     cancelSidebarGroupPointerDrag: () => void;
     cancelSidebarPointerDrag: () => void;
+    consumeTimerClockClickSuppression: () => boolean;
     finishActiveTimer: (timer: ActiveTimer) => void;
     finishNumberInputDrag: (event: PointerEvent<HTMLElement>) => void;
     finishSidebarGroupPointerDrag: (
@@ -53,6 +56,7 @@ export type SidebarQuickLaunchProps = {
       event: KeyboardEvent<HTMLElement>,
       target: ContextMenuTarget,
     ) => void;
+    openButtonBuilder: (groupName?: string) => void;
     openDictionaryManually: () => Promise<void>;
     renderSidebarButtonIcon: (button: LauncherButton) => ReactNode;
     runActions: (id: string, actions: LauncherAction[]) => Promise<void>;
@@ -92,8 +96,6 @@ export type SidebarQuickLaunchProps = {
     shortcutRegistration: ShortcutRegistrationStatus | null;
     sidebarGroupPointerDrag: SidebarGroupDragPreview | null;
     sidebarPointerDrag: SidebarDragPreview | null;
-    timerClock: string;
-    timerProgressPercent: number | null;
     timerStatus: string;
     visibleGroups: Array<{ name: string; buttons: LauncherButton[] }>;
   };
@@ -105,12 +107,14 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
     cancelNumberInputDrag,
     cancelSidebarGroupPointerDrag,
     cancelSidebarPointerDrag,
+    consumeTimerClockClickSuppression,
     finishActiveTimer,
     finishNumberInputDrag,
     finishSidebarGroupPointerDrag,
     finishSidebarPointerDrag,
     openContextMenu,
     openContextMenuFromKeyboard,
+    openButtonBuilder,
     openDictionaryManually,
     renderSidebarButtonIcon,
     runActions,
@@ -140,11 +144,56 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
     shortcutRegistration,
     sidebarGroupPointerDrag,
     sidebarPointerDrag,
-    timerClock,
-    timerProgressPercent,
     timerStatus,
     visibleGroups: visibleSidebarButtonGroups,
   } = data;
+  // V165 PR 2.6: the waiting "25分" is the main display and the way into the minute input. The
+  // input replaces the digits in the same place, and a running timer always leaves it.
+  const [clockEditing, setClockEditing] = useState(false);
+  const defaultTimerMinutes = config.settings.defaultTimerMinutes;
+
+  useEffect(() => {
+    if (activeTimer) setClockEditing(false);
+  }, [activeTimer]);
+
+  const activateClockEdit = () => {
+    // A vertical drag ends with a click in the same task; that click must not open the input.
+    if (consumeTimerClockClickSuppression()) return;
+    setClockEditing(true);
+  };
+
+  const commitClockEdit = () => {
+    setClockEditing(false);
+    void saveDefaultTimerMinutes(defaultTimerDraft);
+  };
+
+  const clockEditor = (
+    <>
+      <input
+        aria-label="通常タイマーの分数"
+        autoComplete="off"
+        autoFocus
+        inputMode="numeric"
+        max={240}
+        min={1}
+        onBlur={commitClockEdit}
+        onChange={(event) => setDefaultTimerDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            setDefaultTimerDraft(String(defaultTimerMinutes));
+            setClockEditing(false);
+          }
+        }}
+        type="number"
+        value={defaultTimerDraft}
+      />
+      <span className="timerClockUnit">分</span>
+    </>
+  );
   return (
 <aside
   className="sidebar"
@@ -167,7 +216,7 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
   >
     <span className="launcherOpenButtonLabel">
       <span aria-hidden="true" className="launcherOpenButtonIcon">
-        <UiIcon name="search" size={16} />
+        <UiIcon name="grid" size={16} />
       </span>
       <span>辞書を開く</span>
     </span>
@@ -221,40 +270,60 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
               );
             }}
           >
-            <button
-              aria-expanded={!collapsed}
-              className="quickGroupHeader"
-              data-sidebar-group-name={group.name}
-              onClick={(event) => {
-                if (event.detail === 0) toggleGroupCollapsed(group.name);
-              }}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                openContextMenu(
-                  { kind: "sidebar", groupName: group.name },
-                  event.clientX,
-                  event.clientY,
-                  event.currentTarget,
-                );
-              }}
-              onKeyDown={(event) =>
-                openContextMenuFromKeyboard(event, {
-                  kind: "sidebar",
-                  groupName: group.name,
-                })
-              }
-              onPointerCancel={cancelSidebarGroupPointerDrag}
-              onPointerDown={(event) => startSidebarGroupPointerDrag(event, group.name)}
-              onPointerMove={updateSidebarGroupPointerDrag}
-              onPointerUp={(event) => finishSidebarGroupPointerDrag(event, group.name)}
-              title={group.name}
-              type="button"
-            >
-              <UiIcon name={collapsed ? "chevronRight" : "chevronDown"} size={16} />
-              <strong>{group.name}</strong>
-              <small>{group.buttons.length}</small>
-            </button>
+            <div className="quickGroupHeadingRow">
+              <button
+                aria-expanded={!collapsed}
+                className="quickGroupHeader"
+                data-sidebar-group-name={group.name}
+                onClick={(event) => {
+                  if (event.detail === 0) toggleGroupCollapsed(group.name);
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  openContextMenu(
+                    { kind: "sidebar", groupName: group.name },
+                    event.clientX,
+                    event.clientY,
+                    event.currentTarget,
+                  );
+                }}
+                onKeyDown={(event) =>
+                  openContextMenuFromKeyboard(event, {
+                    kind: "sidebar",
+                    groupName: group.name,
+                  })
+                }
+                onPointerCancel={cancelSidebarGroupPointerDrag}
+                onPointerDown={(event) => startSidebarGroupPointerDrag(event, group.name)}
+                onPointerMove={updateSidebarGroupPointerDrag}
+                onPointerUp={(event) => finishSidebarGroupPointerDrag(event, group.name)}
+                type="button"
+              >
+                <UiIcon name={collapsed ? "chevronRight" : "chevronDown"} size={16} />
+                <strong {...tip(group.name, { overflow: true })}>{group.name}</strong>
+                <small>{group.buttons.length}</small>
+              </button>
+              {/* V165 PR 2.6: a sibling of the heading, never a button inside it. The heading keeps
+                  its collapse / drag / context menu; this one only opens the builder for the group. */}
+              <button
+                aria-label={`${group.name}にボタンを追加`}
+                className="quickGroupAddButton"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openButtonBuilder(group.name);
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onPointerDown={(event) => event.stopPropagation()}
+                {...tip(`${group.name}にボタンを追加`)}
+                type="button"
+              >
+                <UiIcon name="add" size={12} />
+              </button>
+            </div>
             <AnimatePresence initial={false}>
               {!collapsed && (
                 <motion.div
@@ -271,7 +340,7 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
                   transition={sidebarDragActive ? { duration: 0 } : springCollapse}
                 >
                   {group.buttons.length === 0 && (
-                    <p className="quickGroupEmpty">見出しを右クリックしてボタンを追加</p>
+                    <p className="quickGroupEmpty">見出しの ＋ からボタンを追加</p>
                   )}
                   {group.buttons.map((button, buttonIndex) => (
                     <motion.div
@@ -319,7 +388,6 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
                       }
                       onPointerMove={updateSidebarPointerDrag}
                       onPointerUp={(event) => finishSidebarPointerDrag(event, button)}
-                      title={button.label}
                       type="button"
                     >
                       {pendingActionId === button.id ? (
@@ -329,7 +397,7 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
                       ) : (
                         renderSidebarButtonIcon(button)
                       )}
-                      <span>{button.label}</span>
+                      <span {...tip(button.label, { overflow: true })}>{button.label}</span>
                     </button>
                     </motion.div>
                   ))}
@@ -391,16 +459,18 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
   ) : null}
   <TimerPanel
     active={Boolean(activeTimer)}
+    activeTimer={activeTimer}
     expandButtonRef={expandTimerButtonRef}
     clock={
-      activeTimer
-        ? timerClock
-        : String(
-            Number.parseInt(defaultTimerDraft, 10) || config.settings.defaultTimerMinutes,
-          ) + "分"
+      String(
+        Number.parseInt(defaultTimerDraft, 10) || config.settings.defaultTimerMinutes,
+      ) + "分"
     }
     clockAdjustable={!activeTimer}
     clockDragging={numberInputDragging === "timer"}
+    clockEditing={!activeTimer && clockEditing}
+    clockEditContent={clockEditor}
+    onClockActivate={activateClockEdit}
     identity={
       activeTimerProject ? (
         <ProjectIdentity
@@ -427,7 +497,6 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
     onClockPointerUp={!activeTimer ? finishNumberInputDrag : undefined}
     onPause={togglePause}
     paused={Boolean(activeTimer?.paused)}
-    progressPercent={timerProgressPercent}
     state={
       completionPrompt
         ? "complete"
@@ -442,55 +511,21 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
     onMini={() => void toggleMiniMode()}
     miniDisabled={!config.settings.miniMode || miniTransitioning}
     waitingContent={
-      <div className="timerPresetControls" aria-label="通常タイマーの分数">
+      <div className="timerPresetControls" aria-label="通常タイマーの分数の増減" role="group">
         <div className="timerPresetRow">
           <button
             className="timerPresetButton"
-            onClick={() =>
-              void saveDefaultTimerMinutes(config.settings.defaultTimerMinutes - 5)
-            }
+            onClick={() => void saveDefaultTimerMinutes(defaultTimerMinutes - 5)}
             type="button"
           >
-            -
+            -5分
           </button>
-          <label
-            className={
-              numberInputDragging === "timer"
-                ? "timerPresetInputWrap timerPresetInputWrap--dragging"
-                : "timerPresetInputWrap"
-            }
-            onPointerCancel={cancelNumberInputDrag}
-            onPointerDown={(event) =>
-              startNumberInputDrag(event, "timer", config.settings.defaultTimerMinutes)
-            }
-            onPointerMove={updateNumberInputDrag}
-            onPointerUp={finishNumberInputDrag}
-            title="上下にドラッグして分数を調整"
-          >
-            <input autoComplete="off"
-              aria-label="通常タイマーの分数"
-              inputMode="numeric"
-              max={240}
-              min={1}
-              onBlur={() => void saveDefaultTimerMinutes(defaultTimerDraft)}
-              onChange={(event) => setDefaultTimerDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-              }}
-              type="number"
-              value={defaultTimerDraft}
-            />
-            <span>分</span>
-            <span aria-hidden="true" className="numberDragAffordance" />
-          </label>
           <button
             className="timerPresetButton"
-            onClick={() =>
-              void saveDefaultTimerMinutes(config.settings.defaultTimerMinutes + 5)
-            }
+            onClick={() => void saveDefaultTimerMinutes(defaultTimerMinutes + 5)}
             type="button"
           >
-            +
+            +5分
           </button>
         </div>
       </div>

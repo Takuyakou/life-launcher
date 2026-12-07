@@ -1,85 +1,112 @@
-import { toggleDisclosureFromBar } from "../app/helpers";
+import type { KeyboardEvent, MouseEvent } from "react";
 import type { LauncherProject, SessionEntryRow } from "../types";
 import { ProjectIdentity } from "./ProjectIdentity";
-import { SectionCollapse } from "./SectionCollapse";
-import { UiIcon } from "./UiIcon";
+
+// V165 PR 2.5: "今日やったこと" — the sessions the timer recorded today. It used to be a collapsible
+// band on the main screen; it now lives in the Records "ふりかえり" tab and is always open there, so
+// the list is visible as soon as the tab opens.
+// V165 PR 2.6: every row uses the same two paths as the "すべての記録" tab: a plain click (or Enter)
+// opens the edit dialog, and the row end "⋯" / right click / Shift+F10 open only the menu.
 
 type TodayActivitySectionProps = {
-  open: boolean;
-  onToggle: () => void;
   count: number;
   entries: SessionEntryRow[];
   projects: LauncherProject[];
-  dragActive: boolean;
+  onOpenSessionEdit: (session: SessionEntryRow) => void;
+  onOpenSessionMenu: (session: SessionEntryRow, x: number, y: number, opener: HTMLElement) => void;
 };
 
-/** Collapsible section displaying automatically recorded timer sessions for today. */
 export function TodayActivitySection({
-  open,
-  onToggle,
   count,
   entries,
   projects,
-  dragActive,
+  onOpenSessionEdit,
+  onOpenSessionMenu,
 }: TodayActivitySectionProps) {
-  return (
-    <section className="todayActivityBand">
-      <div
-        className="disclosureHeader"
-        onClick={(event) => toggleDisclosureFromBar(event, onToggle)}
-      >
-        <button
-          aria-expanded={open}
-          className="disclosure"
-          onClick={onToggle}
-          type="button"
-        >
-          <UiIcon name={open ? "chevronDown" : "chevronRight"} size={16} />
-          <span className="disclosureLabel">
-            <strong>今日の実行</strong>
-          </span>
-        </button>
-        <span className="disclosureCount">{count}件</span>
-        <span className="disclosureDescription">タイマーで実行した内容</span>
-        <span className="uiPill uiPill--good todayActivityAutoBadge">自動</span>
-      </div>
+  const openMenuFromKeyboard = (event: KeyboardEvent<HTMLElement>, session: SessionEntryRow) => {
+    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    onOpenSessionMenu(session, rect.left, rect.bottom + 4, event.currentTarget);
+  };
 
-      <SectionCollapse open={open} dragActive={dragActive}>
-        <div className="todayActivityBody">
-          {count > 0 ? (
-            <div className="todayActivityList">
-              {entries.map((session) => {
-                const project = session.projectId
-                  ? projects.find((item) => item.id === session.projectId)
-                  : undefined;
-                return (
-                  <div className="todayActivityRow" key={session.rowKey}>
-                    <div className="todayActivityIdentity">
-                      {project ? (
-                        <ProjectIdentity
-                          colorId={project.colorId}
-                          compact
-                          name={session.label || project.name}
-                          projectId={project.id}
-                        />
-                      ) : (
-                        <>
-                          <span aria-hidden="true" className="todayActivityDot" />
-                          <span>{session.label || "記録"}</span>
-                        </>
-                      )}
-                    </div>
-                    <span className="todayActivityStartedAt">{session.startedAt}</span>
-                    <strong>{session.minutes}分</strong>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="quietText">今日はまだ実行記録がありません。</p>
-          )}
+  const openMenuFromPointer = (event: MouseEvent<HTMLElement>, session: SessionEntryRow) => {
+    event.preventDefault();
+    onOpenSessionMenu(session, event.clientX, event.clientY, event.currentTarget);
+  };
+
+  return (
+    <section aria-label="今日やったこと" className="recordsSection todayActivitySection">
+      <div className="sectionHeading">
+        <h2>今日やったこと</h2>
+        <span>{count}件</span>
+      </div>
+      <p className="todayActivitySummaryLine">
+        <span>タイマーで実行した内容</span>
+        <span className="uiPill uiPill--good todayActivityAutoBadge">自動</span>
+      </p>
+
+      {count > 0 ? (
+        <div className="recordsAccordionList todayActivityList">
+          {entries.map((session) => {
+            const project = session.projectId
+              ? projects.find((item) => item.id === session.projectId)
+              : undefined;
+            return (
+              <div
+                aria-label={`${session.startedAt} ${session.label} ${session.minutes}分を編集`}
+                className="todayActivityRow"
+                key={session.rowKey}
+                onClick={() => onOpenSessionEdit(session)}
+                onContextMenu={(event) => openMenuFromPointer(event, session)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    onOpenSessionEdit(session);
+                    return;
+                  }
+                  openMenuFromKeyboard(event, session);
+                }}
+                tabIndex={0}
+              >
+                <div className="todayActivityIdentity">
+                  {project ? (
+                    <ProjectIdentity
+                      colorId={project.colorId}
+                      compact
+                      name={session.label || project.name}
+                      projectId={project.id}
+                    />
+                  ) : (
+                    <>
+                      <span aria-hidden="true" className="todayActivityDot" />
+                      <span>{session.label || "記録"}</span>
+                    </>
+                  )}
+                </div>
+                <span className="todayActivityStartedAt">{session.startedAt}</span>
+                <strong>{session.minutes}分</strong>
+                <button
+                  aria-label={`${session.date} ${session.label}の操作`}
+                  className="sourceRowMenu todayActivityMenuButton"
+                  onClick={(event) => {
+                    // The menu only: without this the row click would open the edit dialog too.
+                    event.stopPropagation();
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    onOpenSessionMenu(session, rect.left, rect.bottom, event.currentTarget);
+                  }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  type="button"
+                >
+                  ⋯
+                </button>
+              </div>
+            );
+          })}
         </div>
-      </SectionCollapse>
+      ) : (
+        <p className="quietText">今日はまだ実行記録がありません。</p>
+      )}
     </section>
   );
 }

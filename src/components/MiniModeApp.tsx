@@ -1,5 +1,6 @@
-import { MINI_READY_EVENT, MINI_RETURN_EVENT, MINI_TIMER_COMMAND_EVENT, MINI_TIMER_SNAPSHOT_EVENT } from "../app/constants";
-import type { MiniTimerCommand, MiniTimerSnapshot } from "../app/dashboardTypes";
+import { MINI_DONOW_SNAPSHOT_EVENT, MINI_READY_EVENT, MINI_RETURN_EVENT, MINI_TIMER_COMMAND_EVENT, MINI_TIMER_SNAPSHOT_EVENT } from "../app/constants";
+import type { MiniDoNowSnapshot, MiniTimerCommand, MiniTimerSnapshot } from "../app/dashboardTypes";
+import { formatClock } from "../app/helpers";
 import { type PointerEvent, type MouseEvent as ReactMouseEvent, useEffect, useMemo, useState } from "react";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { TimerPanel } from "./TimerPanel";
@@ -9,16 +10,25 @@ import { inactiveMiniSnapshot, writeMiniPosition } from "../app/miniWindow";
 
 export function MiniModeApp() {
   const [snapshot, setSnapshot] = useState<MiniTimerSnapshot>(inactiveMiniSnapshot);
+  // V165 PR 3.8: the Do Now step for the idle layout (null until the main window sends it).
+  const [doNow, setDoNow] = useState<MiniDoNowSnapshot | null>(null);
   const miniWindow = useMemo(() => WebviewWindow.getCurrent(), []);
 
   useEffect(() => {
     const unlisten = listen<MiniTimerSnapshot>(MINI_TIMER_SNAPSHOT_EVENT, (event) => {
       setSnapshot(event.payload);
     });
-    void emit(MINI_READY_EVENT);
+    const unlistenDoNow = listen<MiniDoNowSnapshot>(MINI_DONOW_SNAPSHOT_EVENT, (event) => {
+      setDoNow(event.payload);
+    });
+    // Both listeners are registered before asking for the first snapshots.
+    void Promise.all([unlisten, unlistenDoNow])
+      .then(() => emit(MINI_READY_EVENT))
+      .catch(() => undefined);
 
     return () => {
       unlisten.then((dispose) => dispose()).catch(() => undefined);
+      unlistenDoNow.then((dispose) => dispose()).catch(() => undefined);
     };
   }, []);
 
@@ -32,8 +42,8 @@ export function MiniModeApp() {
     };
   }, [miniWindow]);
 
-  const sendCommand = (action: MiniTimerCommand["action"]) => {
-    void emit(MINI_TIMER_COMMAND_EVENT, { action } satisfies MiniTimerCommand);
+  const sendCommand = (command: MiniTimerCommand) => {
+    void emit(MINI_TIMER_COMMAND_EVENT, command);
   };
 
   const startMiniDrag = (event: PointerEvent<HTMLElement>) => {
@@ -77,8 +87,35 @@ export function MiniModeApp() {
         actionText={snapshot.active ? snapshot.actionText || snapshot.label : undefined}
         label={snapshot.active ? snapshot.label : "待機中"}
         onExpand={requestMainFromMini}
-        onFinish={() => sendCommand("finish")}
-        onPause={() => sendCommand("pause")}
+        onFinish={() => sendCommand({ action: "finish" })}
+        onPause={() => sendCommand({ action: "pause" })}
+        idleDoNow={
+          doNow?.kind === "ready"
+            ? {
+                identity: (
+                  <ProjectIdentity
+                    colorId={doNow.projectColorId}
+                    compact
+                    name={doNow.projectName}
+                    projectId={doNow.projectId}
+                  />
+                ),
+                projectColorId: doNow.projectColorId,
+                actionText: doNow.actionText,
+                clock: formatClock(doNow.shortMinutes * 60),
+                startLabel: `${doNow.shortMinutes}分`,
+                startDescription: `${doNow.shortMinutes}分で始める`,
+                onStart: () => sendCommand({ action: "startDoNow", projectId: doNow.projectId }),
+              }
+            : null
+        }
+        idleHint={
+          doNow?.kind === "none"
+            ? "今やる一手はありません"
+            : doNow?.kind === "hold"
+              ? "次の一手はメイン画面で選べます"
+              : undefined
+        }
         paused={snapshot.paused}
         progressPercent={snapshot.progressPercent}
         projectColorId={snapshot.projectColorId}

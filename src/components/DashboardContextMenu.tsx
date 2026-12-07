@@ -18,6 +18,7 @@ import type {
 import { ContextMenu, ContextMenuItem } from "./ContextMenu";
 import { ExitPresence } from "./ExitPresence";
 import type { NextStepEditorOptions } from "./CompletionNextStepDialog";
+import { tip } from "../tooltip/tooltip";
 
 // V164-A4: the right-click / action menu, moved out of App.tsx (same DOM, text and handlers).
 
@@ -234,8 +235,7 @@ export function DashboardContextMenu({
                     true,
                   )
                 }
-                title={
-                  config.today.items[contextMenu.index]?.sourceKey
+                {...tip(config.today.items[contextMenu.index]?.sourceKey
                     ? (sourceEditBlockReason(
                         canonicalSourceKey(
                           config,
@@ -243,8 +243,7 @@ export function DashboardContextMenu({
                         ) ?? "",
                         true,
                       ) ?? undefined)
-                    : undefined
-                }
+                    : undefined)}
                 onClick={() => {
                   const current = configRef.current;
                   const item = current?.today.items[contextMenu.index];
@@ -282,12 +281,10 @@ export function DashboardContextMenu({
                   !!config?.today.items[contextMenu.index] &&
                   isTimerOnTodayItem(config.today.items[contextMenu.index], contextMenu.index)
                 }
-                title={
-                  config?.today.items[contextMenu.index] &&
+                {...tip(config?.today.items[contextMenu.index] &&
                   isTimerOnTodayItem(config.today.items[contextMenu.index], contextMenu.index)
                     ? "タイマーを停止してから外してください"
-                    : undefined
-                }
+                    : undefined)}
                 onClick={() => {
                   setContextMenu(null);
                   const item = config?.today.items[contextMenu.index];
@@ -310,10 +307,8 @@ export function DashboardContextMenu({
                   )
                 }
                 onClick={() => promoteInboxToNextStep(contextMenu.index)}
-                title={
-                  sourceEditBlockReason(`wishlist:${config?.inbox[contextMenu.index]?.id ?? ""}`) ??
-                  undefined
-                }
+                {...tip(sourceEditBlockReason(`wishlist:${config?.inbox[contextMenu.index]?.id ?? ""}`) ??
+                  undefined)}
                 type="button"
               >
                 {config?.inbox[contextMenu.index] &&
@@ -337,10 +332,8 @@ export function DashboardContextMenu({
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={sourceEditBlocked(`wishlist:${config.inbox[contextMenu.index]?.id}`)}
-                title={
-                  sourceEditBlockReason(`wishlist:${config.inbox[contextMenu.index]?.id}`) ??
-                  undefined
-                }
+                {...tip(sourceEditBlockReason(`wishlist:${config.inbox[contextMenu.index]?.id}`) ??
+                  undefined)}
                 onClick={() => beginInboxEdit(contextMenu.index)}
                 shortcut="F2"
                 type="button"
@@ -370,7 +363,7 @@ export function DashboardContextMenu({
                     void addCandidateToToday(candidate);
                   }}
                   shortcut="T"
-                  title={contextMenuTodayAdd.reason}
+                  {...tip(contextMenuTodayAdd.reason)}
                   type="button"
                 >
                   今日の3件に入れる
@@ -407,7 +400,7 @@ export function DashboardContextMenu({
                     disabled={sourceEditBlocked(`project:${contextMenu.project.id}`)}
                     onClick={() => openNextStepEditor(contextMenu.project)}
                     shortcut="F2"
-                    title={sourceEditBlockReason(`project:${contextMenu.project.id}`) ?? undefined}
+                    {...tip(sourceEditBlockReason(`project:${contextMenu.project.id}`) ?? undefined)}
                     type="button"
                   >
                     次の一手を編集
@@ -421,7 +414,7 @@ export function DashboardContextMenu({
                         projectLocked: true,
                       })
                     }
-                    title={sourceEditBlockReason(`project:${contextMenu.project.id}`) ?? undefined}
+                    {...tip(sourceEditBlockReason(`project:${contextMenu.project.id}`) ?? undefined)}
                     type="button"
                   >
                     別の行動に入れ替える
@@ -430,7 +423,7 @@ export function DashboardContextMenu({
                     disabled={sourceEditBlocked(`project:${contextMenu.project.id}`)}
                     onClick={() => clearProjectNextStep(contextMenu.project)}
                     shortcut="Delete"
-                    title={sourceEditBlockReason(`project:${contextMenu.project.id}`) ?? undefined}
+                    {...tip(sourceEditBlockReason(`project:${contextMenu.project.id}`) ?? undefined)}
                     type="button"
                   >
                     次の一手を未設定にする
@@ -440,7 +433,7 @@ export function DashboardContextMenu({
                 <ContextMenuItem
                   disabled={sourceEditBlocked(`project:${contextMenu.project.id}`)}
                   onClick={() => openNextStepEditor(contextMenu.project)}
-                  title={sourceEditBlockReason(`project:${contextMenu.project.id}`) ?? undefined}
+                  {...tip(sourceEditBlockReason(`project:${contextMenu.project.id}`) ?? undefined)}
                   type="button"
                 >
                   次の一手を設定
@@ -455,7 +448,7 @@ export function DashboardContextMenu({
                     void addCandidateToToday(candidate);
                   }}
                   shortcut="T"
-                  title={contextMenuTodayAdd.reason}
+                  {...tip(contextMenuTodayAdd.reason)}
                   type="button"
                 >
                   今日の3件に入れる
@@ -466,7 +459,7 @@ export function DashboardContextMenu({
                 onClick={() => requestProjectDeletion(contextMenu.project)}
                 type="button"
               >
-                プロジェクトを削除…
+                プロジェクトを削除
               </ContextMenuItem>
             </>
           ) : contextMenu.kind === "project" ? (
@@ -489,7 +482,7 @@ export function DashboardContextMenu({
                 onClick={() => requestProjectDeletion(contextMenu.project)}
                 type="button"
               >
-                プロジェクトを削除…
+                プロジェクトを削除
               </ContextMenuItem>
             </>
           ) : contextMenu.kind === "projects" ? (

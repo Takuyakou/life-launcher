@@ -394,6 +394,18 @@
     grid-row: 2;
   }
 
+  /* V165 PR 4a.10: narrow rows keep two columns; the Enter hint sits at the end of the second
+     line, before the …. */
+  .nextStepRow:focus-visible .nextStepActionRegion {
+    grid-template-columns: minmax(0, 1fr) 32px;
+  }
+
+  .nextStepActionRegion .rowKeyHint {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: end;
+  }
+
   .nextStepRowAction {
     justify-self: start;
   }
@@ -791,7 +803,6 @@
 }
 
 @media (max-width: 920px) {
-  .weeklyReviewBlockHeading,
   .sectionHeading {
     align-items: flex-start;
   }
@@ -1298,7 +1309,8 @@
   color: var(--text);
 }
 
-.recordsTab--active::after {
+/* V165 PR 3.8: the accent line rides on the sliding face, so it moves with it. */
+.recordsTabFace::after {
   position: absolute;
   right: 8px;
   bottom: 0;
@@ -1812,6 +1824,9 @@ button.mainActionButton:is(
   --main-row-height: 53px;
   --main-band-spacing: 15px;
   --main-card-padding: 17px;
+  --do-now-title-size: 26px;
+  --do-now-button-height: 44px;
+  --do-now-button-font: 15px;
 }
 
 .mainScrollContent[data-main-display-size="xlarge"] {
@@ -1825,6 +1840,9 @@ button.mainActionButton:is(
   --main-row-height: 57px;
   --main-band-spacing: 18px;
   --main-card-padding: 19px;
+  --do-now-title-size: 28px;
+  --do-now-button-height: 46px;
+  --do-now-button-font: 15px;
 }
 
 .mainScrollContent:is([data-main-display-size="large"], [data-main-display-size="xlarge"])
@@ -2141,7 +2159,61 @@ button.mainActionButton:is(
   padding-inline-end: 10px;
 }
 
-.weeklyReviewBlockHeading {
-  padding-inline-end: 10px;
+/* V165 PR 2.5: "今日やったこと" — the timer records of today. It used to be the collapsible band on
+   the main screen; it is now the first section of the Records "ふりかえり" tab and is always open. */
+.todayActivitySection {
+  --today-activity-end-inset: 0px;
 }
 
+.todayActivitySection .todayActivityList {
+  padding-inline: 12px;
+}
+
+.todayActivitySection .todayActivityRow:last-child {
+  border-bottom: 0;
+}
+
+.todayActivitySection .quietText {
+  margin: 0;
+  color: var(--text-muted-readable);
+  font-size: 12px;
+}
+
+.todayActivitySummaryLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--dashboard-font-meta);
+}
+
+/* V165 PR 2.6: every "今日やったこと" row opens the edit dialog on click / Enter, and its ⋯ opens
+   only the menu. The row is the same shape as the "すべての記録" rows, one column wider for ⋯. */
+.todayActivitySection .todayActivityRow {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.todayActivitySection .todayActivityRow:hover {
+  background: rgba(190, 181, 164, 0.06);
+}
+
+.todayActivitySection .todayActivityRow:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -2px;
+}
+
+.todayActivitySection .todayActivityMenuButton {
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+}
+
+.todayActivitySection .todayActivityRow:hover .todayActivityMenuButton,
+.todayActivitySection .todayActivityRow:focus-within .todayActivityMenuButton,
+.todayActivitySection .todayActivityMenuButton:focus-visible {
+  opacity: 1;
+}

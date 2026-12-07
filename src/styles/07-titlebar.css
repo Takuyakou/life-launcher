@@ -195,6 +195,17 @@
   padding-right: max(0px, calc(50% - 50vw + 143px));
 }
 
+/* V165 PR 4a: 辞書の窓には、ずらす相手(メインの窓のボタンの帯)が無い。辞書のダイアログの × は
+   右端のまま(ボタンの編集は自分の右余白 18px、確認のダイアログは元の余白)。 */
+.dictionaryWindowShell .modalTitleRow,
+.dictionaryWindowShell .confirmDialogHeader {
+  padding-right: 0;
+}
+
+.dictionaryWindowShell .buttonEditDialogHeader {
+  padding-right: 18px;
+}
+
 /* 「今日やるものを選ぶ」の × は今の右余白 16px を下限にする。 */
 .todayPickerDialog .modalTitleRow {
   padding-right: max(16px, calc(50% - 50vw + 143px));
@@ -847,11 +858,15 @@
   z-index: 0;
   inset: 0;
   border-radius: 5px;
-  background: var(--surface-soft);
+  /* V165 PR 4a: the band is the chosen look (it covered the row's own accent line). */
+  background: var(--dictionary-selected-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
   pointer-events: none;
 }
 
-.dictionarySearchResult > * {
+/* V165 PR 4a: the band itself stays out of the grid. "> *" also caught it, made it relative and
+   put it in the first column, so the selected result pushed its icon over and cut its name. */
+.dictionarySearchResult > :not(.dictionarySearchHighlight) {
   position: relative;
   z-index: 1;
 }
@@ -880,12 +895,13 @@
   text-overflow: ellipsis;
 }
 
-/* P10-05 (D1 exception): only the height of the start buttons changes (48px). */
+/* P10-05 (D1 exception): only the height of the start buttons changes.
+   V165 PR 3.7: the height follows the display size (42px / 44px / 46px). */
 .doNowActions .doNowStartPrimary,
 .doNowActions .doNowStartSecondary,
 .doNowActions .doNowMeasureButton {
-  height: 48px;
-  min-height: 48px;
+  height: var(--do-now-button-height, 42px);
+  min-height: var(--do-now-button-height, 42px);
 }
 
 /* P10-05 (§4.3): the "here now" badge on the Today card linked to this moment's step. */
@@ -924,7 +940,7 @@
 /* P10-05 (§4.1): the Next Step headline wins over the older 17px rule. */
 .doNowCopy > strong {
   display: block;
-  font-size: 32px;
+  font-size: var(--do-now-title-size, 24px);
   font-weight: 700;
   line-height: 1.25;
 }
@@ -1070,14 +1086,6 @@
   font-weight: 700;
 }
 
-.timerMetaMiniHead {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-}
-
 /* P10-10 (§6.1): the Picker is candidates on the left, numbered Today3 slots on the right. */
 .todayPickerDialog {
   width: min(980px, calc(100vw - 24px));
@@ -1109,18 +1117,6 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding-right: 4px;
-}
-
-.todayPickerSourceHeading {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding-block: 2px;
-  background: var(--dialog-surface);
-}
-
-.todayPickerSourcePanel {
-  padding-bottom: 6px;
 }
 
 .todayPickerDestination {
@@ -1256,15 +1252,6 @@
 
 .todayPickerSlot--empty .todayPickerSlotIndex {
   grid-area: auto;
-}
-
-.todayPickerActions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  align-items: center;
-  justify-content: initial;
-  padding: 10px 16px 12px;
 }
 
 .todayPickerActions > button {
@@ -1779,7 +1766,10 @@
   background: transparent;
 }
 
-.recordsTab:hover .recordsTabFace {
+/* V165 PR 3.8: the face stays drawn while the pointer is on the tab (it used to vanish there, so
+   the slide could not be seen); the hovered chosen tab drops its own background instead. */
+.recordsTab--active:hover,
+.recordsTab--active:focus-visible {
   background: transparent;
 }
 

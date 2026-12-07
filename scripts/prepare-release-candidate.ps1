@@ -9,7 +9,7 @@ $Package = Get-Content -Raw (Join-Path $RepoRoot "package.json") | ConvertFrom-J
 $Version = $Package.version
 $CandidateRoot = Join-Path $RepoRoot "release-candidate\v$Version"
 $InstallerName = "Life-Launcher-v$Version-windows-x64-setup.exe"
-$StandaloneName = "Life-Launcher-v$Version-windows-x64.exe"
+$StandaloneName = "Life-Launcher-windows-x64.exe"  # v1.6.5: no version in the name
 $PortableName = "Life-Launcher-v$Version-windows-x64-portable.zip"
 $ChecksumName = "SHA256SUMS.txt"
 $ReleaseNotesSource = Join-Path $RepoRoot "docs\releases\v$Version.md"
@@ -35,6 +35,13 @@ function Get-Sha256Hex([string]$Path) {
 
 Assert-PathInsideRepo $CandidateRoot
 Set-Location $RepoRoot
+
+# V165 PR 4a: nothing is packaged before the public-safety scan passes with the private word list
+# (outside the repository). The scan stops by itself when the list is missing.
+node scripts/check-public-safety.mjs
+if ($LASTEXITCODE -ne 0) {
+  throw "Public safety check failed (or the private word list is missing); nothing was packaged"
+}
 
 if (Test-Path $CandidateRoot) {
   Remove-Item -LiteralPath $CandidateRoot -Recurse -Force

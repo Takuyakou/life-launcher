@@ -25,6 +25,9 @@ pub struct AppConfig {
     pub groups: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overlay_pages: Option<Vec<OverlayPage>>,
+    // V165 PR 4a.5: the colors of the two fixed dictionary tabs ("すべて" / "未分類").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlay_fixed_page_colors: Option<OverlayFixedPageColors>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dictionary_order: Option<Vec<String>>,
     pub buttons: Vec<LauncherButton>,
@@ -41,6 +44,21 @@ pub struct AppConfig {
 pub struct OverlayPage {
     pub id: String,
     pub name: String,
+    // V165 PR 4a.4: an optional color for a custom dictionary page (one of the twelve project
+    // colors). Missing in every config written before this version, and untouched when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayFixedPageColors {
+    // V165 PR 4a.5: the color of the fixed "すべて" tab (missing means no color).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<String>,
+    // V165 PR 4a.5: the color of the fixed "未分類" tab (missing means no color).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unclassified: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -842,6 +860,7 @@ pub fn initial_config() -> AppConfig {
         version: CONFIG_VERSION,
         groups: Vec::new(),
         overlay_pages: Some(Vec::new()),
+        overlay_fixed_page_colors: None,
         dictionary_order: Some(Vec::new()),
         buttons: Vec::new(),
         projects: Vec::new(),
@@ -868,12 +887,15 @@ pub fn sample_config() -> AppConfig {
             OverlayPage {
                 id: "overlay-page-1".to_string(),
                 name: "サンプル学習".to_string(),
+                color_id: None,
             },
             OverlayPage {
                 id: "overlay-page-2".to_string(),
                 name: "資料".to_string(),
+                color_id: None,
             },
         ]),
+        overlay_fixed_page_colors: None,
         dictionary_order: Some(vec!["music-web".to_string(), "documents".to_string()]),
         buttons: vec![
             LauncherButton {

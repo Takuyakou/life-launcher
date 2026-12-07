@@ -5,6 +5,7 @@ import type { AppConfig } from "../types";
 import { TOP_MENU_GROUP_LABELS, TOP_MENU_LABELS } from "../app/dashboardTypes";
 import { ShortcutBadge } from "./ShortcutBadge";
 import { UiIcon } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 
 // V164-A1: the top bar, moved out of App.tsx (same DOM, text and handlers).
 
@@ -71,12 +72,13 @@ export function TopBar({
           Life Launcher
         </span>
         {testProfile?.testProfile && (
-          <span className="uiPill testProfileBadge" title="テスト用の起動（普段のデータとは別）">
+          <span className="uiPill testProfileBadge" {...tip("テスト用の起動（普段のデータとは別）")}>
             テスト
           </span>
         )}
         {shortcutRegistration && (
           <ShortcutBadge
+            describe
             label="Life Launcherを表示/隠す"
             shortcut={config?.settings.focusHotkey}
             registered={shortcutRegistration.main}
@@ -89,7 +91,7 @@ export function TopBar({
         className="topSearchButton"
         data-top-search=""
         onClick={() => openSearchPalette()}
-        title="一手・ボタン・手順書を検索(Ctrl+F)"
+        {...tip("一手・ボタン・手順書を検索")}
         type="button"
       >
         <UiIcon name="search" size={18} />
@@ -112,7 +114,7 @@ export function TopBar({
                 : "viewToggleButton viewToggleButton--autoStart"
             }
             onClick={() => void toggleAutoStart()}
-            title={config.settings.autoStart ? "Windows自動起動: ON" : "Windows自動起動: OFF"}
+            {...tip(config.settings.autoStart ? "Windows自動起動: ON" : "Windows自動起動: OFF")}
             type="button"
           >
             <UiIcon name="power" size={18} />
@@ -131,7 +133,9 @@ export function TopBar({
             className="viewToggleButton"
             data-view-toggle=""
             onClick={() => setActiveView((view) => (view === "records" ? "main" : "records"))}
-            title={activeView === "records" ? "メイン画面に戻る" : "記録ビューを開く"}
+            {...tip(activeView === "records" ? "メイン画面に戻る" : "記録ビューを開く", {
+              whenHidden: ".viewToggleButtonLabel",
+            })}
             aria-label={activeView === "records" ? "メイン画面に戻る" : "記録ビューを開く"}
             type="button"
           >
@@ -145,7 +149,7 @@ export function TopBar({
             className="viewToggleButton"
             data-menu-label-secondary=""
             onClick={() => void openInstructionsManually()}
-            title="手順書を開く"
+            {...tip("手順書を開く", { whenHidden: ".viewToggleButtonLabel" })}
             type="button"
           >
             <UiIcon name="book" size={18} />
@@ -157,7 +161,7 @@ export function TopBar({
             className="viewToggleButton"
             data-menu-label-secondary=""
             onClick={openSettingsCenter}
-            title="設定を開く"
+            {...tip("設定を開く", { whenHidden: ".viewToggleButtonLabel" })}
             aria-label="設定を開く"
             type="button"
           >

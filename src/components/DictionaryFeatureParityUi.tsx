@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence } from "motion/react";
 import { OVERLAY_PAGE_NAME_MAX_CHARS } from "../constants";
-import type { LauncherAction } from "../types";
+import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../projectIdentity";
+import type { LauncherAction, ProjectColorId } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ContextMenu, ContextMenuItem } from "./ContextMenu";
 import {
@@ -13,6 +14,7 @@ import {
 import { UiIcon } from "./UiIcon";
 import { GroupModeField } from "./GroupModeField";
 import { ExitPresence } from "./ExitPresence";
+import { tip } from "../tooltip/tooltip";
 
 const DIALOG_FOCUSABLE =
   "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
@@ -104,6 +106,54 @@ function DictionaryDialogBehavior({
   return <span aria-hidden="true" ref={markerRef} style={{ display: "none" }} />;
 }
 
+/** V165 PR 4a.4 / 4a.5: the color block of a tab menu. `separator` draws the rule above it, which the
+ *  fixed tabs do not need because the block is their whole menu. */
+function TabColorPicker({
+  colorId,
+  onPick,
+  separator = false,
+}: {
+  colorId: ProjectColorId | null;
+  onPick: (colorId: ProjectColorId | null) => void;
+  separator?: boolean;
+}) {
+  return (
+    <div
+      aria-label="タブの色"
+      className={
+        separator ? "contextMenuColors contextMenuSeparatorBefore" : "contextMenuColors"
+      }
+      role="group"
+    >
+      <div className="contextMenuColorsHeader">
+        <span>タブの色</span>
+        <button
+          aria-pressed={colorId === null}
+          className="contextMenuColorNone"
+          onClick={() => onPick(null)}
+          type="button"
+        >
+          色なし
+        </button>
+      </div>
+      <div className="contextMenuColorGrid">
+        {PROJECT_COLOR_IDS.map((color) => (
+          <button
+            aria-label={PROJECT_COLOR_LABELS[color]}
+            aria-pressed={colorId === color}
+            className="contextMenuColorSwatch"
+            data-project-color={color}
+            key={color}
+            onClick={() => onPick(color)}
+            type="button"
+            {...tip(PROJECT_COLOR_LABELS[color])}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityController }) {
   const {
     addButtonToSidebar,
@@ -113,7 +163,6 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
     confirmation,
     deleteButton,
     deletePage,
-    dropDraft,
     editButton,
     error,
     groups,
@@ -123,16 +172,16 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
     pageDraft,
     pageError,
     pages,
-    register,
     revealButton,
     requestCloseButtonEdit,
     saveButton,
     savePage,
     setButtonDraft,
     setConfirmation,
-    setDropDraft,
     setError,
+    setFixedPageColor,
     setMenu,
+    setPageColor,
     setPageDraft,
     searchActive,
   } = c;
@@ -183,6 +232,13 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                 削除
               </ContextMenuItem>
             </>
+          ) : menu.kind === "fixedPage" ? (
+            // V165 PR 4a.5: a fixed tab offers its color and nothing else (no move, rename or
+            // delete), so the block is the whole menu and needs no rule above it.
+            <TabColorPicker
+              colorId={menu.colorId}
+              onPick={(colorId) => void setFixedPageColor(menu.fixedPageKey, colorId)}
+            />
           ) : (
             <>
               <ContextMenuItem
@@ -214,7 +270,16 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
               >
                 名前を変更
               </ContextMenuItem>
-              <ContextMenuItem className="contextMenuDanger" onClick={() => deletePage(menu.page)}>
+              {/* V165 PR 4a.4: the color of this custom tab, saved as soon as it is picked. */}
+              <TabColorPicker
+                colorId={menu.page.colorId ?? null}
+                onPick={(colorId) => void setPageColor(menu.page, colorId)}
+                separator
+              />
+              <ContextMenuItem
+                className="contextMenuDanger contextMenuSeparatorBefore"
+                onClick={() => deletePage(menu.page)}
+              >
                 ページを削除
               </ContextMenuItem>
             </>
@@ -268,17 +333,7 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                       {error}
                     </p>
                   ) : null}
-                  <div className="dialogActions">
-                    <button
-                      className="secondaryButton"
-                      onClick={() => {
-                        setError(null);
-                        setPageDraft(null);
-                      }}
-                      type="button"
-                    >
-                      キャンセル
-                    </button>
+                  <div className="dialogActions formDialogActions">
                     <button
                       className="primaryButton"
                       disabled={Boolean(pageError(pageDraft.name, pageDraft.pageId))}
@@ -287,6 +342,16 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                     >
                       {pageDraft.mode === "add" ? "追加" : "保存"}
                     </button>
+                    <button
+                      className="secondaryButton dialogCancelButton"
+                      onClick={() => {
+                        setError(null);
+                        setPageDraft(null);
+                      }}
+                      type="button"
+                    >
+                      キャンセル
+                    </button>
                   </div>
                 </section>
               </div>
@@ -294,122 +359,6 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
           </ExitPresence>
         )}
       </AnimatePresence>{" "}
-      <AnimatePresence initial={false}>
-        {dropDraft && (
-          <ExitPresence key="dictionary-drop-dialog">
-            {(exiting, exitProps) => (
-              <div className="modalBackdrop" role="presentation" {...exitProps}>
-                <section
-                  aria-label="ボタン登録"
-                  aria-modal="true"
-                  className="dropDialog modalLongForm dictionaryParityDialog app-scrollbar"
-                  role="dialog"
-                  tabIndex={-1}
-                >
-                  <DictionaryDialogBehavior
-                    onRequestClose={() => {
-                      setError(null);
-                      setDropDraft(null);
-                    }}
-                    exiting={exiting}
-                    suspended={Boolean(confirmation)}
-                  />
-                  <div>
-                    <p className="eyebrow">Register</p>
-                    <h2>辞書へ登録</h2>
-                  </div>
-                  <label className="fieldStack">
-                    <span>ラベル</span>
-                    <input autoComplete="off"
-                      autoFocus
-                      className="textInput"
-                      maxLength={48}
-                      onChange={(event) => setDropDraft({ ...dropDraft, label: event.target.value })}
-                      value={dropDraft.label}
-                    />
-                  </label>
-                  <label className="fieldStack">
-                    <span>グループ</span>
-                    <input autoComplete="off"
-                      className="textInput"
-                      list="dictionary-groups"
-                      onChange={(event) => setDropDraft({ ...dropDraft, group: event.target.value })}
-                      value={dropDraft.group}
-                    />
-                  </label>
-                  <datalist id="dictionary-groups">
-                    {groups.map((group) => (
-                      <option key={group} value={group} />
-                    ))}
-                  </datalist>
-                  <div className="displayTargetList">
-                    <label className="displayTargetItem">
-                      <input
-                        checked={dropDraft.showInSidebar}
-                        onChange={(event) =>
-                          setDropDraft({ ...dropDraft, showInSidebar: event.target.checked })
-                        }
-                        type="checkbox"
-                      />
-                      <strong>左サイドバーに表示</strong>
-                    </label>
-                    <label className="displayTargetItem">
-                      <input
-                        checked={dropDraft.showInOverlay}
-                        onChange={(event) =>
-                          setDropDraft({ ...dropDraft, showInOverlay: event.target.checked })
-                        }
-                        type="checkbox"
-                      />
-                      <strong>辞書に表示</strong>
-                    </label>
-                  </div>
-                  {dropDraft.showInOverlay ? (
-                    <label className="fieldStack">
-                      <span>辞書ページ</span>
-                      <select
-                        className="textInput"
-                        onChange={(event) =>
-                          setDropDraft({ ...dropDraft, overlayPageId: event.target.value || null })
-                        }
-                        value={dropDraft.overlayPageId ?? ""}
-                      >
-                        <option value="">未分類</option>
-                        {pages.map((page) => (
-                          <option key={page.id} value={page.id}>
-                            {page.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                  <p className="dropSource">{dropDraft.source}</p>
-                  {error ? (
-                    <p className="fieldError" role="alert">
-                      {error}
-                    </p>
-                  ) : null}
-                  <div className="dialogActions">
-                    <button
-                      className="secondaryButton"
-                      onClick={() => {
-                        setError(null);
-                        setDropDraft(null);
-                      }}
-                      type="button"
-                    >
-                      キャンセル
-                    </button>
-                    <button className="primaryButton" onClick={() => void register()} type="button">
-                      登録
-                    </button>
-                  </div>
-                </section>
-              </div>
-            )}
-          </ExitPresence>
-        )}
-      </AnimatePresence>
       <AnimatePresence initial={false}>
         {buttonDraft && (
           <ExitPresence key="dictionary-button-dialog">
@@ -435,7 +384,7 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                       aria-label="ボタン編集を閉じる"
                       className="iconButton"
                       onClick={requestCloseButtonEdit}
-                      title="閉じる"
+                      {...tip("閉じる")}
                       type="button"
                     >
                       <UiIcon name="close" size={16} />

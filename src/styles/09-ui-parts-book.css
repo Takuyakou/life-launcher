@@ -42,11 +42,6 @@
   color: var(--good);
 }
 
-.uiPill--muted {
-  border-color: #4a4639;
-  color: var(--muted);
-}
-
 /* P10-14e (12-2): one key cap for the shortcut hints. */
 .uiKey {
   display: inline-flex;
@@ -353,7 +348,7 @@
 /* F9 (P10-14f): the buttons beside each other share one size. */
 .doNowActions .doNowMeasureButton {
   padding: 0 16px;
-  font-size: 15px;
+  font-size: var(--do-now-button-font, 14px);
   font-weight: 700;
 }
 
@@ -379,12 +374,12 @@
 
 .doNowActions .runningPauseButton,
 .doNowActions .runningStopButton {
-  height: 48px;
-  min-height: 48px;
+  height: var(--do-now-button-height, 42px);
+  min-height: var(--do-now-button-height, 42px);
   gap: 8px;
   border-radius: 8px;
   padding: 0 22px 0 18px;
-  font-size: 15px;
+  font-size: var(--do-now-button-font, 14px);
   font-weight: 700;
 }
 
@@ -712,6 +707,51 @@
   padding: 0 6px;
   gap: 6px;
   grid-template-columns: 20px minmax(0, 1fr) 28px;
+}
+
+/* V165 PR 2.6: the heading and its own "+" share one row. The "+" is a sibling of the heading
+   button, so pressing it can never collapse the group or start a group drag. */
+.sidebar .quickGroupHeadingRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar .quickGroupHeadingRow > .quickGroupHeader {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar .quickGroupAddButton {
+  display: grid;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8e8778;
+  opacity: 0.72;
+  transition: color 130ms ease, background-color 130ms ease, opacity 130ms ease;
+}
+
+.sidebar .quickGroup:hover .quickGroupAddButton {
+  opacity: 1;
+}
+
+.sidebar .quickGroupAddButton:hover,
+.sidebar .quickGroupAddButton:focus-visible {
+  background: rgba(190, 181, 164, 0.14);
+  color: #ffce5b;
+  opacity: 1;
+}
+
+.sidebar .quickGroupAddButton:focus-visible {
+  outline: 2px solid rgba(231, 185, 77, 0.55);
+  outline-offset: 1px;
 }
 
 .sidebar .quickGroupHeader strong {

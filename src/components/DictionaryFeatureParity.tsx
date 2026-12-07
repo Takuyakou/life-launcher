@@ -25,26 +25,12 @@ import type {
   LauncherAction,
   LauncherButton,
   OverlayPage,
+  ProjectColorId,
 } from "../types";
+import type { MainShellDropEvent } from "../app/dashboardTypes";
 import type { ConfirmDialogRequest } from "./ConfirmDialog";
 import type { GroupMode } from "./GroupModeField";
 
-type ShellDropEvent = {
-  windowLabel: string;
-  stage: "dragEnter" | "dragLeave" | "drop" | "error";
-  message: string;
-  paths: string[];
-  url?: string | null;
-  label?: string | null;
-  shellSpecial?: "recycle_bin" | null;
-};
-type DropDraft = DropButtonDraft & {
-  label: string;
-  group: string;
-  showInSidebar: boolean;
-  showInOverlay: boolean;
-  overlayPageId: string | null;
-};
 type ActionDraft = LauncherAction & { draftId: string };
 type ButtonDraft = {
   id: string;
@@ -67,13 +53,24 @@ type PageDraft = {
 };
 type Menu =
   | { kind: "button"; button: LauncherButton; x: number; y: number; opener: HTMLElement }
-  | { kind: "page"; page: OverlayPage; x: number; y: number; opener: HTMLElement };
+  | { kind: "page"; page: OverlayPage; x: number; y: number; opener: HTMLElement }
+  // V165 PR 4a.5: the fixed tabs ("すべて" / "未分類") offer only their color.
+  | {
+      kind: "fixedPage";
+      fixedPageKey: "all" | "unclassified";
+      colorId: ProjectColorId | null;
+      x: number;
+      y: number;
+      opener: HTMLElement;
+    };
 type Input = {
   config: AppConfig | null;
   setConfig: Dispatch<SetStateAction<AppConfig | null>>;
   selectedPageKey: string;
   searchActive: boolean;
   selectPage: (key: string) => void;
+  /** V165 PR 3.12: a dropped item was registered (or already there): select and show it. */
+  showRegisteredButton: (buttonId: string) => void;
 };
 const PAGE_DRAG_TYPE = "application/x-life-launcher-dictionary-page";
 const STATUS_DISPLAY_MS = 3000;
@@ -169,9 +166,9 @@ export function useDictionaryFeatureParity({
   selectedPageKey,
   searchActive,
   selectPage,
+  showRegisteredButton,
 }: Input) {
   const [dragActive, setDragActive] = useState(false);
-  const [dropDraft, setDropDraft] = useState<DropDraft | null>(null);
   const [pageDraft, setPageDraft] = useState<PageDraft | null>(null);
   const [buttonDraft, setButtonDraft] = useState<ButtonDraft | null>(null);
   const [buttonInitialDraft, setButtonInitialDraft] = useState<ButtonDraft | null>(null);
@@ -395,6 +392,55 @@ export function useDictionaryFeatureParity({
     recentDropRef.current = { key, at: now };
     return true;
   }, []);
+  // V165 PR 3.12: a drop registers at once, in the dictionary only (not the sidebar), on the page
+  // that is open (「未分類」 from 「すべて」 or a search). No dialog and no "registered" line: the
+  // new tile is selected and scrolled into view. The name can be changed later with 編集.
+  const registerDropped = useCallback(
+    async (draft: DropButtonDraft) => {
+      const current = configRef.current;
+      if (!current) return;
+      const sameTarget = current.buttons.find(
+        (button) =>
+          button.showInOverlay !== false &&
+          button.actions.length === 1 &&
+          button.actions[0].type === draft.action.type &&
+          valueOf(button.actions[0]).trim().toLocaleLowerCase() ===
+            valueOf(draft.action).trim().toLocaleLowerCase(),
+      );
+      if (sameTarget) {
+        showRegisteredButton(sameTarget.id);
+        showStatus(`「${sameTarget.label}」はもう辞書にあります`);
+        return;
+      }
+      const label = draft.label.trim() || "名前のない項目";
+      const group = draft.group?.trim() || groupsOf(current)[0] || DEFAULT_BUTTON_GROUP;
+      const pageId = currentDropPage();
+      const button: LauncherButton = {
+        id: buttonId(label, current.buttons),
+        label,
+        icon: iconFor(draft.action),
+        iconSource: draft.iconSource ?? undefined,
+        group: group !== DEFAULT_BUTTON_GROUP ? group : undefined,
+        showInSidebar: false,
+        showInOverlay: true,
+        overlayPageId: pageId ?? undefined,
+        aliases: [],
+        actions: [draft.action],
+      };
+      const nextGroups =
+        group !== DEFAULT_BUTTON_GROUP && !current.groups.includes(group)
+          ? [...current.groups, group]
+          : current.groups;
+      if (
+        await persist(
+          { ...current, groups: nextGroups, buttons: [...current.buttons, button] },
+          null,
+        )
+      )
+        showRegisteredButton(button.id);
+    },
+    [currentDropPage, persist, showRegisteredButton, showStatus],
+  );
   const openDrop = useCallback(
     async (input: DropResolveInput, suggestedLabel?: string | null) => {
       const current = configRef.current;
@@ -405,19 +451,12 @@ export function useDictionaryFeatureParity({
         const draft = await resolveDropItem(
           input.kind === "url" ? { ...input, suggestedLabel } : input,
         );
-        setDropDraft({
-          ...draft,
-          label: draft.label,
-          group: draft.group?.trim() || groupsOf(current)[0] || DEFAULT_BUTTON_GROUP,
-          showInSidebar: true,
-          showInOverlay: true,
-          overlayPageId: currentDropPage(),
-        });
+        await registerDropped(draft);
       } catch (cause) {
         setError(`登録できません: ${cause instanceof Error ? cause.message : String(cause)}`);
       }
     },
-    [claimDrop, currentDropPage],
+    [claimDrop, registerDropped],
   );
   const droppedPaths = useCallback(
     (paths: string[]) => {
@@ -427,31 +466,35 @@ export function useDictionaryFeatureParity({
     [openDrop],
   );
   const recycleBin = useCallback(() => {
-    const current = configRef.current;
-    if (!current || !claimDrop("shell:recycle_bin")) return;
-    setDropDraft({
+    if (!configRef.current || !claimDrop("shell:recycle_bin")) return;
+    setError(null);
+    void registerDropped({
       label: "ごみ箱",
-      group: groupsOf(current)[0] || DEFAULT_BUTTON_GROUP,
+      group: null,
       iconSource: null,
       action: { type: "open_shell_special", payload: { item: "recycle_bin" } },
       source: "Windowsデスクトップのごみ箱",
-      showInSidebar: true,
-      showInOverlay: true,
-      overlayPageId: currentDropPage(),
-    });
-  }, [claimDrop, currentDropPage]);
+    }).catch((cause) =>
+      setError(`登録できません: ${cause instanceof Error ? cause.message : String(cause)}`),
+    );
+  }, [claimDrop, registerDropped]);
   useEffect(() => {
     let alive = true;
     let unlisten: (() => void) | undefined;
-    listen<ShellDropEvent>("main-shell-drop-result", (event) => {
+    listen<MainShellDropEvent>("main-shell-drop-result", (event) => {
       const payload = event.payload;
       if (!alive || payload.windowLabel !== "dictionary") return;
+      // V165 PR 4a.4: only a real drop registers. `dragOver` used to fall into the old catch-all
+      // `else` and registered the file on every move over the window (the "already in the
+      // dictionary" line while the mouse was still dragging).
       if (payload.stage === "error") {
         setDragActive(false);
         setError(`D&Dを初期化できません: ${payload.message}`);
-      } else if (payload.stage === "dragEnter") setDragActive(true);
-      else if (payload.stage === "dragLeave") setDragActive(false);
-      else {
+      } else if (payload.stage === "dragEnter" || payload.stage === "dragOver") {
+        setDragActive(true);
+      } else if (payload.stage === "dragLeave") {
+        setDragActive(false);
+      } else if (payload.stage === "drop") {
         setDragActive(false);
         if (payload.paths.length) droppedPaths(payload.paths);
         else if (payload.url) void openDrop({ kind: "url", value: payload.url }, payload.label);
@@ -507,35 +550,6 @@ export function useDictionaryFeatureParity({
       event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain"),
     );
     if (url) void openDrop({ kind: "url", value: url });
-  };
-  const register = async () => {
-    if (!config || !dropDraft) return;
-    const label = dropDraft.label.trim();
-    if (!label) return setError("ラベルを入力してください");
-    const group = dropDraft.group.trim();
-    const button: LauncherButton = {
-      id: buttonId(label, config.buttons),
-      label,
-      icon: iconFor(dropDraft.action),
-      iconSource: dropDraft.iconSource ?? undefined,
-      group: group && group !== DEFAULT_BUTTON_GROUP ? group : undefined,
-      showInSidebar: dropDraft.showInSidebar,
-      showInOverlay: dropDraft.showInOverlay,
-      overlayPageId: dropDraft.overlayPageId ?? undefined,
-      aliases: [],
-      actions: [dropDraft.action],
-    };
-    const nextGroups =
-      group && group !== DEFAULT_BUTTON_GROUP && !config.groups.includes(group)
-        ? [...config.groups, group]
-        : config.groups;
-    if (
-      await persist(
-        { ...config, groups: nextGroups, buttons: [...config.buttons, button] },
-        `${label} を登録しました`,
-      )
-    )
-      setDropDraft(null);
   };
   const pageError = (name: string, pageId?: string) => {
     const clean = name.trim();
@@ -593,6 +607,49 @@ export function useDictionaryFeatureParity({
     next.splice(to, 0, page);
     await persist({ ...config, overlayPages: next }, null);
   };
+  // V165 PR 4a.4: the color of one custom tab, saved at once from its context menu (no dialog and
+  // no "saved" line: the tab shows the new color). A failed save keeps the old color and shows the
+  // error, because `persist` leaves the config untouched.
+  const setPageColor = async (page: OverlayPage, colorId: ProjectColorId | null) => {
+    const current = configRef.current;
+    if (!current) return false;
+    if ((page.colorId ?? null) === colorId) return true;
+    return persist(
+      {
+        ...current,
+        overlayPages: (current.overlayPages ?? []).map((item) => {
+          if (item.id !== page.id) return item;
+          const nextPage = { ...item };
+          if (colorId) nextPage.colorId = colorId;
+          else delete nextPage.colorId;
+          return nextPage;
+        }),
+      },
+      null,
+    );
+  };
+  // V165 PR 4a.5: the two fixed tabs get their color from their own block, so a config that never
+  // had one is written without the key at all.
+  const setFixedPageColor = async (
+    key: "all" | "unclassified",
+    colorId: ProjectColorId | null,
+  ) => {
+    const current = configRef.current;
+    if (!current) return false;
+    const colors = current.overlayFixedPageColors ?? {};
+    if ((colors[key] ?? null) === colorId) return true;
+    const nextColors = { ...colors };
+    if (colorId) nextColors[key] = colorId;
+    else delete nextColors[key];
+    return persist(
+      {
+        ...current,
+        overlayFixedPageColors:
+          nextColors.all || nextColors.unclassified ? nextColors : undefined,
+      },
+      null,
+    );
+  };
   const movePageTo = (pageId: string, targetId: string, after: boolean) => {
     const operation = pageMoveQueue.current.then(async () => {
       const latest = configRef.current;
@@ -631,7 +688,8 @@ export function useDictionaryFeatureParity({
               button.overlayPageId === page.id ? { ...button, overlayPageId: undefined } : button,
             ),
           },
-          `${page.name} を削除しました`,
+          // V165 PR 3.12: no "deleted" line; the tab is gone, which says it.
+          null,
           undefined,
           true,
         );
@@ -787,7 +845,8 @@ export function useDictionaryFeatureParity({
                 : {}),
             })),
           },
-          `${button.label} を削除しました`,
+          // V165 PR 3.12: no "deleted" line; the tile is gone, which says it.
+          null,
           () => deleteButtonIconCache(button.id).catch(() => undefined),
           true,
         );
@@ -798,8 +857,8 @@ export function useDictionaryFeatureParity({
     setMenu(null);
     setError(null);
     try {
+      // V165 PR 4a: no "shown" line; the Explorer window that opens says it.
       await revealLauncherItem(button.id);
-      showStatus("エクスプローラーで表示しました");
     } catch {
       setError("エクスプローラーで表示できませんでした");
     }
@@ -826,9 +885,32 @@ export function useDictionaryFeatureParity({
       opener: event.currentTarget,
     });
   };
+  const fixedPageMenu = (
+    event: MouseEvent<HTMLElement>,
+    fixedPageKey: "all" | "unclassified",
+    colorId: ProjectColorId | null,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu({
+      kind: "fixedPage",
+      fixedPageKey,
+      colorId,
+      x: event.clientX,
+      y: event.clientY,
+      opener: event.currentTarget,
+    });
+  };
   const keyboardMenu = (
     event: KeyboardEvent<HTMLElement>,
-    target: { kind: "button"; button: LauncherButton } | { kind: "page"; page: OverlayPage },
+    target:
+      | { kind: "button"; button: LauncherButton }
+      | { kind: "page"; page: OverlayPage }
+      | {
+          kind: "fixedPage";
+          fixedPageKey: "all" | "unclassified";
+          colorId: ProjectColorId | null;
+        },
   ) => {
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
     event.preventDefault();
@@ -860,7 +942,7 @@ export function useDictionaryFeatureParity({
   });
   return {
     addButtonToSidebar,
-    blocking: Boolean(dropDraft || pageDraft || confirmation),
+    blocking: Boolean(pageDraft || confirmation),
     buttonDraft,
     buttonMenu,
     canMoveButton,
@@ -868,9 +950,9 @@ export function useDictionaryFeatureParity({
     deleteButton,
     deletePage,
     dragActive,
-    dropDraft,
     editButton,
     error,
+    fixedPageMenu,
     groups,
     keyboardMenu,
     menu,
@@ -885,7 +967,6 @@ export function useDictionaryFeatureParity({
     pageError,
     pageMenu,
     pages,
-    register,
     revealButton,
     canRevealButton: canRevealLauncherButton,
     reorderAnnouncement,
@@ -895,9 +976,10 @@ export function useDictionaryFeatureParity({
     savePage,
     setButtonDraft,
     setConfirmation,
-    setDropDraft,
     setError,
+    setFixedPageColor,
     setMenu,
+    setPageColor,
     setPageDraft,
     status,
     searchActive,

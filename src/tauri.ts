@@ -126,6 +126,13 @@ export async function notifyDictionaryConfigChanged(): Promise<void> {
   await emitTo("dictionary", "config-changed").catch(() => undefined);
 }
 
+/** V165 PR 3.12: the dictionary read these icons again; the main window shows the new ones. */
+export const BUTTON_ICONS_REFRESHED_EVENT = "button-icons-refreshed";
+
+export async function notifyMainButtonIconsRefreshed(buttonIds: string[]): Promise<void> {
+  await emitTo("main", BUTTON_ICONS_REFRESHED_EVENT, buttonIds).catch(() => undefined);
+}
+
 export async function executeActions(actions: LauncherAction[]): Promise<ActionResult[]> {
   return invoke<ActionResult[]>("execute_actions", { actions });
 }
@@ -506,4 +513,25 @@ export function loadTestProfileInfo(): Promise<TestProfileInfo> {
 export async function testProfileWebviewDataDir(): Promise<string | undefined> {
   const info = await loadTestProfileInfo();
   return info.testProfile && info.webviewDataDir ? info.webviewDataDir : undefined;
+}
+/// V165 PR 3.11: 起動した時の知らせ(辞書だけのボタンから起動されたら "dictionary")。1 回だけ返る。
+export function takeLaunchRequest(): Promise<string | null> {
+  return invoke<string | null>("take_launch_request").catch(() => null);
+}
+
+export type DictionaryShortcutStatus = {
+  /** このアプリで作れるか(Windows で、テスト用の起動ではない)。 */
+  supported: boolean;
+  /** スタートメニューにもうあるか。 */
+  exists: boolean;
+};
+
+/// V165 PR 3.11: スタートメニューの「Life Launcher 辞書」があるか。
+export function loadDictionaryShortcutStatus(): Promise<DictionaryShortcutStatus> {
+  return invoke<DictionaryShortcutStatus>("dictionary_shortcut_status");
+}
+
+/// V165 PR 3.11: スタートメニューに「Life Launcher 辞書」を作る(あれば作り直す)。
+export function createDictionaryShortcut(): Promise<void> {
+  return invoke<void>("create_dictionary_shortcut");
 }

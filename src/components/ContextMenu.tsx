@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { shouldSkipFocusRestore } from "../app/focusRestore";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 
 type ContextMenuProps = {
@@ -60,7 +61,11 @@ export function ContextMenu({
     onClose();
     window.requestAnimationFrame(() => {
       if (document.activeElement?.closest('[role="menu"]:not([data-exiting="true"])')) return;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      // V165 PR 2.6: the dashboard passes restoreFocus=false and lets this menu return the focus
+      // itself. That delayed return must also stay quiet when another overlay (a dialog opened by
+      // the very click that dismissed the menu) owns the focus by now.
+      if (!opener?.isConnected || shouldSkipFocusRestore(opener)) return;
+      opener.focus({ preventScroll: true });
     });
   }, [onClose, opener]);
 
