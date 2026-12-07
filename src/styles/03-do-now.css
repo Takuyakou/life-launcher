@@ -226,11 +226,18 @@
   line-height: 1.4;
 }
 
-.doNowEmptyContent > button {
+/* v1.6.6: the empty Do Now offers "まとめて取り込む" (neutral) left of its gold action. */
+.doNowEmptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.doNowEmptyActions > button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-top: 7px;
   border-radius: var(--radius);
   padding-inline: 12px;
   font-size: var(--dashboard-font-meta);
@@ -1184,10 +1191,11 @@
   pointer-events: none;
 }
 
-/* ダイアログを開いている間は、通知を上端の中央に出す。右下のままだと、狭い窓でダイアログの
+/* ダイアログが開いたまま出た通知は、上端の中央に出す。右下のままだと、狭い窓でダイアログの
    下のボタン(保存・キャンセルなど)に重なり、通知が消えるまで約8秒押せなかった
-   (オーナー決定 2026-11-10)。 */
-body:has([aria-modal="true"]) .toastStack {
+   (オーナー決定 2026-11-10)。V165 PR 4b.1:場所は通知が出た時に 1 回だけ決め(ToastStack)、
+   ダイアログが閉じても動かさない(前は閉じた途端に右下へ飛んでいた)。 */
+.toastStack--top {
   top: 12px;
   right: auto;
   bottom: auto;

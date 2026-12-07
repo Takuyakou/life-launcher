@@ -649,6 +649,26 @@
   background: var(--surface);
 }
 
+/* v1.6.6: an empty box reacts to the pointer like the victory bar does (gold border, a little gold
+   in the background, lifted 1px). Keyboard focus on its button keeps the box as it is: the
+   button's own ring stays the only frame. */
+.doNowEmpty,
+.todayEmptyState,
+.sectionEmptyState {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    transform 120ms ease;
+}
+
+.doNowEmpty:hover,
+.todayEmptyState:hover,
+.sectionEmptyState:hover {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  transform: translateY(-1px);
+}
+
 .sectionEmptyStateContent {
   width: min(520px, 100%);
   display: grid;

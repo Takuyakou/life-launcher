@@ -3667,6 +3667,7 @@ function DashboardApp() {
                     finishActiveTimer,
                     openContextMenu,
                     openContextMenuFromKeyboard,
+                    openImportDialog,
                     openInstructionWindow,
                     openNextStepEditor,
                     openProjectAddDialog,

@@ -19,6 +19,11 @@ import { ContextMenu, ContextMenuItem } from "./ContextMenu";
 import { ExitPresence } from "./ExitPresence";
 import type { NextStepEditorOptions } from "./CompletionNextStepDialog";
 import { tip } from "../tooltip/tooltip";
+import {
+  closeCurrentWindow,
+  minimizeCurrentWindow,
+  toggleMaximizeCurrentWindow,
+} from "../windowActions";
 
 // V164-A4: the right-click / action menu, moved out of App.tsx (same DOM, text and handlers).
 
@@ -156,6 +161,22 @@ export function DashboardContextMenu({
             <ContextMenuItem onClick={showNextDoNowCandidate} type="button">
               他の一手
             </ContextMenuItem>
+          ) : contextMenu.kind === "window" ? (
+            <>
+              <ContextMenuItem onClick={minimizeCurrentWindow} type="button">
+                最小化
+              </ContextMenuItem>
+              <ContextMenuItem onClick={toggleMaximizeCurrentWindow} type="button">
+                {contextMenu.maximized ? "元に戻す" : "最大化"}
+              </ContextMenuItem>
+              <ContextMenuItem
+                className="contextMenuSeparatorBefore"
+                onClick={closeCurrentWindow}
+                type="button"
+              >
+                このアプリを閉じる
+              </ContextMenuItem>
+            </>
           ) : contextMenu.kind === "button" ? (
             <>
               {showButtonInSidebar(contextMenu.button) && (

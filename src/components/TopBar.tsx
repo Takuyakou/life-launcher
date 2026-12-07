@@ -6,6 +6,8 @@ import { TOP_MENU_GROUP_LABELS, TOP_MENU_LABELS } from "../app/dashboardTypes";
 import { ShortcutBadge } from "./ShortcutBadge";
 import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
+import { isWindowDragRegionPath } from "../contextMenuGuard";
+import { isCurrentWindowMaximized } from "../windowActions";
 
 // V164-A1: the top bar, moved out of App.tsx (same DOM, text and handlers).
 
@@ -50,6 +52,18 @@ export function TopBar({
       className="topBar"
       data-tauri-drag-region=""
       data-top-menu-labels={topMenuLabelLevel}
+      onContextMenu={(event) => {
+        // v1.6.6: where the top bar drags the window, right-click opens the window's own menu
+        // (最小化・最大化/元に戻す・このアプリを閉じる) instead of the WebView's. A child that has its own
+        // menu (the brand on the left) has already called preventDefault and keeps it.
+        if (event.nativeEvent.defaultPrevented) return;
+        if (!isWindowDragRegionPath(event.nativeEvent.composedPath())) return;
+        event.preventDefault();
+        const { clientX, clientY } = event;
+        void isCurrentWindowMaximized().then((maximized) =>
+          openContextMenu({ kind: "window", maximized }, clientX, clientY),
+        );
+      }}
       ref={topMenuBarRef}
     >
       <div
