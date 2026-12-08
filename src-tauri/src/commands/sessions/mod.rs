@@ -4,7 +4,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, State};
 
@@ -461,9 +461,13 @@ pub fn update_session_entry(
     entry.minutes = input.minutes;
     entry.note = input.note;
 
-    backup_sessions_file(&path)?;
-    rewrite_session_entries(&path, &read.entries)?;
-    load_session_entries(_app, None)
+    let warning =
+        rewrite_sessions_with_backup(&path, &read.entries, read.invalid_count, &backups_path()?)?;
+    let mut response = load_session_entries(_app, None)?;
+    if warning.is_some() {
+        response.warning = warning;
+    }
+    Ok(response)
 }
 
 #[tauri::command]
@@ -488,9 +492,13 @@ pub fn delete_session_entry(
         .ok_or_else(|| "session entry was not found".to_string())?;
     read.entries.remove(index);
 
-    backup_sessions_file(&path)?;
-    rewrite_session_entries(&path, &read.entries)?;
-    load_session_entries(_app, None)
+    let warning =
+        rewrite_sessions_with_backup(&path, &read.entries, read.invalid_count, &backups_path()?)?;
+    let mut response = load_session_entries(_app, None)?;
+    if warning.is_some() {
+        response.warning = warning;
+    }
+    Ok(response)
 }
 
 #[tauri::command]
@@ -762,26 +770,40 @@ fn invalid_lines_warning(invalid_count: usize) -> Option<String> {
     })
 }
 
-fn backup_sessions_file(path: &PathBuf) -> Result<(), String> {
-    if !path.exists() {
-        return Ok(());
+/// 書き直す前に元のファイルを `pre-session-edit-<印>` へ写してから書き直す。
+/// 読めない行があった時は、それを外したことと写しの場所を知らせる文を返す。
+fn rewrite_sessions_with_backup(
+    path: &PathBuf,
+    entries: &[SessionLogEntry],
+    invalid_count: usize,
+    backups_dir: &Path,
+) -> Result<Option<String>, String> {
+    let mut stamp = None;
+    if path.exists() {
+        let name = format!(
+            "pre-session-edit-{}",
+            datetime::format_file_stamp_nanos(datetime::now_local())
+        );
+        let backup_dir = backups_dir.join(&name);
+        fs::create_dir_all(&backup_dir)
+            .map_err(|error| format!("failed to create {}: {error}", backup_dir.display()))?;
+        let backup_path = backup_dir.join(SESSIONS_FILE_NAME);
+        fs::copy(path, &backup_path).map_err(|error| {
+            format!(
+                "failed to backup {} to {}: {error}",
+                path.display(),
+                backup_path.display()
+            )
+        })?;
+        stamp = Some(name);
     }
-
-    let backup_dir = backups_path()?.join(format!(
-        "pre-session-edit-{}",
-        datetime::format_file_stamp_seconds(datetime::now_local())
-    ));
-    fs::create_dir_all(&backup_dir)
-        .map_err(|error| format!("failed to create {}: {error}", backup_dir.display()))?;
-    let backup_path = backup_dir.join(SESSIONS_FILE_NAME);
-    fs::copy(path, &backup_path).map_err(|error| {
-        format!(
-            "failed to backup {} to {}: {error}",
-            path.display(),
-            backup_path.display()
-        )
-    })?;
-    Ok(())
+    rewrite_session_entries(path, entries)?;
+    Ok(match (invalid_count, stamp) {
+        (0, _) | (_, None) => None,
+        (count, Some(name)) => Some(format!(
+            "sessions.jsonl の読み込めない行 {count} 件は書き直しで外しました。編集前のファイルはバックアップの {name} に残しています。"
+        )),
+    })
 }
 
 fn rewrite_session_entries(path: &PathBuf, entries: &[SessionLogEntry]) -> Result<(), String> {

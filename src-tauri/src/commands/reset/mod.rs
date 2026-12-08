@@ -189,6 +189,10 @@ fn reconcile_autostart_state(
 
 impl ResetPlatform for TauriResetPlatform<'_> {
     fn autostart_enabled(&self) -> Result<bool, String> {
+        // テスト用の起動は、普段のアプリの自動起動の登録を読まない・変えない。
+        if !crate::startup::should_sync_autostart(crate::app_paths::is_test_profile()) {
+            return Ok(false);
+        }
         #[cfg(desktop)]
         {
             self.app
@@ -203,6 +207,9 @@ impl ResetPlatform for TauriResetPlatform<'_> {
     }
 
     fn set_autostart(&self, enabled: bool) -> Result<(), String> {
+        if !crate::startup::should_sync_autostart(crate::app_paths::is_test_profile()) {
+            return Ok(());
+        }
         #[cfg(desktop)]
         {
             let manager = self.app.autolaunch();
@@ -436,11 +443,12 @@ fn software_reset_at_paths(
 impl ResetPaths {
     fn production(app: &AppHandle) -> Result<Self, String> {
         let data_dir = config_dir_path()?;
-        let window_state = app
+        let app_config_dir = app
             .path()
             .app_config_dir()
-            .map_err(|error| format!("failed to resolve app config directory: {error}"))?
-            .join(tauri_plugin_window_state::DEFAULT_FILENAME);
+            .map_err(|error| format!("failed to resolve app config directory: {error}"))?;
+        let window_state =
+            reset_window_state_path(crate::app_paths::window_state_file(), &app_config_dir);
         Ok(Self {
             backups_dir: data_dir.join("backups"),
             marker: data_dir.join(RESET_MARKER_FILE),
@@ -449,6 +457,11 @@ impl ResetPaths {
             window_state,
         })
     }
+}
+
+/// 窓の状態のファイルの場所。テスト用の起動ではテスト用のフォルダの中(普段の物に触らない)。
+fn reset_window_state_path(test_file: Option<PathBuf>, app_config_dir: &Path) -> PathBuf {
+    test_file.unwrap_or_else(|| app_config_dir.join(tauri_plugin_window_state::DEFAULT_FILENAME))
 }
 
 fn read_current_config(paths: &ResetPaths) -> Result<AppConfig, String> {
@@ -1014,6 +1027,13 @@ fn remove_if_exists(path: &Path) -> Result<(), String> {
 }
 
 fn remove_tree_if_exists(path: &Path) -> Result<(), String> {
+    // リンク(ジャンクション)は、指す先を消さないよう消さずに断る。
+    if fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(format!(
+            "refusing to remove a linked folder: {}",
+            path.display()
+        ));
+    }
     if path.exists() {
         let resolved = path
             .canonicalize()

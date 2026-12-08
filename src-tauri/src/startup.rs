@@ -296,7 +296,7 @@ fn register_shortcuts(
 
 /// 自動起動の登録を触ってよいか。テスト用の起動では、普段のアプリの登録を書き換えないよう、
 /// 一切触らない（設定の値はテスト用の config.json に保存するだけ）。
-fn should_sync_autostart(test_profile: bool) -> bool {
+pub(crate) fn should_sync_autostart(test_profile: bool) -> bool {
     !test_profile
 }
 

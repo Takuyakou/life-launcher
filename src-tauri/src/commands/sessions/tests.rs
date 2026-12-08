@@ -939,3 +939,34 @@ fn crossing_midnight_session_uses_its_recorded_end_day_without_changing_old_rows
         1
     );
 }
+
+#[test]
+fn rewriting_sessions_reports_dropped_lines_and_keeps_every_copy() {
+    let root = std::env::temp_dir().join(format!(
+        "life-launcher-session-rewrite-{}",
+        datetime::timestamp_nanos(datetime::now_local())
+    ));
+    let backups = root.join("backups");
+    fs::create_dir_all(&root).expect("create root");
+    let path = root.join(SESSIONS_FILE_NAME);
+    fs::write(&path, "not json at all\n").expect("write sessions");
+
+    let warning = rewrite_sessions_with_backup(&path, &[], 1, &backups)
+        .expect("first rewrite")
+        .expect("warning");
+    rewrite_sessions_with_backup(&path, &[], 0, &backups).expect("second rewrite");
+
+    assert!(warning.contains("1 件"));
+    assert!(warning.contains("pre-session-edit-"));
+    let copies = fs::read_dir(&backups)
+        .expect("read backups")
+        .filter_map(Result::ok)
+        .collect::<Vec<_>>();
+    assert_eq!(copies.len(), 2);
+    let first = copies
+        .iter()
+        .map(|entry| fs::read_to_string(entry.path().join(SESSIONS_FILE_NAME)).expect("copy"))
+        .any(|text| text == "not json at all\n");
+    assert!(first, "the unreadable line stays in the first copy");
+    let _ = fs::remove_dir_all(root);
+}
