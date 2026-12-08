@@ -160,7 +160,7 @@ function firstUrl(text: string) {
   );
 }
 
-export function useDictionaryFeatureParity({
+export function useDictionaryItemActions({
   config,
   setConfig,
   selectedPageKey,
@@ -985,4 +985,4 @@ export function useDictionaryFeatureParity({
     searchActive,
   };
 }
-export type DictionaryFeatureParityController = ReturnType<typeof useDictionaryFeatureParity>;
+export type DictionaryItemActionsController = ReturnType<typeof useDictionaryItemActions>;

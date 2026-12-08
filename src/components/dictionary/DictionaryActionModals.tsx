@@ -10,8 +10,8 @@ import {
   makeAction,
   setValue,
   valueOf,
-  type DictionaryFeatureParityController,
-} from "./DictionaryFeatureParity";
+  type DictionaryItemActionsController,
+} from "./useDictionaryItemActions";
 import { UiIcon } from "../UiIcon";
 import { GroupModeField } from "../GroupModeField";
 import { ExitPresence } from "../ExitPresence";
@@ -155,7 +155,7 @@ function TabColorPicker({
   );
 }
 
-export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityController }) {
+export function DictionaryActionModals({ c }: { c: DictionaryItemActionsController }) {
   const {
     addButtonToSidebar,
     buttonDraft,

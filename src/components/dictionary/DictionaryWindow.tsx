@@ -42,8 +42,8 @@ import {
   notifyMainButtonIconsRefreshed,
 } from "../../tauri";
 import type { AppConfig, LauncherAction, LauncherButton } from "../../types";
-import { useDictionaryFeatureParity } from "./DictionaryFeatureParity";
-import { DictionaryFeatureParityUi } from "./DictionaryFeatureParityUi";
+import { useDictionaryItemActions } from "./useDictionaryItemActions";
+import { DictionaryActionModals } from "./DictionaryActionModals";
 import { DictionaryTaskbarSetting } from "../DictionaryTaskbarSetting";
 import { UiIcon } from "../UiIcon";
 import { AnimatePresence, motion } from "motion/react";
@@ -635,7 +635,7 @@ export function DictionaryWindow() {
     setSearchQuery("");
     setPendingReveal(buttonId);
   }, []);
-  const parity = useDictionaryFeatureParity({
+  const parity = useDictionaryItemActions({
     config,
     setConfig,
     selectedPageKey: effectiveSelectedPageKey,
@@ -2460,7 +2460,7 @@ export function DictionaryWindow() {
           ) : null}
         </AnimatePresence>
       </div>
-      <DictionaryFeatureParityUi c={parity} />
+      <DictionaryActionModals c={parity} />
     </main>
   );
 }
