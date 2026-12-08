@@ -4,7 +4,12 @@ import { useCallback } from "react";
 import type { ActiveTimer } from "../app/dashboardTypes";
 import type { LauncherAction, LauncherProject } from "../types";
 import type { TimerMode } from "../timerRuntime";
-import { SESSION_MINIMUM_MINUTES, sessionMinutes, timerMetrics } from "../timerRuntime";
+import {
+  SESSION_MINIMUM_MINUTES,
+  plannedEndAtMs,
+  sessionMinutes,
+  timerMetrics,
+} from "../timerRuntime";
 import { recordSession, focusDashboardWindow } from "../tauri";
 import { earlyCompletionItem } from "../earlyCompletion";
 import { timerSourceKey } from "../sourceEdit";
@@ -88,6 +93,13 @@ export function useTimerRuntime(deps: Deps) {
         metrics.remainingSeconds !== null &&
         metrics.remainingSeconds <= 0
       ) {
+        // 時計の見張りと同じく、予定の終わりで時計を止める(問いが開いている間も増えないように)。
+        const expiredAtMs = plannedEndAtMs(timer);
+        if (expiredAtMs !== null && timer.expiredAtMs == null) {
+          const frozen = { ...timer, expiredAtMs };
+          activeTimerRef.current = frozen;
+          setActiveTimer(frozen);
+        }
         setCompletionPrompt({
           sourceId: timer.sourceId,
           projectId: timer.projectId,

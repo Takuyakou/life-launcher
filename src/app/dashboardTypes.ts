@@ -236,6 +236,8 @@ export type SessionEditDraft = {
   label: string;
   date: string;
   startedAt: string;
+  /** 開いた時の開始時刻。変えた時だけ HH:mm かを確かめる(古い記録の形は止めない)。 */
+  originalStartedAt: string;
   minutes: string;
   note: string;
 };
