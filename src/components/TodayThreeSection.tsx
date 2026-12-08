@@ -27,6 +27,7 @@ import { SectionCollapse } from "./SectionCollapse";
 import { MeasureElapsedClock } from "./TimerLiveParts";
 import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
+import { probeRender } from "../app/renderProbe";
 
 // V164-A3: the 「今日の3件」 band, moved out of App.tsx (same DOM, text and handlers).
 
@@ -107,6 +108,7 @@ export type TodayThreeSectionProps = {
 };
 
 export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThreeSectionProps) {
+  probeRender("TodayThreeSection");
   const {
     beginTodayTriggerEdit,
     cancelTodayPointerDrag,

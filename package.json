@@ -14,6 +14,8 @@
     "lint": "eslint . --ext ts,tsx --max-warnings=0",
     "format": "prettier --write .",
     "style:compare": "node scripts/style-compare.mjs",
+    "render:compare": "node scripts/style-compare.mjs --kind render",
+    "render:report": "node scripts/style-compare.mjs --kind render --report",
     "test:visual": "node scripts/run-playwright.mjs --grep-invert \"@manual\"",
     "test:e2e:core": "node scripts/run-playwright.mjs --project=core --project=visual --grep-invert \"@manual\"",
     "test:e2e:full": "node scripts/run-playwright.mjs --grep-invert \"@manual\"",

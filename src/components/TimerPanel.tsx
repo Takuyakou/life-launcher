@@ -5,6 +5,7 @@ import { timerClockText, timerPercent, useTimerNow } from "../app/timerClockStor
 import type { ActiveTimer } from "../app/dashboardTypes";
 import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
+import { probeRender } from "../app/renderProbe";
 
 export type TimerPanelVariant = "sidebar" | "mini";
 export type TimerPanelState = "waiting" | "running" | "paused" | "complete";
@@ -121,6 +122,7 @@ export function TimerPanel({
   idleDoNow = null,
   idleHint = "開始ボタンから計測できます",
 }: TimerPanelProps) {
+  probeRender("TimerPanel");
   // V165 PR 2.7: subscribe here instead of in App, so a tick only redraws this panel.
   const now = useTimerNow();
   const liveClock = activeTimer ? timerClockText(activeTimer, now, clock) : clock;
