@@ -332,7 +332,11 @@ test("an imported next step completes in Today3 like a screen-set next step", as
   await page.clock.fastForward(60_500);
   const expired = page.getByRole("dialog", { name: "タイマー満了" });
   await expect(expired).toBeVisible();
+  // 終わった直後の印(1 秒で外れる)を、実行機の速さに関係なく確かめるため、押す前に時計を止める。
+  const fakeNow = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(fakeNow + 1_000);
   await expired.getByRole("button", { name: "終わる" }).click();
+  await page.clock.runFor(500);
   await expect(expired).toHaveCount(0);
   await expect(todayCard).toHaveClass(/todayRow--justCompleted/);
 
