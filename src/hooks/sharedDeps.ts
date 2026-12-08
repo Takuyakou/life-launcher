@@ -4,6 +4,7 @@ import type { PersistResult } from "../app/saveQueue";
 import type {
   ActiveTimer,
   ActiveView,
+  CompletionFeedback,
   DoNowCompletionHold,
   ManualSessionDraft,
   ProjectEditDraft,
@@ -59,6 +60,7 @@ export interface SharedDeps {
   setDoNowPickedProjectId: Dispatch<SetStateAction<string | null>>;
   setEarlyStop: Dispatch<SetStateAction<EarlyStop>>;
   setNow: (value: number) => void;
+  showCompletionFeedback: (feedback: CompletionFeedback) => void;
   showToast: (tone: ToastTone, message: string, options?: ToastOptions) => number;
   sourceEditBusyRef: MutableRefObject<string | null>;
 }

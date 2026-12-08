@@ -1,6 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { AppConfig, LauncherNextStep } from "../types";
-import type { ActiveTimer } from "../app/dashboardTypes";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { AppConfig, LauncherNextStep, LauncherProject } from "../types";
+import type { ActiveTimer, CompletionFollowup } from "../app/dashboardTypes";
+import type { ConfirmDialogRequest } from "../components/ConfirmDialog";
+import type { SharedDeps } from "./sharedDeps";
+import type { useTimerRuntime } from "./useTimerRuntime";
 import { DEFAULT_EXTEND_TIMER_MINUTES } from "../constants";
 import { normalizeTimerMinutes, todayEntries, todaySourceKey } from "../app/helpers";
 import { sessionMinutes } from "../timerRuntime";
@@ -9,9 +12,48 @@ import { completeTodayItemAndPrepareSource, completeWishlistAfterToday } from ".
 import type { TodayCompletionSource } from "../app/dashboardTypes";
 import { createStableId } from "../app/helpers";
 
-type Deps = Record<string, any>;
+export interface TimerCompletionDeps
+  extends Pick<
+      SharedDeps,
+      | "activeTimer"
+      | "activeTimerRef"
+      | "completionPrompt"
+      | "config"
+      | "configRef"
+      | "earlyStopRef"
+      | "finishingTimerRef"
+      | "persistConfig"
+      | "plannedCommitRef"
+      | "requestConfirmation"
+      | "setActiveTimer"
+      | "setCompletionPrompt"
+      | "setDoNowCompletionHold"
+      | "setDoNowExcludedProjectId"
+      | "setDoNowPickedProjectId"
+      | "setEarlyStop"
+      | "setNow"
+      | "showCompletionFeedback"
+      | "showToast"
+    >,
+    Pick<ReturnType<typeof useTimerRuntime>, "finishTimer" | "recordTimerSession"> {
+  completionCanEditResume: boolean;
+  completionExtendDraft: string;
+  completionFollowupTimerRef: MutableRefObject<number | null>;
+  completionProject: LauncherProject | undefined;
+  completionResumeSavingRef: MutableRefObject<boolean>;
+  confirmDialogRef: MutableRefObject<ConfirmDialogRequest | null>;
+  nextStepReviewBusy: string | null;
+  queuedCompletionFollowupsRef: MutableRefObject<Set<string>>;
+  setCompletionFollowup: Dispatch<SetStateAction<CompletionFollowup | null>>;
+  setCompletionResumeSaving: Dispatch<SetStateAction<boolean>>;
+  setDoNowCompletionSaving: Dispatch<SetStateAction<boolean>>;
+  setEarlyStopSaving: Dispatch<SetStateAction<boolean>>;
+  setNextStepReviewBusy: Dispatch<SetStateAction<string | null>>;
+  setStaleNextStepProjectIds: Dispatch<SetStateAction<string[]>>;
+  timerResumeDraft: string;
+}
 
-export function useTimerCompletion(deps: Deps) {
+export function useTimerCompletion(deps: TimerCompletionDeps) {
   const {
     activeTimer, activeTimerRef, config, configRef, earlyStopRef, finishingTimerRef,
     plannedCommitRef, setActiveTimer, setCompletionPrompt, setCompletionFollowup,
@@ -48,7 +90,7 @@ export function useTimerCompletion(deps: Deps) {
       if (source.kind === "nextStep") {
         // The Project must still be there and its Next Step must still be empty.
         const current = configRef.current;
-        const project = current?.projects.find((item: any) => item.id === source.projectId);
+        const project = current?.projects.find((item) => item.id === source.projectId);
         if (project && !project.nextStep?.text.trim()) {
           setCompletionFollowup({ key, source, text, minutes, previousNextStep, startedAt, endedAt });
         }
@@ -105,7 +147,7 @@ export function useTimerCompletion(deps: Deps) {
       setDoNowExcludedProjectId(timer.doNowSnapshot.projectId);
       setDoNowPickedProjectId(null);
     }
-    if (completedSourceKey && nextItems.length === 3 && nextItems.every((item: any) => item.done)) {
+    if (completedSourceKey && nextItems.length === 3 && nextItems.every((item) => item.done)) {
       showCompletionFeedback({ key, kind: "todayAll", label: timer.note || timer.label });
       return;
     }
@@ -141,7 +183,7 @@ export function useTimerCompletion(deps: Deps) {
         const current = configRef.current;
         if (current) {
           const completedItem = current.today.items.find(
-            (item: any, index: any) => todaySourceKey(item, index) === pending.sourceKey && !item.done,
+            (item, index) => todaySourceKey(item, index) === pending.sourceKey && !item.done,
           );
           const prepared = completeTodayItemAndPrepareSource(
             current,
@@ -166,7 +208,7 @@ export function useTimerCompletion(deps: Deps) {
               prepared.source,
               completedItem?.text ?? pending.timer.note ?? pending.timer.label,
               prepared.source?.projectId
-                ? current.projects.find((project: any) => project.id === prepared.source!.projectId)
+                ? current.projects.find((project) => project.id === prepared.source!.projectId)
                     ?.nextStep
                 : undefined,
               sessionMinutes(pending.timer, pending.stoppedAt),
@@ -208,7 +250,7 @@ export function useTimerCompletion(deps: Deps) {
     setCompletionPrompt(null);
     const continuedAt = Date.now();
     setNow(continuedAt);
-    setActiveTimer((timer: any) => {
+    setActiveTimer((timer) => {
       if (
         !timer ||
         timer.sourceId !== completionPrompt.sourceId ||
@@ -259,7 +301,7 @@ export function useTimerCompletion(deps: Deps) {
     }
     let completed = false;
     void finishTimer(completedTimer, "complete")
-      .then(async (finished: any) => {
+      .then(async (finished) => {
         if (!finished) return false;
         const current = configRef.current;
         if (!current) return true;
@@ -291,7 +333,7 @@ export function useTimerCompletion(deps: Deps) {
             prepared.source,
             completedEntry.item.text,
             prepared.source?.projectId
-              ? current.projects.find((project: any) => project.id === prepared.source!.projectId)
+              ? current.projects.find((project) => project.id === prepared.source!.projectId)
                   ?.nextStep
               : undefined,
             sessionMinutes(completedTimer, stoppedAt),
@@ -326,7 +368,7 @@ export function useTimerCompletion(deps: Deps) {
       if (trimmed !== currentResume) {
         const currentConfig = configRef.current;
         const liveProject = currentConfig?.projects.find(
-          (project: any) => project.id === completionProject.id,
+          (project) => project.id === completionProject.id,
         );
         if (
           currentConfig &&
@@ -347,7 +389,7 @@ export function useTimerCompletion(deps: Deps) {
             }
             const nextConfig: AppConfig = {
               ...currentConfig,
-              projects: currentConfig.projects.map((project: any) =>
+              projects: currentConfig.projects.map((project) =>
                 project.id === liveProject.id ? { ...project, nextStep } : project,
               ),
             };
@@ -373,14 +415,14 @@ export function useTimerCompletion(deps: Deps) {
     const reviewedAt = new Date().toISOString();
     const saved = await persistConfig({
       ...config,
-      projects: config.projects.map((project: any) =>
+      projects: config.projects.map((project) =>
         project.id === projectId && project.nextStep
           ? { ...project, nextStep: { ...project.nextStep, reviewedAt } }
           : project,
       ),
     });
     if (saved === "ok") {
-      setStaleNextStepProjectIds((ids: any) => ids.filter((id: any) => id !== projectId));
+      setStaleNextStepProjectIds((ids) => ids.filter((id) => id !== projectId));
     }
     setNextStepReviewBusy(null);
     return saved === "ok";
