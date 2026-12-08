@@ -8,6 +8,7 @@ import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
 import { isWindowDragRegionPath } from "../contextMenuGuard";
 import { isCurrentWindowMaximized } from "../windowActions";
+import { probeRender } from "../app/renderProbe";
 
 // V164-A1: the top bar, moved out of App.tsx (same DOM, text and handlers).
 
@@ -47,6 +48,7 @@ export function TopBar({
   topMenuLabelLevel,
   topMenuPillsRef,
 }: TopBarProps) {
+  probeRender("TopBar");
   return (
     <header
       className="topBar"

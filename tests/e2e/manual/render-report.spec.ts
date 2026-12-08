@@ -1,0 +1,143 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { waitForBundledFonts } from "../support/bundledFonts";
+import { createFullTodayFixture, FIXTURE_NOW, type VisualQaFixture } from "../support/fixtures";
+import { installTauriMock } from "../support/tauriMock";
+
+// V170 S0-2: render counts after four fixed operations, for `npm run render:report` and
+// `npm run render:compare`. Tagged @manual @render, so it never runs in CORE / FULL / visual.
+//
+// Same set-up as tests/e2e/core/v165-pr27-rerender.spec.ts: the probe object is installed before
+// the app loads, so every component that calls probeRender() counts its renders. Just before an
+// operation, every count is set back to 0 (the keys stay, so a component with a probe that did not
+// render reports 0, and a component without a probe is simply absent). This spec only counts; it
+// has no pass / fail on the numbers, but an operation that cannot be done fails the test.
+
+const REPORT_DIR = resolve(process.env.RENDER_REPORT_DIR ?? ".tmp/render-report/current");
+mkdirSync(REPORT_DIR, { recursive: true });
+
+const TYPED = "あいうえおかきくけこ";
+const TYPED_DIGITS = "1234567890";
+
+type ProbeWindow = Window & { __LIFE_LAUNCHER_RENDER_PROBE__?: Record<string, number> };
+
+async function prepare(page: Page, fixture: VisualQaFixture = createFullTodayFixture()) {
+  await page.addInitScript(() => {
+    (window as ProbeWindow).__LIFE_LAUNCHER_RENDER_PROBE__ = {};
+  });
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await installTauriMock(page, fixture, "main");
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  await expect(page.locator(".doNowBand")).toBeVisible();
+}
+
+async function resetCounts(page: Page) {
+  await page.evaluate(() => {
+    const counters = (window as ProbeWindow).__LIFE_LAUNCHER_RENDER_PROBE__ ?? {};
+    for (const name of Object.keys(counters)) counters[name] = 0;
+  });
+}
+
+async function readCounts(page: Page): Promise<Record<string, number>> {
+  const counts = await page.evaluate(() => ({
+    ...(window as ProbeWindow).__LIFE_LAUNCHER_RENDER_PROBE__,
+  }));
+  return Object.fromEntries(
+    Object.keys(counts)
+      .sort()
+      .map((name) => [name, counts[name] ?? 0]),
+  );
+}
+
+function write(operation: string, counts: Record<string, number>) {
+  writeFileSync(
+    resolve(REPORT_DIR, `${operation}.json`),
+    `${JSON.stringify({ operation, counts }, null, 2)}\n`,
+    "utf8",
+  );
+}
+
+test("@manual @render next-step-typing", async ({ page }) => {
+  await prepare(page);
+  // The first rows are in Today 3 and cannot be edited; take the first row whose edit is enabled.
+  const rows = page.locator(".nextStepRow");
+  const editItem = page.getByRole("menuitem", { name: "次の一手を編集", exact: true });
+  let opened = false;
+  for (let index = 0; index < (await rows.count()) && !opened; index += 1) {
+    await rows.nth(index).click({ button: "right" });
+    await expect(editItem).toBeVisible();
+    if (await editItem.isEnabled()) {
+      await editItem.click();
+      opened = true;
+    } else {
+      await page.keyboard.press("Escape");
+      await expect(editItem).toHaveCount(0);
+    }
+  }
+  expect(opened, "no Next Step row could be edited").toBe(true);
+  const editor = page.getByRole("dialog", { name: "次の一手を編集" });
+  await expect(editor).toBeVisible();
+  const input = editor.locator('input[aria-label="行動"]');
+  await input.click();
+  await input.press("End");
+  await page.clock.runFor(1_000);
+  await resetCounts(page);
+  await input.pressSequentially(TYPED);
+  await expect(input).toHaveValue(new RegExp(`${TYPED}$`));
+  write("next-step-typing", await readCounts(page));
+});
+
+test("@manual @render settings-typing", async ({ page }) => {
+  await prepare(page);
+  await page.getByRole("button", { name: "設定を開く" }).click();
+  const settings = page.getByRole("dialog", { name: "設定" });
+  await expect(settings).toBeVisible();
+  // The settings have no free-text field, so this types ten keys into the first field of the first
+  // tab (a number field).
+  const input = settings
+    .locator(".settingsSection:not(.settingsSection--hidden)")
+    .first()
+    .locator('input[type="text"], textarea, input[type="number"]')
+    .first();
+  await expect(input).toBeVisible();
+  await input.click();
+  await input.press("End");
+  await page.clock.runFor(1_000);
+  await resetCounts(page);
+  await input.pressSequentially(TYPED_DIGITS);
+  await expect(input).toHaveValue(new RegExp(`${TYPED_DIGITS}$`));
+  write("settings-typing", await readCounts(page));
+});
+
+test("@manual @render today-picker-open-close", async ({ page }) => {
+  // With all three Today slots taken the picker has no entry, so this one starts with two.
+  const fixture = createFullTodayFixture();
+  fixture.config.today.items = fixture.config.today.items.slice(0, 2);
+  await prepare(page, fixture);
+  await page.clock.runFor(1_000);
+  await resetCounts(page);
+  await page.getByRole("button", { name: "今日やるものを選ぶ" }).click();
+  const picker = page.getByRole("dialog", { name: "今日やるものを選ぶ" });
+  await expect(picker).toBeVisible();
+  await page.clock.runFor(500);
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(500);
+  await expect(picker).toHaveCount(0);
+  write("today-picker-open-close", await readCounts(page));
+});
+
+test("@manual @render timer-10s", async ({ page }) => {
+  await prepare(page);
+  // Same start as v165-pr27-rerender: start from Do Now and let the start toast (4 seconds plus
+  // its exit) go away before measuring.
+  await page.locator(".doNowStartPrimary").click();
+  await expect(page.locator(".timerDock .timerClock")).toHaveText(/^\d{2}:\d{2}$/);
+  await page.clock.runFor(5_000);
+  await expect(page.locator(".toast")).toHaveCount(0);
+  await resetCounts(page);
+  await page.clock.runFor(10_000);
+  write("timer-10s", await readCounts(page));
+});

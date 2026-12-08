@@ -26,6 +26,7 @@ import { ShortcutBadge } from "./ShortcutBadge";
 import { TimerPanel } from "./TimerPanel";
 import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
+import { probeRender } from "../app/renderProbe";
 
 // V164-A2: the sidebar (quick launch buttons, drag shadow and TimerPanel), moved out of App.tsx
 // (same DOM, text and handlers).
@@ -103,6 +104,7 @@ export type SidebarQuickLaunchProps = {
 };
 
 export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: SidebarQuickLaunchProps) {
+  probeRender("SidebarQuickLaunch");
   const {
     cancelNumberInputDrag,
     cancelSidebarGroupPointerDrag,

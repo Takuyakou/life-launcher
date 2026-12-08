@@ -15,6 +15,7 @@ import { ProjectIdentity } from "./ProjectIdentity";
 import { MeasureElapsedClock } from "./TimerLiveParts";
 import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
+import { probeRender } from "../app/renderProbe";
 
 // V164-A2: the 「今やる一手」 band, moved out of App.tsx (same DOM, text and handlers).
 
@@ -69,6 +70,7 @@ export type DoNowBandProps = {
 };
 
 export function DoNowBand({ actions, data }: DoNowBandProps) {
+  probeRender("DoNowBand");
   const {
     acknowledgeDoNowCompletion,
     finishActiveTimer,

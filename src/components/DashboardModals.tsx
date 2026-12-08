@@ -29,6 +29,7 @@ import {
   SoftwareResetProgressDialog,
 } from "./SoftwareResetDialogs";
 import { TodayPickerDialog } from "./TodayPickerDialog";
+import { probeRender } from "../app/renderProbe";
 // V165 PR 2.6: the Settings and session dialog boundaries are typed from the child components
 // themselves, so a prop that stops being passed is a compile error here instead of a dialog that
 // silently loses a value. The rest of the surface keeps the gradual Record<string, any>.
@@ -76,6 +77,7 @@ type Props = Record<string, any> &
 // ConfirmDialog closes on Escape only while it is the last aria-modal dialog in the DOM, so the
 // confirm block stays after every dialog that can open it, and before the import surface.
 export function DashboardModals(props: Props) {
+  probeRender("DashboardModals");
   const {
     confirmDialog,
     onCancel,

@@ -1,6 +1,12 @@
 // V170 S0-1: before/after computed-style comparison.
 //
 //   npm run style:compare -- --base <ref> [--grep <pattern>] [--keep]
+//   npm run render:compare -- --base <ref>      (= --kind render)
+//   npm run render:report                       (= --kind render --report: this tree only)
+//
+// --kind style (default) takes computed-style snapshots (style-snapshot.spec.ts, @style) and fails
+// on any difference. --kind render takes render counts (render-report.spec.ts, @render) and fails
+// when head renders more than base in any operation × component.
 //
 // 1. Checks <ref>, builds a detached worktree of it in the OS temp folder, and links this
 //    repository's node_modules into that worktree with a Windows junction (so the base side runs
@@ -28,11 +34,30 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { compareSnapshotDirs, formatDiffReport } from "./style-snapshot-diff.mjs";
+import {
+  compareRenderReports,
+  formatRenderComparison,
+  formatRenderReport,
+  readRenderReportDir,
+} from "./render-report-diff.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 // Forward slashes: the Playwright CLI compares its positional arguments as regular expressions,
 // and a backslash path on Windows is not a literal separator there.
-const SPEC_RELATIVE = "tests/e2e/manual/style-snapshot.spec.ts";
+const KINDS = {
+  style: {
+    spec: "tests/e2e/manual/style-snapshot.spec.ts",
+    grep: "@style",
+    outputEnv: "STYLE_SNAPSHOT_DIR",
+    label: "snapshots",
+  },
+  render: {
+    spec: "tests/e2e/manual/render-report.spec.ts",
+    grep: "@render",
+    outputEnv: "RENDER_REPORT_DIR",
+    label: "render counts",
+  },
+};
 const SUPPORT_RELATIVE = "tests/e2e/support";
 
 function log(message) {
@@ -44,15 +69,18 @@ function fail(message) {
 }
 
 function usage() {
-  return `usage: npm run style:compare -- --base <ref> [--grep <pattern>] [--keep]
+  return `usage: npm run style:compare -- --base <ref> [--kind style|render] [--grep <pattern>] [--keep]
+       npm run render:report
 
-  --base <ref>    commit / branch / tag to compare the working tree against (required)
-  --grep <text>   Playwright grep for the snapshot scenes (default: @style)
-  --keep          keep the temporary snapshot folders after the run and print their path`;
+  --base <ref>    commit / branch / tag to compare the working tree against (required unless --report)
+  --kind <kind>   style (default): computed-style snapshots; render: render counts
+  --report        render only: take this working tree's counts and print them, no comparison
+  --grep <text>   Playwright grep for the scenes (default: @style, or @render with --kind render)
+  --keep          keep the temporary output folders after the run and print their path`;
 }
 
 function parseArgs(argv) {
-  const args = { base: null, grep: "@style", keep: false };
+  const args = { base: null, kind: "style", grep: null, keep: false, report: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--base") {
@@ -61,6 +89,11 @@ function parseArgs(argv) {
     } else if (arg === "--grep") {
       args.grep = argv[index + 1] ?? null;
       index += 1;
+    } else if (arg === "--kind") {
+      args.kind = argv[index + 1] ?? null;
+      index += 1;
+    } else if (arg === "--report") {
+      args.report = true;
     } else if (arg === "--keep") {
       args.keep = true;
     } else if (arg === "--help" || arg === "-h") {
@@ -70,8 +103,10 @@ function parseArgs(argv) {
     }
   }
   if (args.help) return args;
-  if (!args.base) throw new Error(`--base <ref> is required\n${usage()}`);
-  if (!args.grep) throw new Error("--grep needs a pattern");
+  if (!KINDS[args.kind]) throw new Error(`--kind must be style or render\n${usage()}`);
+  if (args.report && args.kind !== "render") throw new Error("--report is for --kind render");
+  if (!args.base && !args.report) throw new Error(`--base <ref> is required\n${usage()}`);
+  args.grep = args.grep ?? KINDS[args.kind].grep;
   return args;
 }
 
@@ -183,6 +218,29 @@ async function main() {
     return 0;
   }
   state.keepOut = args.keep;
+  const kind = KINDS[args.kind];
+  const specArgs = [
+    join("scripts", "run-playwright.mjs"),
+    kind.spec,
+    "--project=manual",
+    "--grep",
+    args.grep,
+  ];
+
+  if (args.report) {
+    state.tempRoot = mkdtempSync(join(tmpdir(), "life-launcher-style-compare-"));
+    const outHead = join(state.tempRoot, "out", "head");
+    mkdirSync(outHead, { recursive: true });
+    log(`taking the ${kind.label} of this working tree`);
+    const code = await runNode(specArgs, { cwd: repoRoot, env: { [kind.outputEnv]: outHead } });
+    if (code !== 0) {
+      state.keepOut = true;
+      fail(`the run failed; output kept in ${state.tempRoot}`);
+      return 1;
+    }
+    console.log(formatRenderReport(readRenderReportDir(outHead)));
+    return 0;
+  }
 
   const resolved = git(["rev-parse", "--verify", `${args.base}^{commit}`], {
     stdio: "ignore",
@@ -211,26 +269,18 @@ async function main() {
   log("linking node_modules into the worktree (junction)");
   symlinkSync(join(repoRoot, "node_modules"), state.nodeModulesLink, "junction");
 
-  log("copying the snapshot spec and its support files into the worktree");
-  cpSync(join(repoRoot, SPEC_RELATIVE), join(state.worktreeDir, SPEC_RELATIVE), { force: true });
+  log("copying the spec and its support files into the worktree");
+  cpSync(join(repoRoot, kind.spec), join(state.worktreeDir, kind.spec), { force: true });
   cpSync(join(repoRoot, SUPPORT_RELATIVE), join(state.worktreeDir, SUPPORT_RELATIVE), {
     recursive: true,
     force: true,
   });
 
-  const specArgs = [
-    join("scripts", "run-playwright.mjs"),
-    SPEC_RELATIVE,
-    "--project=manual",
-    "--grep",
-    args.grep,
-  ];
-
-  log("taking the head snapshots (this working tree)");
+  log(`taking the head ${kind.label} (this working tree)`);
   const headStarted = performance.now();
   const headCode = await runNode(specArgs, {
     cwd: repoRoot,
-    env: { STYLE_SNAPSHOT_DIR: outHead },
+    env: { [kind.outputEnv]: outHead },
   });
   const headSeconds = (performance.now() - headStarted) / 1000;
   log(`head run finished in ${headSeconds.toFixed(1)}s (exit ${headCode})`);
@@ -240,11 +290,11 @@ async function main() {
     return 1;
   }
 
-  log(`taking the base snapshots (${args.base})`);
+  log(`taking the base ${kind.label} (${args.base})`);
   const baseStarted = performance.now();
   const baseCode = await runNode(specArgs, {
     cwd: state.worktreeDir,
-    env: { STYLE_SNAPSHOT_DIR: outBase },
+    env: { [kind.outputEnv]: outBase },
   });
   const baseSeconds = (performance.now() - baseStarted) / 1000;
   log(`base run finished in ${baseSeconds.toFixed(1)}s (exit ${baseCode})`);
@@ -252,6 +302,20 @@ async function main() {
     state.keepOut = true;
     fail(`the base snapshot run failed; snapshots kept in ${state.tempRoot}`);
     return 1;
+  }
+
+  if (args.kind === "render") {
+    const result = compareRenderReports(readRenderReportDir(outBase), readRenderReportDir(outHead));
+    console.log(formatRenderComparison(result));
+    if (result.increased > 0) {
+      state.keepOut = true;
+      fail(
+        `head renders more than base in ${result.increased} place(s); kept in ${state.tempRoot}`,
+      );
+      return 1;
+    }
+    log("no component renders more than on the base side");
+    return 0;
   }
 
   const result = compareSnapshotDirs(outBase, outHead);
