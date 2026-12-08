@@ -1,3 +1,5 @@
+import type { ShortcutDraftField } from "./dashboardTypes";
+
 export const ACTION_DRAG_TYPE = "application/x-life-launcher-action";
 export const OVERLAY_PAGE_DRAG_TYPE = "application/x-life-launcher-overlay-page";
 export const SIDEBAR_DRAG_THRESHOLD_PX = 6;
@@ -21,3 +23,13 @@ export const PROJECT_CARD_COMPACT_LIMIT = 6;
 export const SOURCE_LIST_COMPACT_LIMIT = 5;
 export const SOURCE_LIST_PAGINATION_THRESHOLD = 20;
 export const SOURCE_LIST_PAGE_SIZE = 10;
+
+export const SHORTCUT_DRAFT_FIELDS: ReadonlyArray<{
+  field: ShortcutDraftField;
+  label: string;
+}> = [
+  { field: "focusHotkey", label: "メイン呼び出し" },
+  { field: "launcherHotkey", label: "辞書" },
+  { field: "miniHotkey", label: "ミニタイマー切替" },
+  { field: "instructionHotkey", label: "手順書" },
+];

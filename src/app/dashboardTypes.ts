@@ -2,7 +2,22 @@ import { DropButtonDraft, LauncherAction, LauncherButton, LauncherNextStep, Laun
 import type { GroupMode } from "../components/GroupModeField";
 import type { NextStepReplacementChoice } from "../nextStepWishlist";
 import type { TimerMode } from "../timerRuntime";
-import type { TodayCompletionSource } from "../completionFollowup";
+
+export type TodayCompletionSource =
+  | {
+      kind: "nextStep";
+      projectId: string;
+      projectName: string;
+      sourceKey: string;
+      isCurrentSnapshot: boolean;
+    }
+  | {
+      kind: "wishlist";
+      itemId: string;
+      projectId?: string;
+      projectName?: string;
+      sourceKey: string;
+    };
 
 export type ToastTone = "neutral" | "ok" | "warn" | "error" | "danger";
 export type NotesSaveStatus = "saved" | "saving" | "error";
@@ -176,16 +191,6 @@ export type SettingsCenterDraft = {
 
 export type SettingsSectionKey = "basic" | "shortcuts" | "instructions" | "backup" | "maintenance";
 export type ShortcutDraftField = "focusHotkey" | "launcherHotkey" | "miniHotkey" | "instructionHotkey";
-
-export const SHORTCUT_DRAFT_FIELDS: ReadonlyArray<{
-  field: ShortcutDraftField;
-  label: string;
-}> = [
-  { field: "focusHotkey", label: "メイン呼び出し" },
-  { field: "launcherHotkey", label: "辞書" },
-  { field: "miniHotkey", label: "ミニタイマー切替" },
-  { field: "instructionHotkey", label: "手順書" },
-];
 
 export const TOP_MENU_LABELS = navigator.language.toLocaleLowerCase().startsWith("en")
   ? {

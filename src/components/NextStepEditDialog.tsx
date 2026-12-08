@@ -696,7 +696,7 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
               <AnimatePresence initial={false}>
                 {nextStepOpenMenuOpen && (
                   <ExitPresence key="next-step-open-menu">
-                    {(exiting, exitProps) => (
+                    {(_exiting, exitProps) => (
                       <div
                         aria-label="足す物"
                         className="nextStepOpenMenu"

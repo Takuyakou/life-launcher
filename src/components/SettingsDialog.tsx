@@ -5,8 +5,8 @@ import { INSTRUCTION_FOLDER_LIMIT } from "../types";
 import { executeActions, type TestProfileInfo } from "../tauri";
 import { DictionaryTaskbarSetting } from "./DictionaryTaskbarSetting";
 import { DEFAULT_EXTEND_TIMER_MINUTES, WEEKLY_FOCUS_LIMIT } from "../constants";
+import { SHORTCUT_DRAFT_FIELDS } from "../app/constants";
 import {
-  SHORTCUT_DRAFT_FIELDS,
   type NumberInputDragField,
   type SettingsCenterDraft,
   type SettingsSectionKey,

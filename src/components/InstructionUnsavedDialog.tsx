@@ -18,7 +18,7 @@ export function InstructionUnsavedDialog(props: InstructionUnsavedDialogProps) {
     <AnimatePresence initial={false}>
       {props.open && (
         <ExitPresence key="instruction-unsaved">
-          {(exiting, exitProps) => (
+          {(_exiting, exitProps) => (
             <InstructionUnsavedDialogBody {...props} exitProps={exitProps} />
           )}
         </ExitPresence>
