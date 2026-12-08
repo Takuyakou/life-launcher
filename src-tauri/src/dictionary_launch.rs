@@ -236,8 +236,7 @@ mod platform {
         PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
     };
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoTaskMemAlloc, CoTaskMemFree, CoUninitialize,
-        IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+        CoCreateInstance, CoTaskMemAlloc, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER,
     };
     use windows::Win32::System::Variant::VT_LPWSTR;
     use windows::Win32::UI::Shell::PropertiesSystem::{
@@ -497,13 +496,6 @@ mod platform {
     }
 
     pub fn create() -> Result<(), String> {
-        struct ComGuard;
-        impl Drop for ComGuard {
-            fn drop(&mut self) {
-                unsafe { CoUninitialize() };
-            }
-        }
-
         let exe = std::env::current_exe().map_err(|error| error.to_string())?;
         let working_dir = exe.parent().map(|dir| dir.to_path_buf());
         let icon = write_icon()?;
@@ -513,10 +505,8 @@ mod platform {
         }
 
         unsafe {
-            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
-                .ok()
+            let _guard = crate::win32_com::init_apartment()
                 .map_err(|error| format!("ショートカットを作る準備ができません: {error}"))?;
-            let _guard = ComGuard;
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)
                 .map_err(|error| format!("ショートカットを作れません: {error}"))?;
             link.SetPath(&HSTRING::from(exe.as_path()))

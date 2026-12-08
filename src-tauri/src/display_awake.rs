@@ -33,15 +33,22 @@ impl DisplayAwakeState {
                 .worker
                 .lock()
                 .map_err(|_| "failed to lock display-awake worker".to_string())?;
-            if worker.is_none() {
-                let (sender, receiver) = mpsc::channel();
-                let handle = thread::Builder::new()
-                    .name("life-launcher-display-awake".to_string())
-                    .spawn(move || run_worker(receiver))
-                    .map_err(|error| format!("failed to start display-awake worker: {error}"))?;
-                *worker = Some(Worker { sender, handle });
+            match worker.as_ref() {
+                Some(worker) => worker.sender.clone(),
+                None => {
+                    let (sender, receiver) = mpsc::channel();
+                    let handle = thread::Builder::new()
+                        .name("life-launcher-display-awake".to_string())
+                        .spawn(move || run_worker(receiver))
+                        .map_err(|error| {
+                            format!("failed to start display-awake worker: {error}")
+                        })?;
+                    worker
+                        .get_or_insert(Worker { sender, handle })
+                        .sender
+                        .clone()
+                }
             }
-            worker.as_ref().unwrap().sender.clone()
         };
         let (reply, result) = mpsc::channel();
         sender

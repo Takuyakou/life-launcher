@@ -664,10 +664,16 @@ fn is_image_content_type(response: &Response) -> bool {
 
 #[cfg(windows)]
 fn extract_icon_urls(page_url: &Url, html: &str) -> Vec<Url> {
-    let link_pattern = Regex::new(r"(?is)<link\b[^>]*>").expect("valid link regex");
-    let attr_pattern =
+    use std::sync::OnceLock;
+
+    static LINK_PATTERN: OnceLock<Regex> = OnceLock::new();
+    static ATTR_PATTERN: OnceLock<Regex> = OnceLock::new();
+    let link_pattern =
+        LINK_PATTERN.get_or_init(|| Regex::new(r"(?is)<link\b[^>]*>").expect("valid link regex"));
+    let attr_pattern = ATTR_PATTERN.get_or_init(|| {
         Regex::new(r#"(?is)([a-z_:][-a-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#)
-            .expect("valid attribute regex");
+            .expect("valid attribute regex")
+    });
     let mut urls = Vec::new();
 
     for link in link_pattern.find_iter(html) {

@@ -757,7 +757,9 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
             .unwrap_or_else(|| Value::Array(Vec::new()));
         prepared
             .as_object_mut()
-            .expect("JSON config root checked by decoder")
+            .ok_or_else(|| {
+                "config root is not an object (JSON config root checked by decoder)".to_string()
+            })?
             .insert("inbox".to_string(), inbox);
         errors.push(if prepared.get("later").is_some() {
             "later: migrated to inbox".to_string()

@@ -7,6 +7,8 @@ mod display_awake;
 mod models;
 mod startup;
 mod state;
+#[cfg(windows)]
+mod win32_com;
 
 use commands::actions::execute_actions;
 use commands::config::{

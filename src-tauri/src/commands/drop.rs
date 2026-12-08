@@ -10,10 +10,7 @@ use tauri::AppHandle;
 #[cfg(windows)]
 use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
 #[cfg(windows)]
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
-    COINIT_APARTMENTTHREADED,
-};
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
 #[cfg(windows)]
 use windows::Win32::UI::Shell::{
     FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PICKFOLDERS,
@@ -51,18 +48,9 @@ pub async fn choose_launcher_target(
 
 #[cfg(windows)]
 fn choose_launcher_target_sta(owner_hwnd: isize, folder: bool) -> Result<Option<String>, String> {
-    struct ComGuard;
-    impl Drop for ComGuard {
-        fn drop(&mut self) {
-            unsafe { CoUninitialize() };
-        }
-    }
-
     unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
-            .ok()
+        let _guard = crate::win32_com::init_apartment()
             .map_err(|error| format!("failed to initialize launcher picker: {error}"))?;
-        let _guard = ComGuard;
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
             .map_err(|error| format!("failed to create launcher picker: {error}"))?;
         let mut options = dialog.GetOptions().map_err(|error| error.to_string())?

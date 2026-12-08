@@ -16,6 +16,7 @@
     "style:compare": "node scripts/style-compare.mjs",
     "style:snapshot": "node scripts/run-playwright.mjs tests/e2e/manual/style-snapshot.spec.ts --project=manual --grep @style",
     "render:compare": "node scripts/style-compare.mjs --kind render",
+    "ipc:list": "node scripts/ipc-list.mjs",
     "css:audit": "node scripts/css-audit.mjs",
     "render:report": "node scripts/style-compare.mjs --kind render --report",
     "test:visual": "node scripts/run-playwright.mjs --grep-invert \"@manual\"",
