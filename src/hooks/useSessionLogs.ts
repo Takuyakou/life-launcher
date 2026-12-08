@@ -1,12 +1,32 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useRef } from "react";
-import type { SessionEntryRow } from "../types";
+import { useRef, type Dispatch, type SetStateAction } from "react";
+import type { SessionEntriesResponse, SessionEntryRow, SessionSummaryResponse } from "../types";
+import type { ManualSessionDraft, SessionEditDraft } from "../app/dashboardTypes";
+import type { SharedDeps } from "./sharedDeps";
 import { formatStartedAt, formatTodayActivityLog, isValidStartedAt } from "../app/helpers";
 import { deleteSessionEntry, loadSessionEntries, recordManualSession, updateSessionEntry } from "../tauri";
 
-type Deps = Record<string, any>;
+export interface SessionLogsDeps
+  extends Pick<
+    SharedDeps,
+    | "activeView"
+    | "config"
+    | "manualSessionDraft"
+    | "refreshRecords"
+    | "refreshTodayActivity"
+    | "requestConfirmation"
+    | "sessionEditDraft"
+    | "showToast"
+  > {
+  dailyActivityCopying: boolean;
+  refreshSessions: () => Promise<void>;
+  setDailyActivityCopying: Dispatch<SetStateAction<boolean>>;
+  setManualSessionDraft: Dispatch<SetStateAction<ManualSessionDraft | null>>;
+  setSessionEditDraft: Dispatch<SetStateAction<SessionEditDraft | null>>;
+  setSessionEntries: Dispatch<SetStateAction<SessionEntriesResponse | null>>;
+  setSessionSummary: Dispatch<SetStateAction<SessionSummaryResponse | null>>;
+}
 
-export function useSessionLogs(deps: Deps) {
+export function useSessionLogs(deps: SessionLogsDeps) {
   const {
     activeView,
     config,
@@ -71,7 +91,7 @@ export function useSessionLogs(deps: Deps) {
     }
 
     const project = manualSessionDraft.projectId
-      ? config.projects.find((item: any) => item.id === manualSessionDraft.projectId)
+      ? config.projects.find((item) => item.id === manualSessionDraft.projectId)
       : null;
     const label = project?.name ?? "手動の実行記録";
 

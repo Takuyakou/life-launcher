@@ -1,6 +1,15 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { KeyboardEvent } from "react";
+import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction } from "react";
 import type { LauncherButton, LauncherProject, TodayItem } from "../types";
+import type {
+  ButtonEditDraft,
+  DoNowCompletionHold,
+  DropDialogState,
+  SettingsCenterDraft,
+} from "../app/dashboardTypes";
+import type { SharedDeps } from "./sharedDeps";
+import type { useProjectsAndNextSteps } from "./useProjectsAndNextSteps";
+import type { useTimerRuntime } from "./useTimerRuntime";
+import type { useWishlistAndSources } from "./useWishlistAndSources";
 import { buttonGlyph, resolveProjectColorId } from "../projectIdentity";
 import { iconForAction, makeAction } from "../app/helpers";
 import { canonicalSourceKey } from "../sourceEdit";
@@ -8,9 +17,49 @@ import { IMPORT_PROMPT_FIRST } from "../content/importPrompt";
 import { TODAY_ITEM_LIMIT } from "../constants";
 import { projectTodayCandidate, todayItemFromCandidate } from "../todayCandidates";
 
-type Deps = Record<string, any>;
+export interface FirstRunAndGuidedActionsDeps
+  extends Pick<
+    SharedDeps,
+    | "activeView"
+    | "completionPrompt"
+    | "configRef"
+    | "confirmDialog"
+    | "earlyStop"
+    | "helpGuideOpen"
+    | "mainScrollAreaRef"
+    | "manualSessionDraft"
+    | "persistConfig"
+    | "projectEditDraft"
+    | "refreshDoNow"
+    | "sessionEditDraft"
+    | "setDoNowCompletionHold"
+    | "setDoNowExcludedProjectId"
+    | "setDoNowPickedProjectId"
+    | "showToast"
+  > {
+  beginInboxEdit: ReturnType<typeof useWishlistAndSources>["beginInboxEdit"];
+  buttonEditDraft: ButtonEditDraft | null;
+  buttonIconSources: Record<string, string>;
+  buttonsById: Map<string, LauncherButton>;
+  doNowCompletionHold: DoNowCompletionHold | null;
+  dropDraft: DropDialogState | null;
+  firstRunIdsRef: MutableRefObject<{ projectId: string; generationId: string } | null>;
+  firstRunSaving: boolean;
+  groupDraft: string | null;
+  groupRenameDraft: { from: string; to: string } | null;
+  importDialogOpen: boolean;
+  isTimerOnTodayItem: (item: TodayItem, index: number) => boolean;
+  openNextStepEditor: ReturnType<typeof useProjectsAndNextSteps>["openNextStepEditor"];
+  projectsById: Map<string, LauncherProject>;
+  setFirstRunSaving: Dispatch<SetStateAction<boolean>>;
+  settingsDraft: SettingsCenterDraft | null;
+  softwareResetChoiceOpen: boolean;
+  softwareResetStage: "idle" | "resetting" | "restart";
+  startDoNowProject: (project: LauncherProject, timerKind: "short" | "normal" | "measure") => void;
+  startTimer: ReturnType<typeof useTimerRuntime>["startTimer"];
+}
 
-export function useFirstRunAndGuidedActions(deps: Deps) {
+export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) {
   const {
     activeView,
     configRef,
@@ -58,7 +107,7 @@ export function useFirstRunAndGuidedActions(deps: Deps) {
     const ids = firstRunIdsRef.current;
     if (!current || !ids) return null;
     const now = new Date().toISOString();
-    const existing = current.projects.find((project: any) => project.id === ids.projectId);
+    const existing = current.projects.find((project) => project.id === ids.projectId);
     const project: LauncherProject =
       existing ?? {
         id: ids.projectId,
@@ -195,7 +244,7 @@ export function useFirstRunAndGuidedActions(deps: Deps) {
       timerSourceId,
       item.projectId && project ? project.name : item.text,
       item.projectId && project ? item.projectId : null,
-      (item.buttonIds ?? []).flatMap((buttonId: any) => buttonsById.get(buttonId)?.actions ?? []),
+      (item.buttonIds ?? []).flatMap((buttonId) => buttonsById.get(buttonId)?.actions ?? []),
       minutes,
       item.text,
       item.instructionPath,
@@ -211,10 +260,10 @@ export function useFirstRunAndGuidedActions(deps: Deps) {
     if (!current || !item?.sourceKey) return;
     const key = canonicalSourceKey(current, item.sourceKey);
     if (!key) return;
-    const project = current.projects.find((p: any) => `project:${p.id}` === key);
+    const project = current.projects.find((p) => `project:${p.id}` === key);
     if (project) openNextStepEditor(project, { origin: "today" });
     else {
-      const inboxIndex = current.inbox.findIndex((i: any) => `wishlist:${i.id}` === key);
+      const inboxIndex = current.inbox.findIndex((i) => `wishlist:${i.id}` === key);
       if (inboxIndex >= 0) beginInboxEdit(inboxIndex, "today");
     }
   };

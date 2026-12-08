@@ -1,6 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable react-hooks/exhaustive-deps */
-import { useCallback } from "react";
+import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ActiveTimer } from "../app/dashboardTypes";
 import type { LauncherAction, LauncherProject } from "../types";
 import type { TimerMode } from "../timerRuntime";
@@ -16,10 +14,38 @@ import { timerSourceKey } from "../sourceEdit";
 import { formatStartedAt, todayTimerSourceId } from "../app/helpers";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openInstructionWindow } from "../instructionWindow";
+import type { SharedDeps } from "./sharedDeps";
 
-type Deps = Record<string, any>;
+export interface TimerRuntimeDeps
+  extends Pick<
+    SharedDeps,
+    | "activeTimerRef"
+    | "config"
+    | "configRef"
+    | "earlyStopRef"
+    | "finishingTimerRef"
+    | "plannedCommitRef"
+    | "refreshDoNow"
+    | "refreshRecords"
+    | "refreshTodayActivity"
+    | "returnToMain"
+    | "setActiveTimer"
+    | "setCompletionPrompt"
+    | "setDoNowCompletionHold"
+    | "setEarlyStop"
+    | "setNow"
+    | "showToast"
+    | "sourceEditBusyRef"
+  > {
+  finishCompletedTimer: () => void;
+  runActions: (id: string, actions: LauncherAction[]) => Promise<void>;
+  setExpandedTimerOpen: Dispatch<SetStateAction<boolean>>;
+  setTodaySessionDate: Dispatch<SetStateAction<string>>;
+  setTodaySessionMinutes: Dispatch<SetStateAction<number>>;
+  timerStartRequestRef: MutableRefObject<number>;
+}
 
-export function useTimerRuntime(deps: Deps) {
+export function useTimerRuntime(deps: TimerRuntimeDeps) {
   const {
     activeTimerRef, config, configRef, finishCompletedTimer,
     finishingTimerRef, plannedCommitRef, setActiveTimer, setCompletionPrompt,
@@ -69,7 +95,14 @@ export function useTimerRuntime(deps: Deps) {
       showToast("ok", `${timer.label} ${minutes}分を記録しました`);
       return true;
     },
-    [refreshDoNow, refreshTodayActivity, refreshRecords, showToast],
+    [
+      refreshDoNow,
+      refreshTodayActivity,
+      refreshRecords,
+      showToast,
+      setTodaySessionDate,
+      setTodaySessionMinutes,
+    ],
   );
 
 
@@ -138,7 +171,17 @@ export function useTimerRuntime(deps: Deps) {
         finishingTimerRef.current = null;
       }
     },
-    [recordTimerSession],
+    [
+      recordTimerSession,
+      activeTimerRef,
+      configRef,
+      earlyStopRef,
+      finishingTimerRef,
+      plannedCommitRef,
+      setActiveTimer,
+      setCompletionPrompt,
+      setEarlyStop,
+    ],
   );
 
 
@@ -181,24 +224,24 @@ export function useTimerRuntime(deps: Deps) {
       const timerConfig = configRef.current ?? config;
       const directTodayItem = sourceId.startsWith("today:")
         ? timerConfig.today.items.find(
-            (item: any, index: any) => todayTimerSourceId(item, index) === sourceId,
+            (item, index) => todayTimerSourceId(item, index) === sourceId,
           )
         : undefined;
       const sourceGenerationId = sourceId.startsWith("today:")
         ? directTodayItem?.sourceGenerationId
         : projectId !== null && sourceId === projectId
-          ? timerConfig.projects.find((project: any) => project.id === projectId)?.nextStep?.generationId
+          ? timerConfig.projects.find((project) => project.id === projectId)?.nextStep?.generationId
           : undefined;
       const resolvedTargetMinutes =
         mode === "countdown" ? (targetMinutes ?? config.settings.defaultTimerMinutes) : null;
       const fallbackNote =
         projectId !== null
-          ? (config.projects.find((project: any) => project.id === projectId)?.nextStep?.text ?? "")
+          ? (config.projects.find((project) => project.id === projectId)?.nextStep?.text ?? "")
           : cleanLabel;
       const note = noteOverride?.trim() || fallbackNote;
       const startedNextStepText =
         projectId !== null && sourceId === projectId
-          ? timerConfig.projects.find((project: any) => project.id === projectId)?.nextStep?.text
+          ? timerConfig.projects.find((project) => project.id === projectId)?.nextStep?.text
           : undefined;
       const actionText =
         (sourceId.startsWith("today:") ? directTodayItem?.text : startedNextStepText)?.trim() ||
@@ -236,7 +279,7 @@ export function useTimerRuntime(deps: Deps) {
         void runActions(sourceId, actions);
       }
 
-      const project = projectId ? config.projects.find((item: any) => item.id === projectId) : undefined;
+      const project = projectId ? config.projects.find((item) => item.id === projectId) : undefined;
       const instructionPath = instructionPathOverride?.trim() || project?.nextStep?.instructionPath;
       const opensInstruction = instructionPathOverride?.trim()
         ? instructionOpenOnStartOverride !== false
@@ -258,7 +301,25 @@ export function useTimerRuntime(deps: Deps) {
         if (!visible || minimized) void returnToMain().catch(() => undefined);
       }
     },
-    [config, finishTimer, returnToMain, runActions, showToast, sourceEditBusyRef],
+    [
+      config,
+      finishTimer,
+      returnToMain,
+      runActions,
+      showToast,
+      sourceEditBusyRef,
+      activeTimerRef,
+      configRef,
+      earlyStopRef,
+      finishingTimerRef,
+      plannedCommitRef,
+      setActiveTimer,
+      setCompletionPrompt,
+      setDoNowCompletionHold,
+      setExpandedTimerOpen,
+      setNow,
+      timerStartRequestRef,
+    ],
   );
 
 
@@ -291,7 +352,7 @@ export function useTimerRuntime(deps: Deps) {
     activeTimerRef.current = nextTimer;
     setNow(current);
     setActiveTimer(nextTimer);
-  }, []);
+  }, [activeTimerRef, earlyStopRef, finishingTimerRef, plannedCommitRef, setActiveTimer, setNow]);
 
   return { recordTimerSession, finishTimer, startTimer, finishActiveTimer, togglePause };
 }
