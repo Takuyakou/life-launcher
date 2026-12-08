@@ -42,8 +42,7 @@ use windows::Win32::Storage::FileSystem::{
 };
 #[cfg(windows)]
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IBindCtx,
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    CoCreateInstance, CoTaskMemFree, IBindCtx, CLSCTX_INPROC_SERVER,
 };
 #[cfg(windows)]
 use windows::Win32::System::SystemServices::{IO_REPARSE_TAG_CLOUD, IO_REPARSE_TAG_CLOUD_MASK};
@@ -127,18 +126,9 @@ fn choose_instruction_root_blocking(_owner_hwnd: isize) -> Result<Option<Instruc
 
 #[cfg(windows)]
 fn choose_instruction_root_sta(owner_hwnd: isize) -> Result<Option<InstructionRoot>, String> {
-    struct ComGuard;
-    impl Drop for ComGuard {
-        fn drop(&mut self) {
-            unsafe { CoUninitialize() };
-        }
-    }
-
     unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
-            .ok()
+        let _guard = crate::win32_com::init_apartment()
             .map_err(|error| format!("failed to initialize instruction folder picker: {error}"))?;
-        let _guard = ComGuard;
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
             .map_err(|error| format!("failed to create instruction folder picker: {error}"))?;
         let options = dialog.GetOptions().map_err(|error| {
@@ -1376,23 +1366,14 @@ fn recycle_path(path: PathBuf) -> Result<(), String> {
 
 #[cfg(windows)]
 fn recycle_path_sta(path: &Path) -> Result<(), String> {
-    struct ComGuard;
-    impl Drop for ComGuard {
-        fn drop(&mut self) {
-            unsafe { CoUninitialize() };
-        }
-    }
-
     let path_wide: Vec<u16> = path
         .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
     unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
-            .ok()
+        let _guard = crate::win32_com::init_apartment()
             .map_err(|error| format!("failed to initialize recycle bin COM operation: {error}"))?;
-        let _guard = ComGuard;
         let item: IShellItem =
             SHCreateItemFromParsingName(PCWSTR(path_wide.as_ptr()), None::<&IBindCtx>)
                 .map_err(|error| format!("failed to create recycle bin shell item: {error}"))?;
