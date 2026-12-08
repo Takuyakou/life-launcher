@@ -5,6 +5,8 @@ import { buttonGlyph, resolveProjectColorId } from "../projectIdentity";
 import { iconForAction, makeAction } from "../app/helpers";
 import { canonicalSourceKey } from "../sourceEdit";
 import { IMPORT_PROMPT_FIRST } from "../content/importPrompt";
+import { TODAY_ITEM_LIMIT } from "../constants";
+import { projectTodayCandidate, todayItemFromCandidate } from "../todayCandidates";
 
 type Deps = Record<string, any>;
 
@@ -48,37 +50,64 @@ export function useFirstRunAndGuidedActions(deps: Deps) {
     completionPrompt,
   } = deps;
 
-  const submitFirstRun = async (projectName: string, stepText: string) => {
+  // v1.6.7 (利用者 2026-12-08): what the guide registers also goes into 今日の3件, in the same save
+  // as the Project. The item is the one 「＋ 今日へ」 makes for this Next Step (`project:<id>`, the same
+  // generation), so the 5-minute Timer counts for it and finishing the Timer completes it.
+  const saveFirstRun = async (projectName: string, stepText: string) => {
     const current = configRef.current;
     const ids = firstRunIdsRef.current;
-    if (!current || !ids || firstRunSaving) return;
+    if (!current || !ids) return null;
+    const now = new Date().toISOString();
+    const existing = current.projects.find((project: any) => project.id === ids.projectId);
+    const project: LauncherProject =
+      existing ?? {
+        id: ids.projectId,
+        name: projectName,
+        colorId: resolveProjectColorId(ids.projectId, undefined),
+        nextStep: {
+          text: stepText,
+          generationId: ids.generationId,
+          buttonIds: [],
+          defaultTimerMinutes: current.settings.defaultTimerMinutes,
+          shortTimerMinutes: current.settings.shortTimerMinutes,
+          updatedAt: now,
+        },
+      };
+    const candidate = projectTodayCandidate(project, current.settings);
+    const todayItem = todayItemFromCandidate(candidate);
+    const alreadyInToday = current.today.items.some(
+      (item: TodayItem) => item.sourceKey === candidate.sourceKey,
+    );
+    const addToToday =
+      todayItem.text.length > 0 &&
+      !alreadyInToday &&
+      current.today.items.length < TODAY_ITEM_LIMIT;
+    const selectionMutationTokens = { ...current.today.selectionMutationTokens };
+    if (addToToday) delete selectionMutationTokens[candidate.sourceKey];
+    const saved = await persistConfig({
+      ...current,
+      projects: existing ? current.projects : [...current.projects, project],
+      today: addToToday
+        ? {
+            ...current.today,
+            items: [...current.today.items, todayItem],
+            selectionMutationTokens,
+          }
+        : current.today,
+      settings: {
+        ...current.settings,
+        firstRunDoneAt: current.settings.firstRunDoneAt ?? now,
+      },
+    });
+    return saved === "ok" ? project : null;
+  };
+
+  const submitFirstRun = async (projectName: string, stepText: string) => {
+    if (firstRunSaving) return;
     setFirstRunSaving(true);
     try {
-      const now = new Date().toISOString();
-      const existing = current.projects.find((project: any) => project.id === ids.projectId);
-      const project: LauncherProject =
-        existing ?? {
-          id: ids.projectId,
-          name: projectName,
-          colorId: resolveProjectColorId(ids.projectId, undefined),
-          nextStep: {
-            text: stepText,
-            generationId: ids.generationId,
-            buttonIds: [],
-            defaultTimerMinutes: current.settings.defaultTimerMinutes,
-            shortTimerMinutes: current.settings.shortTimerMinutes,
-            updatedAt: now,
-          },
-        };
-      const saved = await persistConfig({
-        ...current,
-        projects: existing ? current.projects : [...current.projects, project],
-        settings: {
-          ...current.settings,
-          firstRunDoneAt: current.settings.firstRunDoneAt ?? now,
-        },
-      });
-      if (saved !== "ok") return;
+      const project = await saveFirstRun(projectName, stepText);
+      if (!project) return;
       try {
         startDoNowProject(project, "short");
       } catch (error) {
@@ -91,11 +120,19 @@ export function useFirstRunAndGuidedActions(deps: Deps) {
       setFirstRunSaving(false);
     }
   };
-  const laterFirstRun = async () => {
+
+  // v1.6.7 (案A, 利用者 2026-12-08): 「あとで始める」 keeps what was written. With both fields filled it
+  // saves the Project, its Next Step and the 今日の3件 item like 「5分で始める」, without starting the
+  // Timer. With either field empty it only closes the guide, as before.
+  const laterFirstRun = async (projectName = "", stepText = "") => {
     const current = configRef.current;
     if (!current || firstRunSaving) return;
     setFirstRunSaving(true);
     try {
+      if (projectName && stepText) {
+        await saveFirstRun(projectName, stepText);
+        return;
+      }
       const now = new Date().toISOString();
       await persistConfig({
         ...current,

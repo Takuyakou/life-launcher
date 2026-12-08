@@ -1551,7 +1551,8 @@
 }
 
 .doNowActions button,
-.doNowEmpty button {
+.doNowEmpty button,
+.firstRunStartActions button {
   min-height: 36px;
   font-size: var(--dashboard-font-meta);
   font-weight: 650;
