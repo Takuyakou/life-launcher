@@ -1,25 +1,33 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { AnimatePresence } from "motion/react";
 import { timerActionText } from "../app/miniWindow";
 import { CompletionNextStepDialog } from "./CompletionNextStepDialog";
+import type { CompletionNextStepDialogProps } from "./CompletionNextStepDialog";
 import { CompletionFollowupDialog } from "./CompletionFollowupDialog";
+import type { CompletionFollowupDialogProps } from "./CompletionFollowupDialog";
 import { ButtonEditDialog } from "./ButtonEditDialog";
+import type { ButtonEditDialogProps } from "./ButtonEditDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DropRegisterDialog } from "./DropRegisterDialog";
+import type { DropRegisterDialogProps } from "./DropRegisterDialog";
 import { ExitPresence } from "./ExitPresence";
 import { ExpandedTimerOverlay } from "./ExpandedTimerOverlay";
-import type { ActiveTimer, TimerCompletionPrompt } from "../app/dashboardTypes";
-import type { LauncherProject } from "../types";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { ActiveTimer, CompletionFollowup, TimerCompletionPrompt } from "../app/dashboardTypes";
+import type { ConfirmDialogRequest } from "./ConfirmDialog";
+import type { EarlyStop } from "../hooks/sharedDeps";
+import type { AppConfig, LauncherProject } from "../types";
+import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react";
 import { GroupNameDialog } from "./GroupNameDialog";
 import { HelpGuideDialog } from "./HelpGuideDialog";
 import { ImportDialog } from "./ImportDialog";
 import { InboxEditDialog } from "./InboxEditDialog";
+import type { InboxEditDialogProps } from "./InboxEditDialog";
 import { InboxAddDialog } from "./InboxAddDialog";
 import { ManualSessionDialog, SessionEditDialog } from "./SessionDialogs";
 import type { ManualSessionDialogProps, SessionEditDialogProps } from "./SessionDialogs";
 import { NextStepEditDialog } from "./NextStepEditDialog";
+import type { NextStepEditDialogProps } from "./NextStepEditDialog";
 import { ProjectEditDialog } from "./ProjectEditDialog";
+import type { ProjectEditDialogProps } from "./ProjectEditDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SearchPalette } from "./SearchPalette";
 import { SettingsDialog } from "./SettingsDialog";
@@ -29,10 +37,11 @@ import {
   SoftwareResetProgressDialog,
 } from "./SoftwareResetDialogs";
 import { TodayPickerDialog } from "./TodayPickerDialog";
+import type { TodayPickerDialogProps } from "./TodayPickerDialog";
 import { probeRender } from "../app/renderProbe";
 // V165 PR 2.6: the Settings and session dialog boundaries are typed from the child components
 // themselves, so a prop that stops being passed is a compile error here instead of a dialog that
-// silently loses a value. The rest of the surface keeps the gradual Record<string, any>.
+// silently loses a value. V170 T3: every other dialog has its boundary typed the same way.
 type SettingsBoundaryProps = Pick<SettingsDialogProps, "config"> &
   Omit<SettingsDialogProps["data"], "settingsDraft"> &
   SettingsDialogProps["actions"] &
@@ -67,11 +76,132 @@ type TimerBoundaryProps = {
   toggleMiniMode: () => Promise<void>;
 };
 
-type Props = Record<string, any> &
-  SettingsBoundaryProps &
+type ConfirmBoundaryProps = {
+  confirmDialog: ConfirmDialogRequest | null;
+  onCancel: ComponentProps<typeof ConfirmDialog>["onCancel"];
+};
+
+type ImportProps = ComponentProps<typeof ImportDialog>;
+type ImportBoundaryProps = {
+  config: AppConfig;
+  closeImportDialog: ImportProps["onClose"];
+  handleImported: ImportProps["onImported"];
+  importDialogOpen: boolean;
+  importInitialError: string | null;
+  importInitialText: string;
+  showToast: ImportProps["onNotify"];
+};
+
+type InboxAddProps = ComponentProps<typeof InboxAddDialog>;
+type InboxAddBoundaryProps = {
+  addInboxItem: () => Promise<void>;
+  closeInboxAddDialog: () => void;
+  inboxAddError: InboxAddProps["error"];
+  inboxAddOpen: boolean;
+  inboxAddProjectId: InboxAddProps["projectId"];
+  inboxAddSaving: boolean;
+  inboxDraft: InboxAddProps["draft"];
+  setInboxAddError: Dispatch<SetStateAction<string | null>>;
+  setInboxAddProjectId: InboxAddProps["onProjectIdChange"];
+  setInboxDraft: InboxAddProps["onDraftChange"];
+};
+
+type InboxEditBoundaryProps = Omit<InboxEditDialogProps, "exitProps"> & {
+  inboxEditingIndex: number | null;
+};
+
+type TodayPickerBoundaryProps = Omit<TodayPickerDialogProps, "exitProps" | "rows"> &
+  TodayPickerDialogProps["rows"] & {
+    todayPickerOpen: boolean;
+  };
+
+type GroupNameProps = ComponentProps<typeof GroupNameDialog>;
+type GroupBoundaryProps = {
+  confirmGroupAddition: GroupNameProps["onConfirm"];
+  confirmGroupRename: GroupNameProps["onConfirm"];
+  groupDraft: string | null;
+  groupRenameDraft: { from: string; to: string } | null;
+  setGroupDraft: Dispatch<SetStateAction<string | null>>;
+  setGroupRenameDraft: Dispatch<SetStateAction<{ from: string; to: string } | null>>;
+};
+
+type ButtonEditBoundaryProps = Omit<ButtonEditDialogProps, "exitProps" | "buttonEditDraft"> & {
+  buttonEditDraft: ButtonEditDialogProps["buttonEditDraft"] | null;
+};
+
+type CompletionNextStepBoundaryProps = CompletionNextStepDialogProps["actions"] & {
+  completionFollowup: CompletionFollowup | null;
+  completionFollowupChoice: CompletionNextStepDialogProps["choice"];
+  configRef: CompletionNextStepDialogProps["configRef"];
+  setCompletionFollowup: CompletionNextStepDialogProps["setFollowup"];
+  setCompletionFollowupChoice: CompletionNextStepDialogProps["setChoice"];
+};
+
+type NextStepEditBoundaryProps = Omit<NextStepEditDialogProps["draft"], "nextStepEditDraft"> &
+  NextStepEditDialogProps["data"] &
+  NextStepEditDialogProps["actions"] & {
+    nextStepEditDraft: NextStepEditDialogProps["draft"]["nextStepEditDraft"] | null;
+  };
+
+type ProjectEditBoundaryProps = Omit<ProjectEditDialogProps, "exitProps" | "projectEditDraft"> & {
+  projectEditDraft: ProjectEditDialogProps["projectEditDraft"] | null;
+};
+
+type CompletionPromptBoundaryProps = Omit<
+  CompletionFollowupDialogProps,
+  "exitProps" | "completionPrompt"
+>;
+
+type DropBoundaryProps = Omit<DropRegisterDialogProps, "exitProps" | "dropDraft"> & {
+  dropDraft: DropRegisterDialogProps["dropDraft"] | null;
+};
+
+type SoftwareResetBoundaryProps = {
+  closeSoftwareResetChoice: () => void;
+  continueSoftwareReset: (withBackup: boolean) => Promise<void>;
+  softwareResetChoiceBusy: boolean;
+  softwareResetChoiceOpen: boolean;
+  softwareResetProgressRef: ComponentProps<typeof SoftwareResetProgressDialog>["progressRef"];
+};
+
+type SearchProps = ComponentProps<typeof SearchPalette>;
+type SearchBoundaryProps = {
+  closeSearchPalette: SearchProps["onClose"];
+  runSearchItem: (...args: Parameters<SearchProps["onActivate"]>) => Promise<void>;
+  searchBusy: boolean;
+  searchOpen: boolean;
+  searchQuery: SearchProps["query"];
+  searchSections: SearchProps["sections"];
+  setSearchQuery: SearchProps["onQueryChange"];
+};
+
+type HelpAndEarlyStopBoundaryProps = {
+  earlyStop: EarlyStop;
+  earlyStopSaving: boolean;
+  helpGuideOpen: boolean;
+  resolveEarlyStop: (complete: boolean) => Promise<boolean>;
+  togglePause: ComponentProps<typeof ExpandedTimerOverlay>["onPause"];
+};
+
+type Props = SettingsBoundaryProps &
   ManualSessionBoundaryProps &
   SessionEditBoundaryProps &
-  TimerBoundaryProps;
+  TimerBoundaryProps &
+  ConfirmBoundaryProps &
+  ImportBoundaryProps &
+  InboxAddBoundaryProps &
+  InboxEditBoundaryProps &
+  TodayPickerBoundaryProps &
+  GroupBoundaryProps &
+  ButtonEditBoundaryProps &
+  CompletionNextStepBoundaryProps &
+  NextStepEditBoundaryProps &
+  ProjectEditBoundaryProps &
+  CompletionPromptBoundaryProps &
+  DropBoundaryProps &
+  SoftwareResetBoundaryProps &
+  SearchBoundaryProps &
+  HelpAndEarlyStopBoundaryProps;
 
 // V165 (C5): the surfaces below keep the document order they had in App.tsx.
 // ConfirmDialog closes on Escape only while it is the last aria-modal dialog in the DOM, so the
