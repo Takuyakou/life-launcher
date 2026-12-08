@@ -573,6 +573,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
     draggedButtonId: string,
     targetGroupName: string,
     targetButtonId?: string,
+    placement: "before" | "after" = "after",
   ) => {
     if (!config) return;
     if (targetButtonId === draggedButtonId) return;
@@ -585,14 +586,11 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
     const targetIndex = targetButtonId
       ? withoutDragged.findIndex((button) => button.id === targetButtonId)
       : -1;
-    const draggedIndex = config.buttons.findIndex((button) => button.id === draggedButtonId);
-    const originalTargetIndex = targetButtonId
-      ? config.buttons.findIndex((button) => button.id === targetButtonId)
-      : -1;
 
     let insertIndex: number;
     if (targetIndex >= 0) {
-      insertIndex = draggedIndex < originalTargetIndex ? targetIndex + 1 : targetIndex;
+      // The button goes where the line was drawn: above the target ("before") or below it.
+      insertIndex = placement === "after" ? targetIndex + 1 : targetIndex;
     } else {
       const buttonsInGroup = withoutDragged
         .map((button, index) => ({ button, index }))
@@ -875,7 +873,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
 
     const target = sidebarDropTargetFromPoint(event.clientX, event.clientY, drag.id);
     if (!target || target.buttonId === drag.id) return;
-    moveButtonInSidebar(drag.id, target.groupName, target.buttonId);
+    moveButtonInSidebar(drag.id, target.groupName, target.buttonId, target.placement);
   };
 
   const cancelSidebarPointerDrag = () => {

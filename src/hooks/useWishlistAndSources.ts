@@ -20,6 +20,8 @@ import { legacyWishlistSourceKey, wishlistSourceKey } from "../todayCandidates";
 import { shouldSkipFocusRestore } from "../app/focusRestore";
 import type { PersistResult } from "../app/saveQueue";
 
+const ITEM_CHANGED_MESSAGE = "項目が変わったため、もう一度操作してください";
+
 type WishlistDeps = {
   config: AppConfig | null;
   configRef: MutableRefObject<AppConfig | null>;
@@ -268,19 +270,30 @@ export function useWishlistAndSources({
       confirmLabel: "完了にする",
       processingLabel: "完了にしています…",
       onConfirm: async () => {
+        // The config may have been saved by something else while the dialog was open.
+        const latest = configRef.current;
+        const latestIndex = latest?.inbox.findIndex((candidate) => candidate.id === item.id) ?? -1;
+        if (!latest || latestIndex < 0) {
+          showToast("warn", ITEM_CHANGED_MESSAGE);
+          return false;
+        }
+        const latestKeys = [
+          wishlistSourceKey(latest.inbox[latestIndex], latestIndex),
+          legacyWishlistSourceKey(latest.inbox[latestIndex]),
+        ];
         const completion: SourceCompletion = {
           id: createStableId(),
           sourceType: "wishlist",
-          sourceIdentity: sourceKeys[0],
+          sourceIdentity: latestKeys[0],
           textSnapshot: item.text,
           ...(project ? { projectId: project.id, projectNameSnapshot: project.name } : {}),
           completedAt: new Date().toISOString(),
         };
         return (await persistConfig({
-          ...config,
-          today: withoutSourceFromToday(config, sourceKeys),
-          inbox: config.inbox.filter((_, itemIndex) => itemIndex !== index),
-          sourceCompletions: [...config.sourceCompletions, completion],
+          ...latest,
+          today: withoutSourceFromToday(latest, latestKeys),
+          inbox: latest.inbox.filter((_, itemIndex) => itemIndex !== latestIndex),
+          sourceCompletions: [...latest.sourceCompletions, completion],
         })) === "ok";
       },
     });
@@ -309,12 +322,23 @@ export function useWishlistAndSources({
       confirmLabel: "削除",
       processingLabel: "削除しています…",
       tone: "danger",
-      onConfirm: async () =>
-        (await persistConfig({
-          ...config,
-          today: withoutSourceFromToday(config, sourceKeys),
-          inbox: config.inbox.filter((_, itemIndex) => itemIndex !== index),
-        })) === "ok",
+      onConfirm: async () => {
+        const latest = configRef.current;
+        const latestIndex = latest?.inbox.findIndex((candidate) => candidate.id === item.id) ?? -1;
+        if (!latest || latestIndex < 0) {
+          showToast("warn", ITEM_CHANGED_MESSAGE);
+          return false;
+        }
+        const latestKeys = [
+          wishlistSourceKey(latest.inbox[latestIndex], latestIndex),
+          legacyWishlistSourceKey(latest.inbox[latestIndex]),
+        ];
+        return (await persistConfig({
+          ...latest,
+          today: withoutSourceFromToday(latest, latestKeys),
+          inbox: latest.inbox.filter((_, itemIndex) => itemIndex !== latestIndex),
+        })) === "ok";
+      },
     });
   };
 

@@ -45,6 +45,8 @@ type ImportGroup = {
   key: string | null;
   name: string;
   isNew: boolean;
+  /** An existing project that gets its goal or color filled in (counts even with no rows). */
+  fills: boolean;
   color: string | null;
   note: string | null;
   rows: ImportRow[];
@@ -96,6 +98,7 @@ function buildGroups(preview: ImportPreview, config: AppConfig | null): ImportGr
       key: project.key,
       name: project.name,
       isNew: true,
+      fills: false,
       color: project.color,
       note: project.goal,
       rows: rowsFor(project.key),
@@ -111,6 +114,7 @@ function buildGroups(preview: ImportPreview, config: AppConfig | null): ImportGr
       key: project.key,
       name: project.name,
       isNew: false,
+      fills: notes.length > 0,
       color: current?.colorId ?? project.fillColor,
       note: notes.length > 0 ? notes.join("・") : null,
       rows: rowsFor(project.key),
@@ -122,6 +126,7 @@ function buildGroups(preview: ImportPreview, config: AppConfig | null): ImportGr
       key: null,
       name: "プロジェクトなし",
       isNew: false,
+      fills: false,
       color: null,
       note: null,
       rows: loose.map((wish) => ({
@@ -137,15 +142,16 @@ function buildGroups(preview: ImportPreview, config: AppConfig | null): ImportGr
   return groups;
 }
 
-/** What one frame imports: its ticked rows, or 1 for a new project with no rows that stays ticked. */
+/** What one frame imports: its ticked rows, or 1 for a project that is still created or filled in. */
 function groupCount(
   group: ImportGroup,
   projectOff: boolean,
   rowOff: ReadonlySet<string>,
 ): number {
   if (group.key !== null && projectOff) return 0;
-  if (group.rows.length === 0) return group.isNew ? 1 : 0;
-  return group.rows.filter((row) => !rowOff.has(row.key)).length;
+  const ticked = group.rows.filter((row) => !rowOff.has(row.key)).length;
+  if (ticked > 0) return ticked;
+  return group.isNew || group.fills ? 1 : 0;
 }
 
 function timeLabel(row: ImportRow): string | null {

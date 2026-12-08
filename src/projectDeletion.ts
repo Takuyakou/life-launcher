@@ -106,7 +106,10 @@ export function prepareProjectDeletion(
 
   if (mode === "complete") {
     const completions: SourceCompletion[] = [];
+    // The wishlist item a next step came from is already recorded by the next step's completion.
+    let nextStepSourceWishlistId: string | undefined;
     if (summary.project.nextStep?.text.trim()) {
+      nextStepSourceWishlistId = summary.project.nextStep.sourceWishlistId;
       completions.push({
         id: input.createId(),
         sourceType: "nextStep",
@@ -119,7 +122,7 @@ export function prepareProjectDeletion(
     }
     projectWishlist.forEach(({ item, index }) => {
       const text = item.text.trim();
-      if (!text) return;
+      if (!text || item.id === nextStepSourceWishlistId) return;
       completions.push({
         id: input.createId(),
         sourceType: "wishlist",

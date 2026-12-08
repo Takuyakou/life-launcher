@@ -94,8 +94,15 @@ export function searchOverlayButtons(
   overlayPages: OverlayPage[],
   query: string,
   dictionaryOrder?: string[],
+  options?: { includeSidebarOnly?: boolean },
 ): LauncherButton[] {
   const visibleButtons = orderOverlayButtons(buttons, dictionaryOrder);
+  // The main window's search also finds buttons that are only in the sidebar (not in the dictionary).
+  if (options?.includeSidebarOnly) {
+    visibleButtons.push(
+      ...buttons.filter((button) => button.showInOverlay === false && button.showInSidebar !== false),
+    );
+  }
   const words = normalizeForSearch(query).split(/\s+/).filter(Boolean);
   if (!words.length) return visibleButtons;
   const whole = words.join(" ");

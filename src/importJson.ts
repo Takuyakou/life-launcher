@@ -35,44 +35,51 @@ export function extractImportJson(text: string): ExtractImportJsonResult {
 
 function findImportJson(text: string): { matches: string[]; parseError?: string } {
   const candidates: string[] = [];
-  let depth = 0;
-  let start = -1;
-  let inString = false;
-  let escaped = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
-    if (depth === 0) {
-      // Quotes in the prose before the JSON must not open a string. Only braces that
-      // start a candidate matter until we are inside one.
+  // A "{" in the prose that never closes must not hide the JSON after it: count again from the
+  // character after it. shortcut: quadratic in the number of unclosed "{", fine for a 256 KB paste.
+  let from = 0;
+  while (from < text.length) {
+    let depth = 0;
+    let start = -1;
+    let inString = false;
+    let escaped = false;
+    for (let index = from; index < text.length; index += 1) {
+      const character = text[index];
+      if (depth === 0) {
+        // Quotes in the prose before the JSON must not open a string. Only braces that
+        // start a candidate matter until we are inside one.
+        if (character === "{") {
+          start = index;
+          depth = 1;
+        }
+        continue;
+      }
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (character === "\\") {
+          escaped = true;
+        } else if (character === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (character === '"') {
+        inString = true;
+        continue;
+      }
       if (character === "{") {
-        start = index;
-        depth = 1;
-      }
-      continue;
-    }
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (character === "\\") {
-        escaped = true;
-      } else if (character === '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (character === '"') {
-      inString = true;
-      continue;
-    }
-    if (character === "{") {
-      depth += 1;
-    } else if (character === "}") {
-      depth -= 1;
-      if (depth === 0 && start >= 0) {
-        candidates.push(text.slice(start, index + 1));
-        start = -1;
+        depth += 1;
+      } else if (character === "}") {
+        depth -= 1;
+        if (depth === 0 && start >= 0) {
+          candidates.push(text.slice(start, index + 1));
+          start = -1;
+        }
       }
     }
+    if (depth === 0) break;
+    from = start + 1;
   }
 
   const matches: string[] = [];

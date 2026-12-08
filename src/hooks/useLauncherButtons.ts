@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import {
   actionHasSuspiciousPath,
   actionValue,
@@ -33,6 +33,8 @@ import type { PersistResult } from "../app/saveQueue";
 type BuilderKind = "file" | "folder" | "url";
 type BuilderModeDraft = { source: string; label: string; labelTouched: boolean };
 
+const ITEM_CHANGED_MESSAGE = "項目が変わったため、もう一度操作してください";
+
 export type LauncherButtonsDeps = {
   actions: {
     persistConfig: (
@@ -43,6 +45,9 @@ export type LauncherButtonsDeps = {
     refreshButtonIcon: (button: LauncherButton, force?: boolean) => Promise<void>;
     requestConfirmation: (request: ConfirmDialogRequest) => void;
     showToast: (tone: ToastTone, message: string) => void;
+  };
+  refs: {
+    configRef: MutableRefObject<AppConfig | null>;
   };
   setters: {
     setBuilderBusy: Dispatch<SetStateAction<boolean>>;
@@ -77,7 +82,8 @@ export type LauncherButtonsDeps = {
 };
 
 export function useLauncherButtons(deps: LauncherButtonsDeps) {
-  const { actions, setters, state } = deps;
+  const { actions, refs, setters, state } = deps;
+  const { configRef } = refs;
   const {
     persistConfig,
     refreshButtonIcon,
@@ -207,10 +213,16 @@ const deleteButton = (button: LauncherButton) => {
     processingLabel: "削除しています…",
     tone: "danger",
     onConfirm: async () => {
+      // The config may have been saved by something else while the dialog was open.
+      const latest = configRef.current;
+      if (!latest || !latest.buttons.some((item) => item.id === button.id)) {
+        showToast("warn", ITEM_CHANGED_MESSAGE);
+        return false;
+      }
       const saved = await persistConfig({
-        ...config,
-        buttons: config.buttons.filter((item) => item.id !== button.id),
-        projects: config.projects.map((project) => ({
+        ...latest,
+        buttons: latest.buttons.filter((item) => item.id !== button.id),
+        projects: latest.projects.map((project) => ({
           ...project,
           ...(project.nextStep
             ? {
@@ -376,11 +388,22 @@ const deleteGroup = (groupName: string) => {
     processingLabel: "削除しています…",
     tone: "danger",
     onConfirm: async () => {
-      const nextButtons = config.buttons.map((button) =>
+      const latest = configRef.current;
+      if (
+        !latest ||
+        !(
+          latest.groups.some((name) => name.trim() === cleanGroupName) ||
+          latest.buttons.some((button) => buttonGroupName(button) === cleanGroupName)
+        )
+      ) {
+        showToast("warn", ITEM_CHANGED_MESSAGE);
+        return false;
+      }
+      const nextButtons = latest.buttons.map((button) =>
         buttonGroupName(button) === cleanGroupName ? { ...button, group: undefined } : button,
       );
-      const nextGroups = config.groups.filter((name) => name.trim() !== cleanGroupName);
-      const saved = await persistConfig({ ...config, groups: nextGroups, buttons: nextButtons });
+      const nextGroups = latest.groups.filter((name) => name.trim() !== cleanGroupName);
+      const saved = await persistConfig({ ...latest, groups: nextGroups, buttons: nextButtons });
       if (saved !== "ok") {
         return false;
       }

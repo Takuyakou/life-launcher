@@ -177,7 +177,7 @@ test("dragging a group after 未分類 keeps 未分類 last on screen", async ({
   await expect(page.locator(".wishlistGroupDropIndicator")).toBeVisible();
   await page.mouse.up();
 
-  await expect.poll(async () => (await currentConfig(page)).inbox[0]?.id).toBe("sample-weekend");
+  await expect.poll(async () => (await currentConfig(page)).inbox[0]?.id).toBe("sample-book");
   const keys = await page
     .locator(".wishlistGroup")
     .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-wishlist-group")));

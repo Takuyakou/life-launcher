@@ -2,6 +2,7 @@ import type {
   AppConfig,
   InboxItem,
   LauncherNextStep,
+  LauncherProject,
   SourceCompletion,
 } from "./types";
 
@@ -60,7 +61,7 @@ export function reorderWishlistGroups(
   placement: "before" | "after",
 ): AppConfig {
   if (draggedKey === targetKey || draggedKey === "unassigned") return config;
-  const keys = groupWishlist(config).map((group) => group.key);
+  const keys = groupWishlistForDisplay(config).map((group) => group.key);
   if (!keys.includes(draggedKey) || !keys.includes(targetKey)) return config;
 
   const effectivePlacement = targetKey === "unassigned" ? "before" : placement;
@@ -77,6 +78,54 @@ export function reorderWishlistGroups(
   return {
     ...config,
     inbox: nextKeys.flatMap((key) => itemsByGroup.get(key) ?? []),
+  };
+}
+
+export type NextStepExecution = Pick<LauncherNextStep, "buttonIds"> &
+  Partial<
+    Pick<
+      LauncherNextStep,
+      | "defaultTimerMinutes"
+      | "shortTimerMinutes"
+      | "expandTimerOnStart"
+      | "startNoteTemplate"
+      | "instructionPath"
+      | "instructionOpenOnStart"
+    >
+  >;
+
+/**
+ * The execution settings a wishlist item brings when it becomes a next step: its own buttons and
+ * instruction first, what it lacks from the project's earlier execution settings (only while the
+ * project has no next step). `project` is undefined for an item that is not in a project yet.
+ */
+export function wishlistPromotionExecution(
+  item: InboxItem,
+  project?: LauncherProject,
+): NextStepExecution {
+  const legacyExecution = project?.nextStep ? undefined : project?.legacyNextStepSettings;
+  const instructionPath = item.instructionPath ?? legacyExecution?.instructionPath;
+  return {
+    buttonIds: [...(item.buttonIds ?? legacyExecution?.buttonIds ?? [])],
+    ...(legacyExecution?.defaultTimerMinutes
+      ? { defaultTimerMinutes: legacyExecution.defaultTimerMinutes }
+      : {}),
+    ...(legacyExecution?.shortTimerMinutes
+      ? { shortTimerMinutes: legacyExecution.shortTimerMinutes }
+      : {}),
+    ...(legacyExecution?.expandTimerOnStart ? { expandTimerOnStart: true } : {}),
+    ...(legacyExecution?.startNoteTemplate
+      ? { startNoteTemplate: legacyExecution.startNoteTemplate }
+      : {}),
+    ...(instructionPath
+      ? {
+          instructionPath,
+          instructionOpenOnStart:
+            item.instructionPath !== undefined
+              ? item.instructionOpenOnStart !== false
+              : legacyExecution?.instructionOpenOnStart !== false,
+        }
+      : {}),
   };
 }
 
