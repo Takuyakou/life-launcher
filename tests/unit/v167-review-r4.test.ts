@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { bottomRightMiniPosition, isMiniPositionInMonitor } from "../../src/app/miniWindow";
-import { normalizedDictionaryOrder, replaceVisibleOrder } from "../../src/dictionaryTileReorder";
+import { normalizedDictionaryOrder, replaceVisibleOrder } from "../../src/components/dictionary/dictionaryTileReorder";
 import { extractImportJson } from "../../src/importJson";
 import {
   groupWishlistForDisplay,

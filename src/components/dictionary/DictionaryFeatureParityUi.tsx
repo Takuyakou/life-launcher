@@ -1,21 +1,21 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence } from "motion/react";
-import { dialogOpener } from "../app/menuFocusReturn";
-import { OVERLAY_PAGE_NAME_MAX_CHARS } from "../constants";
-import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../projectIdentity";
-import type { LauncherAction, ProjectColorId } from "../types";
-import { ConfirmDialog } from "./ConfirmDialog";
-import { ContextMenu, ContextMenuItem } from "./ContextMenu";
+import { dialogOpener } from "../../app/menuFocusReturn";
+import { OVERLAY_PAGE_NAME_MAX_CHARS } from "../../constants";
+import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../../projectIdentity";
+import type { LauncherAction, ProjectColorId } from "../../types";
+import { ConfirmDialog } from "../ConfirmDialog";
+import { ContextMenu, ContextMenuItem } from "../ContextMenu";
 import {
   makeAction,
   setValue,
   valueOf,
   type DictionaryFeatureParityController,
 } from "./DictionaryFeatureParity";
-import { UiIcon } from "./UiIcon";
-import { GroupModeField } from "./GroupModeField";
-import { ExitPresence } from "./ExitPresence";
-import { tip } from "../tooltip/tooltip";
+import { UiIcon } from "../UiIcon";
+import { GroupModeField } from "../GroupModeField";
+import { ExitPresence } from "../ExitPresence";
+import { tip } from "../../tooltip/tooltip";
 
 const DIALOG_FOCUSABLE =
   "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
