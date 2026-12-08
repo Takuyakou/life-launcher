@@ -88,7 +88,7 @@ import { WishlistSection } from "./components/WishlistSection";
 import { DashboardContextMenu } from "./components/DashboardContextMenu";
 import { ToastStack } from "./components/ToastStack";
 import { useToasts } from "./hooks/useToasts";
-import { useSearchPalette } from "./hooks/useSearchPalette";
+import { createSearchPaletteController } from "./app/searchPaletteController";
 import { useLauncherButtons } from "./hooks/useLauncherButtons";
 import { useDashboardDragAndDrop } from "./hooks/useDashboardDragAndDrop";
 import { useSettingsAndMaintenance } from "./hooks/useSettingsAndMaintenance";
@@ -3363,10 +3363,8 @@ function DashboardApp() {
 
   // --- P10-03: the search window (D4) ---------------------------------------
   const { closeSearchPalette, openSearchPalette, runSearchItem, searchSections } =
-    // useSearchPalette returns what a hook would, but it holds no React state of its own, so
-    // calling it after the loading guards keeps the effect order exactly as it was.
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useSearchPalette({
+    // A plain function (no React state or effect), so calling it after the loading guards is fine.
+    createSearchPaletteController({
       actions: {
         openDictionaryManually,
         openInstructionWindow,
