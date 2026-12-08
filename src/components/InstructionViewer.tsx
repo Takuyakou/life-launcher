@@ -149,6 +149,8 @@ export function InstructionViewer() {
   // P96-03: 一覧から → で本文へ移るとき、読み込み中で欄がまだ無ければ読み終わってから移る。
   const focusBodyAfterLoadRef = useRef(false);
   const externalCheckErrorRef = useRef<string | null>(null);
+  // Only the newest load may show its result: a large document that finishes late must not win.
+  const loadRequestRef = useRef(0);
   const [instruction, setInstruction] = useState<InstructionDocument | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(initialInstructionPath);
   const [loading, setLoading] = useState(Boolean(initialInstructionPath()));
@@ -220,6 +222,7 @@ export function InstructionViewer() {
   }, [instruction]);
 
   const loadDocument = useCallback(async (path: string, openForEdit = false) => {
+    const request = ++loadRequestRef.current;
     setLoading(true);
     setStatus(null);
     try {
@@ -228,6 +231,7 @@ export function InstructionViewer() {
         : isMhtmlInstructionName(path)
           ? await loadMhtmlInstructionDocument(path)
           : await readInstruction(path);
+      if (request !== loadRequestRef.current) return;
       setInstruction(nextDocument);
       setSelectedPath(nextDocument.path);
       writeLastInstructionPath(nextDocument.path);
@@ -242,6 +246,7 @@ export function InstructionViewer() {
       }
       document.title = `${nextDocument.name} - Life Launcher 手順書ビューアー`;
     } catch (error) {
+      if (request !== loadRequestRef.current) return;
       setInstruction(null);
       setSelectedPath(path);
       const message = error instanceof Error ? error.message : String(error);
@@ -253,7 +258,7 @@ export function InstructionViewer() {
             : message,
       });
     } finally {
-      setLoading(false);
+      if (request === loadRequestRef.current) setLoading(false);
     }
   }, []);
 
@@ -541,6 +546,21 @@ export function InstructionViewer() {
     const href = anchor?.getAttribute("href");
     if (!href) return;
     event.preventDefault();
+    if (href.startsWith("#")) {
+      // Same as the HTML preview: move inside this document instead of opening it outside.
+      let id = href.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // Keep a malformed fragment literal.
+      }
+      const elements = Array.from(event.currentTarget.querySelectorAll("[id], [name]"));
+      const destination =
+        elements.find((element) => element.id === id) ??
+        elements.find((element) => element.getAttribute("name") === id);
+      destination?.scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
     await openExternalHref(href);
   };
 

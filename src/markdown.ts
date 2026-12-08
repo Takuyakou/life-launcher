@@ -102,7 +102,7 @@ function sanitizeHtmlDocument(source: string, assetBaseUrl: string): string {
   const sanitized = DOMPurify.sanitize(source, {
     ALLOW_DATA_ATTR: true,
     ADD_TAGS: ["link", "meta"],
-    ADD_ATTR: ["charset", "content", "http-equiv", "name", "rel"],
+    ADD_ATTR: ["charset", "content", "name", "rel"],
     ALLOWED_URI_REGEXP: SAFE_URI_PATTERN,
     FORBID_ATTR: ["srcset"],
     FORBID_TAGS: HTML_FORBIDDEN_TAGS,
@@ -119,7 +119,15 @@ function sanitizeHtmlDocument(source: string, assetBaseUrl: string): string {
   });
   document.querySelectorAll("meta").forEach((meta) => {
     const name = meta.getAttribute("name")?.toLocaleLowerCase();
-    if (!meta.hasAttribute("charset") && name !== "viewport") meta.remove();
+    // Keep only a charset or a viewport, and only the attributes those two need.
+    const keep = meta.hasAttribute("charset") ? ["charset"] : name === "viewport" ? ["name", "content"] : null;
+    if (!keep) {
+      meta.remove();
+      return;
+    }
+    for (const attribute of Array.from(meta.attributes)) {
+      if (!keep.includes(attribute.name)) meta.removeAttribute(attribute.name);
+    }
   });
   document.querySelectorAll("link").forEach((link) => {
     const rel = link.rel
