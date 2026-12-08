@@ -1,6 +1,12 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useRef } from "react";
-import type { MiniTimerCommand } from "../app/dashboardTypes";
+import { useEffect, useRef, type MutableRefObject } from "react";
+import type {
+  ActiveTimer,
+  MiniDoNowSnapshot,
+  MiniTimerCommand,
+  MiniTimerSnapshot,
+} from "../app/dashboardTypes";
+import type { LauncherProject } from "../types";
+import type { SharedDeps } from "./sharedDeps";
 import { emit, listen, type Event as TauriEvent } from "@tauri-apps/api/event";
 import {
   MINI_DONOW_SNAPSHOT_EVENT,
@@ -10,9 +16,21 @@ import {
   MINI_TIMER_SNAPSHOT_EVENT,
 } from "../app/constants";
 
-type Deps = Record<string, any>;
+export interface MiniWindowSyncDeps
+  extends Pick<SharedDeps, "activeTimer" | "config" | "returnToMain"> {
+  finishActiveTimerRef: MutableRefObject<(timer: ActiveTimer) => void>;
+  hideMiniWindow: () => Promise<void>;
+  miniDoNowProjectRef: MutableRefObject<LauncherProject | null>;
+  miniDoNowRef: MutableRefObject<MiniDoNowSnapshot>;
+  miniSnapshot: MiniTimerSnapshot;
+  miniSnapshotRef: MutableRefObject<MiniTimerSnapshot>;
+  startDoNowProjectRef: MutableRefObject<
+    (project: LauncherProject, timerKind: "short" | "normal" | "measure") => void
+  >;
+  togglePause: () => void;
+}
 
-export function useMiniWindowSync(deps: Deps) {
+export function useMiniWindowSync(deps: MiniWindowSyncDeps) {
   const {
     activeTimer,
     config,
@@ -68,13 +86,13 @@ export function useMiniWindowSync(deps: Deps) {
         }
       });
       await register(MINI_RETURN_EVENT, () => {
-        void returnToMain().catch((error: any) =>
+        void returnToMain().catch((error) =>
           console.error("[mini-mode] メイン復帰に失敗しました", error),
         );
       });
     };
 
-    void setup().catch((error: any) => {
+    void setup().catch((error) => {
       console.error("[mini-mode] ミニ窓の同期を始められませんでした", error);
       // V165 PR 2.7: release whatever did register before the failure right away, not on unmount.
       cleanups.splice(0).forEach((dispose) => dispose());

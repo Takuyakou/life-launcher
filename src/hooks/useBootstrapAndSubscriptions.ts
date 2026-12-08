@@ -1,12 +1,15 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect } from "react";
+import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { loadTestProfileInfo } from "../tauri";
+import { loadTestProfileInfo, type TestProfileInfo } from "../tauri";
 import { focusDictionaryWindowIfVisible } from "../dictionaryWindow";
 
-type Deps = Record<string, any>;
+export interface BootstrapAndSubscriptionsDeps {
+  dictionaryLocked: boolean;
+  dictionaryVisible: boolean;
+  setTestProfile: Dispatch<SetStateAction<TestProfileInfo | null>>;
+}
 
-export function useBootstrapAndSubscriptions(deps: Deps) {
+export function useBootstrapAndSubscriptions(deps: BootstrapAndSubscriptionsDeps) {
   const {
     dictionaryLocked,
     dictionaryVisible,

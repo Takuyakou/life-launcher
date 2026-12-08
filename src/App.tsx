@@ -257,8 +257,6 @@ function DashboardApp() {
   useBootstrapAndSubscriptions({
     dictionaryLocked,
     dictionaryVisible,
-    setDictionaryLocked,
-    setDictionaryVisible,
     setTestProfile,
   });
 
@@ -1786,13 +1784,11 @@ function DashboardApp() {
     config,
     dailyActivityCopying,
     manualSessionDraft,
-    persistConfig,
     refreshRecords,
     refreshSessions,
     refreshTodayActivity,
     requestConfirmation,
     sessionEditDraft,
-    sessionEntries,
     setDailyActivityCopying,
     setManualSessionDraft,
     setSessionEditDraft,
@@ -2706,13 +2702,13 @@ function DashboardApp() {
 
   const { recordTimerSession, finishTimer, startTimer, finishActiveTimer, togglePause } =
     useTimerRuntime({
-      activeTimer, activeTimerRef, config, configRef, expandedTimerOpen,
+      activeTimerRef, config, configRef,
       finishCompletedTimer: () => finishCompletedTimerRef.current(),
-      finishingTimerRef, persistConfig, plannedCommitRef, setActiveTimer,
+      finishingTimerRef, plannedCommitRef, setActiveTimer,
       setCompletionPrompt, setExpandedTimerOpen, setNow: publishTimerNow, showToast, setTodaySessionDate,
       setTodaySessionMinutes, refreshDoNow, refreshTodayActivity, refreshRecords, earlyStopRef,
       setEarlyStop, sourceEditBusyRef, timerStartRequestRef, setDoNowCompletionHold, runActions,
-      returnToMain, nextStepReviewBusy, setNextStepReviewBusy, setStaleNextStepProjectIds,
+      returnToMain,
     });
 
   finishActiveTimerRef.current = finishActiveTimer;
@@ -2947,7 +2943,6 @@ function DashboardApp() {
     openNextStepEditor,
     beginInboxEdit,
     refreshDoNow,
-    activeTimer,
     buttonsById,
     firstRunIdsRef,
     firstRunSaving,
@@ -2959,11 +2954,9 @@ function DashboardApp() {
     isTimerOnTodayItem: (item: TodayItem, index: number) =>
       isTimerOnTodayItemRef.current(item, index),
     activeView,
-    config,
     configRef,
     mainScrollAreaRef,
     persistConfig,
-    setContextMenu,
     showToast,
     setDoNowExcludedProjectId,
     doNowCompletionHold,

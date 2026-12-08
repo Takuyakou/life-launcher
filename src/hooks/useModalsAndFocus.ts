@@ -1,10 +1,22 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect } from "react";
+import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { dialogOpener } from "../app/menuFocusReturn";
+import type { ContextMenuState } from "../app/dashboardTypes";
+import type { SharedDeps } from "./sharedDeps";
 
-type Deps = Record<string, any>;
+export interface ModalsAndFocusDeps
+  extends Pick<
+    SharedDeps,
+    "activeView" | "completionPrompt" | "config" | "confirmDialog" | "earlyStop" | "helpGuideOpen"
+  > {
+  contextMenu: ContextMenuState | null;
+  dismissNonCriticalModal: () => void;
+  hasDismissibleModal: boolean;
+  openSearchRef: MutableRefObject<() => void>;
+  searchOpen: boolean;
+  setHelpGuideOpen: Dispatch<SetStateAction<boolean>>;
+}
 
-export function useModalsAndFocus(deps: Deps) {
+export function useModalsAndFocus(deps: ModalsAndFocusDeps) {
   const {
     activeView,
     completionPrompt,
