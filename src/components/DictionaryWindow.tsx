@@ -2255,7 +2255,7 @@ export function DictionaryWindow() {
       <AnimatePresence initial={false}>
         {titlebarMenu && (
           <ExitPresence key="dictionary-titlebar-menu">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <div
                 className="dictionaryTitlebarMenu"
                 role="menu"
@@ -2274,7 +2274,7 @@ export function DictionaryWindow() {
       <AnimatePresence initial={false}>
         {settingsOpen && (
           <ExitPresence key="dictionary-settings">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <div
                 className="dictionarySettingsBackdrop"
                 role="presentation"
@@ -2395,7 +2395,7 @@ export function DictionaryWindow() {
         <AnimatePresence initial={false}>
           {parity.error && !parity.blocking ? (
             <ExitPresence key="dictionary-parity-error">
-              {(exiting, exitProps) => (
+              {(_exiting, exitProps) => (
                 <div
                   className="dictionaryLaunchStatus dictionaryLaunchStatus--error"
                   role="alert"
@@ -2407,7 +2407,7 @@ export function DictionaryWindow() {
             </ExitPresence>
           ) : parity.status ? (
             <ExitPresence key="dictionary-parity-status">
-              {(exiting, exitProps) => (
+              {(_exiting, exitProps) => (
                 <div className="dictionaryLaunchStatus" role="status" {...exitProps}>
                   {parity.status}
                 </div>
@@ -2418,7 +2418,7 @@ export function DictionaryWindow() {
         <AnimatePresence initial={false}>
           {launchError ? (
             <ExitPresence key="dictionary-launch-error">
-              {(exiting, exitProps) => (
+              {(_exiting, exitProps) => (
                 <div
                   className="dictionaryLaunchStatus dictionaryLaunchStatus--error"
                   role="alert"
@@ -2433,7 +2433,7 @@ export function DictionaryWindow() {
         <AnimatePresence initial={false}>
           {iconReloadNote ? (
             <ExitPresence key="dictionary-icon-note">
-              {(exiting, exitProps) => (
+              {(_exiting, exitProps) => (
                 // V165 PR 4a: the note stays until it is closed with ✖ (or the dictionary is
                 // opened again).
                 <div

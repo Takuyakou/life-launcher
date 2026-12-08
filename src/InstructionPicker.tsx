@@ -115,7 +115,7 @@ export function InstructionPicker({
       <AnimatePresence initial={false}>
         {dialogOpen && (
           <ExitPresence key="instruction-picker">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <div className="modalBackdrop startEnvironmentBackdrop" role="presentation" {...exitProps}>
                 <section
                   aria-label="手順書を選ぶ"

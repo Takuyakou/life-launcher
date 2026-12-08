@@ -194,7 +194,7 @@ export function StartEnvironmentPicker({
       <AnimatePresence initial={false}>
         {dialogOpen && (
           <ExitPresence key="start-environment-picker">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <div className="modalBackdrop startEnvironmentBackdrop" role="presentation" {...exitProps}>
                 <section
                   aria-label="開始環境を選ぶ"

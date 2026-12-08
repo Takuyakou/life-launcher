@@ -282,7 +282,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {inboxEditingIndex !== null && config.inbox[inboxEditingIndex] && (
           <ExitPresence key="inbox-edit">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <InboxEditDialog
                 exitProps={exitProps}
                 config={config}
@@ -314,7 +314,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {todayPickerOpen && (
           <ExitPresence key="today-picker">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <TodayPickerDialog
                 exitProps={exitProps}
                 todayPickerDraftItems={todayPickerDraftItems}
@@ -349,7 +349,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {groupDraft !== null && (
           <ExitPresence key="group-add">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <GroupNameDialog
                 exitProps={exitProps}
                 mode="add"
@@ -365,7 +365,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {groupRenameDraft && (
           <ExitPresence key="group-rename">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <GroupNameDialog
                 exitProps={exitProps}
                 mode="rename"
@@ -381,7 +381,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {settingsDraft && (
           <ExitPresence key="settings">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <SettingsDialog
                 exitProps={exitProps}
                 config={config}
@@ -435,7 +435,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {manualSessionDraft && (
           <ExitPresence key="manual-session">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <ManualSessionDialog
                 exitProps={exitProps}
                 draft={manualSessionDraft}
@@ -452,7 +452,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {sessionEditDraft && (
           <ExitPresence key="session-edit">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <SessionEditDialog
                 exitProps={exitProps}
                 draft={sessionEditDraft}
@@ -469,7 +469,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {buttonEditDraft && (
           <ExitPresence key="button-edit">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <ButtonEditDialog
                 exitProps={exitProps}
                 actionDragId={actionDragId}
@@ -491,7 +491,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {inboxAddOpen && (
           <ExitPresence key="inbox-add">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <InboxAddDialog
                 exitProps={exitProps}
                 draft={inboxDraft}
@@ -514,7 +514,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {completionFollowup?.source.kind === "nextStep" && (
           <ExitPresence key="completion-next-step">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <CompletionNextStepDialog
                 actions={{
                   openNextStepEditor,
@@ -537,7 +537,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {nextStepEditDraft && (
           <ExitPresence key="next-step-edit">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <NextStepEditDialog
                 exitProps={exitProps}
                 config={config}
@@ -584,7 +584,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {projectEditDraft && (
           <ExitPresence key="project-edit">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <ProjectEditDialog
                 exitProps={exitProps}
                 config={config}
@@ -603,7 +603,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {expandedTimerOpen && activeTimer && (
           <ExitPresence key="expanded-timer">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <ExpandedTimerOverlay
                 activeTimer={activeTimer}
                 exitProps={exitProps}
@@ -649,7 +649,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {completionPrompt && (
           <ExitPresence key="completion-prompt">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <CompletionFollowupDialog
                 exitProps={exitProps}
                 config={config}
@@ -677,7 +677,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {dropDraft && (
           <ExitPresence key="drop-register">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <DropRegisterDialog
                 exitProps={exitProps}
                 builderBusy={builderBusy}
@@ -702,7 +702,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {softwareResetChoiceOpen && (
           <ExitPresence key="reset-choice">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <SoftwareResetChoiceDialog
                 exitProps={exitProps}
                 busy={softwareResetChoiceBusy}
@@ -716,7 +716,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {confirmDialog && (
           <ExitPresence key="confirm-dialog">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <ConfirmDialog {...confirmDialog} onCancel={onCancel} exitProps={exitProps} open />
             )}
           </ExitPresence>
@@ -725,7 +725,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {softwareResetStage !== "idle" && (
           <ExitPresence key="reset-progress">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <SoftwareResetProgressDialog
                 exitProps={exitProps}
                 progressRef={softwareResetProgressRef}
@@ -738,7 +738,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {searchOpen && (
           <ExitPresence key="search">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <SearchPalette
                 exitProps={exitProps}
                 busy={searchBusy}
@@ -755,7 +755,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {helpGuideOpen && (
           <ExitPresence key="help">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <HelpGuideDialog
                 exitProps={exitProps}
                 onClose={() => setHelpGuideOpen(false)}
@@ -775,7 +775,7 @@ export function DashboardModals(props: Props) {
       <AnimatePresence initial={false}>
         {earlyStop && (
           <ExitPresence key="early-stop">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <ConfirmDialog
                 exitProps={exitProps}
                 open

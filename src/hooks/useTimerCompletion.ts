@@ -5,7 +5,8 @@ import { DEFAULT_EXTEND_TIMER_MINUTES } from "../constants";
 import { normalizeTimerMinutes, todayEntries, todaySourceKey } from "../app/helpers";
 import { sessionMinutes } from "../timerRuntime";
 import { findTodayEntryForTimer, sameSourceGeneration } from "../timerSource";
-import { completeTodayItemAndPrepareSource, completeWishlistAfterToday, type TodayCompletionSource } from "../completionFollowup";
+import { completeTodayItemAndPrepareSource, completeWishlistAfterToday } from "../completionFollowup";
+import type { TodayCompletionSource } from "../app/dashboardTypes";
 import { createStableId } from "../app/helpers";
 
 type Deps = Record<string, any>;

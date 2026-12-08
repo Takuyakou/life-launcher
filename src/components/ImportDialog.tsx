@@ -174,7 +174,7 @@ export function ImportDialog({
     <AnimatePresence initial={false}>
       {open && (
         <ExitPresence key="import-dialog">
-          {(exiting, exitProps) => (
+          {(_exiting, exitProps) => (
             <ImportDialogBody
               config={config}
               exitProps={exitProps}

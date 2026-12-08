@@ -147,7 +147,7 @@ export function DashboardContextMenu({
 <AnimatePresence initial={false}>
   {contextMenu && (
     <ExitPresence key="context-menu">
-      {(exiting, exitProps) => (
+      {(_exiting, exitProps) => (
         <ContextMenu
           exitProps={exitProps}
           ariaLabel="操作メニュー"

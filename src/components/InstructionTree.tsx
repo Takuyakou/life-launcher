@@ -1657,7 +1657,7 @@ export function InstructionTree({
       <AnimatePresence initial={false}>
         {operationDialog && (
           <ExitPresence key="instruction-operation-dialog">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <div className="modalBackdrop instructionOperationBackdrop" role="presentation" {...exitProps}>
                 <section
                   aria-label="手順書操作"
@@ -1777,7 +1777,7 @@ export function InstructionTree({
       <AnimatePresence initial={false}>
         {projectLinkDialog && (
           <ExitPresence key="instruction-project-link-dialog">
-            {(exiting, exitProps) => (
+            {(_exiting, exitProps) => (
               <div className="modalBackdrop instructionOperationBackdrop" role="presentation" {...exitProps}>
                 <section
                   aria-label="次の一手に手順書を紐づける"

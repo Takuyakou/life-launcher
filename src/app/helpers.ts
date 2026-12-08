@@ -1,4 +1,5 @@
-import { type ActionDraft, SHORTCUT_DRAFT_FIELDS, type SettingsCenterDraft, type ToastTone } from "./dashboardTypes";
+import { type ActionDraft, type SettingsCenterDraft, type ToastTone } from "./dashboardTypes";
+import { SHORTCUT_DRAFT_FIELDS } from "./constants";
 import { ActionResult, AppConfig, LauncherAction, LauncherButton, LauncherProject, SessionEntryRow, TodayItem } from "../types";
 import { DEFAULT_BUTTON_GROUP, GROUP_COLLAPSE_STORAGE_KEY, TODAY_ITEM_LIMIT } from "../constants";
 import type { MouseEvent as ReactMouseEvent } from "react";

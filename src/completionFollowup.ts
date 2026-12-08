@@ -2,22 +2,7 @@ import type { AppConfig, SourceCompletion, TodayItem } from "./types";
 import { canonicalSourceKey } from "./sourceEdit";
 import { todaySourceKey } from "./app/helpers";
 import { sameSourceGeneration } from "./timerSource";
-
-export type TodayCompletionSource =
-  | {
-      kind: "nextStep";
-      projectId: string;
-      projectName: string;
-      sourceKey: string;
-      isCurrentSnapshot: boolean;
-    }
-  | {
-      kind: "wishlist";
-      itemId: string;
-      projectId?: string;
-      projectName?: string;
-      sourceKey: string;
-    };
+import type { TodayCompletionSource } from "./app/dashboardTypes";
 
 function isCurrentNextStepSnapshot(
   item: TodayItem,
