@@ -65,6 +65,7 @@ pub fn format_file_stamp_nanos(value: Instant) -> String {
 }
 
 /// The file-name stamp `YYYYMMDD-HHMMSS` in the instant's own offset.
+#[cfg(test)]
 pub fn format_file_stamp_seconds(value: Instant) -> String {
     format!(
         "{:04}{:02}{:02}-{:02}{:02}{:02}",

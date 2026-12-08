@@ -418,17 +418,22 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
     Ok(pre_restore_dir)
 }
 
-fn prune_daily_backups(backup_dir: &PathBuf, keep: usize) -> Result<(), String> {
+/// 日ごとのバックアップの名前(`lifelauncher-backup-` + 数字 8 けた + `.zip`)か。
+/// 強制バックアップ(`…-HHMMSS-…zip`)は整理の対象にしない。
+fn is_daily_backup_name(file_name: &str) -> bool {
+    file_name
+        .strip_prefix(DAILY_BACKUP_PREFIX)
+        .and_then(|rest| rest.strip_suffix(DAILY_BACKUP_SUFFIX))
+        .is_some_and(|date| date.len() == 8 && date.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+pub(super) fn prune_daily_backups(backup_dir: &PathBuf, keep: usize) -> Result<(), String> {
     let keep = keep.max(1);
     let mut backups = fs::read_dir(backup_dir)
         .map_err(|error| format!("failed to read {}: {error}", backup_dir.display()))?
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_ok_and(|file_type| file_type.is_file()))
-        .filter(|entry| {
-            let file_name = entry.file_name();
-            let file_name = file_name.to_string_lossy();
-            file_name.starts_with(DAILY_BACKUP_PREFIX) && file_name.ends_with(DAILY_BACKUP_SUFFIX)
-        })
+        .filter(|entry| is_daily_backup_name(&entry.file_name().to_string_lossy()))
         .collect::<Vec<_>>();
 
     backups.sort_by_key(|entry| entry.file_name());
