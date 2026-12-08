@@ -14,6 +14,7 @@
     "lint": "eslint . --ext ts,tsx --max-warnings=0",
     "format": "prettier --write .",
     "style:compare": "node scripts/style-compare.mjs",
+    "style:snapshot": "node scripts/run-playwright.mjs tests/e2e/manual/style-snapshot.spec.ts --project=manual --grep @style",
     "render:compare": "node scripts/style-compare.mjs --kind render",
     "css:audit": "node scripts/css-audit.mjs",
     "render:report": "node scripts/style-compare.mjs --kind render --report",

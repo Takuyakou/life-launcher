@@ -8,7 +8,8 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** At-rules whose contents are not style rules: skipped whole. */
-const SKIPPED_AT_RULES = /^@(-[a-z]+-)?(keyframes|font-face|property|counter-style|page|font-feature-values)\b/i;
+const SKIPPED_AT_RULES =
+  /^@(-[a-z]+-)?(keyframes|font-face|property|counter-style|page|font-feature-values)\b/i;
 
 /** Replaces comments with spaces (newlines kept, so line numbers stay right). */
 function blankComments(text) {
@@ -178,7 +179,8 @@ export function parseCss(source, file) {
     else if (ch === "(") depth += 1;
     else if (ch === ")") depth -= 1;
     else if (depth > 0) continue;
-    else if (ch === ";") preludeStart = i + 1; // @import / @charset
+    else if (ch === ";")
+      preludeStart = i + 1; // @import / @charset
     else if (ch === "}") {
       contexts.pop();
       preludeStart = i + 1;
@@ -219,7 +221,9 @@ export function parseCss(source, file) {
           line,
           context: contexts.join(" > "),
           selectorText: prelude,
-          selectors: splitTop(prelude, ",").map((part) => normalizeSelector(part.text)).filter(Boolean),
+          selectors: splitTop(prelude, ",")
+            .map((part) => normalizeSelector(part.text))
+            .filter(Boolean),
           declarations,
         });
         i = close;
@@ -294,12 +298,21 @@ export function auditCss(sheets, sources = []) {
   for (const entry of places.values()) {
     const files = [...new Set(entry.rules.map((rule) => rule.file))];
     if (files.length >= 2) {
-      crossFile.push({ selector: entry.selector, context: entry.context, places: entry.rules.map(where) });
+      crossFile.push({
+        selector: entry.selector,
+        context: entry.context,
+        places: entry.rules.map(where),
+      });
     }
     for (const file of files) {
       const inThisFile = entry.rules.filter((rule) => rule.file === file);
       if (inThisFile.length >= 2) {
-        inFile.push({ file, selector: entry.selector, context: entry.context, places: inThisFile.map(where) });
+        inFile.push({
+          file,
+          selector: entry.selector,
+          context: entry.context,
+          places: inThisFile.map(where),
+        });
       }
     }
   }
@@ -333,7 +346,9 @@ export function auditCss(sheets, sources = []) {
     }
   }
   const unusedClasses = [...classPlaces.entries()]
-    .filter(([name]) => !words.has(name) && ![...prefixes].some((prefix) => name.startsWith(prefix)))
+    .filter(
+      ([name]) => !words.has(name) && ![...prefixes].some((prefix) => name.startsWith(prefix)),
+    )
     .map(([name, at]) => ({ name, places: [...new Set(at)] }))
     .sort((x, y) => x.name.localeCompare(y.name));
 
@@ -363,7 +378,8 @@ export function auditCss(sheets, sources = []) {
     for (const def of defs) {
       for (const selector of def.rule.selectors) {
         const key = keyOf(def.rule.context, selector);
-        if (!bySelector.has(key)) bySelector.set(key, { selector, context: def.rule.context, places: [] });
+        if (!bySelector.has(key))
+          bySelector.set(key, { selector, context: def.rule.context, places: [] });
         bySelector.get(key).places.push(`${def.rule.file}:${def.line}`);
       }
     }
@@ -398,10 +414,109 @@ export function auditCss(sheets, sources = []) {
   };
 }
 
+/** Longhands that a shorthand sets, as named groups. A property outside every group is its own. */
+const SHORTHAND_GROUPS = [
+  ["flex-flow", (p) => ["flex-flow", "flex-direction", "flex-wrap"].includes(p)],
+  ["flex", (p) => ["flex", "flex-grow", "flex-shrink", "flex-basis"].includes(p)],
+  ["gap", (p) => ["gap", "row-gap", "column-gap"].includes(p)],
+  ["place-items", (p) => ["place-items", "align-items", "justify-items"].includes(p)],
+  ["place-content", (p) => ["place-content", "align-content", "justify-content"].includes(p)],
+  ["place-self", (p) => ["place-self", "align-self", "justify-self"].includes(p)],
+  ["overflow", (p) => ["overflow", "overflow-x", "overflow-y"].includes(p)],
+  ["columns", (p) => ["columns", "column-count", "column-width"].includes(p)],
+  [
+    "inset",
+    (p) => ["top", "right", "bottom", "left", "inset"].includes(p) || p.startsWith("inset-"),
+  ],
+  ["font", (p) => p === "font" || p.startsWith("font-") || p === "line-height"],
+  ...[
+    "margin",
+    "padding",
+    "border",
+    "outline",
+    "background",
+    "grid",
+    "text-decoration",
+    "list-style",
+    "transition",
+    "animation",
+  ].map((name) => [name, (p) => p === name || p.startsWith(`${name}-`)]),
+];
+
+export function propertyGroup(property) {
+  if (property.startsWith("--")) return property;
+  return SHORTHAND_GROUPS.find(([, test]) => test(property))?.[0] ?? property;
+}
+
+/** Class names and pseudo-element of the rightmost compound (after the last combinator). */
+export function subjectOf(selector) {
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i += 1) {
+    const ch = selector[i];
+    if (ch === "(" || ch === "[") depth += 1;
+    else if (ch === ")" || ch === "]") depth -= 1;
+    else if (depth === 0 && (ch === " " || ch === ">" || ch === "+" || ch === "~")) start = i + 1;
+  }
+  const compound = selector.slice(start);
+  const classes = [];
+  let pseudo = null;
+  depth = 0;
+  for (let i = 0; i < compound.length; i += 1) {
+    const ch = compound[i];
+    if (ch === "(" || ch === "[") depth += 1;
+    else if (ch === ")" || ch === "]") depth -= 1;
+    else if (depth > 0) continue;
+    else if (ch === ".") {
+      const [name, after] = readIdent(compound, i + 1);
+      classes.push(name);
+      i = after - 1;
+    } else if (ch === ":") {
+      const element = compound[i + 1] === ":";
+      const [name, after] = readIdent(compound, i + (element ? 2 : 1));
+      if (element || LEGACY_PSEUDO_ELEMENTS.has(name.toLowerCase())) pseudo = name.toLowerCase();
+      i = after - 1;
+    }
+  }
+  return { classes, pseudo };
+}
+
+/** Class sets of every element taken by style:snapshot (the last part of each element key). */
+export function readSnapshotClassSets(dir) {
+  const sets = new Map();
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".json")) continue;
+    const snapshot = JSON.parse(readFileSync(join(dir, name), "utf8"));
+    for (const element of snapshot.elements ?? []) {
+      const last = String(element.key)
+        .split(">")
+        .at(-1)
+        .replace(/::(before|after)$/, "");
+      const match = /^[^.[]+((?:\.[^.[]+)*)\[\d+\]$/.exec(last);
+      if (!match || !match[1]) continue;
+      const classes = match[1].slice(1).split(".");
+      sets.set(classes.join("."), new Set(classes));
+    }
+  }
+  return [...sets.values()];
+}
+
+/** Whether the two selectors can style the same element, judged by the snapshot's elements. */
+function canMeet(moving, other, classSets) {
+  const a = subjectOf(moving);
+  const b = subjectOf(other);
+  if (a.pseudo !== b.pseudo) return false;
+  if (a.classes.length === 0 || b.classes.length === 0) return true; // cannot tell: keep
+  const wanted = [...new Set([...a.classes, ...b.classes])];
+  return classSets.some((set) => wanted.every((name) => set.has(name)));
+}
+
 /**
  * Rules that could change the winner when the declarations of `selector` are moved together:
  * between the first and the last place of the selector (same context), or up to the end of `to`,
- * a rule that writes one of the same properties with the same weight and the same !important.
+ * a rule that writes a property of the same shorthand group with the same weight and the same
+ * !important. With `classSets` (from style:snapshot), only rules whose selector can style the same
+ * element are kept; `all` keeps the list before that narrowing.
  */
 export function findHazards(audit, selector, options = {}) {
   const wanted = normalizeSelector(selector);
@@ -413,7 +528,9 @@ export function findHazards(audit, selector, options = {}) {
     groups.get(rule.context).push(rule);
   }
   const lastOfTo = options.to
-    ? audit.rules.filter((rule) => rule.file === options.to || basename(rule.file) === options.to).at(-1)
+    ? audit.rules
+        .filter((rule) => rule.file === options.to || basename(rule.file) === options.to)
+        .at(-1)
     : null;
   if (options.to && !lastOfTo) throw new Error(`no rules in --to file: ${options.to}`);
 
@@ -424,35 +541,53 @@ export function findHazards(audit, selector, options = {}) {
     if (lastOfTo) ends.push(lastOfTo.order + 0.5);
     const from = Math.min(...ends);
     const until = Math.max(...ends);
-    const written = new Map(); // property -> Set of important flags written by the selector
+    const written = new Map(); // shorthand group -> Set of important flags written by the selector
     for (const rule of defs) {
       for (const decl of rule.declarations) {
-        if (!written.has(decl.property)) written.set(decl.property, new Set());
-        written.get(decl.property).add(decl.important);
+        const group = propertyGroup(decl.property);
+        if (!written.has(group)) written.set(group, new Set());
+        written.get(group).add(decl.important);
       }
     }
+    const all = [];
     const hazards = [];
     for (const rule of audit.rules) {
       if (rule.order <= from || rule.order >= until || defs.includes(rule)) continue;
-      // shortcut: shorthands (margin vs margin-top) are not matched; compare by hand when a shorthand is moved.
       const sameWeight = rule.selectors.filter(
         (other) => other !== wanted && compareSpec(specificity(other), weight) === 0,
       );
       if (sameWeight.length === 0) continue;
+      const meeting = options.classSets
+        ? sameWeight.filter((other) => canMeet(wanted, other, options.classSets))
+        : sameWeight;
       for (const decl of rule.declarations) {
-        if (!written.get(decl.property)?.has(decl.important)) continue;
-        hazards.push({
+        if (!written.get(propertyGroup(decl.property))?.has(decl.important)) continue;
+        const hazard = {
           place: `${rule.file}:${decl.line}`,
-          selectors: sameWeight,
           context: rule.context,
           property: decl.property,
           important: decl.important,
-        });
+        };
+        all.push({ ...hazard, selectors: sameWeight });
+        if (meeting.length > 0) hazards.push({ ...hazard, selectors: meeting });
       }
     }
-    result.push({ context, definitions: defs.map(where), to: lastOfTo ? options.to : null, hazards });
+    result.push({
+      context,
+      definitions: defs.map(where),
+      to: lastOfTo ? options.to : null,
+      hazards,
+      all,
+    });
   }
-  return { selector: wanted, specificity: weight.join(","), groups: result };
+  const before = result.reduce((sum, group) => sum + group.all.length, 0);
+  const after = result.reduce((sum, group) => sum + group.hazards.length, 0);
+  return {
+    selector: wanted,
+    specificity: weight.join(","),
+    counts: { before, after, removed: before - after },
+    groups: result,
+  };
 }
 
 // --- CLI ---------------------------------------------------------------------------------------
@@ -505,14 +640,21 @@ function printSummary(audit, reportPath) {
   console.log(lines.join("\n"));
 }
 
-function printHazards(result) {
-  const lines = [`hazards for ${result.selector} (weight ${result.specificity}):`];
+function printHazards(result, showAll) {
+  const { before, after, removed } = result.counts;
+  const lines = [
+    `hazards for ${result.selector} (weight ${result.specificity}):`,
+    `  before narrowing ${before}, after ${after}, removed ${removed}${showAll ? " (listing all)" : ""}`,
+  ];
   if (result.groups.length === 0) lines.push("  written once per context; nothing to move");
   for (const group of result.groups) {
+    const list = showAll ? group.all : group.hazards;
     lines.push(`  context: ${group.context || "(none)"}`);
-    lines.push(`    defined at: ${group.definitions.join(", ")}${group.to ? ` -> to the end of ${group.to}` : ""}`);
-    if (group.hazards.length === 0) lines.push("    no hazards");
-    for (const hazard of group.hazards) {
+    lines.push(
+      `    defined at: ${group.definitions.join(", ")}${group.to ? ` -> to the end of ${group.to}` : ""}`,
+    );
+    if (list.length === 0) lines.push("    no hazards");
+    for (const hazard of list) {
       lines.push(
         `    ${hazard.place}  ${hazard.property}${hazard.important ? " !important" : ""}  ${hazard.selectors.join(", ")}${hazard.context ? `  [${hazard.context}]` : ""}`,
       );
@@ -532,10 +674,32 @@ if (isDirectRun) {
   const root = process.cwd();
   const audit = auditCss(readSheets(root), readSources(root));
   const hazardSelector = valueOf("--hazards");
+  const dir = join(root, "dist", "css-audit");
   if (hazardSelector) {
-    printHazards(findHazards(audit, hazardSelector, { to: valueOf("--to") ?? undefined }));
+    const snapshots = resolve(root, valueOf("--snapshots") ?? ".tmp/style-snapshots/current");
+    if (!existsSync(snapshots)) {
+      console.error(
+        `no snapshots in ${relative(root, snapshots)}: run npm run style:snapshot first`,
+      );
+      process.exit(1);
+    }
+    const result = findHazards(audit, hazardSelector, {
+      to: valueOf("--to") ?? undefined,
+      classSets: readSnapshotClassSets(snapshots),
+    });
+    const showAll = args.includes("--all");
+    printHazards(result, showAll);
+    mkdirSync(dir, { recursive: true });
+    const groups = result.groups.map(({ all, hazards, ...group }) => ({
+      ...group,
+      hazards: showAll ? all : hazards,
+    }));
+    writeFileSync(
+      join(dir, "hazards.json"),
+      `${JSON.stringify({ ...result, groups }, null, 2)}\n`,
+      "utf8",
+    );
   } else {
-    const dir = join(root, "dist", "css-audit");
     mkdirSync(dir, { recursive: true });
     const reportPath = join(dir, "report.json");
     const { rules: _rules, ...report } = audit;

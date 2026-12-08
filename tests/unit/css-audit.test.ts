@@ -26,11 +26,16 @@ type Audit = {
 };
 type Hazards = {
   specificity: string;
+  counts: { before: number; after: number; removed: number };
   groups: { definitions: string[]; hazards: { place: string; property: string }[] }[];
 };
 type Engine = {
   auditCss: (sheets: Sheet[], sources?: string[]) => Audit;
-  findHazards: (audit: Audit, selector: string, options?: { to?: string }) => Hazards;
+  findHazards: (
+    audit: Audit,
+    selector: string,
+    options?: { to?: string; classSets?: Set<string>[] },
+  ) => Hazards;
   specificity: (selector: string) => number[];
 };
 
@@ -94,7 +99,9 @@ describe("auditCss", () => {
   });
 
   test("lists variables nobody var()-s and variables defined twice for one selector", () => {
-    const twice = engine.auditCss([{ file: "x.css", text: ":root { --x: 1; }\n:root { --x: 2; }" }]);
+    const twice = engine.auditCss([
+      { file: "x.css", text: ":root { --x: 1; }\n:root { --x: 2; }" },
+    ]);
     expect(twice.summary.duplicateVariableDefinitions).toBe(1);
     const { summary, unusedVariables } = engine.auditCss(sheets, sources);
     expect(summary.variables).toBe(2);
@@ -145,5 +152,43 @@ describe("findHazards", () => {
       "h.css:7",
       "later.css:1",
     ]);
+  });
+});
+
+describe("findHazards: shorthand groups and real class pairs", () => {
+  const places = (css: string, selector: string, classSets?: Set<string>[]) => {
+    const audit = engine.auditCss([{ file: "s.css", text: css }]);
+    const result = engine.findHazards(audit, selector, classSets ? { classSets } : {});
+    return { result, places: result.groups[0]?.hazards.map((hazard) => hazard.place) ?? [] };
+  };
+  const moving = (between: string) => `.a { margin-top: 1px; }\n${between}\n.a { color: red; }\n`;
+
+  test("a shorthand and its longhand are the same property", () => {
+    expect(places(moving(".b { margin: 0; }"), ".a").places).toEqual(["s.css:2"]);
+  });
+
+  test("different groups do not meet (margin and padding)", () => {
+    expect(places(moving(".b { padding: 0; }"), ".a").places).toEqual([]);
+  });
+
+  test("with snapshot classes, a pair that no element carries is removed and counted", () => {
+    const css = moving(".b { margin: 0; }");
+    const apart = places(css, ".a", [new Set(["a"]), new Set(["b"])]);
+    expect(apart.places).toEqual([]);
+    expect(apart.result.counts).toEqual({ before: 1, after: 0, removed: 1 });
+    expect(places(css, ".a", [new Set(["a", "b", "c"])]).places).toEqual(["s.css:2"]);
+  });
+
+  test("a selector without a class in its rightmost part is kept (cannot be checked)", () => {
+    const css = `p { margin-top: 1px; }\ndiv { margin: 0; }\np { color: red; }\n`;
+    expect(places(css, "p", [new Set(["a"])]).places).toEqual(["s.css:2"]);
+  });
+
+  test("a different pseudo-element does not meet", () => {
+    const css = (other: string) =>
+      `.a::before { margin-top: 1px; }\n${other} { margin: 0; }\n.a::before { color: red; }\n`;
+    const both = [new Set(["a", "b"])];
+    expect(places(css(".b::after"), ".a::before", both).places).toEqual([]);
+    expect(places(css(".b::before"), ".a::before", both).places).toEqual(["s.css:2"]);
   });
 });
