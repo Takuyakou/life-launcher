@@ -3,7 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Dispatch, DragEvent, KeyboardEvent, MouseEvent, SetStateAction } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BUTTON_GROUP, OVERLAY_PAGE_NAME_MAX_CHARS } from "../constants";
-import { moveIdToSlot, replaceVisibleOrder } from "../dictionaryTileReorder";
+import { moveIdToSlot, normalizedDictionaryOrder, replaceVisibleOrder } from "../dictionaryTileReorder";
 import { canRevealLauncherButton } from "../launcherReveal";
 import {
   getButtonsForOverlayPage,
@@ -260,11 +260,7 @@ export function useDictionaryFeatureParity({
         setError("辞書が更新されたため、並び替えを取り消しました。もう一度お試しください。");
         return false;
       }
-      const currentOrder =
-        latest.dictionaryOrder ??
-        latest.buttons
-          .filter((button) => button.showInOverlay !== false)
-          .map((button) => button.id);
+      const currentOrder = normalizedDictionaryOrder(latest.buttons, latest.dictionaryOrder);
       const nextOrder = replaceVisibleOrder(currentOrder, input.beforeIds, input.afterIds);
       if (
         nextOrder.length !== currentOrder.length ||

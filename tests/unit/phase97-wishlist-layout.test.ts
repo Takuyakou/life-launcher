@@ -42,13 +42,13 @@ test("未分類 cannot be dragged, and a group dropped after it goes before it",
   expect(reorderWishlistGroups(config, "unassigned", learning, "before")).toBe(config);
 
   const moved = reorderWishlistGroups(config, learning, "unassigned", "after");
-  expect(moved.inbox[0]).toMatchObject({ id: "sample-weekend", projectId: "sample-learning" });
+  expect(moved.inbox[0]).toMatchObject({ id: "sample-book", projectId: "sample-writing" });
   expect(last(groupWishlistForDisplay(moved))?.key).toBe("unassigned");
   expect(groupWishlist(moved).map((group) => group.key)).toEqual([
-    learning,
-    "unassigned",
     "project:sample-writing",
     "project:sample-stretch",
     "project:sample-home",
+    "project:sample-learning",
+    "unassigned",
   ]);
 });

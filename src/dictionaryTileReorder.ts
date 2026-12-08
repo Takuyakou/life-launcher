@@ -1,3 +1,6 @@
+import type { LauncherButton } from "./types";
+import { orderOverlayButtons } from "./overlayPages";
+
 export function moveIdToSlot(ids: string[], sourceId: string, targetIndex: number): string[] {
   const sourceIndex = ids.indexOf(sourceId);
   if (sourceIndex < 0 || ids.length < 2) return ids;
@@ -7,6 +10,29 @@ export function moveIdToSlot(ids: string[], sourceId: string, targetIndex: numbe
   next.splice(sourceIndex, 1);
   next.splice(boundedTarget, 0, sourceId);
   return next;
+}
+
+/**
+ * The dictionary order as the screen shows it: the saved order (existing buttons only, first
+ * occurrence), then the dictionary buttons the saved order does not have yet (new buttons).
+ */
+export function normalizedDictionaryOrder(
+  buttons: LauncherButton[],
+  dictionaryOrder?: string[],
+): string[] {
+  const shown = orderOverlayButtons(buttons, dictionaryOrder).map((button) => button.id);
+  if (!dictionaryOrder) return shown;
+  const existing = new Set(buttons.map((button) => button.id));
+  const order: string[] = [];
+  const seen = new Set<string>();
+  for (const id of dictionaryOrder) {
+    if (existing.has(id) && !seen.has(id)) {
+      order.push(id);
+      seen.add(id);
+    }
+  }
+  for (const id of shown) if (!seen.has(id)) order.push(id);
+  return order;
 }
 
 export function replaceVisibleOrder(

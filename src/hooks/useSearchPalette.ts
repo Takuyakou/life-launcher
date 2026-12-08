@@ -182,6 +182,7 @@ const buildSearchSections = (): SearchSection[] => {
     config.overlayPages ?? [],
     query,
     config.dictionaryOrder,
+    { includeSidebarOnly: true },
   ).map((button) => ({
     id: `button:${button.id}`,
     kind: "button" as const,

@@ -15,6 +15,8 @@ export function sidebarDropTargetFromPoint(
 ): {
   groupName: string;
   buttonId?: string;
+  /** Which side of the target button the line is drawn on, and where the button goes. */
+  placement?: "before" | "after";
   indicator?: { left: number; top: number; width: number };
 } | null {
   const groupElement = Array.from(
@@ -43,12 +45,14 @@ export function sidebarDropTargetFromPoint(
   const buttonId = target.dataset.sidebarButtonId;
   if (!buttonId) return { groupName };
   const targetRect = target.getBoundingClientRect();
+  const placement = y < targetRect.top + targetRect.height / 2 ? "before" : "after";
   return {
     buttonId,
     groupName,
+    placement,
     indicator: {
       left: targetRect.left + 4,
-      top: targetRect.bottom + 1,
+      top: placement === "before" ? targetRect.top - 1 : targetRect.bottom + 1,
       width: Math.max(0, targetRect.width - 8),
     },
   };

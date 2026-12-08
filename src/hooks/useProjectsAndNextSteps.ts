@@ -13,7 +13,12 @@ import type {
 import { createStableId, uniqueProjectId } from "../app/helpers";
 import { WEEKLY_FOCUS_LIMIT } from "../constants";
 import { prepareProjectDeletion, projectDeletionBlockReason, projectDeletionSummary, type ProjectDeletionMode } from "../projectDeletion";
-import { prepareNextStepRemoval, prepareWishlistPromotion, sameNextStepSnapshot } from "../nextStepWishlist";
+import {
+  prepareNextStepRemoval,
+  prepareWishlistPromotion,
+  sameNextStepSnapshot,
+  wishlistPromotionExecution,
+} from "../nextStepWishlist";
 
 type Deps = Record<string, any>;
 
@@ -190,6 +195,9 @@ export function useProjectsAndNextSteps(deps: Deps) {
     }
     const mode = options?.mode ?? (project.nextStep?.text.trim() ? "edit" : "set");
     const promotingWishlist = mode === "promote" && Boolean(options?.promotedWishlistId);
+    const promotedItem = options?.promotedWishlistId
+      ? configRef.current?.inbox.find((item: any) => item.id === options.promotedWishlistId)
+      : undefined;
     const editingExisting = mode === "edit" && Boolean(project.nextStep);
     // P10-09 (§8.1): a prefilled Next Step ("same step again") starts on the free-text form so
     // the copied action and its execution settings are visible as they are.
@@ -211,7 +219,13 @@ export function useProjectsAndNextSteps(deps: Deps) {
       originalText: project.nextStep?.text ?? "",
       trigger: editingExisting ? (project.nextStep?.trigger ?? "") : "",
       resumeNote: editingExisting ? (project.nextStep?.resumeNote ?? "") : "",
-      ...nextStepExecutionDraft(editingExisting ? project.nextStep : undefined),
+      ...nextStepExecutionDraft(
+        promotedItem
+          ? wishlistPromotionExecution(promotedItem, project)
+          : editingExisting
+            ? project.nextStep
+            : undefined,
+      ),
       legacyChoice:
         !editingExisting && !project.nextStep && project.legacyNextStepSettings ? null : "discard",
       replacementChoice: null,
@@ -268,7 +282,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
       originalText: "",
       trigger: "",
       resumeNote: "",
-      ...nextStepExecutionDraft(),
+      ...nextStepExecutionDraft(wishlistPromotionExecution(item)),
       legacyChoice: "discard",
       replacementChoice: null,
       replacedNextStep: undefined,
@@ -303,31 +317,10 @@ export function useProjectsAndNextSteps(deps: Deps) {
       return false;
     }
 
-    const legacyExecution = project.nextStep ? undefined : project.legacyNextStepSettings;
-    const instructionPath = item.instructionPath ?? legacyExecution?.instructionPath;
     const nextStep: LauncherNextStep = {
       text: item.text.trim(),
       generationId: createStableId(),
-      buttonIds: [...(item.buttonIds ?? legacyExecution?.buttonIds ?? [])],
-      ...(legacyExecution?.defaultTimerMinutes
-        ? { defaultTimerMinutes: legacyExecution.defaultTimerMinutes }
-        : {}),
-      ...(legacyExecution?.shortTimerMinutes
-        ? { shortTimerMinutes: legacyExecution.shortTimerMinutes }
-        : {}),
-      ...(legacyExecution?.expandTimerOnStart ? { expandTimerOnStart: true } : {}),
-      ...(legacyExecution?.startNoteTemplate
-        ? { startNoteTemplate: legacyExecution.startNoteTemplate }
-        : {}),
-      ...(instructionPath
-        ? {
-            instructionPath,
-            instructionOpenOnStart:
-              item.instructionPath !== undefined
-                ? item.instructionOpenOnStart !== false
-                : legacyExecution?.instructionOpenOnStart !== false,
-          }
-        : {}),
+      ...wishlistPromotionExecution(item, project),
       updatedAt: new Date().toISOString(),
     };
     let nextConfig: AppConfig;
@@ -370,6 +363,13 @@ export function useProjectsAndNextSteps(deps: Deps) {
     if (project && warnSourceEditBlocked(`project:${project.id}`)) {
       return;
     }
+    // A wishlist item that is not in a project yet stays selected: it moves to the chosen project.
+    const keptItem =
+      nextStepEditDraft.decisionMode === "wishlist" && nextStepEditDraft.promotedWishlistId
+        ? configRef.current?.inbox.find(
+            (item: any) => item.id === nextStepEditDraft.promotedWishlistId && !item.projectId,
+          )
+        : undefined;
     setNextStepEditDraft({
       ...nextStepEditDraft,
       mode:
@@ -382,14 +382,30 @@ export function useProjectsAndNextSteps(deps: Deps) {
       originalText: project?.nextStep?.text ?? "",
       trigger: "",
       resumeNote: "",
-      ...nextStepExecutionDraft(),
+      ...nextStepExecutionDraft(keptItem ? wishlistPromotionExecution(keptItem, project) : undefined),
       legacyChoice: project?.legacyNextStepSettings && !project.nextStep ? null : "discard",
       replacementChoice: null,
       replacedNextStep:
         nextStepEditDraft.decisionMode === "wishlist" ? project?.nextStep : undefined,
-      promotedWishlistId: undefined,
+      promotedWishlistId: keptItem?.id,
     });
     void refreshNextStepSuggestions(projectId || null);
+  };
+
+  const selectPromotedWishlist = (itemId: string) => {
+    const draft = nextStepEditDraft;
+    const current = configRef.current;
+    const item = current?.inbox.find((candidate: any) => candidate.id === itemId);
+    if (!draft || !current || !item) return;
+    const project = current.projects.find((candidate: any) => candidate.id === draft.projectId);
+    setNextStepEditDraft({
+      ...draft,
+      mode: "promote",
+      promotedWishlistId: itemId,
+      ...nextStepExecutionDraft(wishlistPromotionExecution(item, project)),
+      replacementChoice: null,
+      replacedNextStep: project?.nextStep,
+    });
   };
 
   const selectNextStepDecisionMode = (decisionMode: NextStepDecisionMode) => {
@@ -397,8 +413,10 @@ export function useProjectsAndNextSteps(deps: Deps) {
     const current = configRef.current;
     if (!draft || !current || draft.decisionMode === decisionMode) return;
     const project = current.projects.find((candidate: any) => candidate.id === draft.projectId);
-    const selectedWishlistStillMatches = current.inbox.some(
-      (item: any) => item.id === draft.promotedWishlistId && item.projectId === draft.projectId,
+    const selectedItem = current.inbox.find(
+      (item: any) =>
+        item.id === draft.promotedWishlistId &&
+        (item.projectId === draft.projectId || !item.projectId),
     );
     if (decisionMode === "wishlist") {
       setNextStepEditDraft({
@@ -407,11 +425,13 @@ export function useProjectsAndNextSteps(deps: Deps) {
         decisionMode,
         trigger: "",
         resumeNote: "",
-        ...nextStepExecutionDraft(),
+        ...nextStepExecutionDraft(
+          selectedItem ? wishlistPromotionExecution(selectedItem, project) : undefined,
+        ),
         legacyChoice: "discard",
         replacementChoice: null,
         replacedNextStep: project?.nextStep,
-        promotedWishlistId: selectedWishlistStillMatches ? draft.promotedWishlistId : undefined,
+        promotedWishlistId: selectedItem?.id,
       });
       return;
     }
@@ -461,7 +481,8 @@ export function useProjectsAndNextSteps(deps: Deps) {
     const selectedWishlist =
       promotingWishlist && draft.promotedWishlistId
         ? current.inbox.find(
-            (item: any) => item.id === draft.promotedWishlistId && item.projectId === project.id,
+            (item: any) =>
+              item.id === draft.promotedWishlistId && (item.projectId === project.id || !item.projectId),
           )
         : undefined;
     if (promotingWishlist && !selectedWishlist) {
@@ -563,6 +584,15 @@ export function useProjectsAndNextSteps(deps: Deps) {
           expectedCurrent: draft.replacedNextStep,
           createId: createStableId,
         });
+        // An item that was not in a project moves to the chosen project in the same save.
+        if (!selectedWishlist.projectId) {
+          nextConfig = {
+            ...nextConfig,
+            inbox: nextConfig.inbox.map((item: any) =>
+              item.id === selectedWishlist.id ? { ...item, projectId: project.id } : item,
+            ),
+          };
+        }
       } catch (error) {
         showToast("warn", error instanceof Error ? error.message : String(error));
         return;
@@ -838,6 +868,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
     saveProjectEdit,
     selectNextStepDecisionMode,
     selectNextStepProject,
+    selectPromotedWishlist,
     setProjectWeeklyFocus,
     setWeeklyReviewProjectFocus,
   };

@@ -2096,6 +2096,7 @@ function DashboardApp() {
     saveProjectEdit,
     selectNextStepDecisionMode,
     selectNextStepProject,
+    selectPromotedWishlist,
     setProjectWeeklyFocus,
     setWeeklyReviewProjectFocus,
   } = useProjectsAndNextSteps({
@@ -2550,6 +2551,7 @@ function DashboardApp() {
     updateButtonAction,
   } = useLauncherButtons({
     actions: { persistConfig, refreshButtonIcon, requestConfirmation, showToast },
+    refs: { configRef },
     setters: {
       setBuilderBusy,
       setBuilderKind,
@@ -3971,6 +3973,7 @@ function DashboardApp() {
         saveNextStepEdit={saveNextStepEdit}
         selectNextStepDecisionMode={selectNextStepDecisionMode}
         selectNextStepProject={selectNextStepProject}
+        selectPromotedWishlist={selectPromotedWishlist}
         startNumberInputDrag={startNumberInputDrag}
         updateNumberInputDrag={updateNumberInputDrag}
         todayPickerOpen={todayPickerOpen}

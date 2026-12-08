@@ -79,26 +79,32 @@ export function monitorWorkArea(monitor: Monitor) {
   };
 }
 
+// The mini window's size and margin are logical pixels; the work area is physical pixels.
+function miniSizeInPixels(monitor: Monitor) {
+  const scale = monitor.scaleFactor > 0 ? monitor.scaleFactor : 1;
+  return {
+    width: Math.round(MINI_WINDOW_WIDTH_PX * scale),
+    height: Math.round(MINI_WINDOW_HEIGHT_PX * scale),
+    margin: Math.round(MINI_WINDOW_SAFE_MARGIN_PX * scale),
+  };
+}
+
 export function isMiniPositionInMonitor(position: MiniWindowPosition, monitor: Monitor): boolean {
   const workArea = monitorWorkArea(monitor);
+  const size = miniSizeInPixels(monitor);
   return (
     position.x >= workArea.left &&
     position.y >= workArea.top &&
-    position.x + MINI_WINDOW_WIDTH_PX <= workArea.right &&
-    position.y + MINI_WINDOW_HEIGHT_PX <= workArea.bottom
+    position.x + size.width <= workArea.right &&
+    position.y + size.height <= workArea.bottom
   );
 }
 
 export function bottomRightMiniPosition(monitor: Monitor): MiniWindowPosition {
   const workArea = monitorWorkArea(monitor);
-  const x = Math.max(
-    workArea.left + MINI_WINDOW_SAFE_MARGIN_PX,
-    workArea.right - MINI_WINDOW_WIDTH_PX - MINI_WINDOW_SAFE_MARGIN_PX,
-  );
-  const y = Math.max(
-    workArea.top + MINI_WINDOW_SAFE_MARGIN_PX,
-    workArea.bottom - MINI_WINDOW_HEIGHT_PX - MINI_WINDOW_SAFE_MARGIN_PX,
-  );
+  const size = miniSizeInPixels(monitor);
+  const x = Math.max(workArea.left + size.margin, workArea.right - size.width - size.margin);
+  const y = Math.max(workArea.top + size.margin, workArea.bottom - size.height - size.margin);
   return { x: Math.round(x), y: Math.round(y) };
 }
 

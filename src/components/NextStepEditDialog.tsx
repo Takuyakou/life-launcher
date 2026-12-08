@@ -52,6 +52,7 @@ export type NextStepEditDialogProps = {
     saveNextStepEdit: () => void;
     selectNextStepDecisionMode: (decisionMode: NextStepDecisionMode) => void;
     selectNextStepProject: (projectId: string) => void;
+    selectPromotedWishlist: (itemId: string) => void;
     setNextStepEditDraft: Dispatch<SetStateAction<NextStepEditDraft | null>>;
     setNextStepOpenMenuOpen: Dispatch<SetStateAction<boolean>>;
     setNextStepOpenPicker: Dispatch<SetStateAction<"buttons" | "instructions" | null>>;
@@ -92,6 +93,7 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
     saveNextStepEdit,
     selectNextStepDecisionMode,
     selectNextStepProject,
+    selectPromotedWishlist,
     setNextStepEditDraft,
     setNextStepOpenMenuOpen,
     setNextStepOpenPicker,
@@ -110,10 +112,19 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
           )?.label ?? "現在の設定")
         : "";
       const wishlistMode = nextStepEditDraft.decisionMode === "wishlist";
-      const wishlistCandidates = nextStepProject
-        ? config.inbox.filter(
-            (item) => Boolean(item.id) && item.projectId === nextStepProject.id,
+      // An item that is not in a project yet is offered first; it moves to this project on save.
+      const unassignedPromoted = nextStepEditDraft.promotedWishlistId
+        ? config.inbox.find(
+            (item) => item.id === nextStepEditDraft.promotedWishlistId && !item.projectId,
           )
+        : undefined;
+      const wishlistCandidates = nextStepProject
+        ? [
+            ...(unassignedPromoted ? [unassignedPromoted] : []),
+            ...config.inbox.filter(
+              (item) => Boolean(item.id) && item.projectId === nextStepProject.id,
+            ),
+          ]
         : [];
       const selectedWishlist = nextStepEditDraft.promotedWishlistId
         ? wishlistCandidates.find((item) => item.id === nextStepEditDraft.promotedWishlistId)
@@ -456,15 +467,7 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
                               {...tip(locked
                                   ? "未完了の今日の3件に入っているため、完了または外すまで次の一手にできません"
                                   : undefined)}
-                              onClick={() =>
-                                setNextStepEditDraft({
-                                  ...nextStepEditDraft,
-                                  mode: "promote",
-                                  promotedWishlistId: item.id,
-                                  replacementChoice: null,
-                                  replacedNextStep: nextStepProject?.nextStep,
-                                })
-                              }
+                              onClick={() => item.id && selectPromotedWishlist(item.id)}
                               role="radio"
                               type="button"
                             >
