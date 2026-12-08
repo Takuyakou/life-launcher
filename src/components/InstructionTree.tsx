@@ -429,13 +429,13 @@ export function InstructionTree({
           "button:not(:disabled), input:not(:disabled), select:not(:disabled)",
         ) ?? [],
       );
-      if (!focusable.length) {
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) {
         event.preventDefault();
         operationDialogRef.current?.focus();
         return;
       }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -468,9 +468,9 @@ export function InstructionTree({
           "button:not(:disabled), select:not(:disabled)",
         ) ?? [],
       );
-      if (!focusable.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -565,6 +565,7 @@ export function InstructionTree({
     const targetIndex = ordered.findIndex((entry) => pathKey(entry.path) === pathKey(target.path));
     if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
     const [moved] = ordered.splice(sourceIndex, 1);
+    if (!moved) return;
     ordered.splice(targetIndex, 0, moved);
     setInstructionOrder((current) => {
       const next = { ...current, [parentKey]: ordered.map((entry) => entry.path) };
@@ -674,7 +675,8 @@ export function InstructionTree({
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      openSearchResult(searchResults[searchIndex] ?? searchResults[0]);
+      const entry = searchResults[searchIndex] ?? searchResults[0];
+      if (entry) openSearchResult(entry);
     }
   };
 
@@ -713,7 +715,8 @@ export function InstructionTree({
     autoFocusPendingRef.current = false;
     const target =
       (selectedPath && rowRefs.current.has(pathKey(selectedPath)) ? selectedPath : null) ??
-      visibleNodes[0].path;
+      visibleNodes[0]?.path;
+    if (!target) return;
     setActivePath(target);
     rowRefs.current.get(pathKey(target))?.focus();
   }, [focusToken, selectedPath, visibleNodes]);
@@ -726,6 +729,8 @@ export function InstructionTree({
       return;
     }
     const index = visibleNodes.findIndex((item) => pathKey(item.path) === pathKey(node.path));
+    const nextNode = visibleNodes[index + 1];
+    const previousNode = visibleNodes[index - 1];
     if (event.key === "Home" && visibleNodes[0]) {
       event.preventDefault();
       focusNode(visibleNodes[0].path);
@@ -737,9 +742,9 @@ export function InstructionTree({
       focusNode(lastNode.path);
       return;
     }
-    if (event.key === "ArrowDown" && visibleNodes[index + 1]) {
+    if (event.key === "ArrowDown" && nextNode) {
       event.preventDefault();
-      focusNode(visibleNodes[index + 1].path);
+      focusNode(nextNode.path);
       return;
     }
     if (event.key === "ArrowUp" && index === 0) {
@@ -748,9 +753,9 @@ export function InstructionTree({
       focusSearchField();
       return;
     }
-    if (event.key === "ArrowUp" && visibleNodes[index - 1]) {
+    if (event.key === "ArrowUp" && previousNode) {
       event.preventDefault();
-      focusNode(visibleNodes[index - 1].path);
+      focusNode(previousNode.path);
       return;
     }
     if (node.kind === "file") {
@@ -772,8 +777,8 @@ export function InstructionTree({
     if (event.key === "ArrowRight") {
       event.preventDefault();
       if (!isExpanded) await setFolderExpanded(node.path, true);
-      else if (visibleNodes[index + 1]?.parentPath === node.path) {
-        focusNode(visibleNodes[index + 1].path);
+      else if (nextNode?.parentPath === node.path) {
+        focusNode(nextNode.path);
       }
       return;
     }

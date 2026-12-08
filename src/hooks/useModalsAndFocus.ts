@@ -144,13 +144,13 @@ export function useModalsAndFocus(deps: ModalsAndFocusDeps) {
       const surface = topSurface();
       if (!surface) return;
       const controls = focusableInside(surface);
-      if (controls.length === 0) {
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !last) {
         event.preventDefault();
         surface.focus();
         return;
       }
-      const first = controls[0];
-      const last = controls[controls.length - 1];
       if (!surface.contains(document.activeElement)) {
         event.preventDefault();
         first.focus();

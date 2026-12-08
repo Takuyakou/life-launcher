@@ -78,9 +78,9 @@ export function ExpandedTimerOverlay({
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Tab") return;
     const buttons = Array.from(dialogRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
-    if (!buttons.length) return;
     const first = buttons[0];
     const last = buttons[buttons.length - 1];
+    if (!first || !last) return;
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();

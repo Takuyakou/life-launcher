@@ -54,11 +54,11 @@ export function toggleDisclosureFromBar(event: ReactMouseEvent<HTMLElement>, tog
 
 export function formatActionSummary(results: ActionResult[]): { tone: ToastTone; message: string } {
   const failed = results.filter((result) => !result.ok);
-  if (failed.length === 0) {
+  const first = failed[0];
+  if (!first) {
     return { tone: "ok", message: "起動しました" };
   }
 
-  const first = failed[0];
   return {
     tone: "warn",
     message: `${failed.length}件失敗: ${first.actionType} - ${first.message}`,
@@ -135,6 +135,8 @@ export function formatStartedAt(date: Date): string {
 
 export function formatDateKeyForHeader(dateKey: string): string {
   const [year, month, day] = dateKey.split("-").map(Number);
+  // A key with fewer than three parts is shown as it is (the check below did the same).
+  if (year === undefined || month === undefined || day === undefined) return dateKey;
   const date = new Date(Date.UTC(year, month - 1, day));
   const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
 

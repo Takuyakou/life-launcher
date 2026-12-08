@@ -455,8 +455,9 @@ const confirmGroupRename = () => {
 
   setCollapsedGroups((current) => {
     const next = { ...current };
-    if (Object.prototype.hasOwnProperty.call(next, from)) {
-      next[to] = next[from];
+    const collapsed = next[from];
+    if (Object.prototype.hasOwnProperty.call(next, from) && collapsed !== undefined) {
+      next[to] = collapsed;
       delete next[from];
     }
     writeCollapsedGroups(next);
@@ -628,6 +629,7 @@ const moveButtonAction = (draftIdValue: string, delta: -1 | 1) => {
     if (index < 0 || nextIndex < 0 || nextIndex >= draft.actions.length) return draft;
     const actions = [...draft.actions];
     const [action] = actions.splice(index, 1);
+    if (!action) return draft;
     actions.splice(nextIndex, 0, action);
     return { ...draft, actions };
   });
@@ -643,6 +645,7 @@ const moveButtonActionTo = (draggedId: string, targetId: string) => {
 
     const actions = [...draft.actions];
     const [action] = actions.splice(fromIndex, 1);
+    if (!action) return draft;
     actions.splice(toIndex, 0, action);
     return { ...draft, actions };
   });

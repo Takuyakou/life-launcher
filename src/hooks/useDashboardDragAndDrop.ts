@@ -246,11 +246,12 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
   const handleDroppedPaths = useCallback(
     async (paths: string[]) => {
       setDragActive(false);
-      if (paths.length === 0) return;
+      const first = paths[0];
+      if (first === undefined) return;
       if (paths.length > 1) {
         showToast("warn", "複数ドロップ時は先頭の1件だけ登録します");
       }
-      await openDropDialog({ kind: "path", value: paths[0] });
+      await openDropDialog({ kind: "path", value: first });
     },
     [openDropDialog, setDragActive, showToast],
   );
@@ -336,14 +337,16 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
       if (!claimDrop(paths)) return;
       const modalOpen = dropModalOpen();
       const side = cssPosition ? dropSideFromPosition(cssPosition) : null;
+      const first = paths[0];
       if (
         paths.length === 1 &&
-        /\.json$/i.test(paths[0]) &&
+        first !== undefined &&
+        /\.json$/i.test(first) &&
         side === "main" &&
         !modalOpen
       ) {
         try {
-          const text = await readImportJson(paths[0]);
+          const text = await readImportJson(first);
           openImportDialog(text);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
@@ -397,7 +400,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
       }
       if (event.payload.stage === "dragEnter" || event.payload.stage === "dragOver") {
         const isJson =
-          event.payload.paths.length === 1 && /\.json$/i.test(event.payload.paths[0]);
+          event.payload.paths.length === 1 && /\.json$/i.test(event.payload.paths[0] ?? "");
         if (isJson && event.payload.position && !dropModalOpen()) {
           setDragActive(false);
           setJsonDrop(dropSideFromPosition(dropPositionToCss(event.payload.position)));
@@ -468,7 +471,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
         if (payload.type === "enter") {
           dragPathsRef.current = payload.paths;
           const isJson =
-            payload.paths.length === 1 && /\.json$/i.test(payload.paths[0]);
+            payload.paths.length === 1 && /\.json$/i.test(payload.paths[0] ?? "");
           if (isJson && !dropModalOpen()) {
             setDragActive(false);
             setJsonDrop(dropSideFromPosition(dropPositionToCss(payload.position)));
@@ -478,7 +481,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
           }
         } else if (payload.type === "over") {
           const paths = dragPathsRef.current;
-          const isJson = paths.length === 1 && /\.json$/i.test(paths[0]);
+          const isJson = paths.length === 1 && /\.json$/i.test(paths[0] ?? "");
           if (isJson && !dropModalOpen()) {
             setDragActive(false);
             setJsonDrop(dropSideFromPosition(dropPositionToCss(payload.position)));
@@ -757,10 +760,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
     const target = groups[index + offset];
     if (index < 0 || !target) return;
     const nextGroups = [...groups];
-    [nextGroups[index], nextGroups[index + offset]] = [
-      nextGroups[index + offset],
-      nextGroups[index],
-    ];
+    [nextGroups[index], nextGroups[index + offset]] = [target, groupName];
 
     if ((await persistConfig({ ...config, groups: nextGroups })) !== "ok") return;
     announceReorder(groupName, index + offset + 1);
@@ -776,9 +776,10 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
     if (!config) return;
     const targetIndex = index + offset;
     const item = config.today.items[index];
-    if (!item || !config.today.items[targetIndex]) return;
+    const target = config.today.items[targetIndex];
+    if (!item || !target) return;
     const items = [...config.today.items];
-    [items[index], items[targetIndex]] = [items[targetIndex], items[index]];
+    [items[index], items[targetIndex]] = [target, item];
 
     if ((await persistConfig({ ...config, today: { ...config.today, items } })) !== "ok") return;
     announceReorder(item.text || "未入力", targetIndex + 1);
@@ -798,9 +799,10 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
     );
     const groupIndex = groupIndexes.indexOf(index);
     const targetIndex = groupIndexes[groupIndex + offset];
-    if (targetIndex === undefined || !config.inbox[targetIndex]) return;
+    const target = targetIndex === undefined ? undefined : config.inbox[targetIndex];
+    if (targetIndex === undefined || !target) return;
     const inbox = [...config.inbox];
-    [inbox[index], inbox[targetIndex]] = [inbox[targetIndex], inbox[index]];
+    [inbox[index], inbox[targetIndex]] = [target, item];
 
     if ((await persistConfig({ ...config, inbox })) !== "ok") return;
     setContextMenu(null);

@@ -137,7 +137,7 @@ export function navigateAppArrow(event: KeyboardEvent, captureActive: boolean): 
     if (tab && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
       const tabs = available(tab.closest('.settingsTabs')!);
       const next = tabs[tabs.indexOf(tab) + (event.key === "ArrowRight" ? 1 : -1)];
-      if (focus(next, event)) next.click();
+      if (next && focus(next, event)) next.click();
       return;
     }
     if (tab && event.key === "ArrowDown") {

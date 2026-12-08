@@ -22,7 +22,8 @@ export function extractImportJson(text: string): ExtractImportJsonResult {
   if (found.matches.length > 1) {
     return { ok: false, error: "取り込みのJSONが2つ以上あります。1つだけにしてください" };
   }
-  if (found.matches.length === 0) {
+  const json = found.matches[0];
+  if (json === undefined) {
     return {
       ok: false,
       error: found.parseError
@@ -30,7 +31,7 @@ export function extractImportJson(text: string): ExtractImportJsonResult {
         : "取り込みのJSONが見つかりません",
     };
   }
-  return { ok: true, json: found.matches[0] };
+  return { ok: true, json };
 }
 
 function findImportJson(text: string): { matches: string[]; parseError?: string } {

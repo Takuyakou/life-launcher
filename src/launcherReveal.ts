@@ -16,7 +16,8 @@ function revealablePath(action: LauncherAction): string | null {
 }
 
 export function canRevealLauncherButton(button: LauncherButton): boolean {
-  if (button.actions.length !== 1) return false;
-  const path = revealablePath(button.actions[0]);
+  const only = button.actions[0];
+  if (button.actions.length !== 1 || !only) return false;
+  const path = revealablePath(only);
   return Boolean(path && LOCAL_DRIVE_PATH.test(path));
 }

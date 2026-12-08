@@ -3340,6 +3340,7 @@ function DashboardApp() {
   const showNextDoNowCandidate = () => {
     if (doNowCandidates.length <= 1) return;
     const next = doNowCandidates[(doNowCandidateIndex + 1) % doNowCandidates.length];
+    if (!next) return;
     setDoNowPickedProjectId(next === doNowCandidates[0] ? null : next.project.id);
   };
 

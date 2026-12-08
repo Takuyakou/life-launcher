@@ -68,6 +68,7 @@ function RollingClock({ clock }: { clock: string }) {
   const match = clock.match(/^(\d+)(.*)$/);
   if (!match) return <>{clock}</>;
   const [, digits, suffix] = match;
+  if (digits === undefined) return <>{clock}</>;
   return (
     <span className="timerClockRolling">
       {Array.from(digits).map((digit, index) => (

@@ -72,9 +72,8 @@ export function completeTodayItemAndPrepareSource(
     if (todaySourceKey(item, itemIndex) !== sourceKey) return false;
     return !expected || sameSourceGeneration(item.sourceGenerationId, expected.sourceGenerationId);
   });
-  if (index < 0) return { config, source: null };
-
   const item = config.today.items[index];
+  if (!item) return { config, source: null };
   const source = resolveTodayCompletionSource(config, item);
   const today = {
     ...config.today,

@@ -77,13 +77,13 @@ function DictionaryDialogBehavior({
       }
       if (event.key !== "Tab") return;
       const items = focusable();
-      if (!items.length) {
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) {
         event.preventDefault();
         dialog.focus();
         return;
       }
-      const first = items[0];
-      const last = items[items.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -547,10 +547,10 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                                     disabled={index === 0}
                                     onClick={() => {
                                       const actions = [...buttonDraft.actions];
-                                      [actions[index - 1], actions[index]] = [
-                                        actions[index],
-                                        actions[index - 1],
-                                      ];
+                                      const above = actions[index - 1];
+                                      const here = actions[index];
+                                      if (!above || !here) return;
+                                      [actions[index - 1], actions[index]] = [here, above];
                                       setButtonDraft({ ...buttonDraft, actions });
                                     }}
                                     type="button"
@@ -563,10 +563,10 @@ export function DictionaryFeatureParityUi({ c }: { c: DictionaryFeatureParityCon
                                     disabled={index === buttonDraft.actions.length - 1}
                                     onClick={() => {
                                       const actions = [...buttonDraft.actions];
-                                      [actions[index + 1], actions[index]] = [
-                                        actions[index],
-                                        actions[index + 1],
-                                      ];
+                                      const below = actions[index + 1];
+                                      const here = actions[index];
+                                      if (!below || !here) return;
+                                      [actions[index + 1], actions[index]] = [here, below];
                                       setButtonDraft({ ...buttonDraft, actions });
                                     }}
                                     type="button"

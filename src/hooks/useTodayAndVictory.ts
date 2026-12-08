@@ -238,12 +238,13 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     const index = current.today.items.findIndex(
       (item, itemIndex) => todaySourceKey(item, itemIndex) === sourceKey,
     );
-    if (index < 0) return;
+    const target = current.today.items[index];
+    if (!target) return;
     if (
       timerRunsTodayItem(
         todayEntries(current.today.items),
         activeTimerRef.current,
-        todayTimerSourceId(current.today.items[index], index),
+        todayTimerSourceId(target, index),
         sourceKey,
       )
     ) {
@@ -255,6 +256,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
       item.sourceKey?.trim() ? item : { ...item, sourceKey: todaySourceKey(item, itemIndex) },
     );
     const removedItem = stableItems[index];
+    if (!removedItem) return;
     const operationId = createStableId();
     const previousSourceKey = index > 0 ? (stableItems[index - 1]?.sourceKey ?? null) : null;
     const nextSourceKey = stableItems[index + 1]?.sourceKey ?? null;
@@ -570,6 +572,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     }
     const nextItems = [...todayPickerDraftItems];
     const [moved] = nextItems.splice(fromIndex, 1);
+    if (!moved) return;
     nextItems.splice(toIndex, 0, moved);
     setTodayPickerDraftItems(nextItems);
     setTodayPickerDragIndex(null);

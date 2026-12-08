@@ -203,9 +203,9 @@ export function SearchPalette({
       const focusables = Array.from(
         dialogRef.current?.querySelectorAll<HTMLElement>("input, button, [tabindex='0']") ?? [],
       );
-      if (focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
+      if (!first || !last) return;
       if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
         first.focus();

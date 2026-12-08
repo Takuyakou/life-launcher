@@ -147,10 +147,11 @@ export function pickTopMenuLabelLevel(
   currentLevel: TopMenuLabelLevel,
 ): TopMenuLabelLevel {
   let next: TopMenuLabelLevel = currentLevel;
-  while (next < 2 && neededWidths[next] > availableWidth) {
+  // A width that is not there compares as NaN: false, so the level stays (as it did before).
+  while (next < 2 && (neededWidths[next] ?? NaN) > availableWidth) {
     next = (next + 1) as TopMenuLabelLevel;
   }
-  while (next > 0 && neededWidths[next - 1] + TOP_MENU_LABEL_HYSTERESIS_PX <= availableWidth) {
+  while (next > 0 && (neededWidths[next - 1] ?? NaN) + TOP_MENU_LABEL_HYSTERESIS_PX <= availableWidth) {
     next = (next - 1) as TopMenuLabelLevel;
   }
   return next;

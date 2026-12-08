@@ -143,6 +143,11 @@ export function DashboardContextMenu({
   void canonicalSourceKey;
   void legacyWishlistSourceKey;
   void wishlistSourceKey;
+  // V170 T4: the Today3 / wishlist item the menu is for (undefined once it is gone).
+  const menuTodayItem =
+    contextMenu?.kind === "today" ? config.today.items[contextMenu.index] : undefined;
+  const menuInboxItem =
+    contextMenu?.kind === "inbox" ? config.inbox[contextMenu.index] : undefined;
   return (
 <AnimatePresence initial={false}>
   {contextMenu && (
@@ -248,19 +253,19 @@ export function DashboardContextMenu({
             <>
               <ContextMenuItem
                 disabled={
-                  !config.today.items[contextMenu.index]?.sourceKey ||
-                  !canonicalSourceKey(config, config.today.items[contextMenu.index].sourceKey!) ||
+                  !menuTodayItem?.sourceKey ||
+                  !canonicalSourceKey(config, menuTodayItem.sourceKey) ||
                   sourceEditBlocked(
-                    canonicalSourceKey(config, config.today.items[contextMenu.index].sourceKey!) ??
+                    canonicalSourceKey(config, menuTodayItem.sourceKey) ??
                       "",
                     true,
                   )
                 }
-                {...tip(config.today.items[contextMenu.index]?.sourceKey
+                {...tip(menuTodayItem?.sourceKey
                     ? (sourceEditBlockReason(
                         canonicalSourceKey(
                           config,
-                          config.today.items[contextMenu.index].sourceKey!,
+                          menuTodayItem.sourceKey,
                         ) ?? "",
                         true,
                       ) ?? undefined)
@@ -299,11 +304,9 @@ export function DashboardContextMenu({
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={
-                  !!config?.today.items[contextMenu.index] &&
-                  isTimerOnTodayItem(config.today.items[contextMenu.index], contextMenu.index)
+                  !!menuTodayItem && isTimerOnTodayItem(menuTodayItem, contextMenu.index)
                 }
-                {...tip(config?.today.items[contextMenu.index] &&
-                  isTimerOnTodayItem(config.today.items[contextMenu.index], contextMenu.index)
+                {...tip(menuTodayItem && isTimerOnTodayItem(menuTodayItem, contextMenu.index)
                     ? "タイマーを停止してから外してください"
                     : undefined)}
                 onClick={() => {
@@ -323,8 +326,7 @@ export function DashboardContextMenu({
                 disabled={
                   sourceEditBlocked(`wishlist:${config?.inbox[contextMenu.index]?.id ?? ""}`) ||
                   Boolean(
-                    config?.inbox[contextMenu.index] &&
-                    wishlistItemIsCurrentNextStep(config.inbox[contextMenu.index]),
+                    menuInboxItem && wishlistItemIsCurrentNextStep(menuInboxItem),
                   )
                 }
                 onClick={() => promoteInboxToNextStep(contextMenu.index)}
@@ -332,8 +334,7 @@ export function DashboardContextMenu({
                   undefined)}
                 type="button"
               >
-                {config?.inbox[contextMenu.index] &&
-                wishlistItemIsCurrentNextStep(config.inbox[contextMenu.index])
+                {menuInboxItem && wishlistItemIsCurrentNextStep(menuInboxItem)
                   ? "次の一手に設定済み"
                   : "次の一手にする"}
               </ContextMenuItem>
@@ -363,11 +364,11 @@ export function DashboardContextMenu({
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={
-                  !config?.inbox[contextMenu.index] ||
+                  !menuInboxItem ||
                   sourceEditBlocked(`wishlist:${config?.inbox[contextMenu.index]?.id ?? ""}`) ||
                   isTimerActiveForSource([
-                    wishlistSourceKey(config.inbox[contextMenu.index], contextMenu.index),
-                    legacyWishlistSourceKey(config.inbox[contextMenu.index]),
+                    wishlistSourceKey(menuInboxItem, contextMenu.index),
+                    legacyWishlistSourceKey(menuInboxItem),
                   ])
                 }
                 onClick={() => completeInboxItem(contextMenu.index)}
@@ -393,11 +394,11 @@ export function DashboardContextMenu({
               <ContextMenuItem
                 className="contextMenuDanger"
                 disabled={
-                  !config?.inbox[contextMenu.index] ||
+                  !menuInboxItem ||
                   sourceEditBlocked(`wishlist:${config?.inbox[contextMenu.index]?.id ?? ""}`) ||
                   isTimerActiveForSource([
-                    wishlistSourceKey(config.inbox[contextMenu.index], contextMenu.index),
-                    legacyWishlistSourceKey(config.inbox[contextMenu.index]),
+                    wishlistSourceKey(menuInboxItem, contextMenu.index),
+                    legacyWishlistSourceKey(menuInboxItem),
                   ])
                 }
                 onClick={() => deleteInboxItem(contextMenu.index)}

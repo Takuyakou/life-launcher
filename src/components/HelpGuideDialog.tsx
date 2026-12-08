@@ -180,8 +180,9 @@ export function HelpGuideDialog({ onClose, onCopyResult, exitProps }: HelpGuideD
           currentId = section.id;
         }
 
-        if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) {
-          currentId = HELP_GUIDE_SECTIONS[HELP_GUIDE_SECTIONS.length - 1].id;
+        const lastSection = HELP_GUIDE_SECTIONS[HELP_GUIDE_SECTIONS.length - 1];
+        if (lastSection && root.scrollTop + root.clientHeight >= root.scrollHeight - 2) {
+          currentId = lastSection.id;
         }
         setActiveSectionId(currentId);
       },
@@ -248,9 +249,9 @@ export function HelpGuideDialog({ onClose, onCopyResult, exitProps }: HelpGuideD
         'button:not([disabled]), [href], [tabindex="0"]',
       ),
     );
-    if (controls.length === 0) return;
     const first = controls[0];
     const last = controls[controls.length - 1];
+    if (!first || !last) return;
     if (
       event.shiftKey &&
       (document.activeElement === first || document.activeElement === titleRef.current)
