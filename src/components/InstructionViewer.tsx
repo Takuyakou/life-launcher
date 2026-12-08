@@ -761,12 +761,14 @@ export function InstructionViewer() {
   // P97-02 A: 初めて開いたときは、一覧の読み込みと窓が前に出る順番の都合で
   // 置いたフォーカスが効かないことがあるため、少し遅らせてもう一度確かめる。
   useEffect(() => {
+    let focusTimer: number | null = null;
     const placeTreeFocus = () => {
       const active = document.activeElement;
       if (active && active !== document.body) return;
       setTreeFocusToken((current) => current + 1);
       // 窓が前に出る前に置くと効かないことがあるので、フレームを跨いで確かめ直す。
-      window.setTimeout(() => {
+      if (focusTimer !== null) window.clearTimeout(focusTimer);
+      focusTimer = window.setTimeout(() => {
         if (document.activeElement === document.body) {
           const row =
             document.querySelector<HTMLElement>('.instructionTreeRow[aria-selected="true"]') ??
@@ -787,6 +789,7 @@ export function InstructionViewer() {
     return () => {
       window.removeEventListener("focus", placeTreeFocus);
       document.removeEventListener("visibilitychange", placeTreeFocus);
+      if (focusTimer !== null) window.clearTimeout(focusTimer);
     };
   }, []);
 
