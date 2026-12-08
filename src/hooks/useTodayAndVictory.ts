@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { KeyboardEvent } from "react";
+import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction } from "react";
 import { createStableId, toThreeNoteDraft, todayBatchComplete, todayEntries, todayTimerSourceId } from "../app/helpers";
 import type { PersistResult } from "../app/saveQueue";
 import { saveNotesForDate, undoTodaySelection } from "../tauri";
@@ -7,14 +6,60 @@ import { timerRunsTodayItem } from "../timerSource";
 import { TODAY_ITEM_LIMIT } from "../constants";
 import { buildTodayCandidates, todayItemFromCandidate, wishlistSourceKey } from "../todayCandidates";
 import { mergeSavedNotesDate } from "../notesHistoryMerge";
-import type { AppConfig, InboxItem, TodayItem } from "../types";
+import type { AppConfig, InboxItem, NotesHistoryResponse, TodayItem } from "../types";
+import type { CompletionFeedback, NotesSaveStatus } from "../app/dashboardTypes";
+import type { SharedDeps } from "./sharedDeps";
 
 import type { TodayCandidate } from "../todayCandidates";
 import { todaySourceKey } from "../app/helpers";
 
-type Deps = Record<string, any>;
+export interface TodayAndVictoryDeps
+  extends Pick<
+    SharedDeps,
+    | "activeTimerRef"
+    | "config"
+    | "configRef"
+    | "mainScrollAreaRef"
+    | "persistConfig"
+    | "showCompletionFeedback"
+    | "showToast"
+  > {
+  announceReorder: (label: string, position: number) => void;
+  closeTodayPicker: () => void;
+  commitServerConfig: (next: AppConfig) => void;
+  notesHistory: NotesHistoryResponse | null;
+  notesSaveTimersRef: MutableRefObject<Map<string, number>>;
+  resetInProgressRef: MutableRefObject<boolean>;
+  seenCompletionFeedbackRef: MutableRefObject<Set<string>>;
+  setBanner: Dispatch<SetStateAction<string | null>>;
+  setCompletionFeedback: Dispatch<SetStateAction<CompletionFeedback | null>>;
+  setNotesHistory: Dispatch<SetStateAction<NotesHistoryResponse | null>>;
+  setNotesSaveStatus: Dispatch<SetStateAction<NotesSaveStatus>>;
+  setTodayPickerAddedWishes: Dispatch<SetStateAction<InboxItem[]>>;
+  setTodayPickerDraftItems: Dispatch<SetStateAction<TodayItem[]>>;
+  setTodayPickerDragIndex: Dispatch<SetStateAction<number | null>>;
+  setTodayPickerQuickText: Dispatch<SetStateAction<string>>;
+  setTodayPickerSaving: Dispatch<SetStateAction<boolean>>;
+  setTodayTriggerDraft: Dispatch<SetStateAction<string>>;
+  setTodayTriggerEditingIndex: Dispatch<SetStateAction<number | null>>;
+  setVictoryEditing: Dispatch<SetStateAction<boolean>>;
+  todayPickerAddedWishes: InboxItem[];
+  todayPickerCandidateSelected: (candidate: TodayCandidate) => boolean;
+  todayPickerDraftItems: TodayItem[];
+  todayPickerDragIndex: number | null;
+  todayPickerFilter: string;
+  todayPickerInitialItemsRef: MutableRefObject<TodayItem[]>;
+  todayPickerQuickText: string;
+  todayPickerSaving: boolean;
+  todayPickerSavingRef: MutableRefObject<boolean>;
+  todayTriggerDraft: string;
+  victoryInputRef: MutableRefObject<HTMLInputElement | null>;
+  victoryNavigationRef: MutableRefObject<HTMLButtonElement | null>;
+  victorySaveRef: MutableRefObject<Promise<boolean> | null>;
+  writeGenerationRef: MutableRefObject<number>;
+}
 
-export function useTodayAndVictory(deps: Deps) {
+export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
   const {
     activeTimerRef,
     config,
@@ -62,7 +107,7 @@ export function useTodayAndVictory(deps: Deps) {
     if (!config) return Promise.resolve(false);
     if (!text.trim()) {
       seenCompletionFeedbackRef.current.delete(`victory:${config.today.date}`);
-      setCompletionFeedback((current: any) => (current?.kind === "victory" ? null : current));
+      setCompletionFeedback((current) => (current?.kind === "victory" ? null : current));
     }
     const victory = {
       text,
@@ -127,7 +172,7 @@ export function useTodayAndVictory(deps: Deps) {
         });
       } else if (saved) {
         seenCompletionFeedbackRef.current.delete(`victory:${current.today.date}`);
-        setCompletionFeedback((feedback: any) => (feedback?.kind === "victory" ? null : feedback));
+        setCompletionFeedback((feedback) => (feedback?.kind === "victory" ? null : feedback));
       }
     });
   };
@@ -140,17 +185,17 @@ export function useTodayAndVictory(deps: Deps) {
       leaveVictoryEditing();
       return;
     }
-    void (victorySaveRef.current ?? Promise.resolve(true)).then((saved: any) => {
+    void (victorySaveRef.current ?? Promise.resolve(true)).then((saved) => {
       if (saved) leaveVictoryEditing();
     });
   };
 
   const sourceSnapshotForUndo = (current: AppConfig, sourceKey: string): unknown | null => {
     if (sourceKey.startsWith("project:")) {
-      return current.projects.find((project: any) => `project:${project.id}` === sourceKey) ?? null;
+      return current.projects.find((project) => `project:${project.id}` === sourceKey) ?? null;
     }
     if (sourceKey.startsWith("wishlist:")) {
-      return current.inbox.find((item: any) => `wishlist:${item.id}` === sourceKey) ?? null;
+      return current.inbox.find((item) => `wishlist:${item.id}` === sourceKey) ?? null;
     }
     return null;
   };
@@ -191,7 +236,7 @@ export function useTodayAndVictory(deps: Deps) {
     const current = configRef.current;
     if (!current) return;
     const index = current.today.items.findIndex(
-      (item: any, itemIndex: any) => todaySourceKey(item, itemIndex) === sourceKey,
+      (item, itemIndex) => todaySourceKey(item, itemIndex) === sourceKey,
     );
     if (index < 0) return;
     if (
@@ -206,14 +251,14 @@ export function useTodayAndVictory(deps: Deps) {
       return;
     }
     // Keep legacy timer identities stable when an earlier card is removed.
-    const stableItems = current.today.items.map((item: any, itemIndex: any) =>
+    const stableItems = current.today.items.map((item, itemIndex) =>
       item.sourceKey?.trim() ? item : { ...item, sourceKey: todaySourceKey(item, itemIndex) },
     );
     const removedItem = stableItems[index];
     const operationId = createStableId();
     const previousSourceKey = index > 0 ? (stableItems[index - 1]?.sourceKey ?? null) : null;
     const nextSourceKey = stableItems[index + 1]?.sourceKey ?? null;
-    const items = stableItems.filter((_: any, itemIndex: any) => itemIndex !== index);
+    const items = stableItems.filter((_, itemIndex) => itemIndex !== index);
     setTodayTriggerEditingIndex(null);
     if (
       (await persistConfig({
@@ -260,7 +305,7 @@ export function useTodayAndVictory(deps: Deps) {
   const commitTodayTriggerEdit = (index: number) => {
     if (!config) return;
     const trigger = todayTriggerDraft.trim();
-    const items = config.today.items.map((item: any, itemIndex: any) => {
+    const items = config.today.items.map((item, itemIndex) => {
       if (itemIndex !== index) return item;
       const nextItem = { ...item };
       if (trigger) {
@@ -306,13 +351,13 @@ export function useTodayAndVictory(deps: Deps) {
 
   const flushHistoryNotesSave = (date: string) => {
     if (!notesHistory) return;
-    const items = notesHistory.entries.find((entry: any) => entry.date === date)?.items ?? [];
+    const items = notesHistory.entries.find((entry) => entry.date === date)?.items ?? [];
     scheduleNotesSave(
       `history-${date}`,
       async () => {
         try {
           const response = await saveNotesForDate({ date, items });
-          setNotesHistory((current: any) => mergeSavedNotesDate(current, response, date));
+          setNotesHistory((current) => mergeSavedNotesDate(current, response, date));
           setNotesSaveStatus("saved");
         } catch (error) {
           setNotesSaveStatus("error");
@@ -327,9 +372,9 @@ export function useTodayAndVictory(deps: Deps) {
   const updateHistoryNoteText = (date: string, index: number, text: string) => {
     if (!notesHistory) return;
 
-    const nextEntries = notesHistory.entries.map((entry: any) => {
+    const nextEntries = notesHistory.entries.map((entry) => {
       if (entry.date !== date) return entry;
-      const nextItems = toThreeNoteDraft(entry.items).map((item: any, itemIndex: any) =>
+      const nextItems = toThreeNoteDraft(entry.items).map((item, itemIndex) =>
         itemIndex === index ? text : item,
       );
       return { ...entry, items: nextItems };
@@ -340,9 +385,9 @@ export function useTodayAndVictory(deps: Deps) {
       try {
         const response = await saveNotesForDate({
           date,
-          items: nextEntries.find((entry: any) => entry.date === date)?.items ?? [],
+          items: nextEntries.find((entry) => entry.date === date)?.items ?? [],
         });
-        setNotesHistory((current: any) => mergeSavedNotesDate(current, response, date));
+        setNotesHistory((current) => mergeSavedNotesDate(current, response, date));
         setNotesSaveStatus("saved");
       } catch (error) {
         setNotesSaveStatus("error");
@@ -361,7 +406,7 @@ export function useTodayAndVictory(deps: Deps) {
     }
     const matchingSourceKeys = new Set([candidate.sourceKey, ...(candidate.sourceAliases ?? [])]);
     if (
-      current.today.items.some((item: any, index: any) => matchingSourceKeys.has(todaySourceKey(item, index)))
+      current.today.items.some((item, index) => matchingSourceKeys.has(todaySourceKey(item, index)))
     ) {
       showToast("warn", "今日の3件に既にあります");
       return false;
@@ -408,7 +453,7 @@ export function useTodayAndVictory(deps: Deps) {
       JSON.stringify(current.today.items) !== JSON.stringify(todayPickerInitialItemsRef.current)
     ) {
       // Something else (a finishing Timer, another window) changed Today3 while the Picker was open.
-      const rebuilt = current.today.items.map((item: any) => ({
+      const rebuilt = current.today.items.map((item) => ({
         ...item,
         ...(item.buttonIds ? { buttonIds: [...item.buttonIds] } : {}),
       }));
@@ -450,7 +495,7 @@ export function useTodayAndVictory(deps: Deps) {
     if (todayPickerSaving || todayPickerDraftItems.length >= TODAY_ITEM_LIMIT) return;
     const matchingSourceKeys = new Set([candidate.sourceKey, ...(candidate.sourceAliases ?? [])]);
     if (
-      todayPickerDraftItems.some((item: any, index: any) =>
+      todayPickerDraftItems.some((item, index) =>
         matchingSourceKeys.has(todaySourceKey(item, index)),
       )
     ) {
@@ -483,7 +528,7 @@ export function useTodayAndVictory(deps: Deps) {
     const candidate = buildTodayCandidates({
       ...current,
       inbox: [...current.inbox, ...nextAdded],
-    }).find((entry: any) => entry.sourceKey === wishlistSourceKey(wish, 0));
+    }).find((entry) => entry.sourceKey === wishlistSourceKey(wish, 0));
     if (!candidate) return;
     const hasRoom = todayPickerDraftItems.length < TODAY_ITEM_LIMIT;
     if (!hasRoom) {
@@ -509,7 +554,7 @@ export function useTodayAndVictory(deps: Deps) {
       showToast("warn", "タイマーを停止してから外してください");
       return;
     }
-    setTodayPickerDraftItems(todayPickerDraftItems.filter((_: any, itemIndex: any) => itemIndex !== index));
+    setTodayPickerDraftItems(todayPickerDraftItems.filter((_, itemIndex) => itemIndex !== index));
   };
 
   const moveTodayPickerItem = (fromIndex: number, toIndex: number) => {

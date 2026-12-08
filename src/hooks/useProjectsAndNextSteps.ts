@@ -1,9 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { AppConfig, LauncherNextStep, LauncherProject } from "../types";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { AppConfig, LauncherButton, LauncherNextStep, LauncherProject } from "../types";
 import { listInstructionDirectory, listInstructionRoots } from "../tauri";
 import { resolveProjectColorId } from "../projectIdentity";
 import { unfinishedTodayUsesSource } from "../sourceEdit";
 import type {
+  ContextMenuState,
   InstructionChoice,
   LegacyNextStepChoice,
   NextStepDecisionMode,
@@ -19,10 +20,55 @@ import {
   sameNextStepSnapshot,
   wishlistPromotionExecution,
 } from "../nextStepWishlist";
+import type { SharedDeps } from "./sharedDeps";
+import type { useWishlistAndSources } from "./useWishlistAndSources";
 
-type Deps = Record<string, any>;
+export interface ProjectsAndNextStepsDeps
+  extends Pick<
+      SharedDeps,
+      | "activeTimerRef"
+      | "config"
+      | "configRef"
+      | "persistConfig"
+      | "projectEditDraft"
+      | "requestConfirmation"
+      | "showToast"
+      | "sourceEditBusyRef"
+    >,
+    Pick<
+      ReturnType<typeof useWishlistAndSources>,
+      | "saveSourceEdit"
+      | "setSourceEditSaving"
+      | "sourceEditBlockReason"
+      | "sourceEditOriginRef"
+      | "warnSourceEditBlocked"
+    > {
+  captureDialogReturnFocus: (returnFocusRef: { current: HTMLElement | null }) => void;
+  closeNextStepEditDialog: (afterSuccessfulSave?: boolean) => void;
+  closeProjectEditDialog: (afterSuccessfulSave?: boolean) => void;
+  nextStepEditDraft: NextStepEditDraft | null;
+  nextStepEditInitialDraftRef: MutableRefObject<NextStepEditDraft | null>;
+  nextStepEditReturnFocusRef: MutableRefObject<HTMLElement | null>;
+  projectEditInitialDraftRef: MutableRefObject<ProjectEditDraft | null>;
+  projectEditReturnFocusRef: MutableRefObject<HTMLElement | null>;
+  projectEditSavingRef: MutableRefObject<boolean>;
+  projectSelectableButtons: LauncherButton[];
+  refreshInstructionChoicesRef: MutableRefObject<() => Promise<void>>;
+  refreshNextStepSuggestions: (projectId: string | null | undefined) => Promise<void>;
+  setContextMenu: Dispatch<SetStateAction<ContextMenuState | null>>;
+  setInstructionChoices: Dispatch<SetStateAction<InstructionChoice[]>>;
+  setInstructionChoicesError: Dispatch<SetStateAction<string | null>>;
+  setInstructionChoicesLoading: Dispatch<SetStateAction<boolean>>;
+  setNextStepEditDraft: Dispatch<SetStateAction<NextStepEditDraft | null>>;
+  setNextStepOpenMenuOpen: Dispatch<SetStateAction<boolean>>;
+  setNextStepOpenPicker: Dispatch<SetStateAction<"buttons" | "instructions" | null>>;
+  setProjectEditDraft: Dispatch<SetStateAction<ProjectEditDraft | null>>;
+  setProjectEditSaving: Dispatch<SetStateAction<boolean>>;
+  setProjectNextStepSuggestions: Dispatch<SetStateAction<string[]>>;
+  setProjectsOpen: Dispatch<SetStateAction<boolean>>;
+}
 
-export function useProjectsAndNextSteps(deps: Deps) {
+export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
   const {
     activeTimerRef,
     captureDialogReturnFocus,
@@ -66,9 +112,9 @@ export function useProjectsAndNextSteps(deps: Deps) {
     setInstructionChoicesLoading(true);
     setInstructionChoicesError(null);
     try {
-      const roots = (await listInstructionRoots()).filter((root: any) => root.available);
+      const roots = (await listInstructionRoots()).filter((root) => root.available);
       const choices: InstructionChoice[] = [];
-      const queue = roots.map((root: any) => ({ root, path: root.path }));
+      const queue = roots.map((root) => ({ root, path: root.path }));
       let scanned = 0;
       while (queue.length > 0) {
         const current = queue.shift();
@@ -147,8 +193,8 @@ export function useProjectsAndNextSteps(deps: Deps) {
     | "instructionOpenOnStart"
     | "expandTimerOnStart"
   > => ({
-    buttonIds: (execution?.buttonIds ?? []).filter((buttonId: any) =>
-      projectSelectableButtons.some((button: any) => button.id === buttonId),
+    buttonIds: (execution?.buttonIds ?? []).filter((buttonId) =>
+      projectSelectableButtons.some((button) => button.id === buttonId),
     ),
     defaultTimerMinutes: execution?.defaultTimerMinutes
       ? String(execution.defaultTimerMinutes)
@@ -196,7 +242,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
     const mode = options?.mode ?? (project.nextStep?.text.trim() ? "edit" : "set");
     const promotingWishlist = mode === "promote" && Boolean(options?.promotedWishlistId);
     const promotedItem = options?.promotedWishlistId
-      ? configRef.current?.inbox.find((item: any) => item.id === options.promotedWishlistId)
+      ? configRef.current?.inbox.find((item) => item.id === options.promotedWishlistId)
       : undefined;
     const editingExisting = mode === "edit" && Boolean(project.nextStep);
     // P10-09 (§8.1): a prefilled Next Step ("same step again") starts on the free-text form so
@@ -255,7 +301,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
       return;
     }
     const project = item.projectId
-      ? current.projects.find((candidate: any) => candidate.id === item.projectId)
+      ? current.projects.find((candidate) => candidate.id === item.projectId)
       : undefined;
     if (item.projectId && !project) {
       setContextMenu(null);
@@ -298,9 +344,9 @@ export function useProjectsAndNextSteps(deps: Deps) {
 
   async function promoteWishlistToProject(wishlistId: string) {
     const current = configRef.current;
-    const item = current?.inbox.find((candidate: any) => candidate.id === wishlistId);
+    const item = current?.inbox.find((candidate) => candidate.id === wishlistId);
     const project = item?.projectId
-      ? current?.projects.find((candidate: any) => candidate.id === item.projectId)
+      ? current?.projects.find((candidate) => candidate.id === item.projectId)
       : undefined;
     if (!current || !item || !project || sourceEditBusyRef.current) return false;
     if (project.nextStep?.sourceWishlistId === wishlistId) {
@@ -359,7 +405,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
 
   const selectNextStepProject = (projectId: string) => {
     if (!nextStepEditDraft || nextStepEditDraft.projectLocked) return;
-    const project = configRef.current?.projects.find((candidate: any) => candidate.id === projectId);
+    const project = configRef.current?.projects.find((candidate) => candidate.id === projectId);
     if (project && warnSourceEditBlocked(`project:${project.id}`)) {
       return;
     }
@@ -367,7 +413,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
     const keptItem =
       nextStepEditDraft.decisionMode === "wishlist" && nextStepEditDraft.promotedWishlistId
         ? configRef.current?.inbox.find(
-            (item: any) => item.id === nextStepEditDraft.promotedWishlistId && !item.projectId,
+            (item) => item.id === nextStepEditDraft.promotedWishlistId && !item.projectId,
           )
         : undefined;
     setNextStepEditDraft({
@@ -395,9 +441,9 @@ export function useProjectsAndNextSteps(deps: Deps) {
   const selectPromotedWishlist = (itemId: string) => {
     const draft = nextStepEditDraft;
     const current = configRef.current;
-    const item = current?.inbox.find((candidate: any) => candidate.id === itemId);
+    const item = current?.inbox.find((candidate) => candidate.id === itemId);
     if (!draft || !current || !item) return;
-    const project = current.projects.find((candidate: any) => candidate.id === draft.projectId);
+    const project = current.projects.find((candidate) => candidate.id === draft.projectId);
     setNextStepEditDraft({
       ...draft,
       mode: "promote",
@@ -412,9 +458,9 @@ export function useProjectsAndNextSteps(deps: Deps) {
     const draft = nextStepEditDraft;
     const current = configRef.current;
     if (!draft || !current || draft.decisionMode === decisionMode) return;
-    const project = current.projects.find((candidate: any) => candidate.id === draft.projectId);
+    const project = current.projects.find((candidate) => candidate.id === draft.projectId);
     const selectedItem = current.inbox.find(
-      (item: any) =>
+      (item) =>
         item.id === draft.promotedWishlistId &&
         (item.projectId === draft.projectId || !item.projectId),
     );
@@ -449,7 +495,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
   const chooseLegacyNextStepSettings = (choice: Exclude<LegacyNextStepChoice, null>) => {
     if (!nextStepEditDraft) return;
     const project = configRef.current?.projects.find(
-      (candidate: any) => candidate.id === nextStepEditDraft.projectId,
+      (candidate) => candidate.id === nextStepEditDraft.projectId,
     );
     setNextStepEditDraft({
       ...nextStepEditDraft,
@@ -471,7 +517,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
     const current = configRef.current;
     const draft = nextStepEditDraft;
     if (!current || !draft || sourceEditBusyRef.current) return;
-    const project = current.projects.find((candidate: any) => candidate.id === draft.projectId);
+    const project = current.projects.find((candidate) => candidate.id === draft.projectId);
     if (!project) {
       showToast("warn", "プロジェクトを選択してください");
       return;
@@ -481,7 +527,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
     const selectedWishlist =
       promotingWishlist && draft.promotedWishlistId
         ? current.inbox.find(
-            (item: any) =>
+            (item) =>
               item.id === draft.promotedWishlistId && (item.projectId === project.id || !item.projectId),
           )
         : undefined;
@@ -588,7 +634,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
         if (!selectedWishlist.projectId) {
           nextConfig = {
             ...nextConfig,
-            inbox: nextConfig.inbox.map((item: any) =>
+            inbox: nextConfig.inbox.map((item) =>
               item.id === selectedWishlist.id ? { ...item, projectId: project.id } : item,
             ),
           };
@@ -605,7 +651,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
       };
       nextConfig = {
         ...current,
-        projects: current.projects.map((candidate: any) =>
+        projects: current.projects.map((candidate) =>
           candidate.id === project.id ? nextProject : candidate,
         ),
       };
@@ -637,7 +683,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
 
   async function removeProjectNextStep(project: LauncherProject, choice: "return" | "delete") {
     const current = configRef.current;
-    const liveProject = current?.projects.find((candidate: any) => candidate.id === project.id);
+    const liveProject = current?.projects.find((candidate) => candidate.id === project.id);
     if (!current || !liveProject?.nextStep?.text.trim()) return false;
     const sourceKey = `project:${project.id}`;
     if (warnSourceEditBlocked(sourceKey)) {
@@ -669,7 +715,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
 
   const clearProjectNextStep = (project: LauncherProject) => {
     const current = configRef.current;
-    const liveProject = current?.projects.find((candidate: any) => candidate.id === project.id);
+    const liveProject = current?.projects.find((candidate) => candidate.id === project.id);
     if (!current || !liveProject?.nextStep?.text.trim()) return;
     const sourceKey = `project:${project.id}`;
     if (warnSourceEditBlocked(sourceKey)) {
@@ -775,7 +821,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
   const saveProjectEdit = async () => {
     const config = configRef.current;
     if (!config || !projectEditDraft || projectEditSavingRef.current) return;
-    if (!projectEditDraft.isNew && !config.projects.some((p: any) => p.id === projectEditDraft.id)) {
+    if (!projectEditDraft.isNew && !config.projects.some((p) => p.id === projectEditDraft.id)) {
       showToast("warn", "元の登録が見つかりません");
       return;
     }
@@ -787,7 +833,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
 
     const existingProject = projectEditDraft.isNew
       ? undefined
-      : config.projects.find((item: any) => item.id === projectEditDraft.id);
+      : config.projects.find((item) => item.id === projectEditDraft.id);
     const project: LauncherProject = {
       ...(existingProject ?? {}),
       id: projectEditDraft.isNew ? uniqueProjectId(name, config.projects) : projectEditDraft.id,
@@ -799,7 +845,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
 
     const projects = projectEditDraft.isNew
       ? [...config.projects, project]
-      : config.projects.map((item: any) => (item.id === project.id ? project : item));
+      : config.projects.map((item) => (item.id === project.id ? project : item));
 
     projectEditSavingRef.current = true;
     setProjectEditSaving(true);
@@ -820,7 +866,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
   const setProjectWeeklyFocus = (checked: boolean) => {
     if (!config || !projectEditDraft) return;
     const otherFocusedProjects = config.projects.filter(
-      (project: any) => project.id !== projectEditDraft.id && project.weeklyFocus === true,
+      (project) => project.id !== projectEditDraft.id && project.weeklyFocus === true,
     ).length;
     if (checked && otherFocusedProjects >= WEEKLY_FOCUS_LIMIT) {
       showToast("neutral", `今週の重点は最大${WEEKLY_FOCUS_LIMIT}件まで選べます`);
@@ -832,7 +878,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
   const setWeeklyReviewProjectFocus = (projectId: string, checked: boolean) => {
     if (!config) return;
     const otherFocusedProjects = config.projects.filter(
-      (project: any) => project.id !== projectId && project.weeklyFocus === true,
+      (project) => project.id !== projectId && project.weeklyFocus === true,
     ).length;
     if (checked && otherFocusedProjects >= WEEKLY_FOCUS_LIMIT) {
       showToast("neutral", `今週の重点は最大${WEEKLY_FOCUS_LIMIT}件まで選べます`);
@@ -841,7 +887,7 @@ export function useProjectsAndNextSteps(deps: Deps) {
 
     void persistConfig({
       ...config,
-      projects: config.projects.map((project: any) =>
+      projects: config.projects.map((project) =>
         project.id === projectId ? { ...project, weeklyFocus: checked || undefined } : project,
       ),
     });
