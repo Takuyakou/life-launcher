@@ -88,7 +88,7 @@ import { WishlistSection } from "./components/WishlistSection";
 import { DashboardContextMenu } from "./components/DashboardContextMenu";
 import { ToastStack } from "./components/ToastStack";
 import { useToasts } from "./hooks/useToasts";
-import { useSearchPalette } from "./hooks/useSearchPalette";
+import { createSearchPaletteController } from "./app/searchPaletteController";
 import { useLauncherButtons } from "./hooks/useLauncherButtons";
 import { useDashboardDragAndDrop } from "./hooks/useDashboardDragAndDrop";
 import { useSettingsAndMaintenance } from "./hooks/useSettingsAndMaintenance";
@@ -875,9 +875,12 @@ function DashboardApp() {
   // V165 PR 2.7: the mini window snapshot is rebuilt from a tick without re-rendering the
   // dashboard. Starting, pausing and changing the project still rebuild it here.
   const buildMiniSnapshot = useCallback(
-    (timer: ActiveTimer | null, nowValue: number): MiniTimerSnapshot => {
+    (
+      timer: ActiveTimer | null,
+      nowValue: number,
+      projects: LauncherProject[] = configRef.current?.projects ?? [],
+    ): MiniTimerSnapshot => {
       if (!timer) return inactiveMiniSnapshot();
-      const projects = configRef.current?.projects ?? [];
       const project = timer.projectId
         ? projects.find((item) => item.id === timer.projectId)
         : undefined;
@@ -909,8 +912,7 @@ function DashboardApp() {
     [],
   );
   const miniSnapshot = useMemo<MiniTimerSnapshot>(
-    () => buildMiniSnapshot(activeTimer, timerNowSnapshot()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => buildMiniSnapshot(activeTimer, timerNowSnapshot(), config?.projects ?? []),
     [activeTimer, buildMiniSnapshot, config?.projects],
   );
   // memo が新しくなった時だけ入れる(描き直すたびに、1 秒ごとの新しい物を古い物で上書きしない)。
@@ -3363,10 +3365,8 @@ function DashboardApp() {
 
   // --- P10-03: the search window (D4) ---------------------------------------
   const { closeSearchPalette, openSearchPalette, runSearchItem, searchSections } =
-    // useSearchPalette returns what a hook would, but it holds no React state of its own, so
-    // calling it after the loading guards keeps the effect order exactly as it was.
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useSearchPalette({
+    // A plain function (no React state or effect), so calling it after the loading guards is fine.
+    createSearchPaletteController({
       actions: {
         openDictionaryManually,
         openInstructionWindow,

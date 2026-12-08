@@ -48,7 +48,7 @@ export type SearchPaletteDeps = {
   setSearchQuery: Dispatch<SetStateAction<string>>;
 };
 
-export function useSearchPalette(deps: SearchPaletteDeps) {
+export function createSearchPaletteController(deps: SearchPaletteDeps) {
   const {
     actions,
     config,
