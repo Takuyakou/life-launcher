@@ -7,7 +7,8 @@ type FirstRunBandProps = {
   shortTimerMinutes: number;
   saving: boolean;
   onStart: (projectName: string, stepText: string) => void;
-  onLater: () => void;
+  /** v1.6.7: gets what was typed (trimmed); both filled means save without starting. */
+  onLater: (projectName: string, stepText: string) => void;
   onOpenImport: () => void;
   onCopyPrompt: () => Promise<void>;
 };
@@ -119,7 +120,7 @@ export function FirstRunBand({
           <button
             className="mainActionButton mainActionButton--neutral"
             disabled={saving}
-            onClick={onLater}
+            onClick={() => onLater(projectName.trim(), stepText.trim())}
             type="button"
           >
             あとで始める

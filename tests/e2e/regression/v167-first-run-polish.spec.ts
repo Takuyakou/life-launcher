@@ -97,3 +97,97 @@ test("the import box keeps its sentence on top and its two buttons in one row, c
   await open.click();
   await expect(page.getByRole("dialog", { name: "まとめて取り込む" })).toBeVisible();
 });
+
+// v1.6.7 (利用者 2026-12-08 13:08 / 13:15 案A): what the guide registers also goes into 今日の3件.
+
+type QaControl = {
+  currentConfig: () => {
+    projects: Array<{ id: string; name: string; nextStep?: { text: string; generationId?: string } }>;
+    today: { items: Array<{ text: string; done: boolean; sourceKey?: string; projectId?: string; sourceGenerationId?: string }> };
+    settings: { firstRunDoneAt?: string };
+  };
+  invokeCalls: Array<{ command: string }>;
+};
+
+async function savedConfig(page: Page) {
+  return page.evaluate(() =>
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.currentConfig(),
+  );
+}
+
+async function saveCount(page: Page) {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(
+        (call) => call.command === "save_config",
+      ).length,
+  );
+}
+
+async function fill(page: Page, project: string, step: string) {
+  if (project) await page.locator("#first-run-project").fill(project);
+  if (step) await page.locator("#first-run-step").fill(step);
+}
+
+test("5分で始める also puts the Next Step into 今日の3件, and finishing the Timer completes it", async ({ page }) => {
+  await openFirstRun(page, { width: 1440, height: 900 });
+  const before = await saveCount(page);
+  await fill(page, "英語", "英語の動画を1本見る");
+  await page.getByRole("button", { name: "5分で始める" }).click();
+  await expect(page.locator(".firstRunBand")).toHaveCount(0);
+
+  // One save holds the Project, the 今日の3件 item and the stamp.
+  expect(await saveCount(page)).toBe(before + 1);
+  const saved = await savedConfig(page);
+  const project = saved.projects[0];
+  expect(saved.today.items).toHaveLength(1);
+  expect(saved.today.items[0]).toMatchObject({
+    text: "英語の動画を1本見る",
+    done: false,
+    sourceKey: `project:${project.id}`,
+    projectId: project.id,
+    sourceGenerationId: project.nextStep?.generationId,
+  });
+  await expect(page.locator(".todayEmptyState")).toHaveCount(0);
+  await expect(page.locator(".timerDock .timerStateBadge")).toHaveText("実行中");
+
+  // The 5-minute Timer counts for that item.
+  await page.clock.fastForward(5 * 60_000 + 1_000);
+  const dialog = page.getByRole("dialog", { name: "タイマー満了" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "終わる", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await savedConfig(page)).today.items[0]?.done).toBe(true);
+});
+
+test("あとで始める with both fields keeps them: Project, Next Step and 今日の3件, no Timer", async ({ page }) => {
+  await openFirstRun(page, { width: 1440, height: 900 });
+  const before = await saveCount(page);
+  await fill(page, "英語", "英語の動画を1本見る");
+  await page.getByRole("button", { name: "あとで始める" }).click();
+  await expect(page.locator(".firstRunBand")).toHaveCount(0);
+
+  expect(await saveCount(page)).toBe(before + 1);
+  const saved = await savedConfig(page);
+  expect(saved.projects).toHaveLength(1);
+  expect(saved.projects[0]).toMatchObject({ name: "英語", nextStep: { text: "英語の動画を1本見る" } });
+  expect(saved.today.items).toHaveLength(1);
+  expect(saved.today.items[0]).toMatchObject({
+    text: "英語の動画を1本見る",
+    done: false,
+    sourceKey: `project:${saved.projects[0].id}`,
+  });
+  expect(saved.settings.firstRunDoneAt).toBeTruthy();
+  await expect(page.locator(".timerDock .timerStateBadge")).not.toHaveText("実行中");
+});
+
+test("あとで始める with a field left empty only closes the guide, as before", async ({ page }) => {
+  await openFirstRun(page, { width: 1440, height: 900 });
+  await fill(page, "英語", "");
+  await page.getByRole("button", { name: "あとで始める" }).click();
+  await expect(page.locator(".firstRunBand")).toHaveCount(0);
+  const saved = await savedConfig(page);
+  expect(saved.projects).toHaveLength(0);
+  expect(saved.today.items).toHaveLength(0);
+  expect(saved.settings.firstRunDoneAt).toBeTruthy();
+});

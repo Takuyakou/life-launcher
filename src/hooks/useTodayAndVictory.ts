@@ -5,7 +5,7 @@ import type { PersistResult } from "../app/saveQueue";
 import { saveNotesForDate, undoTodaySelection } from "../tauri";
 import { timerRunsTodayItem } from "../timerSource";
 import { TODAY_ITEM_LIMIT } from "../constants";
-import { buildTodayCandidates, wishlistSourceKey } from "../todayCandidates";
+import { buildTodayCandidates, todayItemFromCandidate, wishlistSourceKey } from "../todayCandidates";
 import type { AppConfig, InboxItem, TodayItem } from "../types";
 
 import type { TodayCandidate } from "../todayCandidates";
@@ -371,24 +371,11 @@ export function useTodayAndVictory(deps: Deps) {
     const selectionMutationTokens = { ...current.today.selectionMutationTokens };
     delete selectionMutationTokens[candidate.sourceKey];
     const items = [...current.today.items];
-    items.splice(Math.min(Math.max(0, insertionIndex ?? items.length), items.length), 0, {
-      text: candidate.text,
-      done: false,
-      sourceKey: candidate.sourceKey,
-      ...(candidate.sourceGenerationId ? { sourceGenerationId: candidate.sourceGenerationId } : {}),
-      ...(candidate.trigger ? { trigger: candidate.trigger } : {}),
-      ...(candidate.projectId ? { projectId: candidate.projectId } : {}),
-      ...(candidate.buttonIds?.length ? { buttonIds: [...candidate.buttonIds] } : {}),
-      ...(candidate.expandTimerOnStart ? { expandTimerOnStart: true } : {}),
-      ...(candidate.instructionPath
-        ? {
-            instructionPath: candidate.instructionPath,
-            instructionOpenOnStart: candidate.instructionOpenOnStart !== false,
-          }
-        : {}),
-      defaultTimerMinutes: candidate.defaultTimerMinutes,
-      shortTimerMinutes: candidate.shortTimerMinutes,
-    });
+    items.splice(
+      Math.min(Math.max(0, insertionIndex ?? items.length), items.length),
+      0,
+      todayItemFromCandidate(candidate),
+    );
     const savePromise = persistConfig({
       ...current,
       today: {
@@ -410,25 +397,6 @@ export function useTodayAndVictory(deps: Deps) {
     if (saved) showToast("ok", "今日の3件に追加しました");
     return saved;
   }
-
-  const todayItemFromCandidate = (candidate: TodayCandidate): TodayItem => ({
-    text: candidate.text,
-    done: false,
-    sourceKey: candidate.sourceKey,
-    ...(candidate.sourceGenerationId ? { sourceGenerationId: candidate.sourceGenerationId } : {}),
-    ...(candidate.trigger ? { trigger: candidate.trigger } : {}),
-    ...(candidate.projectId ? { projectId: candidate.projectId } : {}),
-    ...(candidate.buttonIds?.length ? { buttonIds: [...candidate.buttonIds] } : {}),
-    ...(candidate.expandTimerOnStart ? { expandTimerOnStart: true } : {}),
-    ...(candidate.instructionPath
-      ? {
-          instructionPath: candidate.instructionPath,
-          instructionOpenOnStart: candidate.instructionOpenOnStart !== false,
-        }
-      : {}),
-    defaultTimerMinutes: candidate.defaultTimerMinutes,
-    shortTimerMinutes: candidate.shortTimerMinutes,
-  });
 
   // P10-10 (§6.1): the Picker only edits a draft. "決定" is the single save point.
   const saveTodayPickerDraft = async (items = todayPickerDraftItems) => {
