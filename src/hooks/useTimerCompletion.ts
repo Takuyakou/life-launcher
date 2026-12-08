@@ -147,6 +147,7 @@ export function useTimerCompletion(deps: Deps) {
             pending.sourceKey,
             new Date().toISOString(),
             createStableId(),
+            completedItem ? { sourceGenerationId: completedItem.sourceGenerationId } : undefined,
           );
           const completedSourceKey = prepared.config === current ? null : pending.sourceKey;
           const saved =
@@ -271,6 +272,7 @@ export function useTimerCompletion(deps: Deps) {
               completedEntry.sourceKey,
               new Date().toISOString(),
               createStableId(),
+              { sourceGenerationId: completedEntry.item.sourceGenerationId },
             )
           : { config: current, source: null };
         if (prepared.config !== current && (await persistConfig(prepared.config)) !== "ok") return false;

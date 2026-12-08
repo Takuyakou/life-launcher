@@ -15,6 +15,13 @@ import type {
   WeeklyReviewResponse,
 } from "./types";
 import { tip } from "./tooltip/tooltip";
+import { localDayKey } from "./localDay";
+
+/** 完了した日。日の区切りで出す(朝早い完了が UTC の前の日にならない)。読めない時だけ頭の 10 文字。 */
+function completionDay(completedAt: string, dayStartHour: number): string {
+  const date = new Date(completedAt);
+  return Number.isNaN(date.getTime()) ? completedAt.slice(0, 10) : localDayKey(date, dayStartHour);
+}
 
 type RecordsTab = "review" | "planning" | "all";
 type RecordsDateScope = "today" | "week" | "all";
@@ -285,7 +292,7 @@ export function RecordsView({
                 {[...config.sourceCompletions].reverse().map((completion) => (
                   <div className="sourceCompletionRow" key={completion.id}>
                     <div className="sourceCompletionMeta">
-                      <span>{completion.completedAt.slice(0, 10)}</span>
+                      <span>{completionDay(completion.completedAt, config.settings.dayStartHour)}</span>
                       <span>{completion.sourceType === "nextStep" ? "次の一手" : "やりたいこと"}</span>
                       {completion.projectNameSnapshot && <span>{completion.projectNameSnapshot}</span>}
                     </div>

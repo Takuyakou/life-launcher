@@ -912,7 +912,10 @@ function DashboardApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeTimer, buildMiniSnapshot, config?.projects],
   );
-  miniSnapshotRef.current = miniSnapshot;
+  // memo が新しくなった時だけ入れる(描き直すたびに、1 秒ごとの新しい物を古い物で上書きしない)。
+  useLayoutEffect(() => {
+    miniSnapshotRef.current = miniSnapshot;
+  }, [miniSnapshot]);
 
   const refreshButtonIcon = useCallback(async (button: LauncherButton, force = false) => {
     const generation = iconRefreshGenerationRef.current;
@@ -1115,12 +1118,15 @@ function DashboardApp() {
       if (resetInProgressRef.current) return;
       try {
         const response = await loadConfig();
+        // リセットの間に読み終わった古い設定を入れない。
+        if (resetInProgressRef.current) return;
         const registration = await loadShortcutRegistrationStatus().catch(() => ({
           main: false,
           launcher: false,
           mini: false,
           instruction: false,
         }));
+        if (resetInProgressRef.current) return;
         configSaveBlockedRef.current = response.saveBlocked;
         setConfigSaveBlocked(response.saveBlocked);
         setShortcutRegistration(registration);
@@ -1491,7 +1497,10 @@ function DashboardApp() {
       stage = "ミニ画面の表示";
       await miniWindow.show();
       stage = "タイマー状態の同期";
-      await emit(MINI_TIMER_SNAPSHOT_EVENT, miniSnapshot);
+      await emit(
+        MINI_TIMER_SNAPSHOT_EVENT,
+        buildMiniSnapshot(activeTimerRef.current, Date.now()),
+      );
       stage = "メイン画面の非表示";
       await mainWindow.hide();
       miniModeOpenRef.current = true;
@@ -1503,7 +1512,7 @@ function DashboardApp() {
       console.error(`[mini-mode] ${stage}で失敗しました`, error);
       showToast("warn", `ミニタイマーを開けません (${stage}): ${message}`);
     }
-  }, [config?.settings.miniMode, ensureMiniWindow, expandedTimerOpen, miniSnapshot, showToast]);
+  }, [buildMiniSnapshot, config?.settings.miniMode, ensureMiniWindow, expandedTimerOpen, showToast]);
 
   const hideMiniWindow = useCallback(async () => {
     const existing = miniWindowRef.current ?? (await WebviewWindow.getByLabel(MINI_WINDOW_LABEL));
@@ -2730,10 +2739,19 @@ function DashboardApp() {
           await disableAutostart();
         }
       }
-      await persistConfig({
+      const saved = await persistConfig({
         ...config,
         settings: { ...config.settings, autoStart: nextAutoStart },
       });
+      if (saved !== "ok") {
+        // 保存できなかった(失敗の知らせは保存の側が出している)ので、OS の自動起動を元に戻す。
+        if (!testProfile?.testProfile) {
+          await (config.settings.autoStart ? enableAutostart() : disableAutostart()).catch(
+            () => undefined,
+          );
+        }
+        return;
+      }
       showToast(
         nextAutoStart ? "ok" : "neutral",
         nextAutoStart ? "PC起動時に開くようにしました" : "PC起動時の起動を止めました",
@@ -2830,9 +2848,11 @@ function DashboardApp() {
       todayPointerDragRef.current = null;
       projectPointerDragRef.current = null;
       inboxPointerDragRef.current = null;
+      wishlistGroupPointerDragRef.current = null;
       setTodayPointerDrag(null);
       setProjectPointerDrag(null);
       setInboxPointerDrag(null);
+      setWishlistGroupPointerDrag(null);
       projectAutoScrollSpeedRef.current = 0;
       if (projectAutoScrollFrameRef.current !== null) {
         window.cancelAnimationFrame(projectAutoScrollFrameRef.current);

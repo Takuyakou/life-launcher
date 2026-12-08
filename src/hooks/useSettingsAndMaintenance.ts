@@ -921,12 +921,15 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       setSettingsSection("shortcuts");
       return;
     }
-    const defaultTimerMinutes = normalizeTimerMinutes(
-      Number.parseInt(settingsDraft.defaultTimerMinutes, 10),
-    );
-    const shortTimerMinutes = normalizeTimerMinutes(
-      Number.parseInt(settingsDraft.shortTimerMinutes, 10),
-    );
+    // 欄が空(NaN)の時は、延長の分と同じく今の設定の値を使う。
+    const defaultParsed = Number.parseInt(settingsDraft.defaultTimerMinutes, 10);
+    const defaultTimerMinutes = Number.isFinite(defaultParsed)
+      ? normalizeTimerMinutes(defaultParsed)
+      : config.settings.defaultTimerMinutes;
+    const shortParsed = Number.parseInt(settingsDraft.shortTimerMinutes, 10);
+    const shortTimerMinutes = Number.isFinite(shortParsed)
+      ? normalizeTimerMinutes(shortParsed)
+      : config.settings.shortTimerMinutes;
     const extendParsed = Number.parseInt(settingsDraft.extendTimerMinutes, 10);
     const extendTimerMinutes = normalizeTimerMinutes(
       Number.isFinite(extendParsed) && extendParsed > 0
@@ -938,7 +941,8 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       Math.max(0, Math.round(Number.parseInt(settingsDraft.dayStartHour, 10))),
     );
     const keep = Number.parseInt(settingsDraft.backupKeep, 10);
-    const backupKeep = Number.isFinite(keep) && keep > 0 ? keep : 30;
+    // Rust 側は 0〜65535。上限を超えた値で保存が断られないようにする。
+    const backupKeep = Number.isFinite(keep) && keep > 0 ? Math.min(keep, 65535) : 30;
     const hotkeysChanged =
       (settingsDraft.focusHotkey.trim() || null) !== (config.settings.focusHotkey ?? null) ||
       (settingsDraft.launcherHotkey.trim() || null) !== (config.settings.launcherHotkey ?? null) ||
@@ -947,9 +951,12 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         (config.settings.instructionHotkey ?? null);
     const alwaysOnTopChanged = settingsDraft.alwaysOnTop !== config.settings.alwaysOnTop;
 
+    const autoStartChanged =
+      !testProfile?.testProfile && settingsDraft.autoStart !== config.settings.autoStart;
+
     try {
       // テスト用の起動では、普段のアプリの自動起動の登録を書き換えない。
-      if (!testProfile?.testProfile && settingsDraft.autoStart !== config.settings.autoStart) {
+      if (autoStartChanged) {
         if (settingsDraft.autoStart) {
           await enableAutostart();
         } else {
@@ -995,6 +1002,12 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         },
         hotkeysChanged,
       );
+      if (saved !== "ok" && autoStartChanged) {
+        // 保存できなかった(前の設定へ戻した時を含む)ので、OS の自動起動も前の値へ戻す。
+        await (config.settings.autoStart ? enableAutostart() : disableAutostart()).catch(
+          () => undefined,
+        );
+      }
       if (saved === "apply_failed") {
         // V165 PR 2.7: the write itself succeeded but applying it failed, so the previous settings
         // go back through the same queue. The queue itself refuses once a newer save is queued
@@ -1080,6 +1093,11 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       return false;
     }
 
+    // 戻した後に、保存の列で待っていた古い保存(ノートの 0.5 秒後の保存など)が上書きしないように、
+    // 書き込みの世代を進め、ノートの保存待ちも取り消す。
+    writeGenerationRef.current += 1;
+    notesSaveTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    notesSaveTimersRef.current.clear();
     configSaveBlockedRef.current = response.saveBlocked;
     setConfigSaveBlocked(response.saveBlocked);
     iconRefreshGenerationRef.current += 1;

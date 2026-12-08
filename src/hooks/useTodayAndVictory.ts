@@ -6,6 +6,7 @@ import { saveNotesForDate, undoTodaySelection } from "../tauri";
 import { timerRunsTodayItem } from "../timerSource";
 import { TODAY_ITEM_LIMIT } from "../constants";
 import { buildTodayCandidates, todayItemFromCandidate, wishlistSourceKey } from "../todayCandidates";
+import { mergeSavedNotesDate } from "../notesHistoryMerge";
 import type { AppConfig, InboxItem, TodayItem } from "../types";
 
 import type { TodayCandidate } from "../todayCandidates";
@@ -311,7 +312,7 @@ export function useTodayAndVictory(deps: Deps) {
       async () => {
         try {
           const response = await saveNotesForDate({ date, items });
-          setNotesHistory(response);
+          setNotesHistory((current: any) => mergeSavedNotesDate(current, response, date));
           setNotesSaveStatus("saved");
         } catch (error) {
           setNotesSaveStatus("error");
@@ -341,7 +342,7 @@ export function useTodayAndVictory(deps: Deps) {
           date,
           items: nextEntries.find((entry: any) => entry.date === date)?.items ?? [],
         });
-        setNotesHistory(response);
+        setNotesHistory((current: any) => mergeSavedNotesDate(current, response, date));
         setNotesSaveStatus("saved");
       } catch (error) {
         setNotesSaveStatus("error");

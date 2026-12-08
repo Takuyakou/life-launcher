@@ -1,5 +1,7 @@
 import type { AppConfig, SourceCompletion, TodayItem } from "./types";
 import { canonicalSourceKey } from "./sourceEdit";
+import { todaySourceKey } from "./app/helpers";
+import { sameSourceGeneration } from "./timerSource";
 
 export type TodayCompletionSource =
   | {
@@ -74,14 +76,16 @@ export function completeTodayItemAndPrepareSource(
   sourceKey: string,
   completedAt: string,
   completionId: string,
+  expected?: { sourceGenerationId: string | undefined },
 ): {
   config: AppConfig;
   source: TodayCompletionSource | null;
 } {
   const index = config.today.items.findIndex((item, itemIndex) => {
     if (item.done) return false;
-    const candidateKey = item.sourceKey ?? `manual:${itemIndex}`;
-    return candidateKey === sourceKey;
+    // 呼ぶ側が使うキーと同じ作り方(sourceKey の無い項目は legacy:…)。
+    if (todaySourceKey(item, itemIndex) !== sourceKey) return false;
+    return !expected || sameSourceGeneration(item.sourceGenerationId, expected.sourceGenerationId);
   });
   if (index < 0) return { config, source: null };
 
