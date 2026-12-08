@@ -1,0 +1,98 @@
+//! Instruction folders and files: limits, roots, entries and the responses of the file commands.
+
+use super::*;
+
+// v1.6.6: 5 → 10 (利用者 2026-12-07). The same number as INSTRUCTION_FOLDER_LIMIT in src/types.ts.
+pub const INSTRUCTION_FOLDER_LIMIT: usize = 10;
+pub const INSTRUCTION_NAME_MAX_CHARS: usize = 48;
+pub const INSTRUCTION_FILE_MAX_BYTES: u64 = 2 * 1024 * 1024;
+/// MHTML (single-file web page) is mostly images, so it gets its own, larger limit.
+pub const INSTRUCTION_MHTML_MAX_BYTES: u64 = 20 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionFolderIdentity {
+    pub path: String,
+    pub identity: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionRoot {
+    pub name: String,
+    pub path: String,
+    pub available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionEntry {
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modified_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    pub read_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionReadResponse {
+    pub name: String,
+    pub path: String,
+    pub content: String,
+    pub modified_at: u64,
+    pub size: u64,
+    pub read_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionFileInfo {
+    pub name: String,
+    pub path: String,
+    pub modified_at: u64,
+    pub size: u64,
+    pub read_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionWriteResponse {
+    pub path: String,
+    pub modified_at: u64,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionRenameResponse {
+    pub old_path: String,
+    pub new_path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionRecycleResponse {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionFolderSummary {
+    pub instruction_count: u64,
+    pub folder_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionReferenceUpdateResponse {
+    pub project_names: Vec<String>,
+    pub changed: bool,
+}

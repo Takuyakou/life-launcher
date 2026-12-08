@@ -1,21 +1,15 @@
-use serde::{Deserialize, Serialize};
+//! The settings file (config.json): buttons, projects and next steps, today, inbox and settings.
+
+use super::*;
 
 pub const CONFIG_VERSION: u8 = 3;
 pub const TODAY_ITEM_LIMIT: usize = 3;
 pub const WEEKLY_FOCUS_LIMIT: usize = 3;
 pub const EXECUTION_TRIGGER_MAX_CHARS: usize = 40;
-pub const OVERLAY_PAGE_NAME_MAX_CHARS: usize = 24;
 pub const DEFAULT_TIMER_MINUTES: u16 = 25;
 pub const SHORT_TIMER_MINUTES: u16 = 5;
 pub const DEFAULT_DAY_START_HOUR: u8 = 4;
 pub const DEFAULT_BACKUP_KEEP: u16 = 30;
-// v1.6.6: 5 → 10 (利用者 2026-12-07). The same number as INSTRUCTION_FOLDER_LIMIT in src/types.ts.
-pub const INSTRUCTION_FOLDER_LIMIT: usize = 10;
-pub const INSTRUCTION_NAME_MAX_CHARS: usize = 48;
-pub const INSTRUCTION_FILE_MAX_BYTES: u64 = 2 * 1024 * 1024;
-/// MHTML (single-file web page) is mostly images, so it gets its own, larger limit.
-pub const INSTRUCTION_MHTML_MAX_BYTES: u64 = 20 * 1024 * 1024;
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
@@ -38,28 +32,6 @@ pub struct AppConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub source_completions: Vec<SourceCompletion>,
     pub settings: Settings,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct OverlayPage {
-    pub id: String,
-    pub name: String,
-    // V165 PR 4a.4: an optional color for a custom dictionary page (one of the twelve project
-    // colors). Missing in every config written before this version, and untouched when absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct OverlayFixedPageColors {
-    // V165 PR 4a.5: the color of the fixed "すべて" tab (missing means no color).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub all: Option<String>,
-    // V165 PR 4a.5: the color of the fixed "未分類" tab (missing means no color).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unclassified: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -366,13 +338,6 @@ pub struct MiniWindowPosition {
     pub y: i32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionFolderIdentity {
-    pub path: String,
-    pub identity: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -414,87 +379,6 @@ pub struct Settings {
     /// V163-B4: minutes added by "続ける" when a timer reaches its planned time (None = 15).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extend_timer_minutes: Option<u16>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionRoot {
-    pub name: String,
-    pub path: String,
-    pub available: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionEntry {
-    pub name: String,
-    pub path: String,
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub extension: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub modified_at: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub size: Option<u64>,
-    pub read_only: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionReadResponse {
-    pub name: String,
-    pub path: String,
-    pub content: String,
-    pub modified_at: u64,
-    pub size: u64,
-    pub read_only: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionFileInfo {
-    pub name: String,
-    pub path: String,
-    pub modified_at: u64,
-    pub size: u64,
-    pub read_only: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionWriteResponse {
-    pub path: String,
-    pub modified_at: u64,
-    pub size: u64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionRenameResponse {
-    pub old_path: String,
-    pub new_path: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionRecycleResponse {
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionFolderSummary {
-    pub instruction_count: u64,
-    pub folder_count: u64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionReferenceUpdateResponse {
-    pub project_names: Vec<String>,
-    pub changed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -552,134 +436,6 @@ pub struct SaveConfigResponse {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ActionResult {
-    pub index: usize,
-    pub action_type: String,
-    pub ok: bool,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionLogInput {
-    pub project_id: Option<String>,
-    pub label: String,
-    pub started_at: String,
-    pub minutes: u32,
-    pub note: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ManualSessionInput {
-    pub project_id: Option<String>,
-    pub label: String,
-    pub date: String,
-    pub started_at: String,
-    pub minutes: u32,
-    #[serde(default)]
-    pub note: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionLogEntry {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    pub date: String,
-    pub project_id: Option<String>,
-    pub label: String,
-    pub started_at: String,
-    pub minutes: u32,
-    #[serde(default)]
-    pub note: String,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub manual: bool,
-}
-
-fn is_false(value: &bool) -> bool {
-    !*value
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionTotalResponse {
-    pub date: String,
-    pub total_minutes: u32,
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TodayNotesResponse {
-    pub date: String,
-    pub items: Vec<String>,
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TodayNotesInput {
-    pub items: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProjectSessionTotal {
-    pub project_id: Option<String>,
-    pub label: String,
-    pub active_days: u32,
-    pub total_minutes: u32,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RecentSessionEntry {
-    pub row_key: String,
-    pub id: Option<String>,
-    pub date: String,
-    pub project_id: Option<String>,
-    pub label: String,
-    pub started_at: String,
-    pub minutes: u32,
-    pub note: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionSummaryResponse {
-    pub date: String,
-    pub today_minutes: u32,
-    pub week_minutes: u32,
-    pub active_days: u32,
-    pub projects: Vec<ProjectSessionTotal>,
-    pub all_time_projects: Vec<ProjectSessionTotal>,
-    pub recent_sessions: Vec<RecentSessionEntry>,
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WeeklyReviewProjectSummary {
-    pub project_id: Option<String>,
-    pub label: String,
-    pub session_count: u32,
-    pub total_minutes: u32,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WeeklyReviewResponse {
-    pub week_key: String,
-    pub previous_week_start: String,
-    pub previous_week_end: String,
-    pub total_minutes: u32,
-    pub active_days: u32,
-    pub projects: Vec<WeeklyReviewProjectSummary>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct NextStepFreshnessResponse {
     pub stale_project_ids: Vec<String>,
 }
@@ -689,114 +445,6 @@ pub struct NextStepFreshnessResponse {
 pub struct MissingLaunchTargetsResponse {
     pub missing_button_ids: Vec<String>,
     pub missing_instruction_project_ids: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DoNowCandidate {
-    pub project_id: String,
-    pub reason: String,
-    pub restart_eligible: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DoNowResponse {
-    pub date: String,
-    pub candidates: Vec<DoNowCandidate>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionEntriesFilter {
-    #[serde(default)]
-    pub query: Option<String>,
-    #[serde(default)]
-    pub project_id: Option<String>,
-    #[serde(default)]
-    pub date_scope: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionEntryRow {
-    pub row_key: String,
-    pub id: Option<String>,
-    pub date: String,
-    pub project_id: Option<String>,
-    pub label: String,
-    pub started_at: String,
-    pub minutes: u32,
-    pub note: String,
-    pub manual: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionEntriesResponse {
-    pub date: String,
-    pub entries: Vec<SessionEntryRow>,
-    pub path: String,
-    pub warning: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateSessionEntryInput {
-    pub row_key: String,
-    pub date: String,
-    pub project_id: Option<String>,
-    pub label: String,
-    pub started_at: String,
-    pub minutes: u32,
-    #[serde(default)]
-    pub note: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteSessionEntryInput {
-    pub row_key: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NotesHistoryEntry {
-    pub date: String,
-    pub items: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NotesHistoryResponse {
-    pub entries: Vec<NotesHistoryEntry>,
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NotesForDateInput {
-    pub date: String,
-    pub items: Vec<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DropResolveInput {
-    pub kind: String,
-    pub value: String,
-    #[serde(default)]
-    pub suggested_label: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DropButtonDraft {
-    pub label: String,
-    pub group: Option<String>,
-    pub icon_source: Option<String>,
-    pub action: Action,
-    pub source: String,
 }
 
 pub fn default_timer_minutes() -> u16 {
@@ -831,7 +479,7 @@ pub fn default_button_visibility() -> bool {
     true
 }
 
-fn default_settings() -> Settings {
+pub(super) fn default_settings() -> Settings {
     Settings {
         always_on_top: false,
         focus_hotkey: default_focus_hotkey(),
