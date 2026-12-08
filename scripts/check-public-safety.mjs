@@ -34,14 +34,15 @@ const blockedArtifactExtensions = new Set([
 // never appear here as a whole path or address.
 const allowedUserPathFragments = new Map([
   ["src-tauri/src/commands/drop.rs", [["C:", "Users", "Me", "Desktop", "Sample App.lnk"].join("\\")]],
+  // V170 R3: icons.rs became icons/mod.rs and icons/web.rs; each keeps only the samples it holds.
   [
-    "src-tauri/src/commands/icons.rs",
+    "src-tauri/src/commands/icons/mod.rs",
     [
       ["C:", "Users", "Me", "Desktop", "App.lnk"].join("/"),
-      ["secret", "example.com"].join("@"),
       ["test", "example.com"].join("@"),
     ],
   ],
+  ["src-tauri/src/commands/icons/web.rs", [["secret", "example.com"].join("@")]],
   ["package-lock.json", [["i", "izs.me"].join("@")]],
 ]);
 const allowedInternalArtifactPaths = new Set([
