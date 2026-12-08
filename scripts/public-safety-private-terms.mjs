@@ -55,26 +55,27 @@ export function loadPrivateTerms(env = process.env, home = homedir()) {
   return { terms, tooShort, sources };
 }
 
-const wordCharacter = /[\p{L}\p{N}_]/u;
+const asciiWordCharacter = /[A-Za-z0-9]/;
 
 /**
- * True when `term` appears in `body` (case ignored). A term that starts or ends with a letter or
- * digit must not run into another one there, so a short name inside a longer word (or inside a
- * checksum) does not count.
+ * True when `term` appears in `body` (case ignored). A term that starts or ends with an ASCII
+ * letter or digit must not run into another ASCII letter or digit there, so a short name inside a
+ * longer word (or inside a checksum) does not count. "_" and characters outside ASCII are
+ * boundaries: a Japanese word inside a Japanese sentence, or a word joined with "_", is found.
  */
 export function containsPrivateTerm(body, term) {
   const haystack = body.toLocaleLowerCase();
   const needle = term.toLocaleLowerCase();
-  const guardStart = wordCharacter.test(needle.at(0) ?? "");
-  const guardEnd = wordCharacter.test(needle.at(-1) ?? "");
+  const guardStart = asciiWordCharacter.test(needle.at(0) ?? "");
+  const guardEnd = asciiWordCharacter.test(needle.at(-1) ?? "");
   let from = 0;
   for (;;) {
     const index = haystack.indexOf(needle, from);
     if (index < 0) return false;
     const before = index > 0 ? haystack[index - 1] : "";
     const after = haystack[index + needle.length] ?? "";
-    const startOk = !guardStart || !before || !wordCharacter.test(before);
-    const endOk = !guardEnd || !after || !wordCharacter.test(after);
+    const startOk = !guardStart || !before || !asciiWordCharacter.test(before);
+    const endOk = !guardEnd || !after || !asciiWordCharacter.test(after);
     if (startOk && endOk) return true;
     from = index + 1;
   }

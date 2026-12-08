@@ -5,6 +5,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# The build output is taken from src-tauri\target; a different target dir would package stale files.
+if ($env:CARGO_TARGET_DIR) { throw "CARGO_TARGET_DIR is set. This script packages the build output in src-tauri\target; unset CARGO_TARGET_DIR and run it again." }
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Package = Get-Content -Raw (Join-Path $RepoRoot "package.json") | ConvertFrom-Json
 $Version = $Package.version
@@ -31,8 +34,8 @@ function Invoke-NativeBuild([scriptblock]$Command) {
 }
 
 function Assert-PathInsideRepo([string]$Path) {
-  $fullPath = [System.IO.Path]::GetFullPath($Path)
-  $repo = [System.IO.Path]::GetFullPath($RepoRoot)
+  $fullPath = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
+  $repo = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\') + '\'
   if (-not $fullPath.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to touch path outside repo: $fullPath"
   }

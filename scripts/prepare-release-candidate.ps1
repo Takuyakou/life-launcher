@@ -15,8 +15,8 @@ $ChecksumName = "SHA256SUMS.txt"
 $ReleaseNotesSource = Join-Path $RepoRoot "docs\releases\v$Version.md"
 
 function Assert-PathInsideRepo([string]$Path) {
-  $fullPath = [System.IO.Path]::GetFullPath($Path)
-  $repo = [System.IO.Path]::GetFullPath($RepoRoot)
+  $fullPath = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
+  $repo = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\') + '\'
   if (-not $fullPath.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to touch path outside repo: $fullPath"
   }
