@@ -13,6 +13,12 @@ import { installTauriMock } from "../support/tauriMock";
 // operation, every count is set back to 0 (the keys stay, so a component with a probe that did not
 // render reports 0, and a component without a probe is simply absent). This spec only counts; it
 // has no pass / fail on the numbers, but an operation that cannot be done fails the test.
+//
+// V170 S0-4: every operation runs on a paused clock (settled -> pause -> counts to 0 -> operate ->
+// run a fixed time -> read), so waits that use real time (saving and so on) cannot add a render on
+// one run and not on another. CSS animations and transitions run on real time, not on the fake
+// clock (a focus colour transition ending a moment later added one DashboardApp render on some
+// runs), so every finite one is waited out before the clock stops and before the counts are read.
 
 const REPORT_DIR = resolve(process.env.RENDER_REPORT_DIR ?? ".tmp/render-report/current");
 mkdirSync(REPORT_DIR, { recursive: true });
@@ -34,6 +40,23 @@ async function prepare(page: Page, fixture: VisualQaFixture = createFullTodayFix
   await expect(page.locator(".doNowBand")).toBeVisible();
 }
 
+/** Waits until every CSS animation / transition that has an end has finished. */
+async function waitForAnimations(page: Page) {
+  await page.evaluate(async () => {
+    const finite = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.all(finite.map((animation) => animation.finished.catch(() => null)));
+  });
+}
+
+/** Stops the fake clock one second ahead of now; only runFor moves it after this. */
+async function pauseClock(page: Page) {
+  await waitForAnimations(page);
+  const fakeNow = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(fakeNow + 1_000);
+}
+
 async function resetCounts(page: Page) {
   await page.evaluate(() => {
     const counters = (window as ProbeWindow).__LIFE_LAUNCHER_RENDER_PROBE__ ?? {};
@@ -42,6 +65,7 @@ async function resetCounts(page: Page) {
 }
 
 async function readCounts(page: Page): Promise<Record<string, number>> {
+  await waitForAnimations(page);
   const counts = await page.evaluate(() => ({
     ...(window as ProbeWindow).__LIFE_LAUNCHER_RENDER_PROBE__,
   }));
@@ -83,10 +107,11 @@ test("@manual @render next-step-typing", async ({ page }) => {
   const input = editor.locator('input[aria-label="行動"]');
   await input.click();
   await input.press("End");
-  await page.clock.runFor(1_000);
+  await pauseClock(page);
   await resetCounts(page);
   await input.pressSequentially(TYPED);
   await expect(input).toHaveValue(new RegExp(`${TYPED}$`));
+  await page.clock.runFor(1_000);
   write("next-step-typing", await readCounts(page));
 });
 
@@ -105,10 +130,11 @@ test("@manual @render settings-typing", async ({ page }) => {
   await expect(input).toBeVisible();
   await input.click();
   await input.press("End");
-  await page.clock.runFor(1_000);
+  await pauseClock(page);
   await resetCounts(page);
   await input.pressSequentially(TYPED_DIGITS);
   await expect(input).toHaveValue(new RegExp(`${TYPED_DIGITS}$`));
+  await page.clock.runFor(1_000);
   write("settings-typing", await readCounts(page));
 });
 
@@ -118,13 +144,13 @@ test("@manual @render today-picker-open-close", async ({ page }) => {
   fixture.config.today.items = fixture.config.today.items.slice(0, 2);
   await prepare(page, fixture);
   await page.clock.runFor(1_000);
+  await pauseClock(page);
   await resetCounts(page);
   await page.getByRole("button", { name: "今日やるものを選ぶ" }).click();
   const picker = page.getByRole("dialog", { name: "今日やるものを選ぶ" });
   await expect(picker).toBeVisible();
-  await page.clock.runFor(500);
   await page.keyboard.press("Escape");
-  await page.clock.runFor(500);
+  await page.clock.runFor(1_000);
   await expect(picker).toHaveCount(0);
   write("today-picker-open-close", await readCounts(page));
 });
@@ -137,6 +163,7 @@ test("@manual @render timer-10s", async ({ page }) => {
   await expect(page.locator(".timerDock .timerClock")).toHaveText(/^\d{2}:\d{2}$/);
   await page.clock.runFor(5_000);
   await expect(page.locator(".toast")).toHaveCount(0);
+  await pauseClock(page);
   await resetCounts(page);
   await page.clock.runFor(10_000);
   write("timer-10s", await readCounts(page));
