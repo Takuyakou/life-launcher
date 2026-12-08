@@ -19,6 +19,21 @@ $ExeTarget = Join-Path $CandidateRoot "Life-Launcher-windows-x64.exe"
 $ZipPath = Join-Path $CandidateRoot "Life-Launcher-v$Version-windows-x64-portable.zip"
 $PortableStage = Join-Path $CandidateRoot ".portable-stage"
 
+# v1.6.7: Windows PowerShell 5.1 turns each line a native command writes to stderr into an error
+# record when this script's own output is redirected (a tool or terminal that captures it, `2>&1`).
+# With $ErrorActionPreference = "Stop" that stopped the script on Tauri's normal progress lines while
+# the build itself went on and succeeded. Around the build only, those lines are shown as plain text
+# and never stop the script: the build's exit code alone decides, as before.
+function Invoke-NativeBuild([scriptblock]$Command) {
+  $previousPreference = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & $Command 2>&1 | ForEach-Object { Write-Host "$_" }
+  } finally {
+    $ErrorActionPreference = $previousPreference
+  }
+}
+
 function Assert-PathInsideRepo([string]$Path) {
   $fullPath = [System.IO.Path]::GetFullPath($Path)
   $repo = [System.IO.Path]::GetFullPath($RepoRoot)
@@ -55,7 +70,7 @@ if (Test-Path (Join-Path $CargoBin "cargo.exe")) {
 }
 
 if (-not $SkipBuild) {
-  npm.cmd run tauri -- build --no-bundle
+  Invoke-NativeBuild { npm.cmd run tauri -- build --no-bundle }
   if ($LASTEXITCODE -ne 0) {
     throw "Tauri standalone build failed with exit code $LASTEXITCODE"
   }

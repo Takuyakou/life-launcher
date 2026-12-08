@@ -1,0 +1,31 @@
+import { expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+
+// v1.6.7: Windows PowerShell 5.1 turned Tauri's normal stderr lines into errors when a script's
+// output was redirected, and $ErrorActionPreference = "Stop" then stopped the packaging script while
+// the build itself succeeded. Both packaging scripts run the build through Invoke-NativeBuild, which
+// only lets the exit code decide. This guard keeps a bare build call from coming back.
+const SCRIPTS = ["scripts/package-windows.ps1", "scripts/package-windows-installer.ps1"];
+
+for (const path of SCRIPTS) {
+  test(`${path} runs the Tauri build through Invoke-NativeBuild and checks its exit code`, () => {
+    const source = readFileSync(path, "utf8");
+    expect(source).toContain('$ErrorActionPreference = "Stop"');
+    expect(source).toMatch(/function Invoke-NativeBuild\(\[scriptblock\]\$Command\) \{/);
+    // Inside the helper: stderr becomes plain text, and the old preference comes back.
+    expect(source).toContain('$ErrorActionPreference = "Continue"');
+    expect(source).toContain("$ErrorActionPreference = $previousPreference");
+
+    const buildLines = source
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.includes("npm.cmd run tauri"));
+    expect(buildLines.length).toBe(1);
+    expect(buildLines[0]).toMatch(/^Invoke-NativeBuild \{ npm\.cmd run tauri -- build .+ \}$/);
+
+    // The exit code still decides, right after the build.
+    const lines = source.split(/\r?\n/).map((line) => line.trim());
+    const buildIndex = lines.findIndex((line) => line.startsWith("Invoke-NativeBuild {"));
+    expect(lines[buildIndex + 1]).toBe("if ($LASTEXITCODE -ne 0) {");
+  });
+}
