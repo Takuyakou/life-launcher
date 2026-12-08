@@ -1,15 +1,10 @@
-import type { CSSProperties, KeyboardEvent } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ExitPresence } from "../ExitPresence";
 import { springCollapse, staggerMax, staggerStep } from "../../motion";
-import { INSTRUCTION_RELOAD_TREE_EVENT } from "../../instructionWindow";
 import {
   createInstructionFile,
   createInstructionFolder,
-  listInstructionDirectory,
-  listInstructionRoots,
   loadConfig,
   openInstructionFolder,
   openInstructionInDefaultEditor,
@@ -17,18 +12,40 @@ import {
   renameInstructionFolder,
   revealInstructionInExplorer,
   saveConfigAndNotifyDashboard,
-  searchInstructionFiles,
   updateInstructionReferences,
 } from "../../tauri";
 import type { InstructionEntry, InstructionRoot } from "../../types";
 import { INSTRUCTION_FOLDER_LIMIT } from "../../types";
 import { resolveProjectColorId } from "../../projectIdentity";
 import { SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../../sourceEdit";
-import { ConfirmDialog } from "../ConfirmDialog";
 import { ContextMenu } from "../ContextMenu";
 import { UiIcon } from "../UiIcon";
 import { tip } from "../../tooltip/tooltip";
-import { INSTRUCTION_ORDER_KEY, ROOT_ORDER_KEY, pathKey, isWithinPath, parentPath, readExpandedFolders, writeExpandedFolders, matchingRoot, resultBreadcrumb, fileStem, instructionFileIcon, instructionFileTone, isHtmlLikeInstruction, instructionExtension, readInstructionOrder, orderEntries, isEditableInstruction, replacePathPrefix, rewriteProjectReferences, type VisibleTreeNode, type ContextTarget, type ContextMenuState, type OperationDialogState, type ConfirmState, type ProjectLinkDialogState } from "./instructionTreeUtils";
+import {
+  ROOT_ORDER_KEY,
+  pathKey,
+  isWithinPath,
+  matchingRoot,
+  resultBreadcrumb,
+  fileStem,
+  instructionFileIcon,
+  instructionFileTone,
+  isHtmlLikeInstruction,
+  instructionExtension,
+  orderEntries,
+  isEditableInstruction,
+  replacePathPrefix,
+  rewriteProjectReferences,
+  type VisibleTreeNode,
+  type ContextTarget,
+  type ContextMenuState,
+  type OperationDialogState,
+  type ConfirmState,
+  type ProjectLinkDialogState,
+} from "./instructionTreeUtils";
+import { useInstructionTreeState } from "./useInstructionTreeState";
+import { InstructionTreeRow } from "./InstructionTreeRow";
+import { InstructionTreeDialogs } from "./InstructionTreeDialogs";
 
 type InstructionTreeProps = {
   selectedPath: string | null;
@@ -53,21 +70,42 @@ export function InstructionTree({
   focusToken = 0,
   onEnterDocument,
 }: InstructionTreeProps) {
-  const [roots, setRoots] = useState<InstructionRoot[]>([]);
-  const [expanded, setExpanded] = useState<Record<string, string>>(readExpandedFolders);
-  const [childrenByPath, setChildrenByPath] = useState<Record<string, InstructionEntry[]>>({});
-  const [loadingPaths, setLoadingPaths] = useState<Set<string>>(new Set());
-  const [treeLoading, setTreeLoading] = useState(true);
-  const [treeError, setTreeError] = useState<string | null>(null);
-  const [activePath, setActivePath] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<InstructionEntry[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [searchIndex, setSearchIndex] = useState(0);
-  const [instructionOrder, setInstructionOrder] = useState(readInstructionOrder);
-  const [draggedPath, setDraggedPath] = useState<string | null>(null);
-  const [dropPath, setDropPath] = useState<string | null>(null);
+  const {
+    roots,
+    expanded,
+    setExpanded,
+    childrenByPath,
+    loadingPaths,
+    treeLoading,
+    treeError,
+    activePath,
+    setActivePath,
+    query,
+    setQuery,
+    searchResults,
+    searching,
+    searchError,
+    searchIndex,
+    setSearchIndex,
+    instructionOrder,
+    draggedPath,
+    setDraggedPath,
+    dropPath,
+    setDropPath,
+    rowRefs,
+    searchInputRef,
+    expandedRef,
+    suppressTreeClickRef,
+    loadDirectory,
+    refreshTree,
+    setFolderExpanded,
+    visibleNodes,
+    moveInstructionNode,
+    openSearchResult,
+    handleSearchKeyDown,
+    focusNode,
+    focusSearchField,
+  } = useInstructionTreeState({ selectedPath, onSelectFile, focusToken });
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [operationDialog, setOperationDialog] = useState<OperationDialogState | null>(null);
   const [operationName, setOperationName] = useState("");
@@ -81,11 +119,6 @@ export function InstructionTree({
   const [projectLinkSubmitting, setProjectLinkSubmitting] = useState(false);
   const [projectLinkError, setProjectLinkError] = useState<string | null>(null);
   const [operationStatus, setOperationStatus] = useState<string | null>(null);
-  const rowRefs = useRef(new Map<string, HTMLElement>());
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  // P96-03: ビューアーを開いたとき・窓が前に出たときに一覧へフォーカスを置く。
-  // 行がまだ読めていないときは、行ができた時点で置く。
-  const autoFocusPendingRef = useRef(false);
   const contextMenuOpenerRef = useRef<HTMLElement | null>(null);
   const operationDialogRef = useRef<HTMLElement>(null);
   const operationNameRef = useRef<HTMLInputElement>(null);
@@ -93,85 +126,7 @@ export function InstructionTree({
   const projectLinkSelectRef = useRef<HTMLSelectElement>(null);
   const projectLinkSubmittingRef = useRef(false);
   const operationSubmittingRef = useRef(false);
-  const loadingRef = useRef(new Set<string>());
-  const searchGeneration = useRef(0);
-  const expandedRef = useRef(expanded);
-  const suppressTreeClickRef = useRef(false);
   const projectLinkDialogOpen = Boolean(projectLinkDialog);
-
-  const loadDirectory = useCallback(async (path: string, force = false) => {
-    const key = pathKey(path);
-    if (!force && loadingRef.current.has(key)) return;
-    loadingRef.current.add(key);
-    setLoadingPaths((current) => new Set(current).add(key));
-    try {
-      const entries = await listInstructionDirectory(path);
-      setChildrenByPath((current) => ({ ...current, [key]: entries }));
-    } finally {
-      loadingRef.current.delete(key);
-      setLoadingPaths((current) => {
-        const next = new Set(current);
-        next.delete(key);
-        return next;
-      });
-    }
-  }, []);
-
-  const refreshTree = useCallback(async () => {
-    setTreeLoading(true);
-    setTreeError(null);
-    try {
-      const nextRoots = await listInstructionRoots();
-      setRoots(nextRoots);
-      setChildrenByPath({});
-      const savedFolders = Object.values(expandedRef.current).filter((path) =>
-        nextRoots.some((root) => root.available && isWithinPath(path, root.path)),
-      );
-      const restoredChildren: Record<string, InstructionEntry[]> = {};
-      for (let index = 0; index < savedFolders.length; index += 8) {
-        const batch = savedFolders.slice(index, index + 8);
-        const results = await Promise.all(
-          batch.map(async (path) => {
-            try {
-              return [pathKey(path), await listInstructionDirectory(path)] as const;
-            } catch {
-              return null;
-            }
-          }),
-        );
-        for (const item of results) {
-          if (item) restoredChildren[item[0]] = item[1];
-        }
-      }
-      setChildrenByPath(restoredChildren);
-      setActivePath((current) => current ?? nextRoots[0]?.path ?? null);
-    } catch (error) {
-      setRoots([]);
-      setTreeError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setTreeLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshTree();
-  }, [refreshTree]);
-
-  useEffect(() => {
-    let disposed = false;
-    const unlistenPromise = listen(INSTRUCTION_RELOAD_TREE_EVENT, () => {
-      if (!disposed) void refreshTree();
-    });
-    return () => {
-      disposed = true;
-      unlistenPromise.then((unlisten) => unlisten()).catch(() => undefined);
-    };
-  }, [refreshTree]);
-
-  useEffect(() => {
-    expandedRef.current = expanded;
-    writeExpandedFolders(expanded);
-  }, [expanded]);
 
   useEffect(() => {
     if (!operationDialog) return;
@@ -254,240 +209,6 @@ export function InstructionTree({
       opener?.focus();
     };
   }, [projectLinkDialogOpen]);
-
-  const setFolderExpanded = useCallback(
-    async (path: string, shouldExpand: boolean) => {
-      const key = pathKey(path);
-      if (!shouldExpand) {
-        setExpanded((current) => {
-          const next = { ...current };
-          delete next[key];
-          return next;
-        });
-        return;
-      }
-      setExpanded((current) => ({ ...current, [key]: path }));
-      if (!childrenByPath[key]) {
-        try {
-          await loadDirectory(path);
-          setTreeError(null);
-        } catch (error) {
-          setTreeError(error instanceof Error ? error.message : String(error));
-        }
-      }
-    },
-    [childrenByPath, loadDirectory],
-  );
-
-  const visibleNodes = useMemo(() => {
-    const result: VisibleTreeNode[] = [];
-    const appendChildren = (path: string, level: number) => {
-      const entries = childrenByPath[pathKey(path)] ?? [];
-      const orderedEntries = orderEntries(entries, instructionOrder[pathKey(path)] ?? []);
-      for (const entry of orderedEntries) {
-        result.push({
-          path: entry.path,
-          name: entry.name,
-          kind: entry.kind,
-          level,
-          parentPath: path,
-          available: true,
-        });
-        if (entry.kind === "folder" && expanded[pathKey(entry.path)]) {
-          appendChildren(entry.path, level + 1);
-        }
-      }
-    };
-    const orderedRoots = orderEntries(roots, instructionOrder[ROOT_ORDER_KEY] ?? []);
-    for (const root of orderedRoots) {
-      result.push({
-        path: root.path,
-        name: root.name,
-        kind: "root",
-        level: 1,
-        parentPath: null,
-        available: root.available,
-        error: root.error,
-      });
-      if (root.available && expanded[pathKey(root.path)]) appendChildren(root.path, 2);
-    }
-    return result;
-  }, [childrenByPath, expanded, instructionOrder, roots]);
-
-  const moveInstructionNode = (sourcePath: string, targetPath: string) => {
-    const source = visibleNodes.find((node) => pathKey(node.path) === pathKey(sourcePath));
-    const target = visibleNodes.find((node) => pathKey(node.path) === pathKey(targetPath));
-    if (
-      !source ||
-      !target ||
-      pathKey(source.parentPath ?? "") !== pathKey(target.parentPath ?? "")
-    ) {
-      return;
-    }
-    const parentKey = source.parentPath ? pathKey(source.parentPath) : ROOT_ORDER_KEY;
-    const siblings: Array<{ path: string }> = source.parentPath
-      ? (childrenByPath[pathKey(source.parentPath)] ?? [])
-      : roots;
-    const ordered = orderEntries(siblings, instructionOrder[parentKey] ?? []);
-    const sourceIndex = ordered.findIndex((entry) => pathKey(entry.path) === pathKey(source.path));
-    const targetIndex = ordered.findIndex((entry) => pathKey(entry.path) === pathKey(target.path));
-    if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
-    const [moved] = ordered.splice(sourceIndex, 1);
-    if (!moved) return;
-    ordered.splice(targetIndex, 0, moved);
-    setInstructionOrder((current) => {
-      const next = { ...current, [parentKey]: ordered.map((entry) => entry.path) };
-      window.localStorage.setItem(INSTRUCTION_ORDER_KEY, JSON.stringify(next));
-      return next;
-    });
-  };
-
-  useEffect(() => {
-    if (activePath && visibleNodes.some((node) => pathKey(node.path) === pathKey(activePath))) {
-      return;
-    }
-    setActivePath(visibleNodes[0]?.path ?? null);
-  }, [activePath, visibleNodes]);
-
-  useEffect(() => {
-    const trimmed = query.trim();
-    searchGeneration.current += 1;
-    const generation = searchGeneration.current;
-    if (!trimmed) {
-      setSearchResults([]);
-      setSearchError(null);
-      setSearching(false);
-      setSearchIndex(0);
-      return;
-    }
-    setSearching(true);
-    const timeout = window.setTimeout(() => {
-      void searchInstructionFiles(trimmed)
-        .then((results) => {
-          if (generation !== searchGeneration.current) return;
-          setSearchResults(results);
-          setSearchError(null);
-          setSearchIndex(0);
-        })
-        .catch((error) => {
-          if (generation !== searchGeneration.current) return;
-          setSearchResults([]);
-          setSearchError(error instanceof Error ? error.message : String(error));
-        })
-        .finally(() => {
-          if (generation === searchGeneration.current) setSearching(false);
-        });
-    }, 180);
-    return () => window.clearTimeout(timeout);
-  }, [query]);
-
-  const revealFolder = useCallback(
-    async (folderPath: string) => {
-      const root = matchingRoot(folderPath, roots);
-      if (!root) return;
-      const chain: string[] = [];
-      let cursor: string | null = folderPath;
-      while (cursor && isWithinPath(cursor, root.path)) {
-        chain.unshift(cursor);
-        if (pathKey(cursor) === pathKey(root.path)) break;
-        cursor = parentPath(cursor);
-      }
-      const additions = chain.reduce<Record<string, string>>((result, path) => {
-        result[pathKey(path)] = path;
-        return result;
-      }, {});
-      setExpanded((current) => ({ ...current, ...additions }));
-      for (const path of chain) {
-        try {
-          await loadDirectory(path);
-        } catch (error) {
-          setTreeError(error instanceof Error ? error.message : String(error));
-          break;
-        }
-      }
-      setActivePath(folderPath);
-      setQuery("");
-      window.requestAnimationFrame(() => rowRefs.current.get(pathKey(folderPath))?.focus());
-    },
-    [loadDirectory, roots],
-  );
-
-  const openSearchResult = (entry: InstructionEntry) => {
-    if (entry.kind === "file") {
-      onSelectFile(entry.path);
-      return;
-    }
-    void revealFolder(entry.path);
-  };
-
-  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      setQuery("");
-      return;
-    }
-    // P96-03: 何も入力していないときの ↓ は、一覧の行へ移る(入力中は今までどおり検索結果の選択)。
-    if (event.key === "ArrowDown" && !query.trim()) {
-      event.preventDefault();
-      focusOpenFileOrFirstRow();
-      return;
-    }
-    if (!searchResults.length) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const direction = event.key === "ArrowDown" ? 1 : -1;
-      setSearchIndex(
-        (current) => (current + direction + searchResults.length) % searchResults.length,
-      );
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      const entry = searchResults[searchIndex] ?? searchResults[0];
-      if (entry) openSearchResult(entry);
-    }
-  };
-
-  const focusNode = (path: string) => {
-    setActivePath(path);
-    rowRefs.current.get(pathKey(path))?.focus();
-  };
-
-  const focusSearchField = () => {
-    searchInputRef.current?.focus();
-  };
-
-  /** 開いているファイルの行、なければ一覧の先頭の行へフォーカスを置く。 */
-  const focusOpenFileOrFirstRow = () => {
-    const target =
-      (selectedPath && rowRefs.current.has(pathKey(selectedPath)) ? selectedPath : null) ??
-      visibleNodes[0]?.path ??
-      null;
-    if (!target) return false;
-    focusNode(target);
-    return true;
-  };
-
-  useEffect(() => {
-    if (focusToken) autoFocusPendingRef.current = true;
-  }, [focusToken]);
-
-  // 行ができた時点で、どこにもフォーカスが無ければ一覧へ置く(開いた直後・窓が前に出たとき)。
-  useEffect(() => {
-    if (!autoFocusPendingRef.current || visibleNodes.length === 0) return;
-    const active = document.activeElement;
-    if (active && active !== document.body) {
-      autoFocusPendingRef.current = false;
-      return;
-    }
-    autoFocusPendingRef.current = false;
-    const target =
-      (selectedPath && rowRefs.current.has(pathKey(selectedPath)) ? selectedPath : null) ??
-      visibleNodes[0]?.path;
-    if (!target) return;
-    setActivePath(target);
-    rowRefs.current.get(pathKey(target))?.focus();
-  }, [focusToken, selectedPath, visibleNodes]);
 
   const handleTreeKeyDown = async (event: KeyboardEvent<HTMLElement>, node: VisibleTreeNode) => {
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
@@ -872,9 +593,7 @@ export function InstructionTree({
       } else if (action === "external" && target.kind === "file") {
         await openInstructionInDefaultEditor(target.path);
         setOperationStatus(
-          isHtmlLikeInstruction(target.name)
-            ? "ブラウザで開きました"
-            : "既定のアプリで開きました",
+          isHtmlLikeInstruction(target.name) ? "ブラウザで開きました" : "既定のアプリで開きました",
         );
       } else if (action === "explorer" && target.kind !== "blank") {
         if (target.kind === "file") await revealInstructionInExplorer(target.path);
@@ -901,133 +620,24 @@ export function InstructionTree({
 
   const reducedMotion = useReducedMotion() ?? false;
 
-  const renderTreeRow = (node: VisibleTreeNode) => {
-      const key = pathKey(node.path);
-      const expandable = node.kind !== "file" && node.available;
-      const isExpanded = Boolean(expanded[key]);
-      const isSelected = node.kind === "file" && pathKey(selectedPath ?? "") === key;
-      const isLoading = loadingPaths.has(key);
-      return (
-        <div
-          aria-expanded={expandable ? isExpanded : undefined}
-          aria-level={node.level}
-          aria-selected={isSelected}
-          className={`instructionTreeRow${isSelected ? " instructionTreeRow--selected" : ""}${!node.available ? " instructionTreeRow--unavailable" : ""}${draggedPath && pathKey(draggedPath) === key ? " instructionTreeRow--dragging" : ""}${dropPath && pathKey(dropPath) === key && pathKey(draggedPath ?? "") !== key ? " instructionTreeRow--dropTarget" : ""}`}
-          draggable={node.available}
-          key={node.path}
-          onClick={() => {
-            if (suppressTreeClickRef.current) return;
-            setActivePath(node.path);
-            if (node.kind === "file") onSelectFile(node.path);
-            else if (expandable) void setFolderExpanded(node.path, !isExpanded);
-          }}
-          onDragEnd={() => {
-            setDraggedPath(null);
-            setDropPath(null);
-            window.setTimeout(() => {
-              suppressTreeClickRef.current = false;
-            }, 0);
-          }}
-          onDragOver={(event) => {
-            if (!draggedPath) return;
-            const source = visibleNodes.find(
-              (entry) => pathKey(entry.path) === pathKey(draggedPath),
-            );
-            if (
-              !source ||
-              pathKey(source.parentPath ?? "") !== pathKey(node.parentPath ?? "")
-            ) {
-              return;
-            }
-            event.preventDefault();
-            event.dataTransfer.dropEffect = "move";
-            setDropPath(node.path);
-          }}
-          onDragStart={(event) => {
-            event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData("text/plain", node.path);
-            suppressTreeClickRef.current = true;
-            setDraggedPath(node.path);
-            setDropPath(node.path);
-          }}
-          onDrop={(event) => {
-            event.preventDefault();
-            if (draggedPath) moveInstructionNode(draggedPath, node.path);
-            setDraggedPath(null);
-            setDropPath(null);
-          }}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            openContextMenu(node, event.clientX, event.clientY);
-          }}
-          onKeyDown={(event) => void handleTreeKeyDown(event, node)}
-          ref={(element) => {
-            if (element) rowRefs.current.set(key, element);
-            else rowRefs.current.delete(key);
-          }}
-          role="treeitem"
-          style={
-            {
-              "--instruction-tree-level": Math.min(node.level, 8),
-            } as CSSProperties
-          }
-          tabIndex={activePath && pathKey(activePath) === key ? 0 : -1}
-          {...tip(node.error ?? node.path)}
-        >
-          {expandable ? (
-            <button
-              aria-label={
-                isExpanded ? `${node.name}を折りたたむ` : `${node.name}を展開する`
-              }
-              className="instructionTreeDisclosure"
-              onClick={(event) => {
-                event.stopPropagation();
-                void setFolderExpanded(node.path, !isExpanded);
-              }}
-              tabIndex={-1}
-              type="button"
-            >
-              {isLoading ? (
-                <span aria-hidden="true">·</span>
-              ) : (
-                <UiIcon name={isExpanded ? "chevronDown" : "chevronRight"} size={16} />
-              )}
-            </button>
-          ) : (
-            <span className="instructionTreeDisclosure" aria-hidden="true" />
-          )}
-          <span
-            className={`instructionTreeKind${
-              node.kind === "file"
-                ? ` instructionFileIcon instructionFileIcon--${instructionFileTone(node.name)}`
-                : ""
-            }`}
-            aria-hidden="true"
-          >
-            <UiIcon
-              name={node.kind === "file" ? instructionFileIcon(node.name) : "folder"}
-              size={16}
-            />
-          </span>
-          <span className="instructionTreeName">{node.name}</span>
-          {!node.available ? <span className="instructionTreeUnavailable">!</span> : null}
-          {node.available ? (
-            <button
-              aria-label={`${node.name}のメニューを開く`}
-              className="instructionTreeMore"
-              onClick={(event) => {
-                event.stopPropagation();
-                const bounds = event.currentTarget.getBoundingClientRect();
-                openContextMenu(node, bounds.right, bounds.bottom + 3);
-              }}
-              tabIndex={-1}
-              type="button"
-            >
-              <span aria-hidden="true">…</span>
-            </button>
-          ) : null}
-        </div>
-      );
+  const rowProps = {
+    expanded,
+    selectedPath,
+    loadingPaths,
+    draggedPath,
+    setDraggedPath,
+    dropPath,
+    setDropPath,
+    activePath,
+    setActivePath,
+    suppressTreeClickRef,
+    rowRefs,
+    visibleNodes,
+    onSelectFile,
+    setFolderExpanded,
+    moveInstructionNode,
+    openContextMenu,
+    handleTreeKeyDown,
   };
 
   const makeTreeNode = (
@@ -1060,10 +670,12 @@ export function InstructionTree({
           <motion.div
             animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
             className="instructionTreeGroup"
-            exit={reducedMotion ? { height: 0, opacity: 0 } : { height: 0, opacity: 0, overflow: "hidden" }}
-            initial={
-              reducedMotion ? false : { height: 0, opacity: 0, overflow: "hidden" }
+            exit={
+              reducedMotion
+                ? { height: 0, opacity: 0 }
+                : { height: 0, opacity: 0, overflow: "hidden" }
             }
+            initial={reducedMotion ? false : { height: 0, opacity: 0, overflow: "hidden" }}
             key="items"
             role="group"
             transition={reducedMotion ? { duration: 0 } : springCollapse}
@@ -1080,7 +692,7 @@ export function InstructionTree({
                     : { delay: Math.min(index * staggerStep, staggerMax), duration: 0.12 }
                 }
               >
-                {renderTreeRow(row)}
+                <InstructionTreeRow node={row} {...rowProps} />
                 {row.kind === "folder" ? renderTreeChildren(row) : null}
               </motion.div>
             ))}
@@ -1104,7 +716,7 @@ export function InstructionTree({
       };
       return (
         <div key={root.path}>
-          {renderTreeRow(node)}
+          <InstructionTreeRow node={node} {...rowProps} />
           {renderTreeChildren(node)}
         </div>
       );
@@ -1117,7 +729,8 @@ export function InstructionTree({
         <label className="instructionSearchField">
           <span className="srOnly">手順書名またはフォルダ名を検索</span>
           <span aria-hidden="true">⌕</span>
-          <input autoComplete="off"
+          <input
+            autoComplete="off"
             aria-activedescendant={
               hasQuery && searchResults.length
                 ? `instruction-search-result-${searchIndex}`
@@ -1427,286 +1040,33 @@ export function InstructionTree({
         </ContextMenu>
       ) : null}
 
-      <AnimatePresence initial={false}>
-        {operationDialog && (
-          <ExitPresence key="instruction-operation-dialog">
-            {(_exiting, exitProps) => (
-              <div className="modalBackdrop instructionOperationBackdrop" role="presentation" {...exitProps}>
-                <section
-                  aria-label="手順書操作"
-                  aria-modal="true"
-                  className="dropDialog instructionOperationDialog"
-                  ref={operationDialogRef}
-                  role="dialog"
-                  tabIndex={-1}
-                >
-                  <div className="confirmDialogHeader">
-                    <h2>
-                      {operationDialog.kind === "create-file"
-                        ? "新しい手順書"
-                        : operationDialog.kind === "create-folder"
-                          ? "新しいフォルダ"
-                          : "名前を変更"}
-                    </h2>
-                    <button
-                      aria-label="操作を閉じる"
-                      {...tip("閉じる")}
-                      className="confirmDialogClose"
-                      disabled={operationSubmitting}
-                      onClick={() => setOperationDialog(null)}
-                      type="button"
-                    >
-                      <UiIcon name="close" size={16} />
-                    </button>
-                  </div>
-                  <form
-                    className="instructionOperationForm"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void submitOperationDialog();
-                    }}
-                  >
-                    {(operationDialog.kind === "create-file" ||
-                      operationDialog.kind === "create-folder") &&
-                    !operationDialog.parentPath ? (
-                      <label className="fieldStack">
-                        <span>作成先</span>
-                        <select
-                          disabled={operationSubmitting}
-                          onChange={(event) => setOperationParent(event.target.value)}
-                          value={operationParent}
-                        >
-                          {roots
-                            .filter((root) => root.available)
-                            .map((root) => (
-                              <option key={root.path} value={root.path}>
-                                {root.name}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                    ) : null}
-                    <label className="fieldStack">
-                      <span>名前</span>
-                      <input autoComplete="off"
-                        disabled={operationSubmitting}
-                        maxLength={48}
-                        onChange={(event) => setOperationName(event.target.value)}
-                        ref={operationNameRef}
-                        value={operationName}
-                      />
-                    </label>
-                    {operationDialog.kind === "create-file" ? (
-                      <label className="fieldStack">
-                        <span>形式</span>
-                        <select
-                          disabled={operationSubmitting}
-                          onChange={(event) => setOperationExtension(event.target.value as "md" | "txt")}
-                          value={operationExtension}
-                        >
-                          <option value="md">Markdown (.md)</option>
-                          <option value="txt">Text (.txt)</option>
-                        </select>
-                      </label>
-                    ) : operationDialog.kind === "rename-file" ? (
-                      <div className="instructionOperationExtension">
-                        拡張子: .{operationDialog.extension}
-                      </div>
-                    ) : null}
-                    {operationError ? (
-                      <p className="fieldError" role="alert">
-                        {operationError}
-                      </p>
-                    ) : null}
-                    <div className="dialogActions formDialogActions">
-                      <button
-                        className="primaryButton"
-                        disabled={operationSubmitting || !operationName.trim()}
-                        type="submit"
-                      >
-                        {operationSubmitting
-                          ? "処理中…"
-                          : operationDialog.kind.startsWith("create")
-                            ? "作成"
-                            : "変更"}
-                      </button>
-                      <button
-                        className="secondaryButton dialogCancelButton"
-                        disabled={operationSubmitting}
-                        onClick={() => setOperationDialog(null)}
-                        type="button"
-                      >
-                        キャンセル
-                      </button>
-                    </div>
-                  </form>
-                </section>
-              </div>
-            )}
-          </ExitPresence>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence initial={false}>
-        {projectLinkDialog && (
-          <ExitPresence key="instruction-project-link-dialog">
-            {(_exiting, exitProps) => (
-              <div className="modalBackdrop instructionOperationBackdrop" role="presentation" {...exitProps}>
-                <section
-                  aria-label="次の一手に手順書を紐づける"
-                  aria-modal="true"
-                  className="dropDialog instructionProjectLinkDialog"
-                  ref={projectLinkDialogRef}
-                  role="dialog"
-                  tabIndex={-1}
-                >
-                  <div className="instructionProjectLinkHeader">
-                    <div>
-                      <p className="eyebrow">Instruction</p>
-                      <h2>次の一手に紐づける</h2>
-                    </div>
-                    <button
-                      aria-label="紐付けを閉じる"
-                      {...tip("閉じる")}
-                      className="confirmDialogClose"
-                      disabled={projectLinkSubmitting}
-                      onClick={() => {
-                        setProjectLinkError(null);
-                        setProjectLinkDialog(null);
-                      }}
-                      type="button"
-                    >
-                      <UiIcon name="close" size={16} />
-                    </button>
-                  </div>
-                  <form
-                    className="instructionProjectLinkForm"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void submitProjectLink();
-                    }}
-                  >
-                    <div className="instructionProjectLinkBody">
-                      <section className="instructionProjectLinkSource">
-                        <span className="instructionProjectLinkLabel">手順書</span>
-                        <div className="instructionProjectLinkSourceCard">
-                          <span
-                            aria-hidden="true"
-                            className={`instructionTreeFileIcon instructionTreeFileIcon--${instructionFileTone(projectLinkDialog.name)}`}
-                          >
-                            <UiIcon name={instructionFileIcon(projectLinkDialog.name)} size={18} />
-                          </span>
-                          <span className="instructionProjectLinkSourceCopy">
-                            <strong {...tip(projectLinkDialog.name, { overflow: true })}>{projectLinkDialog.name}</strong>
-                            <small>この手順書を紐づけます</small>
-                          </span>
-                        </div>
-                      </section>
-
-                      <span aria-hidden="true" className="instructionProjectLinkArrow">
-                        ↓
-                      </span>
-
-                      <section className="instructionProjectLinkTarget">
-                        <label className="fieldStack">
-                          <span>紐づけ先</span>
-                          {projectLinkDialog.projects.length > 0 ? (
-                            <select
-                              disabled={projectLinkSubmitting}
-                              onChange={(event) => {
-                                setProjectLinkError(null);
-                                setProjectLinkDialog({
-                                  ...projectLinkDialog,
-                                  projectId: event.target.value,
-                                });
-                              }}
-                              ref={projectLinkSelectRef}
-                              value={projectLinkDialog.projectId}
-                            >
-                              {projectLinkDialog.projects.map((project) => (
-                                <option key={project.id} value={project.id}>
-                                  {project.name} — {project.nextStepText}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <span className="instructionProjectLinkEmpty">
-                              <strong>紐づけられる「次の一手」がありません。</strong>
-                              <small>先にプロジェクトの「次の一手」を設定してください。</small>
-                            </span>
-                          )}
-                        </label>
-
-                        {selectedProjectLinkTarget ? (
-                          <div
-                            aria-label={`${selectedProjectLinkTarget.name}の次の一手`}
-                            className="instructionProjectLinkPreview"
-                            data-project-color={selectedProjectLinkTarget.colorId}
-                          >
-                            <span className="instructionProjectLinkProject">
-                              <i aria-hidden="true" />
-                              {selectedProjectLinkTarget.name}
-                            </span>
-                            <strong>{selectedProjectLinkTarget.nextStepText}</strong>
-                          </div>
-                        ) : null}
-                        <p className="instructionProjectLinkHelper">
-                          プロジェクト名と「次の一手」の内容を確認して選べます。
-                        </p>
-                      </section>
-
-                      {selectedProjectLinkTarget?.instructionPath ? (
-                        <p className="instructionProjectLinkNotice">
-                          現在の手順書設定は、この手順書へ置き換わります。
-                        </p>
-                      ) : null}
-                      <p className="instructionProjectLinkInfo">
-                        紐づけると、この次の一手を開始するときに手順書を開けるようになります。
-                        既存の「開始時に手順書を開く」設定がある場合は、その設定に従います。
-                      </p>
-                      {projectLinkError ? (
-                        <p className="fieldError" role="alert">
-                          {projectLinkError}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="dialogActions formDialogActions instructionProjectLinkFooter">
-                      <button
-                        className="primaryButton"
-                        disabled={projectLinkSubmitting || !projectLinkDialog.projectId}
-                        type="submit"
-                      >
-                        {projectLinkSubmitting ? "保存中…" : "紐づける"}
-                      </button>
-                      <button
-                        className="secondaryButton dialogCancelButton"
-                        disabled={projectLinkSubmitting}
-                        onClick={() => {
-                          setProjectLinkError(null);
-                          setProjectLinkDialog(null);
-                        }}
-                        type="button"
-                      >
-                        キャンセル
-                      </button>
-                    </div>
-                  </form>
-                </section>
-              </div>
-            )}
-          </ExitPresence>
-        )}
-      </AnimatePresence>
-
-      <ConfirmDialog
-        confirmLabel="登録を解除"
-        message={confirmState?.message}
-        onCancel={() => setConfirmState(null)}
-        onConfirm={runConfirmedOperation}
-        open={Boolean(confirmState)}
-        subject={confirmState ? `「${confirmState.target.name}」` : undefined}
-        title="手順書フォルダの登録を解除しますか？"
-        tone="warning"
+      <InstructionTreeDialogs
+        roots={roots}
+        operationDialog={operationDialog}
+        setOperationDialog={setOperationDialog}
+        operationDialogRef={operationDialogRef}
+        operationName={operationName}
+        setOperationName={setOperationName}
+        operationNameRef={operationNameRef}
+        operationExtension={operationExtension}
+        setOperationExtension={setOperationExtension}
+        operationParent={operationParent}
+        setOperationParent={setOperationParent}
+        operationError={operationError}
+        operationSubmitting={operationSubmitting}
+        submitOperationDialog={submitOperationDialog}
+        projectLinkDialog={projectLinkDialog}
+        setProjectLinkDialog={setProjectLinkDialog}
+        projectLinkDialogRef={projectLinkDialogRef}
+        projectLinkSelectRef={projectLinkSelectRef}
+        projectLinkSubmitting={projectLinkSubmitting}
+        projectLinkError={projectLinkError}
+        setProjectLinkError={setProjectLinkError}
+        submitProjectLink={submitProjectLink}
+        selectedProjectLinkTarget={selectedProjectLinkTarget}
+        confirmState={confirmState}
+        setConfirmState={setConfirmState}
+        runConfirmedOperation={runConfirmedOperation}
       />
     </div>
   );
