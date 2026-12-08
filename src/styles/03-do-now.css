@@ -58,7 +58,8 @@
 }
 
 .doNowActions button,
-.doNowEmpty button {
+.doNowEmpty button,
+.firstRunStartActions button {
   flex: 0 0 auto;
   min-height: 38px;
   white-space: nowrap;
@@ -68,7 +69,8 @@
   font-weight: 700;
 }
 
-.doNowActions .doNowStartPrimary {
+/* v1.6.7: the first-run guide uses the same 5分で始める. */
+:is(.doNowActions, .firstRunStartActions) .doNowStartPrimary {
   border-color: rgba(111, 207, 151, 0.45);
   background: var(--dashboard-action-start-bg);
   color: var(--good);
@@ -76,7 +78,8 @@
 }
 
 .doNowActions .doNowStartPrimary,
-.doNowActions .doNowStartSecondary {
+.doNowActions .doNowStartSecondary,
+.firstRunStartActions .doNowStartPrimary {
   position: relative;
   width: 112px;
   min-width: 112px;

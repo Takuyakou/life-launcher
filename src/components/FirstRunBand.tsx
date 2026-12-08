@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { tip } from "../tooltip/tooltip";
 import { CopyButton } from "./CopyButton";
 import { UiIcon } from "./UiIcon";
 
@@ -88,7 +89,7 @@ export function FirstRunBand({
           value={stepText}
         />
         <span className="firstRunHint">
-          「〜する」で終わる、今すぐ始められる大きさにします。迷ったら、思ったより小さく
+          「〜する」で終わる、今すぐ始められる大きさにします。迷ったら小さく。
         </span>
       </div>
 
@@ -100,17 +101,23 @@ export function FirstRunBand({
           始める
         </span>
         <div className="firstRunStartActions">
+          {/* v1.6.7: the same button as 今やる一手's 5分で始める (size, colour, the play glyph before
+              the label), so starting looks the same everywhere. */}
           <button
-            className="mainActionButton mainActionButton--positive firstRunStartButton"
+            aria-label={`短時間タイマー${shortTimerMinutes}分で始める`}
+            className="doNowStartPrimary"
             disabled={!ready || saving}
             onClick={() => onStart(projectName.trim(), stepText.trim())}
             type="button"
+            {...tip(ready ? undefined : "続けたいことと最初の一手を入れると始められます")}
           >
-            <UiIcon name="play" size={16} />
-            {shortTimerMinutes}分で始める
+            <span className="timerStartDuration">{shortTimerMinutes}分で始める</span>
+            <span aria-hidden="true" className="timerStartHoverGlyph">
+              <UiIcon name="play" size={16} />
+            </span>
           </button>
           <button
-            className="firstRunLaterButton"
+            className="mainActionButton mainActionButton--neutral"
             disabled={saving}
             onClick={onLater}
             type="button"
@@ -125,10 +132,13 @@ export function FirstRunBand({
           <strong>やりたいことがたくさんある人は</strong>
           <span>ChatGPT や Claude に組み立ててもらい、まとめて取り込めます</span>
         </div>
-        <CopyButton label="プロンプトをコピー" onCopy={onCopyPrompt} />
-        <button className="firstRunImportOpen" onClick={onOpenImport} type="button">
-          まとめて取り込むを開く
-        </button>
+        {/* v1.6.7: the two steps side by side, in the order they are used. */}
+        <div className="firstRunImportActions">
+          <CopyButton label="プロンプトをコピー" onCopy={onCopyPrompt} />
+          <button className="firstRunImportOpen" onClick={onOpenImport} type="button">
+            まとめて取り込むを開く
+          </button>
+        </div>
       </div>
     </section>
   );
