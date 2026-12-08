@@ -46,7 +46,7 @@ import {
   writeInstruction,
 } from "../tauri";
 import type { InstructionDocument } from "../types";
-import { InstructionTree } from "./InstructionTree";
+import { InstructionTree } from "./instructions/InstructionTree";
 import { InstructionUnsavedDialog } from "./InstructionUnsavedDialog";
 import { useHoverSuppressionAfterResize } from "../hoverSuppression";
 import { tip } from "../tooltip/tooltip";

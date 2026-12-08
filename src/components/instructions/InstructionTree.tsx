@@ -1,0 +1,1073 @@
+import type { KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { springCollapse, staggerMax, staggerStep } from "../../motion";
+import {
+  createInstructionFile,
+  createInstructionFolder,
+  loadConfig,
+  openInstructionFolder,
+  openInstructionInDefaultEditor,
+  renameInstructionFile,
+  renameInstructionFolder,
+  revealInstructionInExplorer,
+  saveConfigAndNotifyDashboard,
+  updateInstructionReferences,
+} from "../../tauri";
+import type { InstructionEntry, InstructionRoot } from "../../types";
+import { INSTRUCTION_FOLDER_LIMIT } from "../../types";
+import { resolveProjectColorId } from "../../projectIdentity";
+import { SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../../sourceEdit";
+import { ContextMenu } from "../ContextMenu";
+import { UiIcon } from "../UiIcon";
+import { tip } from "../../tooltip/tooltip";
+import {
+  ROOT_ORDER_KEY,
+  pathKey,
+  isWithinPath,
+  matchingRoot,
+  resultBreadcrumb,
+  fileStem,
+  instructionFileIcon,
+  instructionFileTone,
+  isHtmlLikeInstruction,
+  instructionExtension,
+  orderEntries,
+  isEditableInstruction,
+  replacePathPrefix,
+  rewriteProjectReferences,
+  type VisibleTreeNode,
+  type ContextTarget,
+  type ContextMenuState,
+  type OperationDialogState,
+  type ConfirmState,
+  type ProjectLinkDialogState,
+} from "./instructionTreeUtils";
+import { useInstructionTreeState } from "./useInstructionTreeState";
+import { InstructionTreeRow } from "./InstructionTreeRow";
+import { InstructionTreeDialogs } from "./InstructionTreeDialogs";
+
+type InstructionTreeProps = {
+  selectedPath: string | null;
+  onChooseInstructionRoot: () => Promise<InstructionRoot | null>;
+  onSelectFile: (path: string) => void;
+  onEditFile: (path: string) => void;
+  onPathChanged: (oldPath: string, newPath: string) => void;
+  onPathRemoved: (path: string) => void;
+  // P96-03: ビューアーを開いたとき・窓が前に出たときに、一覧の行へフォーカスを置く合図。
+  focusToken?: number;
+  // P96-03: ファイルの行で → を押したとき、本文の欄へ移る(開く場合は true)。
+  onEnterDocument?: (opening: boolean) => void;
+};
+
+export function InstructionTree({
+  selectedPath,
+  onChooseInstructionRoot,
+  onSelectFile,
+  onEditFile,
+  onPathChanged,
+  onPathRemoved,
+  focusToken = 0,
+  onEnterDocument,
+}: InstructionTreeProps) {
+  const {
+    roots,
+    expanded,
+    setExpanded,
+    childrenByPath,
+    loadingPaths,
+    treeLoading,
+    treeError,
+    activePath,
+    setActivePath,
+    query,
+    setQuery,
+    searchResults,
+    searching,
+    searchError,
+    searchIndex,
+    setSearchIndex,
+    instructionOrder,
+    draggedPath,
+    setDraggedPath,
+    dropPath,
+    setDropPath,
+    rowRefs,
+    searchInputRef,
+    expandedRef,
+    suppressTreeClickRef,
+    loadDirectory,
+    refreshTree,
+    setFolderExpanded,
+    visibleNodes,
+    moveInstructionNode,
+    openSearchResult,
+    handleSearchKeyDown,
+    focusNode,
+    focusSearchField,
+  } = useInstructionTreeState({ selectedPath, onSelectFile, focusToken });
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [operationDialog, setOperationDialog] = useState<OperationDialogState | null>(null);
+  const [operationName, setOperationName] = useState("");
+  const [operationExtension, setOperationExtension] = useState<"md" | "txt">("md");
+  const [operationParent, setOperationParent] = useState("");
+  const [operationError, setOperationError] = useState<string | null>(null);
+  const [operationSubmitting, setOperationSubmitting] = useState(false);
+  const [registeringRoot, setRegisteringRoot] = useState(false);
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const [projectLinkDialog, setProjectLinkDialog] = useState<ProjectLinkDialogState | null>(null);
+  const [projectLinkSubmitting, setProjectLinkSubmitting] = useState(false);
+  const [projectLinkError, setProjectLinkError] = useState<string | null>(null);
+  const [operationStatus, setOperationStatus] = useState<string | null>(null);
+  const contextMenuOpenerRef = useRef<HTMLElement | null>(null);
+  const operationDialogRef = useRef<HTMLElement>(null);
+  const operationNameRef = useRef<HTMLInputElement>(null);
+  const projectLinkDialogRef = useRef<HTMLElement>(null);
+  const projectLinkSelectRef = useRef<HTMLSelectElement>(null);
+  const projectLinkSubmittingRef = useRef(false);
+  const operationSubmittingRef = useRef(false);
+  const projectLinkDialogOpen = Boolean(projectLinkDialog);
+
+  useEffect(() => {
+    if (!operationDialog) return;
+    setOperationName(operationDialog.initialName ?? "");
+    setOperationExtension(operationDialog.extension === "txt" ? "txt" : "md");
+    setOperationParent(
+      operationDialog.parentPath ?? roots.filter((root) => root.available)[0]?.path ?? "",
+    );
+    setOperationError(null);
+    setOperationSubmitting(false);
+    operationSubmittingRef.current = false;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusFrame = window.requestAnimationFrame(() => operationNameRef.current?.focus());
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!operationSubmittingRef.current) setOperationDialog(null);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = Array.from(
+        operationDialogRef.current?.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), input:not(:disabled), select:not(:disabled)",
+        ) ?? [],
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        operationDialogRef.current?.focus();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", closeOnEscape, true);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("keydown", closeOnEscape, true);
+      opener?.focus();
+    };
+  }, [operationDialog, roots]);
+
+  useEffect(() => {
+    if (!projectLinkDialogOpen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusFrame = window.requestAnimationFrame(() => projectLinkSelectRef.current?.focus());
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape" && !projectLinkSubmittingRef.current) {
+        event.preventDefault();
+        setProjectLinkDialog(null);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = Array.from(
+        projectLinkDialogRef.current?.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), select:not(:disabled)",
+        ) ?? [],
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("keydown", handleKeyDown, true);
+      opener?.focus();
+    };
+  }, [projectLinkDialogOpen]);
+
+  const handleTreeKeyDown = async (event: KeyboardEvent<HTMLElement>, node: VisibleTreeNode) => {
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      const bounds = event.currentTarget.getBoundingClientRect();
+      openContextMenu(node, bounds.left + 24, bounds.bottom);
+      return;
+    }
+    const index = visibleNodes.findIndex((item) => pathKey(item.path) === pathKey(node.path));
+    const nextNode = visibleNodes[index + 1];
+    const previousNode = visibleNodes[index - 1];
+    if (event.key === "Home" && visibleNodes[0]) {
+      event.preventDefault();
+      focusNode(visibleNodes[0].path);
+      return;
+    }
+    const lastNode = visibleNodes[visibleNodes.length - 1];
+    if (event.key === "End" && lastNode) {
+      event.preventDefault();
+      focusNode(lastNode.path);
+      return;
+    }
+    if (event.key === "ArrowDown" && nextNode) {
+      event.preventDefault();
+      focusNode(nextNode.path);
+      return;
+    }
+    if (event.key === "ArrowUp" && index === 0) {
+      // P96-03: 一覧の先頭の行で ↑ を押すと検索欄へ戻る。
+      event.preventDefault();
+      focusSearchField();
+      return;
+    }
+    if (event.key === "ArrowUp" && previousNode) {
+      event.preventDefault();
+      focusNode(previousNode.path);
+      return;
+    }
+    if (node.kind === "file") {
+      if (event.key === "ArrowRight") {
+        // P96-03: ファイルの行で → を押すと本文へ移る(開いていなければ先に開く)。
+        event.preventDefault();
+        const opening = pathKey(selectedPath ?? "") !== pathKey(node.path);
+        if (opening) onSelectFile(node.path);
+        onEnterDocument?.(opening);
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        onSelectFile(node.path);
+      }
+      return;
+    }
+    const isExpanded = Boolean(expanded[pathKey(node.path)]);
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      if (!isExpanded) await setFolderExpanded(node.path, true);
+      else if (nextNode?.parentPath === node.path) {
+        focusNode(nextNode.path);
+      }
+      return;
+    }
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      if (isExpanded) await setFolderExpanded(node.path, false);
+      else if (node.parentPath) focusNode(node.parentPath);
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      await setFolderExpanded(node.path, !isExpanded);
+    }
+  };
+
+  const openContextMenu = (target: ContextTarget, x: number, y: number) => {
+    contextMenuOpenerRef.current =
+      (target.path ? rowRefs.current.get(pathKey(target.path)) : null) ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setActivePath(target.path || activePath);
+    setContextMenu({
+      target,
+      x: Math.max(8, Math.min(x, Math.max(8, window.innerWidth - 220))),
+      y: Math.max(8, Math.min(y, Math.max(8, window.innerHeight - 280))),
+    });
+  };
+
+  const openCreateDialog = (kind: "create-file" | "create-folder", parentPath?: string) => {
+    if (!parentPath && !roots.some((root) => root.available)) {
+      setOperationStatus("設定から手順書フォルダを追加してください");
+      return;
+    }
+    setContextMenu(null);
+    setOperationDialog({ kind, parentPath, extension: "md" });
+  };
+
+  const registerInstructionFolder = async () => {
+    if (registeringRoot) return;
+    setRegisteringRoot(true);
+    setOperationStatus(null);
+    try {
+      const selected = await onChooseInstructionRoot();
+      if (!selected) return;
+      const loaded = await loadConfig();
+      const folders = loaded.config.settings.instructionFolders;
+      const alreadyRegistered = folders.some(
+        (folder) => pathKey(folder) === pathKey(selected.path),
+      );
+      if (!alreadyRegistered) {
+        if (folders.length >= INSTRUCTION_FOLDER_LIMIT) {
+          setOperationStatus(
+            `手順書フォルダは最大${INSTRUCTION_FOLDER_LIMIT}件までです。登録を整理してください`,
+          );
+          return;
+        }
+        await saveConfigAndNotifyDashboard({
+          ...loaded.config,
+          settings: {
+            ...loaded.config.settings,
+            instructionFolders: [...folders, selected.path],
+          },
+        });
+      }
+      await refreshTree();
+      await setFolderExpanded(selected.path, true);
+      setActivePath(selected.path);
+      setOperationStatus(
+        alreadyRegistered
+          ? `${selected.name}は読み込み済みです`
+          : `${selected.name}を読み込みました`,
+      );
+    } catch (error) {
+      setOperationStatus(
+        `手順書フォルダを読み込めません: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      setRegisteringRoot(false);
+    }
+  };
+
+  const replaceExpandedPaths = (oldPath: string, newPath: string | null) => {
+    const next: Record<string, string> = {};
+    for (const path of Object.values(expandedRef.current)) {
+      if (!isWithinPath(path, oldPath)) {
+        next[pathKey(path)] = path;
+        continue;
+      }
+      if (newPath) {
+        const replacement = replacePathPrefix(path, oldPath, newPath) ?? newPath;
+        next[pathKey(replacement)] = replacement;
+      }
+    }
+    expandedRef.current = next;
+    setExpanded(next);
+  };
+
+  const submitOperationDialog = async () => {
+    if (!operationDialog || operationSubmitting) return false;
+    const name = operationName.trim();
+    if (!name) {
+      setOperationError("名前を入力してください");
+      return false;
+    }
+    if ([...name].length > 48) {
+      setOperationError("名前は48文字以内で入力してください");
+      return false;
+    }
+    setOperationSubmitting(true);
+    operationSubmittingRef.current = true;
+    setOperationError(null);
+    try {
+      if (operationDialog.kind === "create-file") {
+        if (!operationParent) throw new Error("作成先フォルダを選んでください");
+        const entry = await createInstructionFile(operationParent, name, operationExtension);
+        onSelectFile(entry.path);
+        setActivePath(entry.path);
+        setOperationDialog(null);
+        try {
+          await setFolderExpanded(operationParent, true);
+          await loadDirectory(operationParent, true);
+          setOperationStatus(`${entry.name}を作成しました`);
+        } catch (error) {
+          setOperationStatus(
+            `${entry.name}は作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        return true;
+      } else if (operationDialog.kind === "create-folder") {
+        if (!operationParent) throw new Error("作成先フォルダを選んでください");
+        const entry = await createInstructionFolder(operationParent, name);
+        setActivePath(entry.path);
+        setOperationDialog(null);
+        try {
+          await setFolderExpanded(operationParent, true);
+          await loadDirectory(operationParent, true);
+          await setFolderExpanded(entry.path, true);
+          setOperationStatus(`${entry.name}フォルダを作成しました`);
+        } catch (error) {
+          setOperationStatus(
+            `${entry.name}フォルダは作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        return true;
+      } else {
+        const targetPath = operationDialog.targetPath;
+        if (!targetPath) throw new Error("名前を変更する項目がありません");
+        const change =
+          operationDialog.kind === "rename-file"
+            ? await renameInstructionFile(targetPath, name)
+            : await renameInstructionFolder(targetPath, name);
+        try {
+          await updateInstructionReferences(change.oldPath, change.newPath);
+        } catch (saveError) {
+          try {
+            if (operationDialog.kind === "rename-file") {
+              // initialName is already without its extension; cutting it again would drop "a.b" to "a".
+              await renameInstructionFile(change.newPath, operationDialog.initialName ?? "");
+            } else {
+              await renameInstructionFolder(change.newPath, operationDialog.initialName ?? "");
+            }
+          } catch (rollbackError) {
+            throw new Error(
+              `config保存と名前の復元に失敗しました: ${String(saveError)} / ${String(rollbackError)}`,
+              { cause: rollbackError },
+            );
+          }
+          throw saveError;
+        }
+        replaceExpandedPaths(change.oldPath, change.newPath);
+        onPathChanged(change.oldPath, change.newPath);
+        await refreshTree();
+        setActivePath(change.newPath);
+        setOperationStatus(`${name}へ名前を変更しました`);
+      }
+      setOperationDialog(null);
+      return true;
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      setOperationSubmitting(false);
+      operationSubmittingRef.current = false;
+    }
+  };
+
+  const prepareUnregisterConfirmation = async (target: VisibleTreeNode) => {
+    setContextMenu(null);
+    try {
+      const root = matchingRoot(target.path, roots);
+      if (!root) throw new Error("登録元の手順書フォルダを確認できません");
+      const rootTarget: VisibleTreeNode = {
+        path: root.path,
+        name: root.name,
+        kind: "root",
+        level: 1,
+        parentPath: null,
+        available: root.available,
+        error: root.error,
+      };
+      const loaded = await loadConfig();
+      const referenced = rewriteProjectReferences(loaded.config, root.path, null).projectNames;
+      setConfirmState({
+        target: rootTarget,
+        message: referenced.length
+          ? `PC上のフォルダは削除しません。紐付けを解除するプロジェクト: ${referenced.join("、")}`
+          : "PC上のフォルダは削除しません。",
+      });
+    } catch (error) {
+      setOperationStatus(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const runConfirmedOperation = async () => {
+    if (!confirmState) return false;
+    const { target } = confirmState;
+    await updateInstructionReferences(target.path, null, true);
+    replaceExpandedPaths(target.path, null);
+    onPathRemoved(target.path);
+    await refreshTree();
+    setOperationStatus(`${target.name}の登録を解除しました`);
+    return true;
+  };
+
+  const openProjectLinkDialog = async (target: VisibleTreeNode) => {
+    const loaded = await loadConfig();
+    const projects = loaded.config.projects
+      .filter((project) => project.nextStep?.text.trim())
+      .filter((project) => !sourceLockedByUnfinishedToday(loaded.config, `project:${project.id}`))
+      .map((project) => ({
+        id: project.id,
+        name: project.name,
+        nextStepText: project.nextStep?.text.trim() ?? "",
+        colorId: resolveProjectColorId(project.id, project.colorId),
+        instructionPath: project.nextStep?.instructionPath,
+      }));
+    const linkedProject = projects.find(
+      (project) =>
+        project.instructionPath && pathKey(project.instructionPath) === pathKey(target.path),
+    );
+    setProjectLinkSubmitting(false);
+    projectLinkSubmittingRef.current = false;
+    setProjectLinkError(null);
+    setProjectLinkDialog({
+      path: target.path,
+      name: target.name,
+      projectId: linkedProject?.id ?? projects[0]?.id ?? "",
+      projects,
+    });
+  };
+
+  const submitProjectLink = async () => {
+    if (!projectLinkDialog || projectLinkSubmitting) return;
+    setProjectLinkSubmitting(true);
+    projectLinkSubmittingRef.current = true;
+    setProjectLinkError(null);
+    try {
+      const loaded = await loadConfig();
+      const project = loaded.config.projects.find(
+        (candidate) =>
+          candidate.id === projectLinkDialog.projectId && candidate.nextStep?.text.trim(),
+      );
+      if (!project) throw new Error("選択した次の一手が見つかりません。再度選択してください");
+      if (sourceLockedByUnfinishedToday(loaded.config, `project:${project.id}`)) {
+        throw new Error(SOURCE_LOCK_REASON);
+      }
+      await saveConfigAndNotifyDashboard({
+        ...loaded.config,
+        projects: loaded.config.projects.map((candidate) =>
+          candidate.id === project.id && candidate.nextStep
+            ? {
+                ...candidate,
+                nextStep: {
+                  ...candidate.nextStep,
+                  instructionPath: projectLinkDialog.path,
+                  instructionOpenOnStart: true,
+                },
+              }
+            : candidate,
+        ),
+      });
+      setProjectLinkDialog(null);
+      setOperationStatus(`${projectLinkDialog.name}を「${project.name}」の次の一手に紐づけました`);
+    } catch (error) {
+      setProjectLinkError(
+        `手順書を紐づけられません: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      setProjectLinkSubmitting(false);
+      projectLinkSubmittingRef.current = false;
+    }
+  };
+
+  const runContextAction = async (action: string, target: ContextTarget) => {
+    setContextMenu(null);
+    try {
+      if (action === "create-file") {
+        openCreateDialog(
+          "create-file",
+          target.kind === "root" || target.kind === "folder" ? target.path : undefined,
+        );
+      } else if (action === "create-folder") {
+        openCreateDialog(
+          "create-folder",
+          target.kind === "root" || target.kind === "folder" ? target.path : undefined,
+        );
+      } else if (action === "open" && target.kind === "file") {
+        onSelectFile(target.path);
+      } else if (
+        action === "edit" &&
+        target.kind === "file" &&
+        isEditableInstruction(target.name)
+      ) {
+        onEditFile(target.path);
+      } else if (action === "link-project" && target.kind === "file") {
+        await openProjectLinkDialog(target);
+      } else if (action === "rename" && target.kind !== "blank" && target.kind !== "root") {
+        setOperationDialog({
+          kind: target.kind === "file" ? "rename-file" : "rename-folder",
+          targetPath: target.path,
+          initialName: target.kind === "file" ? fileStem(target.name) : target.name,
+          extension: target.kind === "file" ? instructionExtension(target.name) : undefined,
+        });
+      } else if (action === "external" && target.kind === "file") {
+        await openInstructionInDefaultEditor(target.path);
+        setOperationStatus(
+          isHtmlLikeInstruction(target.name) ? "ブラウザで開きました" : "既定のアプリで開きました",
+        );
+      } else if (action === "explorer" && target.kind !== "blank") {
+        if (target.kind === "file") await revealInstructionInExplorer(target.path);
+        else await openInstructionFolder(target.path);
+      } else if (action === "reload") {
+        if (target.kind === "root" || target.kind === "folder") {
+          await loadDirectory(target.path, true);
+          await setFolderExpanded(target.path, true);
+        } else {
+          await refreshTree();
+        }
+      } else if (action === "unregister" && target.kind !== "blank") {
+        await prepareUnregisterConfirmation(target);
+      }
+    } catch (error) {
+      setOperationStatus(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const hasQuery = query.trim().length > 0;
+  const selectedProjectLinkTarget =
+    projectLinkDialog?.projects.find((project) => project.id === projectLinkDialog.projectId) ??
+    null;
+
+  const reducedMotion = useReducedMotion() ?? false;
+
+  const rowProps = {
+    expanded,
+    selectedPath,
+    loadingPaths,
+    draggedPath,
+    setDraggedPath,
+    dropPath,
+    setDropPath,
+    activePath,
+    setActivePath,
+    suppressTreeClickRef,
+    rowRefs,
+    visibleNodes,
+    onSelectFile,
+    setFolderExpanded,
+    moveInstructionNode,
+    openContextMenu,
+    handleTreeKeyDown,
+  };
+
+  const makeTreeNode = (
+    entry: InstructionEntry,
+    level: number,
+    parent: string,
+  ): VisibleTreeNode => ({
+    path: entry.path,
+    name: entry.name,
+    kind: entry.kind,
+    level,
+    parentPath: parent,
+    available: true,
+  });
+
+  // Each folder's children sit in one box that opens and closes like the main sidebar's groups.
+  const renderTreeChildren = (node: VisibleTreeNode) => {
+    const key = pathKey(node.path);
+    const entries = childrenByPath[key];
+    const open =
+      node.available && Boolean(expanded[key]) && (node.kind === "root" || node.kind === "folder");
+    const rows = entries
+      ? orderEntries(entries, instructionOrder[key] ?? []).map((entry) =>
+          makeTreeNode(entry, node.level + 1, node.path),
+        )
+      : [];
+    return (
+      <AnimatePresence initial={false}>
+        {open && entries ? (
+          <motion.div
+            animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
+            className="instructionTreeGroup"
+            exit={
+              reducedMotion
+                ? { height: 0, opacity: 0 }
+                : { height: 0, opacity: 0, overflow: "hidden" }
+            }
+            initial={reducedMotion ? false : { height: 0, opacity: 0, overflow: "hidden" }}
+            key="items"
+            role="group"
+            transition={reducedMotion ? { duration: 0 } : springCollapse}
+          >
+            {rows.map((row, index) => (
+              <motion.div
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                initial={reducedMotion ? false : { opacity: 0, y: -4 }}
+                key={row.path}
+                transition={
+                  reducedMotion
+                    ? { duration: 0 }
+                    : { delay: Math.min(index * staggerStep, staggerMax), duration: 0.12 }
+                }
+              >
+                <InstructionTreeRow node={row} {...rowProps} />
+                {row.kind === "folder" ? renderTreeChildren(row) : null}
+              </motion.div>
+            ))}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    );
+  };
+
+  const renderTreeLevel = () => {
+    const orderedRoots = orderEntries(roots, instructionOrder[ROOT_ORDER_KEY] ?? []);
+    return orderedRoots.map((root) => {
+      const node: VisibleTreeNode = {
+        path: root.path,
+        name: root.name,
+        kind: "root",
+        level: 1,
+        parentPath: null,
+        available: root.available,
+        error: root.error,
+      };
+      return (
+        <div key={root.path}>
+          <InstructionTreeRow node={node} {...rowProps} />
+          {renderTreeChildren(node)}
+        </div>
+      );
+    });
+  };
+
+  return (
+    <div className="instructionTreePanel">
+      <div className="instructionTreeTools">
+        <label className="instructionSearchField">
+          <span className="srOnly">手順書名またはフォルダ名を検索</span>
+          <span aria-hidden="true">⌕</span>
+          <input
+            autoComplete="off"
+            aria-activedescendant={
+              hasQuery && searchResults.length
+                ? `instruction-search-result-${searchIndex}`
+                : undefined
+            }
+            aria-controls="instruction-tree-results"
+            aria-expanded={hasQuery}
+            aria-autocomplete="list"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="検索"
+            ref={searchInputRef}
+            role="combobox"
+            type="search"
+            value={query}
+          />
+        </label>
+        <button
+          className="instructionTreeLoad"
+          disabled={treeLoading || registeringRoot || roots.length >= INSTRUCTION_FOLDER_LIMIT}
+          onClick={() => void registerInstructionFolder()}
+          {...tip(
+            roots.length >= INSTRUCTION_FOLDER_LIMIT
+              ? `手順書フォルダは最大${INSTRUCTION_FOLDER_LIMIT}件です`
+              : undefined,
+          )}
+          type="button"
+        >
+          <UiIcon name="folder" size={16} />
+          <span>読み込み</span>
+        </button>
+        <button
+          aria-label="手順書一覧を再読み込み"
+          className="instructionTreeRefresh"
+          disabled={treeLoading}
+          onClick={() => void refreshTree()}
+          {...tip("一覧を再読み込み")}
+          type="button"
+        >
+          <UiIcon name="refresh" size={16} />
+        </button>
+      </div>
+
+      <div
+        className="instructionTreeScroll app-scrollbar"
+        id="instruction-tree-results"
+        onContextMenu={(event) => {
+          if (event.target !== event.currentTarget) return;
+          event.preventDefault();
+          openContextMenu({ kind: "blank", path: "", name: "" }, event.clientX, event.clientY);
+        }}
+      >
+        {hasQuery ? (
+          <div aria-busy={searching} aria-label="手順書の検索結果" role="listbox">
+            {searching ? <div className="instructionTreeMessage">検索しています</div> : null}
+            {!searching && searchError ? (
+              <div className="instructionTreeMessage instructionTreeMessage--error" role="alert">
+                {searchError}
+              </div>
+            ) : null}
+            {!searching && !searchError && searchResults.length === 0 ? (
+              <div className="instructionTreeMessage">一致する手順書はありません</div>
+            ) : null}
+            {!searching
+              ? searchResults.map((entry, index) => (
+                  <button
+                    aria-selected={index === searchIndex}
+                    className={`instructionSearchResult${index === searchIndex ? " instructionSearchResult--active" : ""}`}
+                    id={`instruction-search-result-${index}`}
+                    key={entry.path}
+                    onClick={() => openSearchResult(entry)}
+                    onMouseEnter={() => setSearchIndex(index)}
+                    role="option"
+                    type="button"
+                  >
+                    <span className="instructionSearchResultName">
+                      <span
+                        aria-hidden="true"
+                        className={
+                          entry.kind === "folder"
+                            ? undefined
+                            : `instructionFileIcon instructionFileIcon--${instructionFileTone(entry.name)}`
+                        }
+                      >
+                        <UiIcon
+                          name={
+                            entry.kind === "folder" ? "folder" : instructionFileIcon(entry.name)
+                          }
+                          size={16}
+                        />
+                      </span>
+                      <strong>{entry.name}</strong>
+                    </span>
+                    <span>{resultBreadcrumb(entry, roots)}</span>
+                  </button>
+                ))
+              : null}
+          </div>
+        ) : treeLoading ? (
+          <div className="instructionTreeMessage" role="status">
+            一覧を読み込んでいます
+          </div>
+        ) : treeError && roots.length === 0 ? (
+          <div className="instructionTreeMessage instructionTreeMessage--error" role="alert">
+            {treeError}
+          </div>
+        ) : roots.length === 0 ? (
+          <div className="instructionTreeMessage">
+            <strong>手順書フォルダが未登録です</strong>
+            <span>Markdown・Text・HTML・MHTML・画像のZIPをまとめたフォルダを読み込めます。</span>
+          </div>
+        ) : (
+          <div aria-label="手順書フォルダ" role="tree">
+            {renderTreeLevel()}
+            {treeError ? (
+              <div className="instructionTreeInlineError" role="status">
+                {treeError}
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {operationStatus ? (
+        <div className="instructionTreeStatus" role="status">
+          <span>{operationStatus}</span>
+          <button
+            aria-label="通知を閉じる"
+            {...tip("閉じる")}
+            onClick={() => setOperationStatus(null)}
+            type="button"
+          >
+            <UiIcon name="close" size={16} />
+          </button>
+        </div>
+      ) : null}
+
+      {contextMenu ? (
+        <ContextMenu
+          ariaLabel="手順書操作"
+          className="instructionContextMenu"
+          onClose={() => setContextMenu(null)}
+          opener={contextMenuOpenerRef.current}
+          x={contextMenu.x}
+          y={contextMenu.y}
+        >
+          {contextMenu.target.kind === "file" ? (
+            <>
+              <button
+                onClick={() => void runContextAction("open", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                開く
+              </button>
+              {isEditableInstruction(contextMenu.target.name) ? (
+                <button
+                  onClick={() => void runContextAction("edit", contextMenu.target)}
+                  role="menuitem"
+                  type="button"
+                >
+                  編集
+                </button>
+              ) : null}
+              <button
+                onClick={() => void runContextAction("link-project", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                次の一手に紐づける
+              </button>
+              <button
+                onClick={() => void runContextAction("rename", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                名前を変更
+              </button>
+              <button
+                onClick={() => void runContextAction("external", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                {isHtmlLikeInstruction(contextMenu.target.name)
+                  ? "ブラウザで開く"
+                  : "既定のアプリで開く"}
+              </button>
+              <button
+                onClick={() => void runContextAction("explorer", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                エクスプローラーで表示
+              </button>
+              <button
+                className="instructionContextMenuDanger"
+                onClick={() => void runContextAction("unregister", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                登録を解除
+              </button>
+            </>
+          ) : contextMenu.target.kind === "root" ? (
+            <>
+              <button
+                onClick={() => void runContextAction("create-file", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                新しい手順書
+              </button>
+              <button
+                onClick={() => void runContextAction("create-folder", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                新しいフォルダ
+              </button>
+              <button
+                onClick={() => void runContextAction("explorer", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                エクスプローラーで開く
+              </button>
+              <button
+                onClick={() => void runContextAction("reload", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                再読み込み
+              </button>
+              <button
+                className="instructionContextMenuDanger"
+                onClick={() => void runContextAction("unregister", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                登録を解除
+              </button>
+            </>
+          ) : contextMenu.target.kind === "folder" ? (
+            <>
+              <button
+                onClick={() => void runContextAction("create-file", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                新しい手順書
+              </button>
+              <button
+                onClick={() => void runContextAction("create-folder", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                新しいフォルダ
+              </button>
+              <button
+                onClick={() => void runContextAction("rename", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                名前を変更
+              </button>
+              <button
+                onClick={() => void runContextAction("explorer", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                エクスプローラーで開く
+              </button>
+              <button
+                className="instructionContextMenuDanger"
+                onClick={() => void runContextAction("unregister", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                登録を解除
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => void runContextAction("create-file", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                新しい手順書
+              </button>
+              <button
+                onClick={() => void runContextAction("create-folder", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                新しいフォルダ
+              </button>
+              <button
+                onClick={() => void runContextAction("reload", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                再読み込み
+              </button>
+            </>
+          )}
+        </ContextMenu>
+      ) : null}
+
+      <InstructionTreeDialogs
+        roots={roots}
+        operationDialog={operationDialog}
+        setOperationDialog={setOperationDialog}
+        operationDialogRef={operationDialogRef}
+        operationName={operationName}
+        setOperationName={setOperationName}
+        operationNameRef={operationNameRef}
+        operationExtension={operationExtension}
+        setOperationExtension={setOperationExtension}
+        operationParent={operationParent}
+        setOperationParent={setOperationParent}
+        operationError={operationError}
+        operationSubmitting={operationSubmitting}
+        submitOperationDialog={submitOperationDialog}
+        projectLinkDialog={projectLinkDialog}
+        setProjectLinkDialog={setProjectLinkDialog}
+        projectLinkDialogRef={projectLinkDialogRef}
+        projectLinkSelectRef={projectLinkSelectRef}
+        projectLinkSubmitting={projectLinkSubmitting}
+        projectLinkError={projectLinkError}
+        setProjectLinkError={setProjectLinkError}
+        submitProjectLink={submitProjectLink}
+        selectedProjectLinkTarget={selectedProjectLinkTarget}
+        confirmState={confirmState}
+        setConfirmState={setConfirmState}
+        runConfirmedOperation={runConfirmedOperation}
+      />
+    </div>
+  );
+}
