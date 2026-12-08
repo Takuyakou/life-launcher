@@ -288,7 +288,9 @@ fn install_windows_target_inner(app: &AppHandle) -> Result<(), String> {
     use std::ptr;
 
     use windows::core::{implement, BOOL};
-    use windows::Win32::Foundation::{DRAGDROP_E_INVALIDHWND, HWND, LPARAM, POINTL};
+    use windows::Win32::Foundation::{
+        DRAGDROP_E_INVALIDHWND, E_INVALIDARG, E_POINTER, HWND, LPARAM, POINTL,
+    };
     use windows::Win32::System::Com::{
         IDataObject, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL, TYMED_ISTREAM,
     };
@@ -297,7 +299,7 @@ fn install_windows_target_inner(app: &AppHandle) -> Result<(), String> {
         DROPEFFECT_NONE,
     };
     use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
-    use windows::Win32::UI::Shell::{DragFinish, DragQueryFileW, HDROP};
+    use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
     use windows::Win32::UI::WindowsAndMessaging::EnumChildWindows;
 
     fn client_position(hwnd: isize, point: &POINTL) -> Option<DropPosition> {
@@ -350,11 +352,17 @@ fn install_windows_target_inner(app: &AppHandle) -> Result<(), String> {
             point: &POINTL,
             effect: *mut DROPEFFECT,
         ) -> windows::core::Result<()> {
-            let (mut kind, paths, url, label) =
-                unsafe { classify_drop(data.as_ref().expect("Received null IDataObject")) };
-            if kind == DropKind::None
-                && unsafe { has_shell_id_list(data.as_ref().expect("Received null IDataObject")) }
-            {
+            if effect.is_null() {
+                return Err(E_POINTER.into());
+            }
+            let Some(data) = data.as_ref() else {
+                unsafe {
+                    *effect = DROPEFFECT_NONE;
+                }
+                return Err(E_INVALIDARG.into());
+            };
+            let (mut kind, paths, url, label) = unsafe { classify_drop(data) };
+            if kind == DropKind::None && unsafe { has_shell_id_list(data) } {
                 kind = DropKind::ShellCandidate;
             }
             let selected_effect = unsafe { kind.effect(*effect) };
@@ -390,6 +398,9 @@ fn install_windows_target_inner(app: &AppHandle) -> Result<(), String> {
             point: &POINTL,
             effect: *mut DROPEFFECT,
         ) -> windows::core::Result<()> {
+            if effect.is_null() {
+                return Err(E_POINTER.into());
+            }
             unsafe {
                 *effect = self.active_effect.get();
             }
@@ -447,8 +458,16 @@ fn install_windows_target_inner(app: &AppHandle) -> Result<(), String> {
             point: &POINTL,
             effect: *mut DROPEFFECT,
         ) -> windows::core::Result<()> {
-            let (kind, paths, url, label) =
-                unsafe { classify_drop(data.as_ref().expect("Received null IDataObject")) };
+            if effect.is_null() {
+                return Err(E_POINTER.into());
+            }
+            let Some(data) = data.as_ref() else {
+                unsafe {
+                    *effect = DROPEFFECT_NONE;
+                }
+                return Err(E_INVALIDARG.into());
+            };
+            let (kind, paths, url, label) = unsafe { classify_drop(data) };
             let selected_effect = unsafe { kind.effect(*effect) };
             self.active_kind.set(DropKind::None);
             self.active_effect.set(DROPEFFECT_NONE);
@@ -638,6 +657,8 @@ fn install_windows_target_inner(app: &AppHandle) -> Result<(), String> {
     }
 
     unsafe fn extract_paths(data: &IDataObject) -> Vec<String> {
+        use windows::Win32::System::Ole::ReleaseStgMedium;
+
         let format = FORMATETC {
             cfFormat: CF_HDROP.0,
             ptd: ptr::null_mut(),
@@ -645,9 +666,13 @@ fn install_windows_target_inner(app: &AppHandle) -> Result<(), String> {
             lindex: -1,
             tymed: TYMED_HGLOBAL.0 as u32,
         };
-        let Ok(medium) = data.GetData(&format) else {
+        let Ok(mut medium) = data.GetData(&format) else {
             return Vec::new();
         };
+        if medium.tymed != TYMED_HGLOBAL.0 as u32 || medium.u.hGlobal.0.is_null() {
+            ReleaseStgMedium(&mut medium);
+            return Vec::new();
+        }
         let hdrop = HDROP(medium.u.hGlobal.0 as _);
         let item_count = DragQueryFileW(hdrop, 0xFFFF_FFFF, None);
         let mut paths = Vec::with_capacity(item_count as usize);
@@ -661,7 +686,7 @@ fn install_windows_target_inner(app: &AppHandle) -> Result<(), String> {
                     .into_owned(),
             );
         }
-        DragFinish(hdrop);
+        ReleaseStgMedium(&mut medium);
         paths
     }
 

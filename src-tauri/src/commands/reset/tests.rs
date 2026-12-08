@@ -371,3 +371,46 @@ fn fresh_validation_uses_transaction_staged_config() {
 
     validate_fresh_state(&fixture.paths, &marker, &platform, false).unwrap();
 }
+
+#[test]
+fn the_window_state_path_follows_the_test_profile() {
+    let config_dir = Path::new("config-dir");
+    let test_file = PathBuf::from("test-profile").join("window-state.json");
+    assert_eq!(
+        reset_window_state_path(Some(test_file.clone()), config_dir),
+        test_file
+    );
+    assert_eq!(
+        reset_window_state_path(None, config_dir),
+        config_dir.join(tauri_plugin_window_state::DEFAULT_FILENAME)
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn removing_a_linked_folder_is_refused_and_keeps_the_target() {
+    let root =
+        std::env::temp_dir().join(format!("life-launcher-reset-link-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let target = root.join("target");
+    fs::create_dir_all(&target).expect("create target");
+    fs::write(target.join("keep.txt"), b"keep").expect("write file");
+    let link = root.join("link");
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(&link)
+        .arg(&target)
+        .output();
+    if !made.is_ok_and(|output| output.status.success()) {
+        eprintln!("mklink /J is not available here; the link check was skipped");
+        let _ = fs::remove_dir_all(&root);
+        return;
+    }
+
+    let error = remove_tree_if_exists(&link).unwrap_err();
+
+    assert!(error.contains("refusing to remove a linked folder"));
+    assert!(target.join("keep.txt").is_file());
+    let _ = fs::remove_dir(&link);
+    let _ = fs::remove_dir_all(&root);
+}

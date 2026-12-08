@@ -188,7 +188,10 @@ fn normalize(path: &Path) -> PathBuf {
 /// `canonicalize` が付ける `\\?\` を外して、ふつうのパスに戻す。
 fn strip_verbatim(path: PathBuf) -> PathBuf {
     let raw = path.as_os_str().to_string_lossy().to_string();
-    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+    // `\\?\UNC\server\share` は `\\server\share` に戻す(頭だけ外すと相対パスになる)。
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
         PathBuf::from(rest)
     } else {
         path
@@ -504,5 +507,16 @@ mod tests {
     fn the_identifier_matches_tauri_conf() {
         let conf = include_str!("../tauri.conf.json");
         assert!(conf.contains(&format!("\"identifier\": \"{APP_IDENTIFIER}\"")));
+    }
+
+    #[test]
+    fn strip_verbatim_keeps_unc_paths_absolute() {
+        let strip = |text: &str| strip_verbatim(PathBuf::from(text));
+        assert_eq!(
+            strip(r"\\?\UNC\server\share\dir"),
+            PathBuf::from(r"\\server\share\dir")
+        );
+        assert_eq!(strip(r"\\?\C:\dir"), PathBuf::from(r"C:\dir"));
+        assert_eq!(strip(r"C:\dir"), PathBuf::from(r"C:\dir"));
     }
 }

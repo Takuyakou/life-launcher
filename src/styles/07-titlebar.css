@@ -1544,36 +1544,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
 }
 
-.firstRunStartButton {
-  min-height: 48px;
-  padding: 0 22px;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.firstRunLaterButton {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  background: transparent;
-  color: var(--text-muted-readable);
-  font-size: 14px;
-}
-
-.firstRunLaterButton:hover,
-.firstRunLaterButton:focus-visible {
-  color: var(--text);
-}
-
+/* v1.6.7: the import box reads as one block: the sentence on top, its two buttons in one row
+   below in the order they are used (copy the prompt, then open the import). */
 .firstRunImport {
   margin-top: auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
+  display: grid;
+  gap: 12px;
   border: 1px solid var(--line-soft);
   border-radius: 12px;
   padding: 16px 18px;
@@ -1581,7 +1560,6 @@
 
 .firstRunImportCopy {
   min-width: 0;
-  flex: 1 1 280px;
   display: grid;
   gap: 2px;
 }
@@ -1597,20 +1575,63 @@
   font-size: 12px;
 }
 
+.firstRunImportActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.firstRunImportActions .copyButton,
 .firstRunImportOpen {
-  min-height: 44px;
+  min-height: 38px;
+  border-radius: var(--radius);
   padding: 0 14px;
+  font-size: var(--dashboard-font-meta);
+  font-weight: 650;
+}
+
+.firstRunImportOpen {
   border: 1px solid var(--line);
-  border-radius: 10px;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
 }
 
 .firstRunImportOpen:hover,
 .firstRunImportOpen:focus-visible {
   border-color: var(--line-strong);
   background: var(--control-neutral-hover-bg);
+}
+
+/* v1.6.7: in a short window (860×560 is the smallest) the three steps, up to 5分で始める, fit
+   without scrolling. The import box may stay below. */
+@media (max-height: 720px) {
+  .firstRunBand {
+    gap: 18px;
+    padding-top: 24px;
+  }
+
+  .firstRunHero h1 {
+    margin-bottom: 6px;
+    font-size: 26px;
+  }
+
+  .firstRunHero p {
+    font-size: 14px;
+  }
+
+  .firstRunField {
+    gap: 8px;
+  }
+
+  .firstRunInput {
+    height: 44px;
+    font-size: 15px;
+  }
+
+  .firstRunExample {
+    min-height: 28px;
+  }
 }
 
 .copyButton {

@@ -1,9 +1,9 @@
 #[cfg(not(windows))]
 use super::backup::replace_file_atomically;
 use super::backup::{
-    daily_backup, icon_backup_file_name, prune_config_backups, restore_backup_from_path,
-    write_bytes_atomically, BACKUP_KEEP_COUNT, DAILY_BACKUP_PREFIX, DAILY_BACKUP_SUFFIX,
-    ICON_CACHE_DIR_NAME,
+    daily_backup, icon_backup_file_name, prune_config_backups, prune_daily_backups,
+    restore_backup_from_path, write_bytes_atomically, BACKUP_KEEP_COUNT, DAILY_BACKUP_PREFIX,
+    DAILY_BACKUP_SUFFIX, ICON_CACHE_DIR_NAME,
 };
 use super::sanitize::{
     migrate_overlay_pages_from_groups, morning_victory_suggestion, normalize_settings,
@@ -1740,6 +1740,33 @@ fn keeps_the_latest_five_v150_backup_names() {
         .collect::<Vec<_>>();
     kept.sort();
     assert_eq!(kept, names[1..].to_vec());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn pruning_daily_backups_keeps_forced_backups() {
+    let dir = std::env::temp_dir().join(format!(
+        "life-launcher-forced-backup-prune-{}",
+        datetime::timestamp_nanos(datetime::now_local())
+    ));
+    fs::create_dir_all(&dir).expect("create backup dir");
+    let forced = format!("{DAILY_BACKUP_PREFIX}20260103-120000-000000000{DAILY_BACKUP_SUFFIX}");
+    let daily = |day: u32| format!("{DAILY_BACKUP_PREFIX}202601{day:02}{DAILY_BACKUP_SUFFIX}");
+    for name in [daily(1), daily(2), daily(3), forced.clone()] {
+        fs::write(dir.join(name), b"zip").expect("write backup");
+    }
+
+    prune_daily_backups(&dir, 1).expect("prune");
+
+    let mut kept = fs::read_dir(&dir)
+        .expect("read backup dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .collect::<Vec<_>>();
+    kept.sort();
+    let mut expected = vec![daily(3), forced];
+    expected.sort();
+    assert_eq!(kept, expected);
     let _ = fs::remove_dir_all(dir);
 }
 

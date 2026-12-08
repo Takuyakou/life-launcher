@@ -3646,7 +3646,7 @@ function DashboardApp() {
             ) : firstRunVisible ? (
               <FirstRunBand
                 onCopyPrompt={copyFirstRunPrompt}
-                onLater={() => void laterFirstRun()}
+                onLater={(projectName, stepText) => void laterFirstRun(projectName, stepText)}
                 onOpenImport={() => openImportDialog("")}
                 onStart={(projectName, stepText) => void submitFirstRun(projectName, stepText)}
                 saving={firstRunSaving}

@@ -121,6 +121,7 @@ fn apply_dashboard_settings_with_shortcut_policy(
         loaded.config.settings.launcher_hotkey.as_deref(),
         loaded.config.settings.mini_hotkey.as_deref(),
         loaded.config.settings.instruction_hotkey.as_deref(),
+        !shortcut_errors_are_fatal,
     );
     if let Err(error) = shortcut_result {
         if shortcut_errors_are_fatal {
@@ -209,12 +210,48 @@ pub fn shortcut_action(app: &AppHandle, shortcut: &Shortcut) -> Option<Registere
         })
 }
 
+/// 登録しようとするショートカットを決める。書き方の誤り・重なりがあった時、`best_effort` なら
+/// その 1 つを飛ばして残りを返し、そうでなければ `Err`(設定を保存する時は全部そろうか前のまま)。
+fn plan_shortcuts(
+    requested: &[(RegisteredShortcutAction, Option<&str>)],
+    best_effort: bool,
+) -> Result<Vec<(Shortcut, RegisteredShortcutAction)>, String> {
+    let mut parsed: Vec<(Shortcut, RegisteredShortcutAction)> = Vec::new();
+    for (action, hotkey) in requested {
+        let Some(hotkey) = hotkey.map(str::trim).filter(|value| !value.is_empty()) else {
+            continue;
+        };
+        let shortcut = match Shortcut::from_str(hotkey) {
+            Ok(shortcut) => shortcut,
+            Err(error) => {
+                let message = format!("invalid shortcut `{hotkey}`: {error}");
+                if best_effort {
+                    eprintln!("{message}; skipped");
+                    continue;
+                }
+                return Err(message);
+            }
+        };
+        if parsed.iter().any(|(current, _)| current == &shortcut) {
+            let message = format!("duplicate shortcut: `{hotkey}`");
+            if best_effort {
+                eprintln!("{message}; skipped");
+                continue;
+            }
+            return Err(message);
+        }
+        parsed.push((shortcut, *action));
+    }
+    Ok(parsed)
+}
+
 fn register_shortcuts(
     app: &AppHandle,
     main_hotkey: Option<&str>,
     launcher_hotkey: Option<&str>,
     mini_hotkey: Option<&str>,
     instruction_hotkey: Option<&str>,
+    best_effort: bool,
 ) -> Result<(), String> {
     if !should_register_shortcuts(crate::app_paths::is_test_profile()) {
         return Ok(());
@@ -231,21 +268,7 @@ fn register_shortcuts(
         (RegisteredShortcutAction::Mini, mini_hotkey),
         (RegisteredShortcutAction::Instruction, instruction_hotkey),
     ];
-    let mut parsed = Vec::new();
-    for (action, hotkey) in requested {
-        let Some(hotkey) = hotkey.map(str::trim).filter(|value| !value.is_empty()) else {
-            continue;
-        };
-        let shortcut = Shortcut::from_str(hotkey)
-            .map_err(|error| format!("invalid shortcut `{hotkey}`: {error}"))?;
-        if parsed
-            .iter()
-            .any(|(current, _): &(Shortcut, RegisteredShortcutAction)| current == &shortcut)
-        {
-            return Err(format!("duplicate shortcut: `{hotkey}`"));
-        }
-        parsed.push((shortcut, action));
-    }
+    let parsed = plan_shortcuts(&requested, best_effort)?;
 
     if parsed == *registered
         && parsed
@@ -263,6 +286,11 @@ fn register_shortcuts(
     let mut next = Vec::new();
     for (shortcut, action) in parsed {
         if let Err(error) = app.global_shortcut().register(shortcut) {
+            if best_effort {
+                // 起動の時は、ぶつかった 1 つだけを飛ばして、残りは登録する。
+                eprintln!("failed to register shortcut: {error}; skipped");
+                continue;
+            }
             for (registered_shortcut, _) in &next {
                 let _ = app.global_shortcut().unregister(*registered_shortcut);
             }
@@ -296,7 +324,7 @@ fn register_shortcuts(
 
 /// 自動起動の登録を触ってよいか。テスト用の起動では、普段のアプリの登録を書き換えないよう、
 /// 一切触らない（設定の値はテスト用の config.json に保存するだけ）。
-fn should_sync_autostart(test_profile: bool) -> bool {
+pub(crate) fn should_sync_autostart(test_profile: bool) -> bool {
     !test_profile
 }
 
@@ -347,7 +375,29 @@ fn sync_autostart(app: &AppHandle, enabled: bool) {
 
 #[cfg(test)]
 mod test_profile_tests {
-    use super::{should_register_shortcuts, should_sync_autostart};
+    use super::{plan_shortcuts, should_register_shortcuts, should_sync_autostart};
+    use crate::state::RegisteredShortcutAction;
+
+    /// 起動の時(best_effort)は、誤りの 1 つだけが飛ばされて残りが残る。保存の時は Err。
+    #[test]
+    fn startup_skips_a_bad_shortcut_but_a_save_rejects_it() {
+        let requested = [
+            (RegisteredShortcutAction::Main, Some("Ctrl+Alt+K")),
+            (RegisteredShortcutAction::Launcher, Some("not a shortcut")),
+            (RegisteredShortcutAction::Mini, Some("Ctrl+Alt+K")),
+            (RegisteredShortcutAction::Instruction, Some("Ctrl+Alt+J")),
+        ];
+        let kept = plan_shortcuts(&requested, true).expect("best effort");
+        let actions = kept.iter().map(|(_, action)| *action).collect::<Vec<_>>();
+        assert_eq!(
+            actions,
+            [
+                RegisteredShortcutAction::Main,
+                RegisteredShortcutAction::Instruction
+            ]
+        );
+        assert!(plan_shortcuts(&requested, false).is_err());
+    }
 
     /// テスト用の起動では、自動起動の登録とショートカットの登録をしない。
     #[test]

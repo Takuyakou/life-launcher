@@ -1,4 +1,4 @@
-import type { AppConfig, InboxItem, LauncherProject } from "./types";
+import type { AppConfig, InboxItem, LauncherProject, TodayItem } from "./types";
 
 export type TodayCandidate = {
   key: string;
@@ -24,6 +24,31 @@ export function wishlistSourceKey(item: InboxItem, index: number): string {
 
 export function legacyWishlistSourceKey(item: InboxItem): string {
   return `wishlist:${item.projectId ?? "none"}:${item.text.trim()}`;
+}
+
+/**
+ * The Today item a candidate becomes. One definition for the Picker, 「＋ 今日へ」 and the first-run
+ * guide (v1.6.7), so an item added from any of them is the same.
+ */
+export function todayItemFromCandidate(candidate: TodayCandidate): TodayItem {
+  return {
+    text: candidate.text,
+    done: false,
+    sourceKey: candidate.sourceKey,
+    ...(candidate.sourceGenerationId ? { sourceGenerationId: candidate.sourceGenerationId } : {}),
+    ...(candidate.trigger ? { trigger: candidate.trigger } : {}),
+    ...(candidate.projectId ? { projectId: candidate.projectId } : {}),
+    ...(candidate.buttonIds?.length ? { buttonIds: [...candidate.buttonIds] } : {}),
+    ...(candidate.expandTimerOnStart ? { expandTimerOnStart: true } : {}),
+    ...(candidate.instructionPath
+      ? {
+          instructionPath: candidate.instructionPath,
+          instructionOpenOnStart: candidate.instructionOpenOnStart !== false,
+        }
+      : {}),
+    defaultTimerMinutes: candidate.defaultTimerMinutes,
+    shortTimerMinutes: candidate.shortTimerMinutes,
+  };
 }
 
 export function projectTodayCandidate(

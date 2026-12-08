@@ -245,9 +245,16 @@ fn find_chrome_bookmark_name(value: &serde_json::Value, url: &str, depth: usize)
 
 fn normalize_http_url(raw: &str) -> Option<String> {
     let url = raw.trim();
-    if url.get(..8)?.eq_ignore_ascii_case("https://") {
+    // 頭の 8 バイトが文字の途中で切れても(日本語のドメインなど)、`?` で抜けずに次を調べる。
+    if url
+        .get(..8)
+        .is_some_and(|head| head.eq_ignore_ascii_case("https://"))
+    {
         Some(format!("https://{}", &url[8..]))
-    } else if url.get(..7)?.eq_ignore_ascii_case("http://") {
+    } else if url
+        .get(..7)
+        .is_some_and(|head| head.eq_ignore_ascii_case("http://"))
+    {
         Some(format!("http://{}", &url[7..]))
     } else {
         None
@@ -454,6 +461,20 @@ fn expand_env_path(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalize_http_url_accepts_non_ascii_hosts_and_rejects_other_schemes() {
+        assert_eq!(
+            normalize_http_url("http://日本語.jp/パス").as_deref(),
+            Some("http://日本語.jp/パス")
+        );
+        assert_eq!(
+            normalize_http_url("HTTPS://例え.jp").as_deref(),
+            Some("https://例え.jp")
+        );
+        assert_eq!(normalize_http_url("ftp://x"), None);
+        assert_eq!(normalize_http_url("http:/"), None);
+    }
 
     #[test]
     fn url_drop_normalizes_http_scheme_case() {
