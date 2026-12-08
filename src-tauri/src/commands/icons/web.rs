@@ -1,410 +1,32 @@
-#[cfg(windows)]
-use std::ffi::OsStr;
-use std::fs;
-#[cfg(windows)]
-use std::io::Read;
-#[cfg(windows)]
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
-#[cfg(windows)]
-use std::process::Command;
-#[cfg(windows)]
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+//! Web icons: fetching a site's favicon and reading the page's HTML for icon links.
+
+use super::*;
 
 #[cfg(windows)]
-use regex::Regex;
+pub(super) const FAVICON_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 #[cfg(windows)]
-use reqwest::blocking::{Client, Response};
+pub(super) const FAVICON_REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
 #[cfg(windows)]
-use reqwest::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION, USER_AGENT};
+pub(super) const FAVICON_TOTAL_TIMEOUT: Duration = Duration::from_secs(15);
 #[cfg(windows)]
-use reqwest::{redirect::Policy, Url};
-
-use tauri::{AppHandle, Manager, State};
-
-use crate::commands::config::config_dir_path;
-use crate::models::{Action, LauncherButton, ShellSpecialItem};
-use crate::state::AppState;
-
+pub(super) const FAVICON_MAX_REDIRECTS: usize = 5;
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
+pub(super) const FAVICON_MAX_CANDIDATES: usize = 8;
 #[cfg(windows)]
-const ICON_SOURCE_ENV: &str = "LIFE_LAUNCHER_ICON_SOURCE";
+pub(super) const FAVICON_HTML_MAX_BYTES: usize = 512 * 1024;
+#[cfg(windows)]
+pub(super) const FAVICON_IMAGE_MAX_BYTES: usize = 2 * 1024 * 1024;
+#[cfg(windows)]
+pub(super) const FAVICON_USER_AGENT: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) LifeLauncher/1.3";
 
 #[cfg(windows)]
-const ICON_OUTPUT_ENV: &str = "LIFE_LAUNCHER_ICON_OUTPUT";
-
-#[cfg(windows)]
-const FAVICON_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-#[cfg(windows)]
-const FAVICON_REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
-#[cfg(windows)]
-const FAVICON_TOTAL_TIMEOUT: Duration = Duration::from_secs(15);
-#[cfg(windows)]
-const FAVICON_MAX_REDIRECTS: usize = 5;
-#[cfg(windows)]
-const FAVICON_MAX_CANDIDATES: usize = 8;
-#[cfg(windows)]
-const FAVICON_HTML_MAX_BYTES: usize = 512 * 1024;
-#[cfg(windows)]
-const FAVICON_IMAGE_MAX_BYTES: usize = 2 * 1024 * 1024;
-#[cfg(windows)]
-const FAVICON_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) LifeLauncher/1.3";
-
-#[tauri::command]
-pub async fn ensure_button_icon_cache(
-    app: AppHandle,
-    button: LauncherButton,
-) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let _reset_guard = state.begin_app_write()?;
-        ensure_button_icon_cache_blocking(&button)
-    })
-    .await
-    .map_err(|error| format!("failed to join icon task: {error}"))?
-}
-
-#[tauri::command]
-pub fn delete_button_icon_cache(
-    state: State<'_, AppState>,
-    button_id: String,
-) -> Result<(), String> {
-    let _reset_guard = state.begin_app_write()?;
-    let path = icon_cache_path(&button_id)?;
-    if path.exists() {
-        fs::remove_file(&path)
-            .map_err(|error| format!("failed to remove {}: {error}", path.display()))?;
-    }
-    Ok(())
-}
-
-fn ensure_button_icon_cache_blocking(button: &LauncherButton) -> Result<Option<String>, String> {
-    let cache_path = icon_cache_path(&button.id)?;
-    if cache_path.exists() {
-        return Ok(Some(cache_path.to_string_lossy().to_string()));
-    }
-
-    let icons_dir = cache_path
-        .parent()
-        .ok_or_else(|| "failed to resolve icons directory".to_string())?;
-    fs::create_dir_all(icons_dir)
-        .map_err(|error| format!("failed to create {}: {error}", icons_dir.display()))?;
-
-    let mut created = false;
-    if button.actions.iter().any(|action| {
-        matches!(
-            action,
-            Action::OpenShellSpecial {
-                item: ShellSpecialItem::RecycleBin
-            }
-        )
-    }) {
-        #[cfg(windows)]
-        {
-            if extract_recycle_bin_icon(&cache_path).is_err() {
-                return Ok(None);
-            }
-            created = true;
-        }
-        #[cfg(not(windows))]
-        {
-            return Ok(None);
-        }
-    }
-
-    if let Some(source_path) = icon_source_path(button) {
-        let source = PathBuf::from(&source_path);
-        if source.exists() {
-            extract_shell_icon(&source, &cache_path)?;
-            created = true;
-        }
-    }
-
-    if !created && !cache_path.exists() {
-        let Some(url) = favicon_source_url(button) else {
-            return Ok(None);
-        };
-        fetch_favicon(&url, &cache_path)?;
-    }
-
-    if cache_path.exists() {
-        Ok(Some(cache_path.to_string_lossy().to_string()))
-    } else {
-        Ok(None)
-    }
-}
-
-fn icon_source_path(button: &LauncherButton) -> Option<String> {
-    if let Some(icon_source) = button.icon_source.as_deref() {
-        let clean = icon_source.trim();
-        if !clean.is_empty() && is_safe_local_icon_source(clean) {
-            return Some(clean.to_string());
-        }
-    }
-
-    button.actions.iter().find_map(|action| match action {
-        Action::OpenApp { path, .. }
-        | Action::OpenFolder { path }
-        | Action::OpenFile { path }
-        | Action::RunScript { path, .. } => {
-            Some(path.trim().to_string()).filter(|path| !path.is_empty())
-        }
-        Action::OpenUrl { .. } | Action::OpenShellSpecial { .. } => None,
-    })
-}
-
-fn is_safe_local_icon_source(path: &str) -> bool {
-    let source = Path::new(path);
-    !source.as_os_str().is_empty()
-        && !path.trim_start().starts_with("http://")
-        && !path.trim_start().starts_with("https://")
-}
-
-fn favicon_source_url(button: &LauncherButton) -> Option<String> {
-    button.actions.iter().find_map(|action| match action {
-        Action::OpenUrl { url } => {
-            let clean_url = url.trim();
-            if clean_url.starts_with("http://") || clean_url.starts_with("https://") {
-                Some(clean_url.to_string())
-            } else {
-                None
-            }
-        }
-        _ => None,
-    })
-}
-
-fn icon_cache_path(button_id: &str) -> Result<PathBuf, String> {
-    Ok(config_dir_path()?
-        .join("icons")
-        .join(format!("{}.png", safe_icon_file_stem(button_id))))
-}
-
-fn safe_icon_file_stem(button_id: &str) -> String {
-    let stem: String = button_id
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
-                ch
-            } else {
-                '_'
-            }
-        })
-        .collect();
-
-    if stem.trim_matches('_').is_empty() {
-        "button".to_string()
-    } else {
-        stem
-    }
-}
-
-#[cfg(windows)]
-fn powershell_icon_command(script: &str, source: &OsStr, output: &Path) -> Command {
-    let mut command = Command::new("powershell.exe");
-    command
-        .arg("-NoProfile")
-        .arg("-ExecutionPolicy")
-        .arg("Bypass")
-        .arg("-Command")
-        .arg(script)
-        .env(ICON_SOURCE_ENV, source)
-        .env(ICON_OUTPUT_ENV, output);
-    command.creation_flags(CREATE_NO_WINDOW);
-    command
-}
-
-#[cfg(windows)]
-fn extract_recycle_bin_icon(output: &Path) -> Result<(), String> {
-    let script = r#"
-$ErrorActionPreference = "Stop"
-$outputPath = $env:LIFE_LAUNCHER_ICON_OUTPUT
-Add-Type -AssemblyName System.Drawing
-Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-
-public static class RecycleBinIcon {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-  public struct SHFILEINFO {
-    public IntPtr hIcon;
-    public int iIcon;
-    public uint dwAttributes;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-    public string szDisplayName;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
-    public string szTypeName;
-  }
-
-  [DllImport("Shell32.dll")]
-  public static extern int SHGetKnownFolderIDList(ref Guid rfid, uint dwFlags, IntPtr hToken, out IntPtr ppidl);
-
-  [DllImport("Shell32.dll", CharSet = CharSet.Unicode)]
-  public static extern IntPtr SHGetFileInfo(IntPtr pidl, uint fileAttributes, ref SHFILEINFO psfi, uint cbFileInfo, uint flags);
-
-  [DllImport("User32.dll")]
-  public static extern bool DestroyIcon(IntPtr hIcon);
-
-  [DllImport("Ole32.dll")]
-  public static extern void CoTaskMemFree(IntPtr pv);
-}
-'@
-
-$folderId = [Guid]::Parse("b7534046-3ecb-4c18-be4e-64cd4cb7d6ac")
-$pidl = [IntPtr]::Zero
-$info = New-Object RecycleBinIcon+SHFILEINFO
-try {
-  $hr = [RecycleBinIcon]::SHGetKnownFolderIDList([ref]$folderId, 0, [IntPtr]::Zero, [ref]$pidl)
-  if ($hr -lt 0 -or $pidl -eq [IntPtr]::Zero) { throw "SHGetKnownFolderIDList failed: $hr" }
-
-  $result = [RecycleBinIcon]::SHGetFileInfo($pidl, 0, [ref]$info, [System.Runtime.InteropServices.Marshal]::SizeOf($info), 0x108)
-  if ($result -eq [IntPtr]::Zero -or $info.hIcon -eq [IntPtr]::Zero) { throw "SHGetFileInfo failed" }
-
-  $icon = [System.Drawing.Icon]::FromHandle($info.hIcon)
-  try {
-    $bitmap = $icon.ToBitmap()
-    try { $bitmap.Save($outputPath, [System.Drawing.Imaging.ImageFormat]::Png) }
-    finally { $bitmap.Dispose() }
-  }
-  finally {
-    $icon.Dispose()
-    [RecycleBinIcon]::DestroyIcon($info.hIcon) | Out-Null
-  }
-}
-finally {
-  if ($pidl -ne [IntPtr]::Zero) { [RecycleBinIcon]::CoTaskMemFree($pidl) }
-}
-"#;
-
-    let mut command = Command::new("powershell.exe");
-    command
-        .arg("-NoProfile")
-        .arg("-ExecutionPolicy")
-        .arg("Bypass")
-        .arg("-Command")
-        .arg(script)
-        .env(ICON_OUTPUT_ENV, output);
-    command.creation_flags(CREATE_NO_WINDOW);
-    let result = command
-        .output()
-        .map_err(|error| format!("failed to extract recycle bin icon: {error}"))?;
-    if !result.status.success() {
-        let message = String::from_utf8_lossy(&result.stderr).trim().to_string();
-        return Err(if message.is_empty() {
-            "failed to extract recycle bin icon".to_string()
-        } else {
-            message
-        });
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-fn extract_recycle_bin_icon(_output: &Path) -> Result<(), String> {
-    Err("recycle bin icon is only available on Windows".to_string())
-}
-
-#[cfg(windows)]
-fn extract_shell_icon(source: &Path, output: &Path) -> Result<(), String> {
-    let script = r#"
-$sourcePath = $env:LIFE_LAUNCHER_ICON_SOURCE
-$outputPath = $env:LIFE_LAUNCHER_ICON_OUTPUT
-Add-Type -AssemblyName System.Drawing
-
-function Save-IconPng($icon, $path) {
-  try {
-    $bitmap = $icon.ToBitmap()
-    try {
-      $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
-    } finally {
-      $bitmap.Dispose()
-    }
-  } finally {
-    $icon.Dispose()
-  }
-}
-
-$extension = [System.IO.Path]::GetExtension($sourcePath).ToLowerInvariant()
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-
-public class ShellIcon {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
-  public struct SHFILEINFO {
-    public IntPtr hIcon;
-    public int iIcon;
-    public uint dwAttributes;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-    public string szDisplayName;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
-    public string szTypeName;
-  }
-
-  [DllImport("Shell32.dll", CharSet = CharSet.Auto)]
-  public static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
-
-  [DllImport("User32.dll")]
-  public static extern bool DestroyIcon(IntPtr hIcon);
-}
-"@
-
-$attributes = 0x80
-if (Test-Path -LiteralPath $sourcePath -PathType Container) {
-  $attributes = 0x10
-}
-
-$info = New-Object ShellIcon+SHFILEINFO
-$flags = 0x100 -bor 0x400
-$readEmbeddedIcon = $extension -eq ".ico" -or $extension -eq ".exe" -or $extension -eq ".dll"
-if (-not $readEmbeddedIcon) {
-  $flags = $flags -bor 0x10
-}
-$result = [ShellIcon]::SHGetFileInfo($sourcePath, $attributes, [ref]$info, [System.Runtime.InteropServices.Marshal]::SizeOf($info), $flags)
-if ($result -eq [IntPtr]::Zero -or $info.hIcon -eq [IntPtr]::Zero) {
-  throw "SHGetFileInfo failed"
-}
-
-$icon = [System.Drawing.Icon]::FromHandle($info.hIcon)
-try {
-  Save-IconPng $icon $outputPath
-} finally {
-  [ShellIcon]::DestroyIcon($info.hIcon) | Out-Null
-}
-"#;
-
-    let output = powershell_icon_command(script, source.as_os_str(), output)
-        .output()
-        .map_err(|error| format!("failed to extract shell icon: {error}"))?;
-
-    if !output.status.success() {
-        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if message.is_empty() {
-            "failed to extract shell icon".to_string()
-        } else {
-            message
-        });
-    }
-
-    Ok(())
-}
-
-#[cfg(not(windows))]
-fn extract_shell_icon(_source: &Path, _output: &Path) -> Result<(), String> {
-    Ok(())
-}
-
-#[cfg(windows)]
-fn fetch_favicon(source_url: &str, output: &Path) -> Result<(), String> {
+pub(super) fn fetch_favicon(source_url: &str, output: &Path) -> Result<(), String> {
     fetch_favicon_with_policy(source_url, output, false)
 }
 
 #[cfg(windows)]
-fn fetch_favicon_with_policy(
+pub(super) fn fetch_favicon_with_policy(
     source_url: &str,
     output: &Path,
     allow_private_networks: bool,
@@ -456,7 +78,7 @@ fn fetch_favicon_with_policy(
 }
 
 #[cfg(windows)]
-fn validate_favicon_url(source_url: &str) -> Result<Url, String> {
+pub(super) fn validate_favicon_url(source_url: &str) -> Result<Url, String> {
     let mut url = Url::parse(source_url).map_err(|_| "favicon URL is invalid".to_string())?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err("favicon URL must use http or https".to_string());
@@ -472,7 +94,7 @@ fn validate_favicon_url(source_url: &str) -> Result<Url, String> {
 }
 
 #[cfg(windows)]
-fn send_safe_get(
+pub(super) fn send_safe_get(
     source: &Url,
     deadline: Instant,
     allow_private_networks: bool,
@@ -526,7 +148,7 @@ fn send_safe_get(
 }
 
 #[cfg(windows)]
-fn resolve_favicon_endpoint(
+pub(super) fn resolve_favicon_endpoint(
     url: &Url,
     allow_private_networks: bool,
 ) -> Result<(String, SocketAddr), String> {
@@ -566,7 +188,7 @@ fn resolve_favicon_endpoint(
 }
 
 #[cfg(windows)]
-fn is_public_ip(ip: IpAddr) -> bool {
+pub(super) fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => is_public_ipv4(ip),
         IpAddr::V6(ip) => is_public_ipv6(ip),
@@ -574,7 +196,7 @@ fn is_public_ip(ip: IpAddr) -> bool {
 }
 
 #[cfg(windows)]
-fn is_public_ipv4(ip: Ipv4Addr) -> bool {
+pub(super) fn is_public_ipv4(ip: Ipv4Addr) -> bool {
     let [a, b, c, _] = ip.octets();
     !(a == 0
         || a == 10
@@ -596,7 +218,7 @@ fn is_public_ipv4(ip: Ipv4Addr) -> bool {
 }
 
 #[cfg(windows)]
-fn is_public_ipv6(ip: Ipv6Addr) -> bool {
+pub(super) fn is_public_ipv6(ip: Ipv6Addr) -> bool {
     if let Some(mapped) = ip.to_ipv4_mapped() {
         return is_public_ipv4(mapped);
     }
@@ -611,7 +233,7 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
 }
 
 #[cfg(windows)]
-fn read_limited(mut response: Response, max_bytes: usize) -> Result<Vec<u8>, String> {
+pub(super) fn read_limited(mut response: Response, max_bytes: usize) -> Result<Vec<u8>, String> {
     if response
         .headers()
         .get(CONTENT_LENGTH)
@@ -635,7 +257,7 @@ fn read_limited(mut response: Response, max_bytes: usize) -> Result<Vec<u8>, Str
 }
 
 #[cfg(windows)]
-fn response_content_type(response: &Response) -> Option<&str> {
+pub(super) fn response_content_type(response: &Response) -> Option<&str> {
     response
         .headers()
         .get(CONTENT_TYPE)
@@ -644,7 +266,7 @@ fn response_content_type(response: &Response) -> Option<&str> {
 }
 
 #[cfg(windows)]
-fn is_html_content_type(response: &Response) -> bool {
+pub(super) fn is_html_content_type(response: &Response) -> bool {
     matches!(
         response_content_type(response),
         Some("text/html" | "application/xhtml+xml")
@@ -652,7 +274,7 @@ fn is_html_content_type(response: &Response) -> bool {
 }
 
 #[cfg(windows)]
-fn is_image_content_type(response: &Response) -> bool {
+pub(super) fn is_image_content_type(response: &Response) -> bool {
     response_content_type(response).is_some_and(|content_type| {
         content_type.starts_with("image/")
             || matches!(
@@ -663,7 +285,7 @@ fn is_image_content_type(response: &Response) -> bool {
 }
 
 #[cfg(windows)]
-fn extract_icon_urls(page_url: &Url, html: &str) -> Vec<Url> {
+pub(super) fn extract_icon_urls(page_url: &Url, html: &str) -> Vec<Url> {
     use std::sync::OnceLock;
 
     static LINK_PATTERN: OnceLock<Regex> = OnceLock::new();
@@ -714,7 +336,7 @@ fn extract_icon_urls(page_url: &Url, html: &str) -> Vec<Url> {
 }
 
 #[cfg(windows)]
-fn decode_favicon_bytes(bytes: &[u8], output: &Path) -> Result<(), String> {
+pub(super) fn decode_favicon_bytes(bytes: &[u8], output: &Path) -> Result<(), String> {
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -734,7 +356,7 @@ fn decode_favicon_bytes(bytes: &[u8], output: &Path) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn decode_favicon_file(source: &Path, output: &Path) -> Result<(), String> {
+pub(super) fn decode_favicon_file(source: &Path, output: &Path) -> Result<(), String> {
     let script = r#"
 $sourcePath = $env:LIFE_LAUNCHER_ICON_SOURCE
 $outputPath = $env:LIFE_LAUNCHER_ICON_OUTPUT
@@ -785,7 +407,7 @@ if ($bytes[0] -eq 0 -and $bytes[1] -eq 0 -and $bytes[2] -eq 1 -and $bytes[3] -eq
     }
 }
 #[cfg(not(windows))]
-fn fetch_favicon(_source_url: &str, _output: &Path) -> Result<(), String> {
+pub(super) fn fetch_favicon(_source_url: &str, _output: &Path) -> Result<(), String> {
     Ok(())
 }
 
@@ -801,40 +423,6 @@ mod tests {
         ];
         bytes.extend_from_slice(&[0, 0, 255, 0]);
         bytes
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn icon_source_is_passed_only_through_environment() {
-        let source = OsStr::new(r"C:\Media\sample video.mp4");
-        let output = Path::new(r"C:\Cache\button.png");
-        let command = powershell_icon_command("Write-Output 'icon'", source, output);
-        let args: Vec<_> = command.get_args().collect();
-
-        assert!(!args.contains(&source));
-        assert!(!args.contains(&output.as_os_str()));
-        assert!(command
-            .get_envs()
-            .any(|(key, value)| key == ICON_SOURCE_ENV && value == Some(source)));
-        assert!(command
-            .get_envs()
-            .any(|(key, value)| { key == ICON_OUTPUT_ENV && value == Some(output.as_os_str()) }));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn extracts_executable_icon_as_png() {
-        let source = std::env::current_exe().expect("current exe");
-        let output = std::env::temp_dir().join(format!(
-            "life-launcher-icon-test-{}.png",
-            std::process::id()
-        ));
-        let _ = fs::remove_file(&output);
-
-        extract_shell_icon(&source, &output).expect("extract executable icon");
-        assert!(fs::metadata(&output).expect("icon metadata").len() > 0);
-
-        fs::remove_file(output).expect("remove test icon");
     }
 
     #[cfg(windows)]
@@ -1005,97 +593,5 @@ mod tests {
             .expect_err("reject redirect chain");
         assert!(error.contains("redirect limit"));
         server.join().expect("favicon test server");
-    }
-
-    #[test]
-    fn safe_icon_file_stem_replaces_path_unsafe_chars() {
-        assert_eq!(safe_icon_file_stem("abc-DEF_123"), "abc-DEF_123");
-        assert_eq!(safe_icon_file_stem("HK/unsafe:name"), "HK_unsafe_name");
-        assert_eq!(safe_icon_file_stem("///"), "button");
-    }
-
-    fn source_button(icon_source: Option<&str>, actions: Vec<Action>) -> LauncherButton {
-        LauncherButton {
-            id: "button".to_string(),
-            label: "Button".to_string(),
-            icon: None,
-            icon_source: icon_source.map(str::to_string),
-            group: None,
-            show_in_sidebar: true,
-            show_in_overlay: true,
-            overlay_page_id: None,
-            aliases: Vec::new(),
-            description: None,
-            actions,
-        }
-    }
-
-    #[test]
-    fn icon_source_path_prefers_explicit_source_then_first_local_action() {
-        let cases = [
-            (
-                "skip URL and use folder",
-                source_button(
-                    None,
-                    vec![
-                        Action::OpenUrl {
-                            url: "https://example.com".to_string(),
-                        },
-                        Action::OpenFolder {
-                            path: "C:/Work".to_string(),
-                        },
-                    ],
-                ),
-                "C:/Work",
-            ),
-            (
-                "explicit shortcut overrides executable",
-                source_button(
-                    Some("C:/Users/Me/Desktop/App.lnk"),
-                    vec![Action::OpenApp {
-                        path: "C:/Program Files/App/app.exe".to_string(),
-                        args: Vec::new(),
-                    }],
-                ),
-                "C:/Users/Me/Desktop/App.lnk",
-            ),
-            (
-                "open file supplies shell icon",
-                source_button(
-                    None,
-                    vec![Action::OpenFile {
-                        path: "C:/Work/sample.mid".to_string(),
-                    }],
-                ),
-                "C:/Work/sample.mid",
-            ),
-        ];
-        for (label, button, expected) in cases {
-            assert_eq!(
-                icon_source_path(&button).as_deref(),
-                Some(expected),
-                "{label}"
-            );
-        }
-    }
-
-    #[test]
-    fn favicon_source_url_uses_first_http_url() {
-        let button = source_button(
-            None,
-            vec![
-                Action::OpenUrl {
-                    url: "mailto:test@example.com".to_string(),
-                },
-                Action::OpenUrl {
-                    url: "https://example.com/page".to_string(),
-                },
-            ],
-        );
-
-        assert_eq!(
-            favicon_source_url(&button),
-            Some("https://example.com/page".to_string())
-        );
     }
 }
