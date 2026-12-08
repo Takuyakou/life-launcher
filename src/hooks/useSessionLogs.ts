@@ -54,11 +54,11 @@ export function useSessionLogs(deps: Deps) {
     });
   };
 
-  // 保存の途中でもう一度押されても、記録が 2 つできないように(手で足す・直す の両方)。
-  const sessionSaveInFlightRef = useRef(false);
-
+  // 保存の途中でもう一度押されても、記録が 2 つできないように(手で足す・直す の両方)。
+  const sessionSaveInFlightRef = useRef(false);
+
   const saveManualSession = async () => {
-    if (!config || !manualSessionDraft || sessionSaveInFlightRef.current) return;
+    if (!config || !manualSessionDraft || sessionSaveInFlightRef.current) return;
     const minutes = Number.parseInt(manualSessionDraft.minutes, 10);
     if (!Number.isFinite(minutes) || minutes < 1) {
       showToast("warn", "分数は1以上で入力してください");
@@ -75,7 +75,7 @@ export function useSessionLogs(deps: Deps) {
       : null;
     const label = project?.name ?? "手動の実行記録";
 
-    sessionSaveInFlightRef.current = true;
+    sessionSaveInFlightRef.current = true;
     try {
       const summary = await recordManualSession({
         projectId: project?.id ?? null,
@@ -96,8 +96,8 @@ export function useSessionLogs(deps: Deps) {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `実行記録を追加できません: ${message}`);
-    } finally {
-      sessionSaveInFlightRef.current = false;
+    } finally {
+      sessionSaveInFlightRef.current = false;
     }
   };
 
@@ -108,14 +108,14 @@ export function useSessionLogs(deps: Deps) {
       label: session.label,
       date: session.date,
       startedAt: session.startedAt,
-      originalStartedAt: session.startedAt,
+      originalStartedAt: session.startedAt,
       minutes: String(session.minutes),
       note: session.note,
     });
   };
 
   const saveSessionEdit = async () => {
-    if (!sessionEditDraft || sessionSaveInFlightRef.current) return;
+    if (!sessionEditDraft || sessionSaveInFlightRef.current) return;
     const minutes = Number.parseInt(sessionEditDraft.minutes, 10);
     if (!sessionEditDraft.date.trim()) {
       showToast("warn", "日付を入力してください");
@@ -133,15 +133,15 @@ export function useSessionLogs(deps: Deps) {
       showToast("warn", "分数は1以上で入力してください");
       return;
     }
-    if (
-      sessionEditDraft.startedAt.trim() !== sessionEditDraft.originalStartedAt &&
-      !isValidStartedAt(sessionEditDraft.startedAt.trim())
-    ) {
-      showToast("warn", "開始時刻はHH:mm形式で入力してください");
-      return;
-    }
+    if (
+      sessionEditDraft.startedAt.trim() !== sessionEditDraft.originalStartedAt &&
+      !isValidStartedAt(sessionEditDraft.startedAt.trim())
+    ) {
+      showToast("warn", "開始時刻はHH:mm形式で入力してください");
+      return;
+    }
 
-    sessionSaveInFlightRef.current = true;
+    sessionSaveInFlightRef.current = true;
     try {
       const response = await updateSessionEntry({
         rowKey: sessionEditDraft.rowKey,
@@ -164,8 +164,8 @@ export function useSessionLogs(deps: Deps) {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `実行記録を更新できません: ${message}`);
-    } finally {
-      sessionSaveInFlightRef.current = false;
+    } finally {
+      sessionSaveInFlightRef.current = false;
     }
   };
 
