@@ -1,0 +1,269 @@
+import type { ReactElement } from "react";
+import type { MouseEvent, PointerEvent } from "react";
+import { DEFAULT_BUTTON_GROUP } from "../../constants";
+import { getOverlayPageNameForButton, OVERLAY_ALL_PAGE_KEY } from "../../overlayPages";
+import type { AppConfig, LauncherButton } from "../../types";
+import { AnimatePresence, motion } from "motion/react";
+import { springSnappy } from "../../motion";
+import { tip } from "../../tooltip/tooltip";
+import { DictionaryPageTab } from "./dictionaryWindowShared";
+import type { DictionaryWindowLifecycle } from "./useDictionaryWindowLifecycle";
+import type { DictionaryFocusMoves } from "./useDictionaryKeyboardNav";
+import type { DictionaryItemActionsController } from "./useDictionaryItemActions";
+
+type DictionaryTileGridProps = {
+  config: DictionaryWindowLifecycle["config"];
+  configError: DictionaryWindowLifecycle["configError"];
+  searchQuery: DictionaryWindowLifecycle["searchQuery"];
+  setSelectedButtonId: DictionaryWindowLifecycle["setSelectedButtonId"];
+  focusLayer: DictionaryWindowLifecycle["focusLayer"];
+  searchCursorHere: DictionaryWindowLifecycle["searchCursorHere"];
+  launchingButtonId: DictionaryWindowLifecycle["launchingButtonId"];
+  viewMode: DictionaryWindowLifecycle["viewMode"];
+  tileGridRef: DictionaryWindowLifecycle["tileGridRef"];
+  tileItemRefs: DictionaryWindowLifecycle["tileItemRefs"];
+  dictionaryBodyRef: DictionaryWindowLifecycle["dictionaryBodyRef"];
+  dragPreview: DictionaryWindowLifecycle["dragPreview"];
+  tilePointer: DictionaryWindowLifecycle["tilePointer"];
+  rememberTileFocus: DictionaryFocusMoves["rememberTileFocus"];
+  moveTileFocus: DictionaryFocusMoves["moveTileFocus"];
+  overlayPages: NonNullable<AppConfig["overlayPages"]>;
+  pageTabs: DictionaryPageTab[];
+  effectiveSelectedPageKey: string;
+  parity: DictionaryItemActionsController;
+  selectedButtons: LauncherButton[];
+  renderedPageButtons: LauncherButton[];
+  tileDragActive: boolean;
+  searchResults: LauncherButton[];
+  effectiveSelectedButtonId: string | null;
+  runButton: (button: LauncherButton | null | undefined) => Promise<void>;
+  cancelTilePointer: (pointerId?: number) => boolean;
+  pressTile: (event: PointerEvent<HTMLButtonElement>, button: LauncherButton) => void;
+  moveTile: (event: PointerEvent<HTMLElement>) => void;
+  releaseTile: (event: PointerEvent<HTMLElement>) => void;
+  clickTile: (event: MouseEvent<HTMLButtonElement>, button: LauncherButton) => void;
+  renderButtonIcon: (button: LauncherButton, className?: string) => ReactElement;
+};
+
+/** The tab panel: the tiles of the chosen page, or the search results, or a state message. */
+export function DictionaryTileGrid({
+  config,
+  configError,
+  searchQuery,
+  setSelectedButtonId,
+  focusLayer,
+  searchCursorHere,
+  launchingButtonId,
+  viewMode,
+  tileGridRef,
+  tileItemRefs,
+  dictionaryBodyRef,
+  dragPreview,
+  tilePointer,
+  rememberTileFocus,
+  moveTileFocus,
+  overlayPages,
+  pageTabs,
+  effectiveSelectedPageKey,
+  parity,
+  selectedButtons,
+  renderedPageButtons,
+  tileDragActive,
+  searchResults,
+  effectiveSelectedButtonId,
+  runButton,
+  cancelTilePointer,
+  pressTile,
+  moveTile,
+  releaseTile,
+  clickTile,
+  renderButtonIcon,
+}: DictionaryTileGridProps) {
+  return (
+    <div
+      aria-labelledby={
+        "dictionary-page-tab-" +
+        Math.max(
+          0,
+          pageTabs.findIndex((tab) => tab.key === effectiveSelectedPageKey),
+        )
+      }
+      className="dictionaryWindowBody app-scrollbar"
+      id="dictionary-page-panel"
+      ref={dictionaryBodyRef}
+      role="tabpanel"
+    >
+      {parity.dragActive ? (
+        <div className="dictionaryDropHint" role="status">
+          ここにドロップして辞書へ登録
+        </div>
+      ) : null}
+      {config && configError ? (
+        <div className="dictionaryWindowConfigWarning" role="status">
+          辞書の更新を読み込めません: {configError}
+        </div>
+      ) : null}
+      {!config ? (
+        <div className="dictionaryWindowState" role="status">
+          <span>
+            {configError ? "辞書を読み込めません: " + configError : "辞書を読み込んでいます"}
+          </span>
+        </div>
+      ) : searchQuery.trim() ? (
+        searchResults.length > 0 ? (
+          <div
+            aria-label="全ページの検索結果"
+            className={`dictionarySearchResults dictionarySearchResults--${viewMode}`}
+            id="dictionary-search-results"
+            role="listbox"
+          >
+            <p className="dictionarySearchScope">
+              <span>全ページの検索結果</span>
+              <small>{searchResults.length}件</small>
+            </p>
+            {searchResults.map((button, index) => {
+              const selected = button.id === effectiveSelectedButtonId && !searchCursorHere;
+              const groupName = button.group?.trim() || DEFAULT_BUTTON_GROUP;
+              const pageName = getOverlayPageNameForButton(button, overlayPages);
+              return (
+                <button
+                  aria-selected={selected}
+                  className={[
+                    "dictionarySearchResult",
+                    `dictionarySearchResult--${viewMode}`,
+                    selected ? "dictionarySearchResult--selected" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  disabled={launchingButtonId !== null}
+                  id={"dictionary-search-result-" + index}
+                  key={button.id}
+                  onClick={() => void runButton(button)}
+                  onContextMenu={(event) => parity.buttonMenu(event, button)}
+                  onKeyDown={(event) => parity.keyboardMenu(event, { kind: "button", button })}
+                  onMouseEnter={() => setSelectedButtonId(button.id)}
+                  role="option"
+                  tabIndex={-1}
+                  {...tip(
+                    button.aliases?.length ? `別名: ${button.aliases.join("、")}` : undefined,
+                  )}
+                  type="button"
+                >
+                  {/* P10-03 (D34): one band slides behind the selected result. */}
+                  <AnimatePresence initial={false}>
+                    {selected && (
+                      <motion.span
+                        animate={{ opacity: 1 }}
+                        aria-hidden="true"
+                        className="dictionarySearchHighlight"
+                        exit={{ opacity: 0 }}
+                        initial={{ opacity: 0 }}
+                        key="highlight"
+                        layoutId="dictionary-highlight"
+                        transition={springSnappy}
+                      />
+                    )}
+                  </AnimatePresence>
+                  {renderButtonIcon(button, "dictionarySearchResultIcon")}
+                  <span className="dictionarySearchResultCopy">
+                    <strong>{button.label}</strong>
+                    <small>
+                      {pageName} ・ {groupName}
+                      {button.description ? " ・ " + button.description : ""}
+                    </small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="dictionaryWindowState">
+            <strong>該当する項目がありません</strong>
+            <span>検索語を変えてください。</span>
+          </div>
+        )
+      ) : selectedButtons.length > 0 || tileDragActive ? (
+        <ul
+          aria-label="辞書の登録項目"
+          className="dictionaryTileGrid"
+          onLostPointerCapture={(event) => cancelTilePointer(event.pointerId)}
+          onPointerCancel={(event) => cancelTilePointer(event.pointerId)}
+          onPointerMove={moveTile}
+          onPointerUp={releaseTile}
+          ref={tileGridRef}
+        >
+          {renderedPageButtons.map((button) => {
+            const selected = button.id === effectiveSelectedButtonId;
+            const keyboardFocused = focusLayer === "item" && selected && !searchCursorHere;
+            const pointerPhase =
+              tilePointer.buttonId === button.id ? tilePointer.phase.toLowerCase() : "idle";
+            return (
+              <li
+                className={
+                  dragPreview?.sourceId === button.id
+                    ? "dictionaryTileItem dictionaryTileItem--placeholder"
+                    : "dictionaryTileItem"
+                }
+                data-dictionary-button-id={button.id}
+                key={button.id}
+                ref={(node) => {
+                  if (node) tileItemRefs.current.set(button.id, node);
+                  else tileItemRefs.current.delete(button.id);
+                }}
+              >
+                <button
+                  aria-current={keyboardFocused ? "true" : undefined}
+                  className={[
+                    "dictionaryTile",
+                    keyboardFocused ? "dictionaryTile--selected" : "",
+                    dragPreview?.sourceId === button.id ? "dictionaryTile--placeholder" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  data-pointer-state={pointerPhase}
+                  disabled={launchingButtonId !== null}
+                  onClick={(event) => clickTile(event, button)}
+                  onContextMenu={(event) => parity.buttonMenu(event, button)}
+                  onFocus={() => rememberTileFocus(button.id)}
+                  onKeyDown={(event) => {
+                    parity.keyboardMenu(event, { kind: "button", button });
+                    if (event.defaultPrevented) return;
+                    const direction =
+                      event.key === "ArrowLeft"
+                        ? "left"
+                        : event.key === "ArrowRight"
+                          ? "right"
+                          : event.key === "ArrowUp"
+                            ? "up"
+                            : event.key === "ArrowDown"
+                              ? "down"
+                              : null;
+                    if (!direction) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    moveTileFocus(button.id, direction);
+                  }}
+                  onPointerDown={(event) => pressTile(event, button)}
+                  tabIndex={selected ? 0 : -1}
+                  type="button"
+                >
+                  {renderButtonIcon(button)}
+                  <span {...tip(button.label, { overflow: true })}>{button.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="dictionaryWindowState">
+          <strong>
+            {effectiveSelectedPageKey === OVERLAY_ALL_PAGE_KEY
+              ? "まだ辞書に項目がありません"
+              : "このページには項目がありません"}
+          </strong>
+          <span>ファイル・フォルダ・URLをドロップして登録できます。</span>
+        </div>
+      )}
+    </div>
+  );
+}
