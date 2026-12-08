@@ -71,7 +71,7 @@ type OperationDialogState = {
   targetPath?: string;
   parentPath?: string;
   initialName?: string;
-  extension?: "md" | "txt" | "html" | "mhtml" | "mht";
+  extension?: "md" | "txt" | "html" | "mhtml" | "mht" | "zip";
 };
 
 type ConfirmState = {
@@ -185,8 +185,9 @@ function isHtmlLikeInstruction(name: string): boolean {
   );
 }
 
-function instructionExtension(name: string): "md" | "txt" | "html" | "mhtml" | "mht" {
+function instructionExtension(name: string): "md" | "txt" | "html" | "mhtml" | "mht" | "zip" {
   const lowerName = name.toLocaleLowerCase();
+  if (isInstructionBookName(name)) return "zip";
   if (lowerName.endsWith(".mhtml")) return "mhtml";
   if (lowerName.endsWith(".mht")) return "mht";
   if (lowerName.endsWith(".html")) return "html";
@@ -928,10 +929,8 @@ export function InstructionTree({
         } catch (saveError) {
           try {
             if (operationDialog.kind === "rename-file") {
-              await renameInstructionFile(
-                change.newPath,
-                fileStem(operationDialog.initialName ?? ""),
-              );
+              // initialName is already without its extension; cutting it again would drop "a.b" to "a".
+              await renameInstructionFile(change.newPath, operationDialog.initialName ?? "");
             } else {
               await renameInstructionFolder(change.newPath, operationDialog.initialName ?? "");
             }
