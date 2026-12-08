@@ -1,5 +1,5 @@
-import type { LauncherButton } from "./types";
-import { orderOverlayButtons } from "./overlayPages";
+import type { LauncherButton } from "../../types";
+import { orderOverlayButtons } from "../../overlayPages";
 
 export function moveIdToSlot(ids: string[], sourceId: string, targetIndex: number): string[] {
   const sourceIndex = ids.indexOf(sourceId);

@@ -2,22 +2,22 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Dispatch, DragEvent, KeyboardEvent, MouseEvent, SetStateAction } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_BUTTON_GROUP, OVERLAY_PAGE_NAME_MAX_CHARS } from "../constants";
-import { moveIdToSlot, normalizedDictionaryOrder, replaceVisibleOrder } from "../dictionaryTileReorder";
-import { canRevealLauncherButton } from "../launcherReveal";
+import { DEFAULT_BUTTON_GROUP, OVERLAY_PAGE_NAME_MAX_CHARS } from "../../constants";
+import { moveIdToSlot, normalizedDictionaryOrder, replaceVisibleOrder } from "./dictionaryTileReorder";
+import { canRevealLauncherButton } from "../../launcherReveal";
 import {
   getButtonsForOverlayPage,
   OVERLAY_UNCLASSIFIED_PAGE_KEY,
   overlayCustomPageKey,
   overlayPageIdFromKey,
-} from "../overlayPages";
+} from "../../overlayPages";
 import {
   deleteButtonIconCache,
   enableMainShellDrop,
   revealLauncherItem,
   resolveDropItem,
   saveConfigAndNotifyDashboard,
-} from "../tauri";
+} from "../../tauri";
 import type {
   AppConfig,
   DropButtonDraft,
@@ -26,10 +26,10 @@ import type {
   LauncherButton,
   OverlayPage,
   ProjectColorId,
-} from "../types";
-import type { MainShellDropEvent } from "../app/dashboardTypes";
-import type { ConfirmDialogRequest } from "./ConfirmDialog";
-import type { GroupMode } from "./GroupModeField";
+} from "../../types";
+import type { MainShellDropEvent } from "../../app/dashboardTypes";
+import type { ConfirmDialogRequest } from "../ConfirmDialog";
+import type { GroupMode } from "../GroupModeField";
 
 type ActionDraft = LauncherAction & { draftId: string };
 type ButtonDraft = {
