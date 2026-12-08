@@ -66,4 +66,7 @@ test("exact artifact permissions retain content and unknown-path checks", () => 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+  // v1.6.6: five runs of the checker as child processes. About 1.5 s on a normal machine, but 8.2 s
+  // on a slow GitHub runner (2026-12-08, the whole unit suite took 22.9 s instead of 4.0 s), which
+  // missed Vitest's default 5 s. The checks are the same; only the time it may take is longer.
+}, 30_000);

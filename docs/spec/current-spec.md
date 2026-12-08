@@ -1,19 +1,19 @@
 # Life Launcher UI/UX・機能仕様書
 
-- **対象バージョン**: 1.6.5
+- **対象バージョン**: 1.6.6
 - **状態**: 現行
-- **最終更新**: 2026-12-06
+- **最終更新**: 2026-12-08
 
 ## 0. 文書情報
 
 | 項目             | 内容                                                                   |
 | ---------------- | ---------------------------------------------------------------------- |
-| 文書版           | 1.6.5                                                                  |
+| 文書版           | 1.6.6                                                                  |
 | 対象             | Windowsデスクトップ版 Life Launcher                                    |
-| 実装基準         | Public repository `Takuyakou/life-launcher` の v1.6.5 実装             |
-| 作業branch       | `v165/04a-docs-version-release-prep` |
-| 監査基準コミット | v1.6.5 PR 3.12 の先端(`v165/03.12-dictionary-polish`)               |
-| 確認日           | 2026-12-06                                                             |
+| 実装基準         | Public repository `Takuyakou/life-launcher` の v1.6.6 実装             |
+| 作業branch       | `v166/01-empty-boxes-menus-toast` |
+| 監査基準コミット | v1.6.6 PR 1.2 の先端(`41daeb3`)                                     |
+| 確認日           | 2026-12-08                                                             |
 | UI実装           | Tauri 2 / React 18 / TypeScript / CSS                                  |
 
 本書は、Life Launcher の UI/UX と主要機能を、現在のコード、型、設定、capability、テストから整理した現行仕様書である。
