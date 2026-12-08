@@ -187,6 +187,9 @@ test("V165-PR3.12 3 a drop on すべて goes to 未分類, and the same target a
   expect(buttons[0].overlayPageId).toBeUndefined();
 
   await page.clock.runFor(1_100);
+  // 「もうあります」の知らせは 3 秒で消えるので、実行機の速さに関係なく確かめるため、ここで時計を止める。
+  const fakeNow = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(fakeNow + 1_000);
   await tile(page, "sample-editor").focus();
   await dropPath(page, "c:\\publicdemo\\notes\\PLAN.txt");
   await expect(page.getByText("「plan.txt」はもう辞書にあります")).toBeVisible();
