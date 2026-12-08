@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect } from "react";
+import { dialogOpener } from "../app/menuFocusReturn";
 
 type Deps = Record<string, any>;
 
@@ -104,7 +105,7 @@ export function useModalsAndFocus(deps: Deps) {
       return;
     }
 
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener = dialogOpener();
     const topSurface = () => {
       const surfaces = document.querySelectorAll<HTMLElement>(
         '.modalBackdrop:not([data-exiting="true"])',

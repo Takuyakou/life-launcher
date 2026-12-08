@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 import { tip } from "../tooltip/tooltip";
+import { focusReturnTarget } from "../app/menuFocusReturn";
 
 export type ConfirmDialogTone = "normal" | "positive" | "warning" | "danger";
 
@@ -90,7 +91,7 @@ export function ConfirmDialog({
       // be back inside the dialog under it. Only restore the opener when the close left it nowhere.
       const active = document.activeElement;
       if (!active || active === document.body || active === document.documentElement) {
-        openerRef.current?.focus();
+        focusReturnTarget(openerRef.current)?.focus();
       }
       openerRef.current = null;
     };

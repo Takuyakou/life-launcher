@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { shouldSkipFocusRestore } from "../app/focusRestore";
+import { rememberMenuOpener } from "../app/menuFocusReturn";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 
 type ContextMenuProps = {
@@ -154,9 +155,21 @@ export function ContextMenu({
     items[next]?.focus();
   };
 
-  const handleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+  const pickedItem = (event: ReactMouseEvent<HTMLDivElement>) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
-    if (!button || button.disabled || !menuRef.current?.contains(button)) return;
+    return button && !button.disabled && menuRef.current?.contains(button) ? button : null;
+  };
+
+  // V170 F2: before the item runs, the focus goes back to the opener, so a dialog the item opens
+  // takes the opener (not the item, which leaves with the menu) as the place to return to.
+  const handleClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!pickedItem(event) || !opener?.isConnected) return;
+    rememberMenuOpener(opener);
+    opener.focus({ preventScroll: true });
+  };
+
+  const handleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!pickedItem(event)) return;
     onClose();
   };
 
@@ -166,6 +179,7 @@ export function ContextMenu({
       className={`${className} uiMenuEnter`}
       data-focus-overlay="true"
       onClick={handleClick}
+      onClickCapture={handleClickCapture}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
