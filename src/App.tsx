@@ -161,6 +161,7 @@ import { useBootstrapAndSubscriptions } from "./hooks/useBootstrapAndSubscriptio
 import { useTimerRuntime } from "./hooks/useTimerRuntime";
 import { useTimerCompletion } from "./hooks/useTimerCompletion";
 import { shouldSkipFocusRestore } from "./app/focusRestore";
+import { focusReturnTarget } from "./app/menuFocusReturn";
 import { ConfigSaveQueue } from "./app/configSaveQueue";
 import type { PersistResult } from "./app/saveQueue";
 import {
@@ -743,9 +744,11 @@ function DashboardApp() {
   const closeConfirmDialog = useCallback(() => {
     confirmDialogRef.current = null;
     setConfirmDialog(null);
-    const returnTarget = confirmFocusReturnRef.current;
+    const opener = confirmFocusReturnRef.current;
     confirmFocusReturnRef.current = null;
     window.requestAnimationFrame(() => {
+      // V170 F2: a Project deleted from its menu takes its opener with it; go to what replaced it.
+      const returnTarget = focusReturnTarget(opener);
       if (!returnTarget?.isConnected || shouldSkipFocusRestore(returnTarget)) return;
       returnTarget.focus();
     });

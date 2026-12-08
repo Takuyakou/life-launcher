@@ -7,8 +7,8 @@ import { installTauriMock } from "../support/tauriMock";
 // current behaviour only where no existing test does:
 //   1. Focus returns to the control that opened a dialog / menu, for the closings that no test
 //      checked yet (the table is in the S0-2 report). Dialogs opened from a context menu item
-//      (record edit, button edit, group rename, project delete confirm) currently drop the focus
-//      to <body>; that is tracked as a bug and deliberately not pinned here.
+//      (record edit, button edit, group rename, project delete confirm) dropped the focus to
+//      <body>; V170 F2 fixed that and pins it in v170-f2-menu-dialog-focus.spec.ts.
 //   2. Starting a software reset and restoring a backup close the open settings and their draft,
 //      and leave no other dialog open, on the path where the reset fails (the screen stays) and
 //      on the path where a restore finishes (the screen stays).

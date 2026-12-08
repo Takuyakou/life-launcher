@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence } from "motion/react";
+import { dialogOpener } from "../app/menuFocusReturn";
 import { OVERLAY_PAGE_NAME_MAX_CHARS } from "../constants";
 import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../projectIdentity";
 import type { LauncherAction, ProjectColorId } from "../types";
@@ -38,7 +39,7 @@ function DictionaryDialogBehavior({
   useEffect(() => {
     const dialog = markerRef.current?.closest<HTMLElement>("[role='dialog']");
     if (!dialog) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener = dialogOpener();
     openerRef.current = opener;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
