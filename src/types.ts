@@ -84,9 +84,12 @@ const InstructionPathSchema = z
   .min(3)
   .regex(/^[A-Za-z]:[\\/]/, "手順書パスはローカルドライブの絶対パスが必要です");
 
+/** v1.6.6: 5 → 10 (利用者 2026-12-07). The same number as INSTRUCTION_FOLDER_LIMIT in models.rs. */
+export const INSTRUCTION_FOLDER_LIMIT = 10;
+
 const InstructionFolderListSchema = z
   .array(InstructionPathSchema)
-  .max(5)
+  .max(INSTRUCTION_FOLDER_LIMIT)
   .superRefine((folders, context) => {
     const seen = new Set<string>();
     folders.forEach((folder, index) => {
@@ -212,7 +215,10 @@ export const SettingsSchema = z.object({
   restartShortFirst: z.boolean().optional(),
   mainDisplaySize: z.enum(["standard", "large", "xlarge"]).optional(),
   instructionFolders: InstructionFolderListSchema.default([]),
-  instructionFolderIdentities: z.array(InstructionFolderIdentitySchema).max(5).optional(),
+  instructionFolderIdentities: z
+    .array(InstructionFolderIdentitySchema)
+    .max(INSTRUCTION_FOLDER_LIMIT)
+    .optional(),
   instructionHotkey: z.string().trim().min(1).nullable().optional(),
   /** P10-11 (§8.2): when the first-run guide was finished (or any ordinary save happened). */
   firstRunDoneAt: z.string().datetime({ offset: true }).optional(),

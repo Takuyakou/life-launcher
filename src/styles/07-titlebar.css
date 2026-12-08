@@ -783,6 +783,19 @@
   padding: 6px;
 }
 
+/* v1.6.6: nothing to list → no divider and no empty strip under the box. */
+.searchPalette--noResults .searchPaletteInputRow {
+  border-bottom-color: transparent;
+}
+
+.searchPaletteEmpty {
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .searchPaletteGroup {
   display: grid;
   gap: 2px;

@@ -4,12 +4,15 @@ import { MotionConfig } from "motion/react";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/noto-sans-jp";
 import App from "./App";
+import { installNativeContextMenuGuard } from "./contextMenuGuard";
 import { installSelectPickerKeyGuard } from "./selectPickerKeyGuard";
 import { TooltipLayer } from "./tooltip/TooltipLayer";
 import "./styles.css";
 
 // React やアプリのキー処理より先に付ける(window の capture の最初)。
 installSelectPickerKeyGuard();
+// v1.6.6: no WebView right-click menu where the app has none (text boxes and selected text keep it).
+installNativeContextMenuGuard();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

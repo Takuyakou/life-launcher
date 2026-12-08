@@ -1,6 +1,7 @@
 import type { Dispatch, PointerEvent, SetStateAction } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppConfig } from "../types";
+import { INSTRUCTION_FOLDER_LIMIT } from "../types";
 import { executeActions, type TestProfileInfo } from "../tauri";
 import { DictionaryTaskbarSetting } from "./DictionaryTaskbarSetting";
 import { DEFAULT_EXTEND_TIMER_MINUTES, WEEKLY_FOCUS_LIMIT } from "../constants";
@@ -595,7 +596,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
           >
             <h3>手順書</h3>
             <div className="fieldStack">
-              <span>手順書フォルダ（最大5件）</span>
+              <span>手順書フォルダ（最大{INSTRUCTION_FOLDER_LIMIT}件）</span>
               {settingsDraft.instructionFolders.length > 0 ? (
                 <div className="instructionFolderSettingsList">
                   {settingsDraft.instructionFolders.map((folder) => (
@@ -619,8 +620,16 @@ export function SettingsDialog(props: SettingsDialogProps) {
               )}
               <button
                 className="secondaryButton settingsButton--neutral instructionFolderAddButton"
-                disabled={instructionSettingsBusy || settingsDraft.instructionFolders.length >= 5}
+                disabled={
+                  instructionSettingsBusy ||
+                  settingsDraft.instructionFolders.length >= INSTRUCTION_FOLDER_LIMIT
+                }
                 onClick={() => void addInstructionFolder()}
+                {...tip(
+                  settingsDraft.instructionFolders.length >= INSTRUCTION_FOLDER_LIMIT
+                    ? `手順書フォルダは最大${INSTRUCTION_FOLDER_LIMIT}件です`
+                    : undefined,
+                )}
                 type="button"
               >
                 ＋ フォルダを追加

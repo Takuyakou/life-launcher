@@ -9,7 +9,8 @@ pub const DEFAULT_TIMER_MINUTES: u16 = 25;
 pub const SHORT_TIMER_MINUTES: u16 = 5;
 pub const DEFAULT_DAY_START_HOUR: u8 = 4;
 pub const DEFAULT_BACKUP_KEEP: u16 = 30;
-pub const INSTRUCTION_FOLDER_LIMIT: usize = 5;
+// v1.6.6: 5 → 10 (利用者 2026-12-07). The same number as INSTRUCTION_FOLDER_LIMIT in src/types.ts.
+pub const INSTRUCTION_FOLDER_LIMIT: usize = 10;
 pub const INSTRUCTION_NAME_MAX_CHARS: usize = 48;
 pub const INSTRUCTION_FILE_MAX_BYTES: u64 = 2 * 1024 * 1024;
 /// MHTML (single-file web page) is mostly images, so it gets its own, larger limit.

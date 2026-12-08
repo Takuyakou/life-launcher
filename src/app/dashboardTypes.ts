@@ -307,6 +307,11 @@ export type ContextMenuTarget =
   | {
       kind: "session";
       session: SessionEntryRow;
+    }
+  | {
+      /** v1.6.6: the top bar's empty area (where it drags the window). */
+      kind: "window";
+      maximized: boolean;
     };
 
 export type ContextMenuState = ContextMenuTarget & {

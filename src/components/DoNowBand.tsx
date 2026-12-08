@@ -33,6 +33,7 @@ export type DoNowBandProps = {
       target: ContextMenuTarget,
     ) => void;
     openInstructionWindow: (options: InstructionWindowOpenOptions) => Promise<unknown>;
+    openImportDialog: (text: string, error?: string | null, opener?: HTMLElement | null) => void;
     openNextStepEditor: (project: LauncherProject, options?: NextStepEditorOptions) => void;
     openProjectAddDialog: () => void;
     setDoNowExcludedProjectId: Dispatch<SetStateAction<string | null>>;
@@ -73,6 +74,7 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
     finishActiveTimer,
     openContextMenu,
     openContextMenuFromKeyboard,
+    openImportDialog,
     openInstructionWindow,
     openNextStepEditor,
     openProjectAddDialog,
@@ -415,27 +417,40 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
               ? "取り組んだ一手は、もう一度候補を見ると表示できます。"
               : "迷ったときに、今の状況から始めやすい「次にやること」を1つだけ提示します。"}
           </span>
-          <button
-            className={doNowOnlyExcluded
-              ? "mainActionButton mainActionButton--neutral"
-              : "mainActionButton mainActionButton--gold"}
-            onClick={() => {
-              if (doNowOnlyExcluded) {
-                setDoNowExcludedProjectId(null);
-                setDoNowPickedProjectId(null);
-              } else if (nextStepSetupProject) {
-                openNextStepEditor(nextStepSetupProject);
-              } else {
-                openProjectAddDialog();
-              }
-            }}
-            type="button"
-          >
-            <UiIcon name={doNowOnlyExcluded ? "refresh" : "add"} size={16} />
-            {doNowOnlyExcluded
-              ? "候補をもう一度見る"
-              : nextStepSetupProject ? "次の一手を設定" : "プロジェクトを追加"}
-          </button>
+          <div className="doNowEmptyActions">
+            {!doNowOnlyExcluded && (
+              <button
+                className="mainActionButton mainActionButton--gold"
+                onClick={(event) => openImportDialog("", null, event.currentTarget)}
+                {...tip("ChatGPTやClaudeに作ってもらった内容を、まとめて足します")}
+                type="button"
+              >
+                <UiIcon name="add" size={16} />
+                まとめて取り込む
+              </button>
+            )}
+            <button
+              className={doNowOnlyExcluded
+                ? "mainActionButton mainActionButton--neutral"
+                : "mainActionButton mainActionButton--gold"}
+              onClick={() => {
+                if (doNowOnlyExcluded) {
+                  setDoNowExcludedProjectId(null);
+                  setDoNowPickedProjectId(null);
+                } else if (nextStepSetupProject) {
+                  openNextStepEditor(nextStepSetupProject);
+                } else {
+                  openProjectAddDialog();
+                }
+              }}
+              type="button"
+            >
+              <UiIcon name={doNowOnlyExcluded ? "refresh" : "add"} size={16} />
+              {doNowOnlyExcluded
+                ? "候補をもう一度見る"
+                : nextStepSetupProject ? "次の一手を設定" : "プロジェクトを追加"}
+            </button>
+          </div>
         </div>
       </div>
     </>

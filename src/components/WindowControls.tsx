@@ -3,6 +3,11 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
+import {
+  closeCurrentWindow,
+  minimizeCurrentWindow,
+  toggleMaximizeCurrentWindow,
+} from "../windowActions";
 
 type WindowControlsProps = {
   variant?: "dashboard" | "instruction";
@@ -70,28 +75,11 @@ export function WindowControls({
     };
   }, [hoverSuppressed]);
 
-  const minimize = useCallback(() => {
-    if (!isTauri()) return;
-    void getCurrentWindow()
-      .minimize()
-      .catch(() => undefined);
-  }, []);
+  const minimize = useCallback(() => minimizeCurrentWindow(), []);
 
-  const toggleMaximize = useCallback(() => {
-    if (!isTauri()) return;
-    void getCurrentWindow()
-      .toggleMaximize()
-      .catch(() => undefined);
-  }, []);
+  const toggleMaximize = useCallback(() => toggleMaximizeCurrentWindow(), []);
 
-  const close = useCallback(() => {
-    if (!isTauri()) return;
-    // 閉じる要求にする(CloseRequested / onCloseRequested を通る)。
-    // hide() や destroy() は使わない。
-    void getCurrentWindow()
-      .close()
-      .catch(() => undefined);
-  }, []);
+  const close = useCallback(() => closeCurrentWindow(), []);
 
   // Ctrl+W は閉じるボタンと同じ close() を呼ぶ。ダイアログや入力欄に
   // フォーカスがあっても窓を閉じられるよう、window の capture で受ける。
