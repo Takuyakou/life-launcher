@@ -70,13 +70,23 @@ fn validate_reveal_target(button: &LauncherButton) -> Result<RevealTarget, Strin
     Ok(RevealTarget { path, kind })
 }
 
+/// エクスプローラーは \?\ の付いたパスを解釈せず、対象を選ばない。
+/// \\?\ + ドライブ文字 + :\ で始まる時だけ、頭の \\?\ を外す(同じ場所を指す)。
+fn without_verbatim_prefix(path: &Path) -> PathBuf {
+    path.to_str()
+        .and_then(|text| text.strip_prefix(r"\\?\"))
+        .filter(|rest| {
+            let bytes = rest.as_bytes();
+            bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == br":\"
+        })
+        .map_or_else(|| path.to_path_buf(), PathBuf::from)
+}
+
 fn explorer_arguments(target: &RevealTarget) -> Vec<OsString> {
+    let path = without_verbatim_prefix(&target.path).into_os_string();
     match target.kind {
-        RevealKind::File => vec![
-            OsString::from("/select,"),
-            target.path.clone().into_os_string(),
-        ],
-        RevealKind::Folder => vec![target.path.clone().into_os_string()],
+        RevealKind::File => vec![OsString::from("/select,"), path],
+        RevealKind::Folder => vec![path],
     }
 }
 
@@ -162,7 +172,9 @@ mod tests {
         let args = explorer_arguments(&target);
         assert_eq!(target.kind, RevealKind::File);
         assert_eq!(args[0], OsString::from("/select,"));
-        assert_eq!(PathBuf::from(&args[1]), fs::canonicalize(&file).unwrap());
+        let expected = without_verbatim_prefix(&fs::canonicalize(&file).unwrap());
+        assert_eq!(PathBuf::from(&args[1]), expected);
+        assert!(!args[1].to_string_lossy().starts_with(r"\\?\"));
         fs::remove_dir_all(root).expect("remove fixture root");
     }
 
@@ -178,10 +190,9 @@ mod tests {
         .expect("valid folder target");
         let args = explorer_arguments(&target);
         assert_eq!(target.kind, RevealKind::Folder);
-        assert_eq!(
-            args,
-            vec![fs::canonicalize(&root).unwrap().into_os_string()]
-        );
+        let expected = without_verbatim_prefix(&fs::canonicalize(&root).unwrap());
+        assert_eq!(args, vec![expected.into_os_string()]);
+        assert!(!args[0].to_string_lossy().starts_with(r"\\?\"));
         fs::remove_dir_all(root).expect("remove fixture root");
     }
 

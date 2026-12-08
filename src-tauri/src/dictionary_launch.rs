@@ -98,6 +98,11 @@ pub fn show_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<(), Strin
         return Ok(());
     };
     app.run_on_main_thread(move || {
+        // 開いてすぐ閉じた時、遅れて動くこの「出す」が、消した後にボタンを残さないよう、
+        // 辞書が見えている時だけ出す。
+        if !dictionary.is_visible().unwrap_or(false) {
+            return;
+        }
         if let Err(error) = platform::set_dictionary_tab(&dictionary, true) {
             eprintln!("failed to show the dictionary taskbar button: {error}");
         }
