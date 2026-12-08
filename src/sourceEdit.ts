@@ -11,11 +11,12 @@ export function canonicalSourceKey(config: AppConfig, key: string): string | nul
       .filter((i) => i.id && `wishlist:${i.id}` === key)
       .map((i) => `wishlist:${i.id}`),
   ];
-  if (exact.length) return exact.length === 1 ? exact[0] : null;
+  if (exact.length) return exact.length === 1 ? (exact[0] ?? null) : null;
   const legacy = config.inbox.filter(
     (i) => i.id && `wishlist:${i.projectId ?? "none"}:${i.text.trim()}` === key,
   );
-  return legacy.length === 1 ? `wishlist:${legacy[0].id}` : null;
+  const onlyLegacy = legacy[0];
+  return legacy.length === 1 && onlyLegacy ? `wishlist:${onlyLegacy.id}` : null;
 }
 
 export function unfinishedTodayUsesSource(
@@ -71,8 +72,10 @@ export function resnapshotSource(previous: AppConfig, next: AppConfig, key: stri
     return previousProject && item.sourceGenerationId !== sourceGenerationId ? [] : [index];
   });
   if (indices.length > 1) throw new Error("同じ登録に対応する今日の項目が複数あります");
-  if (!indices.length) return next;
-  if (previous.today.items[indices[0]].sourceKey !== key) {
+  const firstIndex = indices[0];
+  const old = firstIndex === undefined ? undefined : previous.today.items[firstIndex];
+  if (!old) return next;
+  if (old.sourceKey !== key) {
     throw new Error("旧形式の採用項目です。今日の3件から外して再度選んでください");
   }
   const project = nextProject;
@@ -80,7 +83,6 @@ export function resnapshotSource(previous: AppConfig, next: AppConfig, key: stri
   if (!project && !inbox) throw new Error("元の登録が見つかりません");
   const linkedProject = project ?? next.projects.find((p) => p.id === inbox?.projectId);
   const source = project?.nextStep ?? inbox!;
-  const old = previous.today.items[indices[0]];
   const item: TodayItem = {
     sourceKey: old.sourceKey,
     ...(project?.nextStep?.generationId

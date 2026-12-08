@@ -4,7 +4,7 @@ import type { ProjectColorId } from "./types";
  * The eight colors that existed before v1.4.3. Projects without an explicit color keep
  * using only these, so adding colors does not change their automatic color.
  */
-export const AUTO_PROJECT_COLOR_IDS: ProjectColorId[] = [
+export const AUTO_PROJECT_COLOR_IDS: [ProjectColorId, ...ProjectColorId[]] = [
   "amber",
   "blue",
   "green",
@@ -47,7 +47,7 @@ export function resolveProjectColorId(
   for (const character of projectId) {
     hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
   }
-  return AUTO_PROJECT_COLOR_IDS[hash % AUTO_PROJECT_COLOR_IDS.length];
+  return AUTO_PROJECT_COLOR_IDS[hash % AUTO_PROJECT_COLOR_IDS.length] ?? AUTO_PROJECT_COLOR_IDS[0];
 }
 
 /** P10-14e (6): the placeholder glyphs that only mean "no picture". */

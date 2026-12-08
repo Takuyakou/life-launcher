@@ -124,7 +124,10 @@ export function nextInstructionWindowSizePreset(
     ([, size]) =>
       Math.abs(size.width - width) <= tolerance && Math.abs(size.height - height) <= tolerance,
   );
-  if (currentIndex >= 0) return presets[(currentIndex + 1) % presets.length][0];
+  if (currentIndex >= 0) {
+    const following = presets[(currentIndex + 1) % presets.length];
+    if (following) return following[0];
+  }
   return presets.find(([, size]) => size.width > width || size.height > height)?.[0] ?? "compact";
 }
 

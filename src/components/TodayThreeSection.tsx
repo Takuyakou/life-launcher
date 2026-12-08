@@ -90,7 +90,7 @@ export type TodayThreeSectionProps = {
     buttonsById: Map<string, LauncherButton>;
     completionFeedback: CompletionFeedback | null;
     config: AppConfig;
-    doNowSelection: { candidate: DoNowCandidate; project: LauncherProject };
+    doNowSelection: { candidate: DoNowCandidate; project: LauncherProject } | undefined;
     isTimerOnTodayItem: (item: TodayItem, index: number) => boolean;
     projectsById: Map<string, LauncherProject>;
     todayAllCompleted: boolean;
@@ -261,7 +261,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
             const hereNowProject = doNowSelection?.project;
             const isHereNowTodayItem =
               !item.done &&
-              Boolean(hereNowProject) &&
+              hereNowProject !== undefined &&
               item.sourceKey?.trim() === `project:${hereNowProject.id}` &&
               item.sourceGenerationId === hereNowProject.nextStep?.generationId;
             return (

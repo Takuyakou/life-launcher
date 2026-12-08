@@ -27,5 +27,8 @@ export function findShortcutConflicts<Field extends string>(
   }
   return [...groups.values()]
     .filter((group) => group.length > 1)
-    .map((group) => ({ chord: group[0].value.trim(), bindings: group }));
+    .flatMap((group) => {
+      const first = group[0];
+      return first ? [{ chord: first.value.trim(), bindings: group }] : [];
+    });
 }

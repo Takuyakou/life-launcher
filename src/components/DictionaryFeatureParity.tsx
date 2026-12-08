@@ -395,14 +395,17 @@ export function useDictionaryFeatureParity({
     async (draft: DropButtonDraft) => {
       const current = configRef.current;
       if (!current) return;
-      const sameTarget = current.buttons.find(
-        (button) =>
+      const sameTarget = current.buttons.find((button) => {
+        const only = button.actions[0];
+        return (
           button.showInOverlay !== false &&
           button.actions.length === 1 &&
-          button.actions[0].type === draft.action.type &&
-          valueOf(button.actions[0]).trim().toLocaleLowerCase() ===
-            valueOf(draft.action).trim().toLocaleLowerCase(),
-      );
+          only !== undefined &&
+          only.type === draft.action.type &&
+          valueOf(only).trim().toLocaleLowerCase() ===
+            valueOf(draft.action).trim().toLocaleLowerCase()
+        );
+      });
       if (sameTarget) {
         showRegisteredButton(sameTarget.id);
         showStatus(`「${sameTarget.label}」はもう辞書にあります`);
@@ -600,6 +603,7 @@ export function useDictionaryFeatureParity({
     if (from < 0 || to < 0 || to >= pages.length) return;
     const next = [...pages];
     const [page] = next.splice(from, 1);
+    if (!page) return;
     next.splice(to, 0, page);
     await persist({ ...config, overlayPages: next }, null);
   };
@@ -655,7 +659,7 @@ export function useDictionaryFeatureParity({
       if (from < 0) return;
       const [page] = next.splice(from, 1);
       const target = next.findIndex((item) => item.id === targetId);
-      if (target < 0) return;
+      if (!page || target < 0) return;
       next.splice(target + (after ? 1 : 0), 0, page);
       await persist({ ...latest, overlayPages: next }, null);
     });

@@ -263,7 +263,9 @@ function splitMultipart(bytes: Uint8Array, boundary: string): Uint8Array[] {
   }
 }
 
-function hexValue(byte: number): number {
+function hexValue(byte: number | undefined): number {
+  // Past the end of the bytes: not a hex digit (the comparisons below were false for it too).
+  if (byte === undefined) return -1;
   if (byte >= 0x30 && byte <= 0x39) return byte - 0x30;
   if (byte >= 0x41 && byte <= 0x46) return byte - 0x41 + 10;
   if (byte >= 0x61 && byte <= 0x66) return byte - 0x61 + 10;
@@ -274,6 +276,7 @@ function decodeQuotedPrintable(bytes: Uint8Array): Uint8Array {
   const output: number[] = [];
   for (let index = 0; index < bytes.length; index += 1) {
     const byte = bytes[index];
+    if (byte === undefined) break;
     if (byte !== 0x3d) {
       output.push(byte);
       continue;

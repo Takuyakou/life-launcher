@@ -1114,7 +1114,7 @@ export function InstructionBook({ path, name }: { path: string; name: string }) 
           </button>
           <button
             aria-label="拡大"
-            disabled={zoomPercent >= BOOK_ZOOM_STEPS[BOOK_ZOOM_STEPS.length - 1]}
+            disabled={zoomPercent >= Math.max(...BOOK_ZOOM_STEPS)}
             onClick={() => stepZoom(1)}
             type="button"
           >

@@ -53,7 +53,7 @@ export type HelpGuideSection = {
 export const HELP_GUIDE_LEAD =
   "Life Launcherは、たくさん管理するためではなく、今やることを決めて始めるためのアプリです。まずは3分で、1つ動かしてみましょう。";
 
-export const HELP_GUIDE_SECTIONS: HelpGuideSection[] = [
+export const HELP_GUIDE_SECTIONS: [HelpGuideSection, ...HelpGuideSection[]] = [
   {
     id: "getting-started",
     title: "3分で使ってみる",

@@ -250,8 +250,9 @@ export function useWishlistAndSources({
     if (!config) return;
     const item = config.inbox[index];
     if (!item) return;
-    const sourceKeys = [wishlistSourceKey(item, index), legacyWishlistSourceKey(item)];
-    const canonicalKey = canonicalSourceKey(config, sourceKeys[0]) ?? sourceKeys[0];
+    const primaryKey = wishlistSourceKey(item, index);
+    const sourceKeys = [primaryKey, legacyWishlistSourceKey(item)];
+    const canonicalKey = canonicalSourceKey(config, primaryKey) ?? primaryKey;
     if (warnSourceEditBlocked(canonicalKey)) {
       setContextMenu(null);
       return;
@@ -273,18 +274,17 @@ export function useWishlistAndSources({
         // The config may have been saved by something else while the dialog was open.
         const latest = configRef.current;
         const latestIndex = latest?.inbox.findIndex((candidate) => candidate.id === item.id) ?? -1;
-        if (!latest || latestIndex < 0) {
+        const latestItem = latest?.inbox[latestIndex];
+        if (!latest || !latestItem) {
           showToast("warn", ITEM_CHANGED_MESSAGE);
           return false;
         }
-        const latestKeys = [
-          wishlistSourceKey(latest.inbox[latestIndex], latestIndex),
-          legacyWishlistSourceKey(latest.inbox[latestIndex]),
-        ];
+        const latestPrimaryKey = wishlistSourceKey(latestItem, latestIndex);
+        const latestKeys = [latestPrimaryKey, legacyWishlistSourceKey(latestItem)];
         const completion: SourceCompletion = {
           id: createStableId(),
           sourceType: "wishlist",
-          sourceIdentity: latestKeys[0],
+          sourceIdentity: latestPrimaryKey,
           textSnapshot: item.text,
           ...(project ? { projectId: project.id, projectNameSnapshot: project.name } : {}),
           completedAt: new Date().toISOString(),
@@ -303,8 +303,9 @@ export function useWishlistAndSources({
     if (!config) return;
     const item = config.inbox[index];
     if (!item) return;
-    const sourceKeys = [wishlistSourceKey(item, index), legacyWishlistSourceKey(item)];
-    const canonicalKey = canonicalSourceKey(config, sourceKeys[0]) ?? sourceKeys[0];
+    const primaryKey = wishlistSourceKey(item, index);
+    const sourceKeys = [primaryKey, legacyWishlistSourceKey(item)];
+    const canonicalKey = canonicalSourceKey(config, primaryKey) ?? primaryKey;
     if (warnSourceEditBlocked(canonicalKey)) {
       setContextMenu(null);
       return;
@@ -325,14 +326,13 @@ export function useWishlistAndSources({
       onConfirm: async () => {
         const latest = configRef.current;
         const latestIndex = latest?.inbox.findIndex((candidate) => candidate.id === item.id) ?? -1;
-        if (!latest || latestIndex < 0) {
+        const latestItem = latest?.inbox[latestIndex];
+        if (!latest || !latestItem) {
           showToast("warn", ITEM_CHANGED_MESSAGE);
           return false;
         }
-        const latestKeys = [
-          wishlistSourceKey(latest.inbox[latestIndex], latestIndex),
-          legacyWishlistSourceKey(latest.inbox[latestIndex]),
-        ];
+        const latestPrimaryKey = wishlistSourceKey(latestItem, latestIndex);
+        const latestKeys = [latestPrimaryKey, legacyWishlistSourceKey(latestItem)];
         return (await persistConfig({
           ...latest,
           today: withoutSourceFromToday(latest, latestKeys),

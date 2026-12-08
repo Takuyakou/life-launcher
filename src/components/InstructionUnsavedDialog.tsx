@@ -55,13 +55,13 @@ function InstructionUnsavedDialogBody({
       const focusable = Array.from(
         dialogRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [],
       );
-      if (!focusable.length) {
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) {
         event.preventDefault();
         dialogRef.current?.focus();
         return;
       }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();

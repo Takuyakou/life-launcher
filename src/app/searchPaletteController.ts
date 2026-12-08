@@ -35,7 +35,7 @@ export type SearchPaletteDeps = {
   };
   config: AppConfig;
   configRef: MutableRefObject<AppConfig | null>;
-  doNowSelection: { candidate: DoNowCandidate; project: LauncherProject };
+  doNowSelection: { candidate: DoNowCandidate; project: LauncherProject } | undefined;
   instructionChoices: InstructionChoice[];
   instructionChoicesLoading: boolean;
   openSearchRef: MutableRefObject<() => void>;

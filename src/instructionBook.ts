@@ -20,7 +20,7 @@ export function normalizeBookZoomPercent(value: unknown): number {
 export function stepBookZoomPercent(current: number, delta: 1 | -1): number {
   const index = BOOK_ZOOM_STEPS.indexOf(normalizeBookZoomPercent(current) as (typeof BOOK_ZOOM_STEPS)[number]);
   const nextIndex = Math.max(0, Math.min(BOOK_ZOOM_STEPS.length - 1, (index >= 0 ? index : 0) + delta));
-  return BOOK_ZOOM_STEPS[nextIndex];
+  return BOOK_ZOOM_STEPS[nextIndex] ?? DEFAULT_BOOK_ZOOM_PERCENT;
 }
 
 export function fitBookPageSize(
@@ -67,7 +67,8 @@ export function bookGroupIndexForPage(groups: number[][], page: number): number 
   if (groups.length === 0) return 0;
   const found = groups.findIndex((group) => group.includes(page));
   if (found >= 0) return found;
-  if (page < groups[0][0]) return 0;
+  const firstPage = groups[0]?.[0];
+  if (firstPage !== undefined && page < firstPage) return 0;
   return groups.length - 1;
 }
 
@@ -116,7 +117,7 @@ export function parseBookJumpPage(raw: string, pageCount: number): number | null
   return Math.max(1, Math.min(pageCount, parsed));
 }
 
-export function bookPageMime(type: number): string | null {
+export function bookPageMime(type: number | undefined): string | null {
   if (type === 1) return "image/jpeg";
   if (type === 2) return "image/png";
   if (type === 3) return "image/gif";
