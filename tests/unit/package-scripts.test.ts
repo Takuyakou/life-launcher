@@ -29,3 +29,26 @@ for (const path of SCRIPTS) {
     expect(lines[buildIndex + 1]).toBe("if ($LASTEXITCODE -ne 0) {");
   });
 }
+
+// v1.6.7 R6: a sibling folder whose name continues the repo's ("…-dev2") must not pass as inside
+// the repo, and a CARGO_TARGET_DIR elsewhere must not let stale files in src-tauri\target be packaged.
+const GUARDED_SCRIPTS = [...SCRIPTS, "scripts/prepare-release-candidate.ps1"];
+
+for (const path of GUARDED_SCRIPTS) {
+  test(`${path} compares paths against the repo root with a trailing separator`, () => {
+    const source = readFileSync(path, "utf8");
+    expect(source).toContain("$fullPath = [System.IO.Path]::GetFullPath($Path).TrimEnd('\\')");
+    expect(source).toContain(
+      "$repo = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\\') + '\\'",
+    );
+  });
+}
+
+for (const path of SCRIPTS) {
+  test(`${path} refuses to run when CARGO_TARGET_DIR is set`, () => {
+    const lines = readFileSync(path, "utf8").split(/\r?\n/).map((line) => line.trim());
+    expect(lines.some((line) => /^if \(\$env:CARGO_TARGET_DIR\) \{ throw ".+" \}$/.test(line))).toBe(
+      true,
+    );
+  });
+}

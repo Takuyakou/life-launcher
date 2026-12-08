@@ -153,7 +153,9 @@ function gitFileList() {
     for (const path of new Set(listed)) {
       const rel = slash(path);
       const directories = rel.split("/").slice(0, -1);
-      if (directories.some((part) => skippedDirectories.has(part))) continue;
+      // Build output folders are made at the top; a tracked file in a deeper folder of the same
+      // name (docs/target/...) is still scanned.
+      if (directories.length > 0 && skippedDirectories.has(directories[0])) continue;
       const absolute = resolve(ROOT, rel);
       try {
         // A file that was deleted but is still in the index has nothing to scan.
@@ -210,21 +212,31 @@ for (const { absolute, rel } of files) {
     findings.push(`${rel}: ${label} (in the path)`);
   }
   // V165 PR 4a: this scanner and its rules are scanned like every other file (no self exception).
-  if (!textExtensions.has(ext)) continue;
+  // A file with another or no extension (.gitignore, .nsh, LICENSE, ...) is read as text too,
+  // unless its first 8000 bytes hold a zero byte (images, fonts, ...).
+  const bytes = readFileSync(absolute);
+  if (!textExtensions.has(ext) && bytes.subarray(0, 8000).includes(0)) continue;
 
-  let body = readFileSync(absolute, "utf8");
+  let body = bytes.toString("utf8");
   for (const fragment of allowedUserPathFragments.get(rel) ?? []) {
+    // A sample is also allowed as it is written inside a JSON, TS or Rust string ("\\").
     body = body.replaceAll(fragment, "[GENERIC_PATH_TEST]");
+    body = body.replaceAll(fragment.replaceAll("\\", "\\\\"), "[GENERIC_PATH_TEST]");
   }
   const checks = [
-    [/C:\\Users\\/i, "Windows user profile path"],
+    [/C:\\{1,2}Users\\{1,2}/i, "Windows user profile path"],
     [/[\/]Users[\/]/, "macOS user profile path"],
     [/[\/]home[\/]/, "Linux user profile path"],
-    [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i, "email address"],
     [/(?:^|[^A-Za-z0-9])[D]:\\/im, "absolute D drive path"],
   ];
   for (const [pattern, label] of checks) {
     if (pattern.test(body)) findings.push(`${rel}: ${label}`);
+  }
+  // Chrome names the parts of a saved MHTML like addresses at exactly "mhtml.blink"; those are not
+  // anyone's address. Any other address stops the check.
+  const addresses = body.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? [];
+  if (addresses.some((address) => address.split("@")[1].toLowerCase() !== "mhtml.blink")) {
+    findings.push(`${rel}: email address`);
   }
   for (const label of findSecretFindings(body)) {
     findings.push(`${rel}: ${label}`);

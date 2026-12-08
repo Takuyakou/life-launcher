@@ -126,6 +126,15 @@ test("a word is found on its own, not inside a longer word or a checksum", () =>
   ]);
 });
 
+// v1.6.7 R6: "_" and characters outside ASCII are word boundaries.
+test("a word is found inside a Japanese sentence and when joined with _", () => {
+  const japaneseWord = ["合成", "太郎"].join("");
+  assert.equal(containsPrivateTerm(`これは${japaneseWord}の物`, japaneseWord), true);
+  assert.equal(containsPrivateTerm(fake("synthname", "_notes"), "synthname"), true);
+  assert.equal(containsPrivateTerm(fake("notes_", "synthname"), "synthname"), true);
+  assert.equal(containsPrivateTerm(fake("synthnames"), "synthname"), false);
+});
+
 const runScan = (env) =>
   spawnSync(process.execPath, ["scripts/check-public-safety.mjs"], {
     encoding: "utf8",
@@ -210,6 +219,59 @@ test("a new file that Git does not ignore is still scanned", () => {
     assert.match(result.stderr, /notes\.txt: absolute D drive path/);
     rmSync(join(repository.root, "notes.txt"));
     assert.equal(repository.run().status, 0);
+  } finally {
+    repository.cleanup();
+  }
+});
+
+// v1.6.7 R6: what used to slip through the content checks.
+test("a user profile path written with doubled backslashes is stopped", () => {
+  const repository = makeRepository();
+  try {
+    const escaped = fake("C:", "\\\\", "Users", "\\\\", "x");
+    writeFileSync(join(repository.root, "data.json"), `{"path":"${escaped}"}\n`);
+    const result = repository.run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /data\.json: Windows user profile path/);
+  } finally {
+    repository.cleanup();
+  }
+});
+
+test("a file without a known extension is read unless it holds a zero byte", () => {
+  const repository = makeRepository();
+  try {
+    const address = fake("someone", "@", "example", ".test");
+    writeFileSync(join(repository.root, "installer.nsh"), `; contact ${address}\n`);
+    writeFileSync(
+      join(repository.root, "image.bin"),
+      Buffer.concat([Buffer.from([0x89, 0x00, 0x01]), Buffer.from(` ${address}`)]),
+    );
+    writeFileSync(
+      join(repository.root, "page.mhtml"),
+      `Content-ID: <${fake("frame-body", "@", "mhtml", ".blink")}>\n`,
+    );
+    const result = repository.run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /installer\.nsh: email address/);
+    assert.doesNotMatch(result.stderr, /image\.bin/);
+    assert.doesNotMatch(result.stderr, /page\.mhtml/);
+  } finally {
+    repository.cleanup();
+  }
+});
+
+test("a tracked file in a deeper folder named like a build folder is scanned", () => {
+  const repository = makeRepository();
+  try {
+    mkdirSync(join(repository.root, "docs", "target"), { recursive: true });
+    writeFileSync(
+      join(repository.root, "docs", "target", "note.md"),
+      `mail ${fake("someone", "@", "example", ".test")}\n`,
+    );
+    const result = repository.run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /docs\/target\/note\.md: email address/);
   } finally {
     repository.cleanup();
   }
