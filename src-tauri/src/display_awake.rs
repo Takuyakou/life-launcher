@@ -80,6 +80,10 @@ impl LeaseSet {
         now: Instant,
         apply: &mut impl FnMut(bool) -> Result<(), String>,
     ) -> Result<(), String> {
+        // 別の窓の更新が続く間も、閉じた窓の期限切れの約束を外す(待ちが切れるのを待たない)。
+        self.leases.retain(|id, last_seen| {
+            *id == lease_id || now.duration_since(*last_seen) < LEASE_TIMEOUT
+        });
         if active {
             self.leases.insert(lease_id.clone(), now);
             if !self.held {
@@ -196,6 +200,22 @@ mod tests {
         leases.set("first".into(), false, now, &mut apply).unwrap();
         leases.set("second".into(), false, now, &mut apply).unwrap();
         leases.set("second".into(), false, now, &mut apply).unwrap();
+        assert_eq!(calls, [true, false]);
+    }
+
+    #[test]
+    fn an_expired_lease_is_dropped_when_another_window_updates() {
+        let mut leases = LeaseSet::default();
+        let t0 = Instant::now();
+        let mut calls = Vec::new();
+        let mut apply = |active| {
+            calls.push(active);
+            Ok(())
+        };
+        leases.set("old".into(), true, t0, &mut apply).unwrap();
+        let later = t0 + LEASE_TIMEOUT + Duration::from_secs(1);
+        leases.set("new".into(), true, later, &mut apply).unwrap();
+        leases.set("new".into(), false, later, &mut apply).unwrap();
         assert_eq!(calls, [true, false]);
     }
 

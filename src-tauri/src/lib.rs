@@ -166,6 +166,7 @@ pub fn run() {
 
     // V165 PR 3.11: `--dictionary` で起動した時は、メインの窓を出さずに辞書だけを開く。
     let launch_request = launch_request_from_args(std::env::args());
+    let dictionary_launch = launch_request.is_some();
 
     builder
         .manage(AppState::default())
@@ -188,7 +189,7 @@ pub fn run() {
                 if test_profile {
                     window_config.title = format!("{} (テスト)", window_config.title);
                 }
-                if launch_request.is_some() {
+                if dictionary_launch {
                     // 辞書だけを開く起動。メインの窓はトレイから開くまで隠しておく。
                     window_config.visible = false;
                 }
@@ -214,7 +215,7 @@ pub fn run() {
             recover_interrupted_software_reset(app.handle())?;
             repair_dictionary_shortcut_icon();
             let mut window_state = tauri_plugin_window_state::Builder::default()
-                .with_state_flags(WINDOW_STATE_FLAGS)
+                .with_state_flags(window_state_flags(dictionary_launch))
                 .skip_initial_state("life-launcher-instruction")
                 .skip_initial_state("dictionary");
             if let Some(file) = app_paths::window_state_file() {
@@ -421,9 +422,19 @@ pub fn run() {
         });
 }
 
+/// 窓の状態の部品が戻す項目。辞書だけを開く起動では、前回「見えていた」でメインの窓を
+/// 出してしまわないよう、表示(VISIBLE)は戻さない(位置・大きさ・最大化は戻す)。
+fn window_state_flags(dictionary_launch: bool) -> tauri_plugin_window_state::StateFlags {
+    if dictionary_launch {
+        WINDOW_STATE_FLAGS.difference(tauri_plugin_window_state::StateFlags::VISIBLE)
+    } else {
+        WINDOW_STATE_FLAGS
+    }
+}
+
 #[cfg(all(test, desktop))]
 mod window_state_flags_tests {
-    use super::WINDOW_STATE_FLAGS;
+    use super::{window_state_flags, WINDOW_STATE_FLAGS};
     use serde::Deserialize;
     use tauri_plugin_window_state::StateFlags;
 
@@ -438,6 +449,16 @@ mod window_state_flags_tests {
             | StateFlags::FULLSCREEN;
         assert!(WINDOW_STATE_FLAGS.contains(kept));
         assert!(!WINDOW_STATE_FLAGS.contains(StateFlags::DECORATIONS));
+    }
+
+    /// 辞書だけを開く起動では表示を戻さず、ふつうの起動は今までと同じ。
+    #[test]
+    fn a_dictionary_launch_does_not_restore_visibility() {
+        let flags = window_state_flags(true);
+        assert!(!flags.contains(StateFlags::VISIBLE));
+        assert!(!flags.contains(StateFlags::DECORATIONS));
+        assert!(flags.contains(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED));
+        assert_eq!(window_state_flags(false).bits(), WINDOW_STATE_FLAGS.bits());
     }
 
     /// v1.4.1 が保存した状態ファイルと同じ形のテストデータ。
