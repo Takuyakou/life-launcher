@@ -1,4 +1,6 @@
 import type { ManualSessionDraft, SessionEditDraft } from "../app/dashboardTypes";
+import { probeRender } from "../app/renderProbe";
+import { useDialogDraft } from "../app/useDialogDraft";
 import { resolveProjectColorId } from "../projectIdentity";
 import type { LauncherProject } from "../types";
 import { ProjectIdentity } from "./ProjectIdentity";
@@ -279,5 +281,49 @@ export function SessionEditDialog({
         </div>
       </section>
     </div>
+  );
+}
+
+// V170 A2: the two session dialogs keep the draft being typed. App keeps only the value each was
+// opened with (which is also its "open" flag) and gets the draft back when 追加 / 保存 is pressed.
+export type ManualSessionDialogHostProps = Omit<
+  ManualSessionDialogProps,
+  "draft" | "onDraftChange" | "onSave"
+> & {
+  opened: ManualSessionDraft;
+  onSave: (draft: ManualSessionDraft) => void;
+};
+
+export function ManualSessionDialogHost({ opened, onSave, ...rest }: ManualSessionDialogHostProps) {
+  probeRender("ManualSessionDialogHost");
+  const [draft, setDraft] = useDialogDraft(opened);
+  return (
+    <ManualSessionDialog
+      {...rest}
+      draft={draft}
+      onDraftChange={setDraft}
+      onSave={() => onSave(draft)}
+    />
+  );
+}
+
+export type SessionEditDialogHostProps = Omit<
+  SessionEditDialogProps,
+  "draft" | "onDraftChange" | "onSave"
+> & {
+  opened: SessionEditDraft;
+  onSave: (draft: SessionEditDraft) => void;
+};
+
+export function SessionEditDialogHost({ opened, onSave, ...rest }: SessionEditDialogHostProps) {
+  probeRender("SessionEditDialogHost");
+  const [draft, setDraft] = useDialogDraft(opened);
+  return (
+    <SessionEditDialog
+      {...rest}
+      draft={draft}
+      onDraftChange={setDraft}
+      onSave={() => onSave(draft)}
+    />
   );
 }

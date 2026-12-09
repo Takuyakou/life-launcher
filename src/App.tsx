@@ -460,6 +460,8 @@ function DashboardApp() {
   const [softwareResetStage, setSoftwareResetStage] = useState<"idle" | "resetting" | "restart">(
     "idle",
   );
+  // V170 A2: the value each session dialog was opened with (and so whether it is open). The draft
+  // being typed lives in the dialog (SessionDialogs.tsx, useDialogDraft).
   const [manualSessionDraft, setManualSessionDraft] = useState<ManualSessionDraft | null>(null);
   const [sessionEditDraft, setSessionEditDraft] = useState<SessionEditDraft | null>(null);
   const [buttonEditDraft, setButtonEditDraft] = useState<ButtonEditDraft | null>(null);
@@ -1791,12 +1793,10 @@ function DashboardApp() {
     activeView,
     config,
     dailyActivityCopying,
-    manualSessionDraft,
     refreshRecords,
     refreshSessions,
     refreshTodayActivity,
     requestConfirmation,
-    sessionEditDraft,
     setDailyActivityCopying,
     setManualSessionDraft,
     setSessionEditDraft,

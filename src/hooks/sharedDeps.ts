@@ -6,9 +6,7 @@ import type {
   ActiveView,
   CompletionFeedback,
   DoNowCompletionHold,
-  ManualSessionDraft,
   ProjectEditDraft,
-  SessionEditDraft,
   TimerCompletionPrompt,
   ToastOptions,
   ToastTone,
@@ -39,7 +37,6 @@ export interface SharedDeps {
   finishingTimerRef: MutableRefObject<number | null>;
   helpGuideOpen: boolean;
   mainScrollAreaRef: MutableRefObject<HTMLDivElement | null>;
-  manualSessionDraft: ManualSessionDraft | null;
   persistConfig: (
     nextConfig: AppConfig,
     applySettingsAfterSave?: boolean,
@@ -52,7 +49,6 @@ export interface SharedDeps {
   refreshTodayActivity: () => Promise<void>;
   requestConfirmation: (request: ConfirmDialogRequest) => void;
   returnToMain: () => Promise<void>;
-  sessionEditDraft: SessionEditDraft | null;
   setActiveTimer: Dispatch<SetStateAction<ActiveTimer | null>>;
   setCompletionPrompt: Dispatch<SetStateAction<TimerCompletionPrompt | null>>;
   setDoNowCompletionHold: Dispatch<SetStateAction<DoNowCompletionHold | null>>;
