@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { AnimatePresence } from "motion/react";
 import type { AppConfig, LauncherButton, OverlayPage } from "../types";
 import type {
@@ -9,6 +9,8 @@ import type {
   NumberInputDragField,
 } from "../app/dashboardTypes";
 import { EXECUTION_TRIGGER_MAX_CHARS } from "../constants";
+import { probeRender } from "../app/renderProbe";
+import { useDialogDraft, type DialogDraftLink } from "../app/useDialogDraft";
 import { InstructionPicker } from "../InstructionPicker";
 import { StartEnvironmentPicker } from "../StartEnvironmentPicker";
 import { unfinishedTodayUsesSource } from "../sourceEdit";
@@ -53,7 +55,7 @@ export type NextStepEditDialogProps = {
     selectNextStepDecisionMode: (decisionMode: NextStepDecisionMode) => void;
     selectNextStepProject: (projectId: string) => void;
     selectPromotedWishlist: (itemId: string) => void;
-    setNextStepEditDraft: Dispatch<SetStateAction<NextStepEditDraft | null>>;
+    setNextStepEditDraft: Dispatch<SetStateAction<NextStepEditDraft>>;
     setNextStepOpenMenuOpen: Dispatch<SetStateAction<boolean>>;
     setNextStepOpenPicker: Dispatch<SetStateAction<"buttons" | "instructions" | null>>;
     startNumberInputDrag: (
@@ -850,5 +852,34 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
         </div>
       );
     })()
+  );
+}
+
+// V170 A5: the dialog keeps the draft being edited. App keeps only the value it was opened with
+// (also its "open" flag); App's code that reads or changes the draft while the dialog is open
+// (choosing a project, the decision mode, the number drag, saving, closing) goes through liveRef.
+export type NextStepEditHostProps = Omit<NextStepEditDialogProps, "draft" | "actions"> & {
+  opened: NextStepEditDraft;
+  liveRef: MutableRefObject<DialogDraftLink<NextStepEditDraft> | null>;
+  draft: Omit<NextStepEditDialogProps["draft"], "nextStepEditDraft">;
+  actions: Omit<NextStepEditDialogProps["actions"], "setNextStepEditDraft">;
+};
+
+export function NextStepEditHost({
+  opened,
+  liveRef,
+  draft,
+  actions,
+  ...rest
+}: NextStepEditHostProps) {
+  probeRender("NextStepEditHost");
+  const [nextStepEditDraft, setNextStepEditDraft] = useDialogDraft(opened);
+  liveRef.current = { get: () => nextStepEditDraft, update: setNextStepEditDraft };
+  return (
+    <NextStepEditDialog
+      {...rest}
+      draft={{ ...draft, nextStepEditDraft }}
+      actions={{ ...actions, setNextStepEditDraft }}
+    />
   );
 }

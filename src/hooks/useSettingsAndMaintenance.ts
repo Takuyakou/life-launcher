@@ -1,4 +1,5 @@
 import { useCallback, useRef, type Dispatch, type PointerEvent, type SetStateAction } from "react";
+import type { DialogDraftLink } from "../app/useDialogDraft";
 import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -106,6 +107,7 @@ export type SettingsMaintenanceDeps = {
     iconRefreshGenerationRef: { current: number };
     iconRequestIdsRef: { current: Map<string, number> };
     lastSettingsApplyErrorRef: { current: string | null };
+    nextStepEditLiveRef: { current: DialogDraftLink<NextStepEditDraft> | null };
     notesSaveTimersRef: { current: Map<string, number> };
     numberInputDragRef: { current: NumberInputDrag | null };
     resetInProgressRef: { current: boolean };
@@ -181,6 +183,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     iconRefreshGenerationRef,
     iconRequestIdsRef,
     lastSettingsApplyErrorRef,
+    nextStepEditLiveRef,
     notesSaveTimersRef,
     numberInputDragRef,
     resetInProgressRef,
@@ -358,9 +361,11 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       return;
     }
     if (field === "projectDefault" || field === "projectShort") {
-      if (!nextStepEditDraft) return;
-      setNextStepEditDraft({
-        ...nextStepEditDraft,
+      // V170 A5: the next step dialog holds the draft; change it there.
+      const live = nextStepEditLiveRef.current;
+      if (!nextStepEditDraft || !live) return;
+      live.update({
+        ...live.get(),
         [field === "projectDefault" ? "defaultTimerMinutes" : "shortTimerMinutes"]: String(value),
       });
       return;
