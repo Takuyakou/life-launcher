@@ -1,7 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
-import { PhysicalPosition } from "@tauri-apps/api/dpi";
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   getCurrentWindow,
 } from "@tauri-apps/api/window";
@@ -57,7 +55,6 @@ import {
   saveConfig,
   setDisplayAwake,
   loadInstructionBookState,
-  takeLaunchRequest,
   type ShortcutRegistrationStatus,
   type TestProfileInfo,
 } from "./tauri";
@@ -68,7 +65,6 @@ import {
   LauncherAction,
   LauncherButton,
   LauncherProject,
-  MiniWindowPosition,
   NotesHistoryResponse,
   SessionEntriesResponse,
   SessionEntryRow,
@@ -131,7 +127,6 @@ import {
   INSTRUCTION_BOOK_STATE_CHANGED_EVENT,
   INSTRUCTION_WINDOW_SHOW_EVENT,
   openInstructionWindow,
-  readLastInstructionPath,
   type InstructionWindowOpenOptions,
 } from "./instructionWindow";
 import { isInstructionBookName } from "./instructionBook";
@@ -139,17 +134,16 @@ import {
   DICTIONARY_LOCK_EVENT,
   DICTIONARY_VISIBILITY_EVENT,
   focusDictionaryWindowIfVisible,
-  openDictionaryWindow,
-  toggleDictionaryWindow,
 } from "./dictionaryWindow";
-import { DICTIONARY_LAUNCH_REQUEST, LAUNCH_REQUEST_EVENT, MINI_TIMER_SNAPSHOT_EVENT, MINI_WINDOW_HEIGHT_PX, MINI_WINDOW_LABEL, MINI_WINDOW_WIDTH_PX, PROJECT_CARD_COMPACT_LIMIT, SOURCE_LIST_COMPACT_LIMIT, SOURCE_LIST_PAGE_SIZE, SOURCE_LIST_PAGINATION_THRESHOLD } from "./app/constants";
+import { MINI_TIMER_SNAPSHOT_EVENT, PROJECT_CARD_COMPACT_LIMIT, SOURCE_LIST_COMPACT_LIMIT, SOURCE_LIST_PAGE_SIZE, SOURCE_LIST_PAGINATION_THRESHOLD } from "./app/constants";
 import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogOpening, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniDoNowSnapshot, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
 import { buttonGroupName, buttonHasIconCacheSource, createStableId, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, normalizeTimerMinutes, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, uniqueSuggestions, writeCollapsedGroups } from "./app/helpers";
-import { clearMiniPosition, createMiniReadyWaiter, inactiveMiniSnapshot, isDictionaryView, isFiniteMiniPosition, isInstructionView, isMiniModeView, readMiniPosition, resolveSafeMiniPosition, sameMiniPosition, timerActionText, waitForMiniWindowCreated, writeMiniPosition } from "./app/miniWindow";
+import { inactiveMiniSnapshot, isDictionaryView, isInstructionView, isMiniModeView, timerActionText } from "./app/miniWindow";
 import { notifyTimerComplete } from "./app/dropTargets";
 import { useWishlistAndSources } from "./hooks/useWishlistAndSources";
+import { useAppWindows } from "./hooks/useAppWindows";
 import { useProjectsAndNextSteps } from "./hooks/useProjectsAndNextSteps";
 import { useSessionLogs } from "./hooks/useSessionLogs";
 import { useTodayAndVictory } from "./hooks/useTodayAndVictory";
@@ -482,7 +476,6 @@ function DashboardApp() {
   const [inboxPointerDrag, setInboxPointerDrag] = useState<InboxDragPreview | null>(null);
   const [wishlistGroupPointerDrag, setWishlistGroupPointerDrag] =
     useState<WishlistGroupDragPreview | null>(null);
-  const [miniTransitioning, setMiniTransitioning] = useState(false);
   const [numberInputDragging, setNumberInputDragging] = useState<NumberInputDragField | null>(null);
   const [actionDragId, setActionDragId] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -537,9 +530,6 @@ function DashboardApp() {
   const contextMenuReturnFocusRef = useRef<HTMLElement | null>(null);
   const confirmFocusReturnRef = useRef<HTMLElement | null>(null);
   const morningFocusDateRef = useRef<string | null>(null);
-  const miniWindowRef = useRef<WebviewWindow | null>(null);
-  const miniModeOpenRef = useRef(false);
-  const miniTransitioningRef = useRef(false);
   const miniSnapshotRef = useRef<MiniTimerSnapshot>(inactiveMiniSnapshot());
   // V165 PR 3.8: the Do Now step the idle mini shows; written during render, sent by an effect.
   const miniDoNowRef = useRef<MiniDoNowSnapshot>({ kind: "none" });
@@ -1413,288 +1403,28 @@ function DashboardApp() {
     [],
   );
 
-  const configuredMiniPosition = useCallback((): MiniWindowPosition | null => {
-    return config?.settings.miniWindowPosition ?? readMiniPosition();
-  }, [config?.settings.miniWindowPosition]);
-
-  const placeMiniWindowSafely = useCallback(
-    async (miniWindow: WebviewWindow, preferredPosition: MiniWindowPosition | null) => {
-      const safePosition = await resolveSafeMiniPosition(preferredPosition);
-      await miniWindow.setPosition(new PhysicalPosition(safePosition.x, safePosition.y));
-      writeMiniPosition(safePosition.x, safePosition.y);
-      return safePosition;
-    },
-    [],
-  );
-
-  const ensureMiniWindow = useCallback(
-    async (shouldShow = true) => {
-      const existing = await WebviewWindow.getByLabel(MINI_WINDOW_LABEL);
-      const preferredPosition = configuredMiniPosition();
-
-      if (existing) {
-        miniWindowRef.current = existing;
-        const currentPosition = await existing.outerPosition().catch(() => null);
-        const safePosition = await resolveSafeMiniPosition(
-          isFiniteMiniPosition(currentPosition) ? currentPosition : preferredPosition,
-        );
-        if (!sameMiniPosition(currentPosition, safePosition)) {
-          await existing.setPosition(new PhysicalPosition(safePosition.x, safePosition.y));
-        }
-        writeMiniPosition(safePosition.x, safePosition.y);
-        if (shouldShow) {
-          await existing.show().catch(() => undefined);
-        }
-        return existing;
-      }
-
-      const safePosition = await resolveSafeMiniPosition(preferredPosition);
-      const readyWaiter = await createMiniReadyWaiter();
-      const miniWindow = new WebviewWindow(MINI_WINDOW_LABEL, {
-        url: "/?view=mini",
-        title: "Life Launcher Timer",
-        x: safePosition.x,
-        y: safePosition.y,
-        width: MINI_WINDOW_WIDTH_PX,
-        height: MINI_WINDOW_HEIGHT_PX,
-        minWidth: MINI_WINDOW_WIDTH_PX,
-        minHeight: MINI_WINDOW_HEIGHT_PX,
-        resizable: false,
-        decorations: false,
-        alwaysOnTop: true,
-        skipTaskbar: true,
-        focus: false,
-        focusable: false,
-        visible: false,
-        // テスト用の起動では、WebView2 のデータもテスト用のフォルダに置く。
-        ...(testProfile?.webviewDataDir ? { dataDirectory: testProfile.webviewDataDir } : {}),
-      });
-      try {
-        await Promise.all([waitForMiniWindowCreated(miniWindow), readyWaiter.promise]);
-      } catch (error) {
-        miniWindowRef.current = null;
-        await miniWindow.close().catch(() => undefined);
-        throw error;
-      } finally {
-        readyWaiter.dispose();
-      }
-      miniWindowRef.current = miniWindow;
-      writeMiniPosition(safePosition.x, safePosition.y);
-      if (shouldShow) {
-        await miniWindow.show();
-      }
-      return miniWindow;
-    },
-    [configuredMiniPosition, testProfile?.webviewDataDir],
-  );
-
-  const openMiniMode = useCallback(async () => {
-    if (expandedTimerOpen) return;
-    if (!config?.settings.miniMode) {
-      showToast("warn", "設定で「ミニタイマーを使う」をオンにしてください");
-      return;
-    }
-    let stage = "メイン画面の取得";
-    let miniWindow: WebviewWindow | null = null;
-    try {
-      const mainWindow = await WebviewWindow.getByLabel("main");
-      if (!mainWindow) {
-        throw new Error("メインウィンドウが見つかりません");
-      }
-      stage = "ミニ画面の準備";
-      miniWindow = await ensureMiniWindow(false);
-      stage = "ミニ画面の表示";
-      await miniWindow.show();
-      stage = "タイマー状態の同期";
-      await emit(
-        MINI_TIMER_SNAPSHOT_EVENT,
-        buildMiniSnapshot(activeTimerRef.current, Date.now()),
-      );
-      stage = "メイン画面の非表示";
-      await mainWindow.hide();
-      miniModeOpenRef.current = true;
-    } catch (error) {
-      miniModeOpenRef.current = false;
-      await miniWindow?.hide().catch(() => undefined);
-      await focusDashboardWindow().catch(() => undefined);
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(`[mini-mode] ${stage}で失敗しました`, error);
-      showToast("warn", `ミニタイマーを開けません (${stage}): ${message}`);
-    }
-  }, [buildMiniSnapshot, config?.settings.miniMode, ensureMiniWindow, expandedTimerOpen, showToast]);
-
-  const hideMiniWindow = useCallback(async () => {
-    const existing = miniWindowRef.current ?? (await WebviewWindow.getByLabel(MINI_WINDOW_LABEL));
-    miniModeOpenRef.current = false;
-    if (!existing) return;
-    miniWindowRef.current = existing;
-
-    const currentPosition = await existing.outerPosition().catch(() => null);
-    if (config && isFiniteMiniPosition(currentPosition)) {
-      const nextPosition = {
-        x: Math.round(currentPosition.x),
-        y: Math.round(currentPosition.y),
-      };
-      writeMiniPosition(nextPosition.x, nextPosition.y);
-      if (!sameMiniPosition(config.settings.miniWindowPosition, nextPosition)) {
-        await persistConfig({
-          ...config,
-          settings: {
-            ...config.settings,
-            miniWindowPosition: nextPosition,
-          },
-        });
-      }
-    }
-
-    await existing.hide();
-  }, [config, persistConfig]);
-
-  const returnToMain = useCallback(async () => {
-    await focusDashboardWindow();
-    await hideMiniWindow();
-  }, [hideMiniWindow]);
-
-  const toggleMainFromShortcut = useCallback(async () => {
-    const mainWindow = getCurrentWindow();
-    const [visible, minimized, focused] = await Promise.all([
-      mainWindow.isVisible(),
-      mainWindow.isMinimized(),
-      mainWindow.isFocused(),
-    ]);
-    if (visible && !minimized && focused) {
-      await mainWindow.close();
-      return;
-    }
-    await returnToMain();
-  }, [returnToMain]);
-
-  const toggleMiniMode = useCallback(async () => {
-    if (miniTransitioningRef.current) return;
-    miniTransitioningRef.current = true;
-    setMiniTransitioning(true);
-    try {
-      if (miniModeOpenRef.current) {
-        await returnToMain();
-      } else {
-        await openMiniMode();
-      }
-    } finally {
-      miniTransitioningRef.current = false;
-      setMiniTransitioning(false);
-    }
-  }, [openMiniMode, returnToMain]);
-
-  const openInstructionsManually = useCallback(async () => {
-    try {
-      await openInstructionWindow({
-        path: readLastInstructionPath() ?? undefined,
-        focus: true,
-      });
-    } catch (error) {
-      showToast(
-        "error",
-        `手順書を開けません: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }, [showToast]);
-
-  const openDictionaryManually = useCallback(async () => {
-    try {
-      await openDictionaryWindow();
-    } catch (error) {
-      showToast(
-        "error",
-        `辞書ウィンドウを開けません: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }, [showToast]);
-  const toggleDictionaryFromShortcut = useCallback(async () => {
-    try {
-      await toggleDictionaryWindow();
-    } catch (error) {
-      showToast(
-        "error",
-        "辞書ウィンドウを切り替えられません: " +
-          (error instanceof Error ? error.message : String(error)),
-      );
-    }
-  }, [showToast]);
-
-  useEffect(() => {
-    let mounted = true;
-    let cleanup: Array<() => void> = [];
-
-    const setup = async () => {
-      const unlistenMain = await listen("main-shortcut-toggle", () => {
-        void toggleMainFromShortcut().catch((error) =>
-          console.error("[main-shortcut] メイン表示の切り替えに失敗しました", error),
-        );
-      });
-      const unlistenLauncher = await listen("launcher-shortcut-toggle", () => {
-        if (mounted) void toggleDictionaryFromShortcut();
-      });
-      const unlistenMini = await listen("mini-shortcut-toggle", () => {
-        void toggleMiniMode();
-      });
-      const unlistenInstruction = await listen("instruction-shortcut-toggle", () => {
-        void openInstructionsManually();
-      });
-
-      if (mounted) {
-        cleanup = [unlistenMain, unlistenLauncher, unlistenMini, unlistenInstruction];
-      } else {
-        unlistenMain();
-        unlistenLauncher();
-        unlistenMini();
-        unlistenInstruction();
-      }
-    };
-
-    void setup();
-    return () => {
-      mounted = false;
-      cleanup.forEach((dispose) => dispose());
-    };
-  }, [openInstructionsManually, toggleDictionaryFromShortcut, toggleMainFromShortcut, toggleMiniMode]);
-
-  // V165 PR 3.11: started from the dictionary's own taskbar button. A cold start keeps the main
-  // window hidden (Rust) and leaves the request here; a running app gets it as an event.
-  useEffect(() => {
-    let disposed = false;
-    const handle = (request: unknown) => {
-      if (!disposed && request === DICTIONARY_LAUNCH_REQUEST) void openDictionaryManually();
-    };
-    const unlisten = listen<string>(LAUNCH_REQUEST_EVENT, (event) => handle(event.payload));
-    void takeLaunchRequest().then(handle);
-    return () => {
-      disposed = true;
-      void unlisten.then((dispose) => dispose()).catch(() => undefined);
-    };
-  }, [openDictionaryManually]);
-
-  const resetMiniWindowPosition = useCallback(async () => {
-    if (!config) return false;
-    const saved = await persistConfig({
-      ...config,
-      settings: {
-        ...config.settings,
-        miniWindowPosition: null,
-      },
-    });
-    if (saved !== "ok") {
-      return false;
-    }
-    clearMiniPosition();
-
-    const existing = miniWindowRef.current ?? (await WebviewWindow.getByLabel(MINI_WINDOW_LABEL));
-    if (existing) {
-      miniWindowRef.current = existing;
-      await placeMiniWindowSafely(existing, null);
-    }
-    showToast("ok", "ミニウィンドウ位置をリセットしました");
-    return true;
-  }, [config, persistConfig, placeMiniWindowSafely, showToast]);
+  // V170 A8: the other windows (the mini timer, the instruction and dictionary windows, and the
+  // global shortcut and launch request events) live in useAppWindows; the code is the one that
+  // was here.
+  const {
+    hideMiniWindow,
+    miniTransitioning,
+    openDictionaryManually,
+    openInstructionsManually,
+    requestMiniWindowPositionReset,
+    returnToMain,
+    toggleDictionaryFromShortcut,
+    toggleMiniMode,
+  } = useAppWindows({
+    activeTimerRef,
+    buildMiniSnapshot,
+    config,
+    expandedTimerOpen,
+    persistConfig,
+    requestConfirmation,
+    showToast,
+    testProfile,
+  });
 
   const regenerateIconCache = useCallback(async () => {
     if (!config) return false;
@@ -1708,17 +1438,6 @@ function DashboardApp() {
     showToast("ok", `アイコンキャッシュを再生成しました (${targets.length}件)`);
     return true;
   }, [config, refreshButtonIcon, showToast]);
-
-  const requestMiniWindowPositionReset = useCallback(() => {
-    requestConfirmation({
-      title: "ミニウィンドウ位置をリセットしますか？",
-      message: "次に開くとき、安全な初期位置へ戻します。",
-      confirmLabel: "リセットする",
-      processingLabel: "リセットしています…",
-      tone: "warning",
-      onConfirm: resetMiniWindowPosition,
-    });
-  }, [requestConfirmation, resetMiniWindowPosition]);
 
   const requestIconCacheRegeneration = useCallback(() => {
     if (!config) return;
