@@ -139,7 +139,10 @@ test("P10-17 N4-3 4 debounces config updates (400ms) and checks on window focus"
   const now = new Date(FIXTURE_NOW).getTime();
   await page.setViewportSize({ width: 1080, height: 680 });
   await page.clock.install({ time: now });
-  await page.clock.pauseAt(now);
+  // V170 S0-1d: the clock runs between install and pauseAt; on a slow runner "now" is already in
+  // the past by then (main CI after A5: "Cannot fast-forward to the past"). Pause a second later,
+  // before the page loads, so nothing the test measures moves.
+  await page.clock.pauseAt(now + 1_000);
   await installTauriMock(page, createPublicFixture(), "main");
   await page.goto("/");
   await waitForBundledFonts(page);
