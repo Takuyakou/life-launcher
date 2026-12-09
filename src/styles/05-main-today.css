@@ -1890,28 +1890,6 @@ button.mainActionButton.nextStepDecisionModeButton--active:has(> .nextStepModeFa
   background: transparent;
 }
 
-.nextStepDecisionModeButton--active {
-  --main-action-bg: var(--control-positive-bg);
-  --main-action-hover-bg: var(--control-positive-hover-bg);
-  --main-action-active-bg: var(--control-positive-active-bg);
-  --main-action-border: rgba(111, 207, 151, 0.45);
-  --main-action-hover-border: var(--control-positive-hover-border);
-  --main-action-active-border: var(--control-positive-active-border);
-  --main-action-color: var(--good);
-  --main-action-hover-color: var(--good);
-}
-
-.nextStepDecisionModeButton--wishlistActive {
-  --main-action-bg: rgba(231, 185, 77, 0.1);
-  --main-action-hover-bg: rgba(231, 185, 77, 0.18);
-  --main-action-active-bg: rgba(231, 185, 77, 0.08);
-  --main-action-border: rgba(231, 185, 77, 0.58);
-  --main-action-hover-border: var(--accent);
-  --main-action-active-border: rgba(231, 185, 77, 0.7);
-  --main-action-color: var(--accent-strong);
-  --main-action-hover-color: var(--accent-strong);
-}
-
 .nextStepDecisionPanel {
   min-width: 0;
   display: grid;
