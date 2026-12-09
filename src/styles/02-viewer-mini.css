@@ -565,15 +565,6 @@ h3 {
   color: var(--text);
 }
 
-.appShell--dashboard {
-  position: relative;
-  display: grid;
-  grid-template-columns: 244px minmax(0, 1fr);
-  height: 100vh;
-  min-height: 0;
-  overflow: hidden;
-}
-
 .appShell--dragging::after {
   content: "ここにドロップして登録";
   position: fixed;
@@ -690,9 +681,6 @@ h3 {
   font-family: inherit;
   font-size: 11px;
   font-weight: 700;
-}
-
-.shortcutBadge {
   display: block;
   max-width: 100px;
   min-width: 0;

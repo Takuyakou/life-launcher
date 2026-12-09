@@ -532,6 +532,17 @@
 
 /* P10-14d (C1): menu text 13px, key hints as gray text, danger items red. */
 .contextMenu {
+  position: fixed;
+  z-index: 40;
+  width: min(240px, calc(100vw - 16px));
+  min-width: 116px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--menu-surface);
+  box-shadow: var(--menu-shadow);
   padding: 6px;
 }
 
@@ -542,6 +553,9 @@
 }
 
 .contextMenuShortcut {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
   border: 0;
   padding: 0;
   background: transparent;
@@ -1634,6 +1648,11 @@
 
 /* P10-14e (10): the top row spans the window; the sidebar starts below it. */
 .appShell--dashboard {
+  position: relative;
+  display: grid;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1829,12 +1848,6 @@
 .appBody .launcherOpenButtonIcon {
   width: 28px;
   height: 28px;
-}
-
-.appBody .launcherOpenButtonIcon .uiIcon {
-  width: 22px;
-  height: 22px;
-  transform: scaleX(1.1);
 }
 
 .appBody .launcherOpenButton > span {

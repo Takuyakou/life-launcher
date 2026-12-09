@@ -1681,12 +1681,6 @@
   flex: 1;
 }
 
-.contextMenuShortcut {
-  flex: 0 0 auto;
-  margin-left: auto;
-  white-space: nowrap;
-}
-
 .contextMenu button.contextMenuDanger .contextMenuShortcut {
   border-color: rgba(240, 111, 104, 0.5);
   background: rgba(240, 111, 104, 0.12);
