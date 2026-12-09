@@ -730,7 +730,11 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   white-space: nowrap;
 }
 
+/* P10-08 (§7.2): the expanded timer header keeps the badge left and the buttons right. */
 .expandedTimerHeaderActions {
+  margin-right: 128px;
+  display: inline-flex;
+  align-items: center;
   flex-direction: row-reverse;
   gap: 0;
 }

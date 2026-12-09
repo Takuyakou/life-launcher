@@ -1003,23 +1003,12 @@
   background: var(--project-color, var(--muted));
 }
 
-/* P10-08 (§7.2): the expanded timer header keeps the badge left and the buttons right. */
-.expandedTimerHeaderActions {
-  margin-right: 128px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
+/* P10-08: the plan line never widens the overlay. */
 .expandedTimerPlan {
   margin: 2px 0 0;
   color: var(--text-muted-readable);
   font-size: 13px;
   text-align: center;
-}
-
-/* P10-08: the plan line never widens the overlay. */
-.expandedTimerPlan {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
