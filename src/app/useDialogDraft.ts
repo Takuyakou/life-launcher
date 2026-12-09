@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 
 /**
  * V170 A2: the editable copy of a dialog's draft, kept inside the dialog.
@@ -8,7 +8,7 @@ import { useState } from "react";
  * does not re-render on every key. When App opens the dialog again with a new value, the copy is
  * replaced by it, as App's setter used to do.
  */
-export function useDialogDraft<T>(opened: T): [T, (next: T) => void] {
+export function useDialogDraft<T>(opened: T): [T, Dispatch<SetStateAction<T>>] {
   const [draft, setDraft] = useState(opened);
   const [openedWith, setOpenedWith] = useState(opened);
   if (openedWith !== opened) {

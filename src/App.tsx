@@ -459,10 +459,11 @@ function DashboardApp() {
   // being typed lives in the dialog (SessionDialogs.tsx, useDialogDraft).
   const [manualSessionDraft, setManualSessionDraft] = useState<ManualSessionDraft | null>(null);
   const [sessionEditDraft, setSessionEditDraft] = useState<SessionEditDraft | null>(null);
+  // V170 A4: the value the button edit dialog was opened with (and so whether it is open). The draft
+  // being edited lives in the dialog (ButtonEditHost); Escape closes it through this ref, which the
+  // dialog points at its own "discard changes?" check.
   const [buttonEditDraft, setButtonEditDraft] = useState<ButtonEditDraft | null>(null);
-  const [buttonEditInitialDraft, setButtonEditInitialDraft] = useState<ButtonEditDraft | null>(
-    null,
-  );
+  const buttonEditRequestCloseRef = useRef<() => void>(() => setButtonEditDraft(null));
   const [dailyActivityCopying, setDailyActivityCopying] = useState(false);
   const [sidebarPointerDrag, setSidebarPointerDrag] = useState<SidebarDragPreview | null>(null);
   const [sidebarGroupPointerDrag, setSidebarGroupPointerDrag] =
@@ -1929,21 +1930,6 @@ function DashboardApp() {
   }, [finishShortcutRecording, settingsDraft]);
 
 
-  const requestCloseButtonEdit = useCallback(() => {
-    if (!buttonEditDraft) return;
-    const hasChanges =
-      !buttonEditInitialDraft ||
-      JSON.stringify(buttonEditDraft) !== JSON.stringify(buttonEditInitialDraft);
-    if (hasChanges) {
-      requestDiscardConfirmation(() => {
-        setButtonEditDraft(null);
-        setButtonEditInitialDraft(null);
-      });
-      return;
-    }
-    setButtonEditDraft(null);
-    setButtonEditInitialDraft(null);
-  }, [buttonEditDraft, buttonEditInitialDraft, requestDiscardConfirmation]);
 
 
   const closeTodayPicker = useCallback(() => {
@@ -2290,7 +2276,7 @@ function DashboardApp() {
       drop: () => setDropOpening(null),
       sessionEdit: () => setSessionEditDraft(null),
       manualSession: () => setManualSessionDraft(null),
-      buttonEdit: () => requestCloseButtonEdit(),
+      buttonEdit: () => buttonEditRequestCloseRef.current(),
       projectEdit: () => closeProjectEditDialog(),
       nextStepEdit: () => closeNextStepEditDialog(),
       completionFollowup: () => setCompletionFollowup(null),
@@ -2304,7 +2290,6 @@ function DashboardApp() {
     closeNextStepEditDialog,
     closeProjectEditDialog,
     dialogOpen,
-    requestCloseButtonEdit,
     requestCloseSettings,
     requestCloseTodayPicker,
     sourceEditBusyRef,
@@ -2511,21 +2496,17 @@ function DashboardApp() {
     confirmGroupRename,
     deleteButton,
     deleteGroup,
-    moveButtonAction,
-    moveButtonActionTo,
     moveSidebarButtonToDictionary,
     openButtonBuilder,
     openButtonEditDialog,
     openGroupDialog,
     openGroupRenameDialog,
     saveButtonEdit,
-    updateButtonAction,
   } = useLauncherButtons({
     actions: { persistConfig, refreshButtonIcon, requestConfirmation, showToast },
     refs: { configRef },
     setters: {
       setButtonEditDraft,
-      setButtonEditInitialDraft,
       setButtonIconSources,
       setCollapsedGroups,
       setConfig,
@@ -2535,7 +2516,6 @@ function DashboardApp() {
       setGroupRenameDraft,
     },
     state: {
-      buttonEditDraft,
       config,
       groupDraft,
       groupNames,
@@ -4021,13 +4001,11 @@ function DashboardApp() {
         confirmGroupRename={confirmGroupRename}
         actionDragId={actionDragId}
         buttonEditDraft={buttonEditDraft}
-        moveButtonAction={moveButtonAction}
-        moveButtonActionTo={moveButtonActionTo}
-        requestCloseButtonEdit={requestCloseButtonEdit}
+        buttonEditRequestCloseRef={buttonEditRequestCloseRef}
+        requestDiscardConfirmation={requestDiscardConfirmation}
         saveButtonEdit={saveButtonEdit}
         setActionDragId={setActionDragId}
         setButtonEditDraft={setButtonEditDraft}
-        updateButtonAction={updateButtonAction}
         softwareResetChoiceOpen={softwareResetChoiceOpen}
         softwareResetChoiceBusy={softwareResetChoiceBusy}
         closeSoftwareResetChoice={closeSoftwareResetChoice}

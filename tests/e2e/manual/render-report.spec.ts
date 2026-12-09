@@ -219,3 +219,20 @@ test("@manual @render builder-typing", async ({ page }) => {
   await page.clock.runFor(1_000);
   write("builder-typing", await readCounts(page));
 });
+
+// V170 A4: ten keys typed into the label of ボタン編集 (右クリック → 編集 on a sidebar button).
+test("@manual @render button-edit-typing", async ({ page }) => {
+  await prepare(page);
+  await page.locator(".quickButton").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "ボタン編集" });
+  const label = dialog.getByRole("textbox", { name: "ラベル" });
+  await label.fill("");
+  await page.clock.runFor(1_000);
+  await pauseClock(page);
+  await resetCounts(page);
+  await label.pressSequentially(TYPED_DIGITS);
+  await expect(label).toHaveValue(TYPED_DIGITS);
+  await page.clock.runFor(1_000);
+  write("button-edit-typing", await readCounts(page));
+});

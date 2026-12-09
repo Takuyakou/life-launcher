@@ -15,7 +15,6 @@ import {
 import { DEFAULT_BUTTON_GROUP } from "../constants";
 import { deleteButtonIconCache } from "../tauri";
 import type {
-  ActionDraft,
   ButtonEditDraft,
   ContextMenuState,
   DropDialogOpening,
@@ -46,7 +45,6 @@ export type LauncherButtonsDeps = {
   };
   setters: {
     setButtonEditDraft: Dispatch<SetStateAction<ButtonEditDraft | null>>;
-    setButtonEditInitialDraft: Dispatch<SetStateAction<ButtonEditDraft | null>>;
     setButtonIconSources: Dispatch<SetStateAction<Record<string, string>>>;
     setCollapsedGroups: Dispatch<SetStateAction<Record<string, boolean>>>;
     setConfig: Dispatch<SetStateAction<AppConfig | null>>;
@@ -56,7 +54,6 @@ export type LauncherButtonsDeps = {
     setGroupRenameDraft: Dispatch<SetStateAction<{ from: string; to: string } | null>>;
   };
   state: {
-    buttonEditDraft: ButtonEditDraft | null;
     config: AppConfig | null;
     groupDraft: string | null;
     groupNames: string[];
@@ -76,7 +73,6 @@ export function useLauncherButtons(deps: LauncherButtonsDeps) {
   } = actions;
   const {
     setButtonEditDraft,
-    setButtonEditInitialDraft,
     setButtonIconSources,
     setCollapsedGroups,
     setContextMenu,
@@ -85,7 +81,6 @@ export function useLauncherButtons(deps: LauncherButtonsDeps) {
     setGroupRenameDraft,
   } = setters;
   const {
-    buttonEditDraft,
     config,
     groupDraft,
     groupNames,
@@ -363,11 +358,11 @@ const openButtonEditDialog = (button: LauncherButton) => {
     actions: button.actions.map(toActionDraft),
   };
   setButtonEditDraft(draft);
-  setButtonEditInitialDraft(draft);
 };
 
-const saveButtonEdit = async () => {
-  if (!config || !buttonEditDraft) return;
+// V170 A4: the dialog passes the draft it holds (App keeps only the value it was opened with).
+const saveButtonEdit = async (buttonEditDraft: ButtonEditDraft) => {
+  if (!config) return;
   const label = buttonEditDraft.label.trim();
   if (!label) {
     showToast("warn", "ラベルを入力してください");
@@ -447,7 +442,6 @@ const saveButtonEdit = async () => {
   });
   if (saved !== "ok") return;
   setButtonEditDraft(null);
-  setButtonEditInitialDraft(null);
   const updatedButton = nextButtons.find((button) => button.id === buttonEditDraft.id);
   if (updatedButton && actionsChanged) {
     void refreshButtonIcon(updatedButton, true);
@@ -460,59 +454,16 @@ const saveButtonEdit = async () => {
   }
 };
 
-const updateButtonAction = (draftIdValue: string, action: ActionDraft) => {
-  setButtonEditDraft((draft) =>
-    draft
-      ? {
-          ...draft,
-          actions: draft.actions.map((item) => (item.draftId === draftIdValue ? action : item)),
-        }
-      : draft,
-  );
-};
-
-const moveButtonAction = (draftIdValue: string, delta: -1 | 1) => {
-  setButtonEditDraft((draft) => {
-    if (!draft) return draft;
-    const index = draft.actions.findIndex((action) => action.draftId === draftIdValue);
-    const nextIndex = index + delta;
-    if (index < 0 || nextIndex < 0 || nextIndex >= draft.actions.length) return draft;
-    const actions = [...draft.actions];
-    const [action] = actions.splice(index, 1);
-    if (!action) return draft;
-    actions.splice(nextIndex, 0, action);
-    return { ...draft, actions };
-  });
-};
-
-const moveButtonActionTo = (draggedId: string, targetId: string) => {
-  if (draggedId === targetId) return;
-  setButtonEditDraft((draft) => {
-    if (!draft) return draft;
-    const fromIndex = draft.actions.findIndex((action) => action.draftId === draggedId);
-    const toIndex = draft.actions.findIndex((action) => action.draftId === targetId);
-    if (fromIndex < 0 || toIndex < 0) return draft;
-
-    const actions = [...draft.actions];
-    const [action] = actions.splice(fromIndex, 1);
-    if (!action) return draft;
-    actions.splice(toIndex, 0, action);
-    return { ...draft, actions };
-  });
-};
   return {
     confirmGroupAddition,
     confirmGroupRename,
     deleteButton,
     deleteGroup,
-    moveButtonAction,
-    moveButtonActionTo,
     moveSidebarButtonToDictionary,
     openButtonBuilder,
     openButtonEditDialog,
     openGroupDialog,
     openGroupRenameDialog,
     saveButtonEdit,
-    updateButtonAction,
   };
 }

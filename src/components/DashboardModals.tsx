@@ -4,8 +4,8 @@ import { CompletionNextStepDialog } from "./CompletionNextStepDialog";
 import type { CompletionNextStepDialogProps } from "./CompletionNextStepDialog";
 import { CompletionFollowupDialog } from "./CompletionFollowupDialog";
 import type { CompletionFollowupDialogProps } from "./CompletionFollowupDialog";
-import { ButtonEditDialog } from "./ButtonEditDialog";
-import type { ButtonEditDialogProps } from "./ButtonEditDialog";
+import { ButtonEditHost } from "./ButtonEditDialog";
+import type { ButtonEditHostProps } from "./ButtonEditDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DropRegisterHost } from "./DropRegisterDialog";
 import type { DropRegisterHostProps } from "./DropRegisterDialog";
@@ -128,8 +128,15 @@ type GroupBoundaryProps = {
   setGroupRenameDraft: Dispatch<SetStateAction<{ from: string; to: string } | null>>;
 };
 
-type ButtonEditBoundaryProps = Omit<ButtonEditDialogProps, "exitProps" | "buttonEditDraft"> & {
-  buttonEditDraft: ButtonEditDialogProps["buttonEditDraft"] | null;
+type ButtonEditBoundaryProps = Pick<
+  ButtonEditHostProps,
+  "actionDragId" | "groupNames" | "overlayPages" | "setActionDragId" | "requestDiscardConfirmation"
+> & {
+  /** V170 A4: the value the dialog was opened with; null = closed. */
+  buttonEditDraft: ButtonEditHostProps["opened"] | null;
+  setButtonEditDraft: (next: ButtonEditHostProps["opened"] | null) => void;
+  saveButtonEdit: ButtonEditHostProps["onSave"];
+  buttonEditRequestCloseRef: ButtonEditHostProps["requestCloseRef"];
 };
 
 type CompletionNextStepBoundaryProps = CompletionNextStepDialogProps["actions"] & {
@@ -382,13 +389,11 @@ export function DashboardModals(props: Props) {
     confirmGroupRename,
     actionDragId,
     buttonEditDraft,
-    moveButtonAction,
-    moveButtonActionTo,
-    requestCloseButtonEdit,
+    buttonEditRequestCloseRef,
+    requestDiscardConfirmation,
     saveButtonEdit,
     setActionDragId,
     setButtonEditDraft,
-    updateButtonAction,
     softwareResetChoiceOpen,
     softwareResetChoiceBusy,
     closeSoftwareResetChoice,
@@ -586,19 +591,17 @@ export function DashboardModals(props: Props) {
         {buttonEditDraft && (
           <ExitPresence key="button-edit">
             {(_exiting, exitProps) => (
-              <ButtonEditDialog
+              <ButtonEditHost
                 exitProps={exitProps}
                 actionDragId={actionDragId}
-                buttonEditDraft={buttonEditDraft}
+                opened={buttonEditDraft}
                 groupNames={groupNames}
-                moveButtonAction={moveButtonAction}
-                moveButtonActionTo={moveButtonActionTo}
+                onClose={() => setButtonEditDraft(null)}
+                onSave={saveButtonEdit}
                 overlayPages={overlayPages}
-                requestCloseButtonEdit={requestCloseButtonEdit}
-                saveButtonEdit={saveButtonEdit}
+                requestCloseRef={buttonEditRequestCloseRef}
+                requestDiscardConfirmation={requestDiscardConfirmation}
                 setActionDragId={setActionDragId}
-                setButtonEditDraft={setButtonEditDraft}
-                updateButtonAction={updateButtonAction}
               />
             )}
           </ExitPresence>
