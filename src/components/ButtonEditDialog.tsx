@@ -1,7 +1,9 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { LauncherAction, OverlayPage } from "../types";
 import type { ActionDraft, ButtonEditDraft } from "../app/dashboardTypes";
 import { ACTION_DRAG_TYPE } from "../app/constants";
+import { probeRender } from "../app/renderProbe";
+import { useDialogDraft } from "../app/useDialogDraft";
 import { actionValue, makeAction, setActionValue } from "../app/helpers";
 import { DEFAULT_BUTTON_GROUP } from "../constants";
 import { GroupModeField } from "./GroupModeField";
@@ -17,7 +19,7 @@ export type ButtonEditDialogProps = {
   groupNames: string[];
   overlayPages: OverlayPage[];
   setActionDragId: Dispatch<SetStateAction<string | null>>;
-  setButtonEditDraft: Dispatch<SetStateAction<ButtonEditDraft | null>>;
+  setButtonEditDraft: (next: ButtonEditDraft) => void;
   moveButtonAction: (draftIdValue: string, delta: -1 | 1) => void;
   moveButtonActionTo: (draggedId: string, targetId: string) => void;
   updateButtonAction: (draftIdValue: string, action: ActionDraft) => void;
@@ -344,5 +346,102 @@ export function ButtonEditDialog(props: ButtonEditDialogProps) {
         </div>
       </section>
     </div>
+  );
+}
+
+// V170 A4: the dialog keeps the draft being edited. App keeps only the value it was opened with
+// (also its "open" flag). Closing asks before throwing changes away, as App's
+// requestCloseButtonEdit did; App's Escape path calls it through requestCloseRef.
+export type ButtonEditHostProps = Omit<
+  ButtonEditDialogProps,
+  | "buttonEditDraft"
+  | "setButtonEditDraft"
+  | "moveButtonAction"
+  | "moveButtonActionTo"
+  | "updateButtonAction"
+  | "requestCloseButtonEdit"
+  | "saveButtonEdit"
+> & {
+  opened: ButtonEditDraft;
+  onClose: () => void;
+  onSave: (draft: ButtonEditDraft) => void;
+  requestDiscardConfirmation: (onDiscard: () => void) => void;
+  /** Set on every render; App's Escape path closes the dialog through it. */
+  requestCloseRef: MutableRefObject<() => void>;
+};
+
+export function ButtonEditHost({
+  opened,
+  onClose,
+  onSave,
+  requestDiscardConfirmation,
+  requestCloseRef,
+  ...rest
+}: ButtonEditHostProps) {
+  probeRender("ButtonEditHost");
+  const [buttonEditDraft, setButtonEditDraft] = useDialogDraft(opened);
+
+  const requestCloseButtonEdit = () => {
+    const hasChanges = JSON.stringify(buttonEditDraft) !== JSON.stringify(opened);
+    if (hasChanges) {
+      requestDiscardConfirmation(onClose);
+      return;
+    }
+    onClose();
+  };
+  requestCloseRef.current = requestCloseButtonEdit;
+
+  const updateButtonAction = (draftIdValue: string, action: ActionDraft) => {
+    setButtonEditDraft((draft) =>
+      draft
+        ? {
+            ...draft,
+            actions: draft.actions.map((item) => (item.draftId === draftIdValue ? action : item)),
+          }
+        : draft,
+    );
+  };
+
+  const moveButtonAction = (draftIdValue: string, delta: -1 | 1) => {
+    setButtonEditDraft((draft) => {
+      if (!draft) return draft;
+      const index = draft.actions.findIndex((action) => action.draftId === draftIdValue);
+      const nextIndex = index + delta;
+      if (index < 0 || nextIndex < 0 || nextIndex >= draft.actions.length) return draft;
+      const actions = [...draft.actions];
+      const [action] = actions.splice(index, 1);
+      if (!action) return draft;
+      actions.splice(nextIndex, 0, action);
+      return { ...draft, actions };
+    });
+  };
+
+  const moveButtonActionTo = (draggedId: string, targetId: string) => {
+    if (draggedId === targetId) return;
+    setButtonEditDraft((draft) => {
+      if (!draft) return draft;
+      const fromIndex = draft.actions.findIndex((action) => action.draftId === draggedId);
+      const toIndex = draft.actions.findIndex((action) => action.draftId === targetId);
+      if (fromIndex < 0 || toIndex < 0) return draft;
+
+      const actions = [...draft.actions];
+      const [action] = actions.splice(fromIndex, 1);
+      if (!action) return draft;
+      actions.splice(toIndex, 0, action);
+      return { ...draft, actions };
+    });
+  };
+
+  return (
+    <ButtonEditDialog
+      {...rest}
+      buttonEditDraft={buttonEditDraft}
+      moveButtonAction={moveButtonAction}
+      moveButtonActionTo={moveButtonActionTo}
+      requestCloseButtonEdit={requestCloseButtonEdit}
+      saveButtonEdit={() => onSave(buttonEditDraft)}
+      setButtonEditDraft={setButtonEditDraft}
+      updateButtonAction={updateButtonAction}
+    />
   );
 }
