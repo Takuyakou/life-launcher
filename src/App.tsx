@@ -171,6 +171,13 @@ import {
 } from "./app/timerClockStore";
 import { WindowTimerLine } from "./components/TimerLiveParts";
 import { probeRender } from "./app/renderProbe";
+import {
+  firstOpenDismissible,
+  hasOpenDismissible,
+  isSkipLinkBlocked,
+  type DialogOpenMap,
+  type DismissibleDialogId,
+} from "./app/dialogRegistry";
 
 const InstructionViewer = lazy(() =>
   import("./components/InstructionViewer").then((module) => ({
@@ -2212,102 +2219,105 @@ function DashboardApp() {
     showToast,
   });
 
+  // V170 A0: one map of the main window's dialog flags. The order Escape follows and the two sets
+  // (dismissible / hides the skip link) live in src/app/dialogRegistry.ts.
+  const inboxEditOpen = inboxEditingIndex !== null;
+  const settingsOpen = Boolean(settingsDraft);
+  const dropOpen = Boolean(dropDraft);
+  const sessionEditOpen = Boolean(sessionEditDraft);
+  const manualSessionOpen = Boolean(manualSessionDraft);
+  const buttonEditOpen = Boolean(buttonEditDraft);
+  const projectEditOpen = Boolean(projectEditDraft);
+  const nextStepEditOpen = Boolean(nextStepEditDraft);
+  const completionFollowupOpen = Boolean(completionFollowup);
+  const groupRenameOpen = Boolean(groupRenameDraft);
+  const groupDraftOpen = groupDraft !== null;
+  const confirmOpen = Boolean(confirmDialog);
+  const softwareResetProgressOpen = softwareResetStage !== "idle";
+  const earlyStopOpen = Boolean(earlyStop);
+  const completionPromptOpen = Boolean(completionPrompt);
+  const dialogOpen = useMemo<DialogOpenMap>(
+    () => ({
+      todayPicker: todayPickerOpen,
+      inboxAdd: inboxAddOpen,
+      inboxEdit: inboxEditOpen,
+      helpGuide: helpGuideOpen,
+      settings: settingsOpen,
+      drop: dropOpen,
+      sessionEdit: sessionEditOpen,
+      manualSession: manualSessionOpen,
+      buttonEdit: buttonEditOpen,
+      projectEdit: projectEditOpen,
+      nextStepEdit: nextStepEditOpen,
+      completionFollowup: completionFollowupOpen,
+      groupRename: groupRenameOpen,
+      groupDraft: groupDraftOpen,
+      confirm: confirmOpen,
+      softwareResetChoice: softwareResetChoiceOpen,
+      softwareResetProgress: softwareResetProgressOpen,
+      earlyStop: earlyStopOpen,
+      importDialog: importDialogOpen,
+      completionPrompt: completionPromptOpen,
+    }),
+    [
+      todayPickerOpen,
+      inboxAddOpen,
+      inboxEditOpen,
+      helpGuideOpen,
+      settingsOpen,
+      dropOpen,
+      sessionEditOpen,
+      manualSessionOpen,
+      buttonEditOpen,
+      projectEditOpen,
+      nextStepEditOpen,
+      completionFollowupOpen,
+      groupRenameOpen,
+      groupDraftOpen,
+      confirmOpen,
+      softwareResetChoiceOpen,
+      softwareResetProgressOpen,
+      earlyStopOpen,
+      importDialogOpen,
+      completionPromptOpen,
+    ],
+  );
+
   const dismissNonCriticalModal = useCallback(() => {
     if (sourceEditBusyRef.current || projectEditSavingRef.current) return;
-    if (todayPickerOpen) {
-      requestCloseTodayPicker();
-      return;
-    }
-    if (inboxAddOpen) {
-      closeInboxAddDialog();
-      return;
-    }
-    if (inboxEditingIndex !== null) {
-      closeInboxEditDialog();
-      return;
-    }
-    if (helpGuideOpen) {
-      setHelpGuideOpen(false);
-      return;
-    }
-    if (settingsDraft) {
-      requestCloseSettings();
-      return;
-    }
-    if (dropDraft) {
-      setDropDraft(null);
-      return;
-    }
-    if (sessionEditDraft) {
-      setSessionEditDraft(null);
-      return;
-    }
-    if (manualSessionDraft) {
-      setManualSessionDraft(null);
-      return;
-    }
-    if (buttonEditDraft) {
-      requestCloseButtonEdit();
-      return;
-    }
-    if (projectEditDraft) {
-      closeProjectEditDialog();
-      return;
-    }
-    if (nextStepEditDraft) {
-      closeNextStepEditDialog();
-      return;
-    }
-    if (completionFollowup) {
-      setCompletionFollowup(null);
-      return;
-    }
-    if (groupRenameDraft) {
-      setGroupRenameDraft(null);
-      return;
-    }
-    if (groupDraft !== null) setGroupDraft(null);
+    const target = firstOpenDismissible(dialogOpen);
+    if (target === null) return;
+    const dismiss: Record<DismissibleDialogId, () => void> = {
+      todayPicker: () => requestCloseTodayPicker(),
+      inboxAdd: () => closeInboxAddDialog(),
+      inboxEdit: () => closeInboxEditDialog(),
+      helpGuide: () => setHelpGuideOpen(false),
+      settings: () => requestCloseSettings(),
+      drop: () => setDropDraft(null),
+      sessionEdit: () => setSessionEditDraft(null),
+      manualSession: () => setManualSessionDraft(null),
+      buttonEdit: () => requestCloseButtonEdit(),
+      projectEdit: () => closeProjectEditDialog(),
+      nextStepEdit: () => closeNextStepEditDialog(),
+      completionFollowup: () => setCompletionFollowup(null),
+      groupRename: () => setGroupRenameDraft(null),
+      groupDraft: () => setGroupDraft(null),
+    };
+    dismiss[target]();
   }, [
-    buttonEditDraft,
-    closeNextStepEditDialog,
-    closeProjectEditDialog,
     closeInboxAddDialog,
     closeInboxEditDialog,
-    dropDraft,
-    groupDraft,
-    groupRenameDraft,
-    helpGuideOpen,
-    inboxAddOpen,
-    inboxEditingIndex,
-    manualSessionDraft,
-    projectEditDraft,
-    nextStepEditDraft,
-    completionFollowup,
+    closeNextStepEditDialog,
+    closeProjectEditDialog,
+    dialogOpen,
     requestCloseButtonEdit,
     requestCloseSettings,
-    sessionEditDraft,
-    settingsDraft,
-    todayPickerOpen,
     requestCloseTodayPicker,
     sourceEditBusyRef,
   ]);
 
-  const hasDismissibleModal = Boolean(
-    inboxAddOpen ||
-    todayPickerOpen ||
-    inboxEditingIndex !== null ||
-    helpGuideOpen ||
-    settingsDraft ||
-    dropDraft ||
-    sessionEditDraft ||
-    manualSessionDraft ||
-    buttonEditDraft ||
-    projectEditDraft ||
-    nextStepEditDraft ||
-    completionFollowup ||
-    groupRenameDraft ||
-    groupDraft !== null,
-  );
+  const hasDismissibleModal = hasOpenDismissible(dialogOpen);
+  const skipLinkBlocked = isSkipLinkBlocked(dialogOpen);
 
   useModalsAndFocus({
     activeView,
@@ -2899,20 +2909,8 @@ function DashboardApp() {
     acknowledgeDoNowCompletion,
     renderButtonIcon,
     renderSidebarButtonIcon,
-    skipLinkBlocked,
     focusSkipTarget,
   } = useFirstRunAndGuidedActions({
-    softwareResetStage,
-    earlyStop,
-    manualSessionDraft,
-    sessionEditDraft,
-    buttonEditDraft,
-    projectEditDraft,
-    dropDraft,
-    importDialogOpen,
-    groupDraft,
-    groupRenameDraft,
-    completionPrompt,
     openNextStepEditor,
     beginInboxEdit,
     refreshDoNow,
@@ -2936,10 +2934,6 @@ function DashboardApp() {
     setDoNowPickedProjectId,
     setDoNowCompletionHold,
     buttonIconSources,
-    settingsDraft,
-    helpGuideOpen,
-    confirmDialog,
-    softwareResetChoiceOpen,
   });
 
   const completionProject = completionPrompt?.projectId
