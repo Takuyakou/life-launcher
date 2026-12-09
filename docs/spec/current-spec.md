@@ -1198,7 +1198,7 @@ URLはWindowsの既定ブラウザで開き、登録ごとのブラウザ指定�
 - Chromeブックマーク名取得はローカルプロファイルを読める場合に限る。
 - HTML手順書は静的HTML/CSSと登録ルート内の相対assetを通常ブラウザに近い形で表示する。JavaScript依存UI、form、nested frame、リモートassetは安全性のため動作しない。
 - 手順書フォルダー追跡はローカルドライブ上の安全なパスを前提とする。
-- 手順書フォルダーは最大10件(v1.6.6 で 5 件から。利用者の希望)。設定の「手順書」のページは、一覧が窓に収まらない時はそのページの中でスクロールする。10 件の時は「＋ フォルダを追加」と手順書ビューアーの「読み込み」を押せなくし、理由「手順書フォルダは最大10件です」を出す。数の上限は `src/types.ts` と `src-tauri/src/models.rs` の `INSTRUCTION_FOLDER_LIMIT` で、2 つは同じ数にする。手順書を探す時に見る項目は、全部のフォルダを合わせて 50,000 個まで(今までどおり)。
+- 手順書フォルダーは最大10件(v1.6.6 で 5 件から。利用者の希望)。設定の「手順書」のページは、一覧が窓に収まらない時はそのページの中でスクロールする。10 件の時は「＋ フォルダを追加」と手順書ビューアーの「読み込み」を押せなくし、理由「手順書フォルダは最大10件です」を出す。数の上限は `src/types.ts` と `src-tauri/src/models/instructions.rs` の `INSTRUCTION_FOLDER_LIMIT` で、2 つは同じ数にする。手順書を探す時に見る項目は、全部のフォルダを合わせて 50,000 個まで(今までどおり)。
 - `notes.json` は互換目的で残るが、「今日の実行」は `sessions.jsonl` から生成する。
 - アプリ内自動アップデーターは現行仕様に含まれない。
 
@@ -1217,11 +1217,11 @@ URLはWindowsの既定ブラウザで開き、登録ごとのブラウザ指定�
 
 - `src/App.tsx`
 - `src/RecordsView.tsx`
-- `src/components/DictionaryWindow.tsx`
+- `src/components/dictionary/`(辞書の窓。入口は `src/components/DictionaryWindow.tsx`)
 - `src/components/HelpGuideDialog.tsx`
 - `src/content/helpGuide.ts`
 - `src/components/InstructionViewer.tsx`
-- `src/components/InstructionTree.tsx`
+- `src/components/instructions/`(手順書の木)
 - `src/components/InstructionBook.tsx`
 - `src/components/TodayPickerDialog.tsx`
 - `src/components/ImportDialog.tsx`
@@ -1239,22 +1239,23 @@ URLはWindowsの既定ブラウザで開き、登録ごとのブラウザ指定�
 - `src/components/NextStepsSection.tsx`
 - `src/components/WishlistSection.tsx`
 - `src/components/DashboardContextMenu.tsx`
-- `src/hooks/useSearchPalette.ts`
+- `src/app/dialogRegistry.ts`(Escape で閉じる順番・スキップリンクを隠すダイアログ)
+- `src/app/searchPaletteController.ts`・`src/components/SearchPaletteHost.tsx`(検索の窓)
 - `src/hooks/useLauncherButtons.ts`
 - `src/hooks/useSettingsAndMaintenance.ts`
-- `src/hooks/useDashboardDragAndDrop.ts`
+- `src/hooks/useDashboardDragAndDrop.ts`・`src/hooks/dnd/`
 - `src/content/importPrompt.ts`
 - `src/importJson.ts`
 - `src/dictionaryWindow.ts`
 - `src/types.ts`
 - `src/styles.css`
-- `src-tauri/src/models.rs`
+- `src-tauri/src/models/`
 - `src-tauri/src/lib.rs`
 - `src-tauri/src/commands/config/`
 - `src-tauri/src/commands/sessions/`
 - `src-tauri/src/commands/drop.rs`
 - `src-tauri/src/commands/explorer.rs`
-- `src-tauri/src/commands/icons.rs`
+- `src-tauri/src/commands/icons/`
 - `src-tauri/src/commands/instructions/`
 - `src-tauri/src/commands/instruction_books/`
 - `src-tauri/src/commands/import/`
