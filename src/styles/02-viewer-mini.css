@@ -778,10 +778,6 @@ h3 {
   background: transparent;
 }
 
-.quickButtonDrag--dragging .quickButton {
-  opacity: 0;
-}
-
 .sidebarDragGhost,
 .sidebarGroupDragGhost {
   position: fixed;
@@ -1405,11 +1401,6 @@ input[type="number"]::-webkit-inner-spin-button {
   padding: 6px 0 16px;
   scrollbar-gutter: stable both-edges;
   overscroll-behavior: contain;
-}
-
-.mainScrollContent {
-  width: min(100%, 1180px);
-  margin-inline: auto;
 }
 
 .topBar {

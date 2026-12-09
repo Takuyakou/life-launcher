@@ -1581,6 +1581,10 @@
 }
 
 .sectionHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text);
   gap: 10px;
   margin-bottom: 8px;
 }
@@ -1591,14 +1595,15 @@
   line-height: 1.35;
 }
 
-.disclosureCount {
-  font-size: var(--dashboard-font-meta);
-  font-weight: 500;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
-}
-
 .sectionAddButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: var(--radius);
+  padding: 3px 6px;
+  background: transparent;
+  color: var(--muted);
   min-height: 26px;
   font-size: var(--dashboard-font-meta);
   font-weight: 600;
@@ -1624,16 +1629,20 @@
   line-height: 1.5;
 }
 
-.projectGrid {
-  gap: 8px;
-}
-
 .projectNextStepTrigger {
+  color: var(--muted);
   font-size: var(--dashboard-font-meta);
   font-weight: 500;
 }
 
 .disclosure {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 36px;
+  align-items: center;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
   min-height: 42px;
   font-size: var(--dashboard-font-section);
   font-weight: 650;
@@ -1664,6 +1673,10 @@
 }
 
 .disclosureCount {
+  font-size: var(--dashboard-font-meta);
+  font-weight: 500;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
   min-width: 22px;
   justify-self: end;
 }
@@ -1733,6 +1746,10 @@
 }
 
 .disclosureHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px 36px;
+  align-items: center;
+  gap: 4px;
   min-height: 42px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
