@@ -325,10 +325,6 @@
   min-height: 20px;
 }
 
-.runningBadge {
-  line-height: normal;
-}
-
 .todayRowMenu:hover,
 .todayRowMenu:focus-visible {
   border-color: transparent;
