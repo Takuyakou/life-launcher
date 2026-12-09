@@ -266,25 +266,15 @@
   color: var(--good);
 }
 
-.todayItemCopy {
-  grid-column: 2;
-  grid-row: 1;
-  min-height: 46px;
-  display: flex;
-  align-content: start;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 4px 7px;
-}
-
 .todayProjectIdentity {
+  display: inline-flex;
+  align-items: baseline;
+  flex: 0 0 auto;
+  overflow: hidden;
+  line-height: 1.5;
   max-width: 100%;
   padding-block: 2px;
   transform: none;
-}
-
-.todayItemCopy--withoutIdentity {
-  padding-inline-end: 64px;
 }
 
 .todayItemCopy--withoutIdentity .runningBadge {
@@ -308,12 +298,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   cursor: grab;
-}
-
-.todayTriggerButton--empty {
-  position: static;
-  order: 3;
-  transform: none;
 }
 
 .todayTimerActions,
@@ -380,17 +364,6 @@
   width: 82px;
   height: 36px;
   min-height: 36px;
-}
-
-.todayTimerCluster .todayMeasureButton {
-  width: 34px;
-  min-width: 34px;
-  height: 36px;
-  min-height: 36px;
-  border-color: rgba(190, 181, 164, 0.32);
-  background: rgba(190, 181, 164, 0.08);
-  box-shadow: none;
-  color: var(--muted);
 }
 
 .todayTimerCluster .todayMeasureButton:hover:not(:disabled),
@@ -740,18 +713,6 @@
   transform: scale(0.985);
 }
 
-.todayPickerDialog {
-  --today-picker-font-body: 13px;
-  --today-picker-font-meta: 11px;
-  width: min(720px, 100%);
-  height: min(720px, calc(100vh - 24px));
-  max-height: min(calc(100vh - 24px), 720px);
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 0;
-  overflow: hidden;
-  padding: 0;
-}
-
 .todayPickerDialog .modalTitleRow {
   padding: 12px 16px 10px;
   border-bottom: 1px solid var(--line);
@@ -763,14 +724,6 @@
 
 .todayPickerDialog .modalTitleRow > .iconButton {
   flex: 0 0 auto;
-}
-
-.todayPickerCounter {
-  margin-left: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  white-space: nowrap;
 }
 
 .todayPickerCounter strong {
@@ -808,30 +761,6 @@
   font-size: 11px;
   font-weight: 700;
   line-height: 1.2;
-}
-
-.todayPickerDestination {
-  display: grid;
-  gap: 6px;
-  padding: 10px 14px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-soft);
-}
-
-.todayPickerDestinationHeader {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.todayPickerProgress {
-  width: min(230px, 34vw);
-  flex: 0 1 230px;
-  height: 6px;
-  margin-left: auto;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--line-soft);
 }
 
 .todayPickerProgress > span {
@@ -888,19 +817,6 @@
   grid-area: task;
 }
 
-.todayPickerRemoveButton {
-  width: auto;
-  min-width: 0;
-  min-height: 24px;
-  height: 24px;
-  justify-self: end;
-  padding: 0 9px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
 .todayPickerSlot.todayPickerRow > .todayPickerRemoveButton {
   grid-area: remove;
   width: auto;
@@ -916,13 +832,6 @@
   font-size: var(--today-picker-font-meta);
 }
 
-.todayPickerSlotProject {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .todayPickerSlotProject .projectIdentity,
 .todayPickerSlotProject .sourceProjectNone {
   min-width: 0;
@@ -930,17 +839,6 @@
   color: var(--text-muted-readable);
   font-size: var(--today-picker-font-body);
   font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.todayPickerSlotTask {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--today-picker-font-body);
-  font-weight: 700;
-  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -962,10 +860,6 @@
   padding: 10px 14px 0;
 }
 
-.todayPickerList {
-  display: grid;
-}
-
 .todayPickerRow:not(.todayPickerSlot) {
   min-height: 52px;
   display: grid;
@@ -974,10 +868,6 @@
   gap: 14px;
   border-top: 1px solid var(--line-soft);
   padding: 6px 4px;
-}
-
-.todayPickerCopy {
-  display: contents;
 }
 
 .todayPickerCopy .projectIdentity,

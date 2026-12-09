@@ -1478,12 +1478,6 @@
   min-width: 112px;
 }
 
-.victoryBar {
-  min-height: 72px;
-  padding-block: 10px;
-  border-color: rgba(231, 185, 77, 0.42);
-}
-
 .victoryLabel {
   font-size: 11px;
   font-weight: 500;
@@ -1675,6 +1669,12 @@
 }
 
 .todayActivityAutoBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 5px;
+  color: var(--good);
+  opacity: 0.82;
   font-size: var(--dashboard-font-meta);
   font-weight: 600;
 }
@@ -1696,6 +1696,12 @@
 }
 
 .todayActivityRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line-soft);
+  padding-inline-end: var(--today-activity-end-inset);
   min-height: 38px;
   font-size: 12px;
   line-height: 1.4;

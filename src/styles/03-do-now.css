@@ -254,16 +254,6 @@
   display: grid;
 }
 
-.todayActivityRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 42px;
-  border-bottom: 1px solid var(--line-soft);
-  padding-inline-end: var(--today-activity-end-inset);
-}
-
 .todayActivityIdentity {
   min-width: 0;
   display: flex;
@@ -335,17 +325,6 @@
   min-height: 20px;
 }
 
-.todayRowTopActions {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 20px;
-}
-
 .runningBadge {
   line-height: normal;
 }
@@ -388,28 +367,9 @@
   line-height: 1.2;
 }
 
-.todayItemCopy {
-  min-width: 0;
-  position: relative;
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-}
-
 .todayTextButton {
   display: flex;
   align-items: center;
-}
-
-.todayProjectIdentity {
-  display: inline-flex;
-  align-items: baseline;
-  flex: 0 0 auto;
-  max-width: 150px;
-  overflow: hidden;
-  padding-block: 8px;
-  line-height: 1.5;
-  transform: translateY(-1px);
 }
 
 .todayProjectIdentity .projectIdentity {
@@ -435,17 +395,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.todayTriggerButton--empty {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  z-index: 1;
-  max-width: none;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-50%);
 }
 
 .todayTriggerZone:hover .todayTriggerButton--empty,
@@ -1090,17 +1039,6 @@
 
 .disclosureHeader .disclosure {
   grid-template-columns: 28px minmax(0, 1fr);
-}
-
-.todayActivityAutoBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-self: end;
-  gap: 5px;
-  color: var(--good);
-  font-size: 11px;
-  font-weight: 700;
-  opacity: 0.82;
 }
 
 .todayActivityAutoBadge::before {

@@ -286,6 +286,12 @@
 }
 
 .todayRowTopActions {
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   position: static;
   grid-column: 3;
   grid-row: 1;
@@ -329,6 +335,14 @@
 }
 
 .todayItemCopy {
+  min-width: 0;
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 46px;
+  display: flex;
+  align-content: start;
+  gap: 4px 7px;
   flex-direction: column;
   align-items: flex-start;
   flex-wrap: nowrap;
@@ -517,6 +531,10 @@
 }
 
 .todayTimerCluster .todayMeasureButton {
+  border-color: rgba(190, 181, 164, 0.32);
+  background: rgba(190, 181, 164, 0.08);
+  box-shadow: none;
+  color: var(--muted);
   width: 36px;
   min-width: 36px;
   height: 36px;
