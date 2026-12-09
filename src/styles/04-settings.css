@@ -447,7 +447,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #b8b0a0;
+  color: var(--muted);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -456,7 +456,7 @@
 
 .settingsReleaseLink:hover,
 .settingsReleaseLink:focus-visible {
-  color: #ffce5b;
+  color: var(--accent-strong);
 }
 
 .softwareResetButton,
@@ -1202,7 +1202,7 @@
 
 .timerResumeHint {
   margin: -4px 0 0;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 12px;
   line-height: 1.5;
 }

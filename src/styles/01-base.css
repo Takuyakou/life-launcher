@@ -1,6 +1,6 @@
 :root {
-  color: #f4f0e8;
-  background: #161512;
+  color: var(--text);
+  background: var(--app-background);
   --app-background: #161512;
   --font-ui: "Inter Variable", "Noto Sans JP Variable", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
   font-family: var(--font-ui);
@@ -179,7 +179,7 @@ body,
 }
 
 body {
-  background: #161512;
+  background: var(--app-background);
 }
 
 .dictionaryWindowLoading,
@@ -190,7 +190,7 @@ body {
   min-width: 0;
   min-height: 0;
   color: var(--text);
-  background: #161512;
+  background: var(--app-background);
 }
 
 .dictionaryWindowLoading,
@@ -279,7 +279,7 @@ everything blue. */
   place-items: center;
   flex: 0 0 auto;
   border-radius: 8px;
-  background: #2b2922;
+  background: var(--surface-strong);
 }
 
 .dictionaryWindowTitleIcon img {
@@ -291,7 +291,7 @@ everything blue. */
 .dictionaryWindowTitleName {
   min-width: 0;
   overflow: hidden;
-  color: #f4f0e8;
+  color: var(--text);
   font-size: 13px;
   font-weight: 700;
   line-height: 1.2;
@@ -563,7 +563,7 @@ everything blue. */
   z-index: 18;
   border: 1px dashed var(--accent);
   border-radius: var(--radius);
-  background: rgba(231, 185, 77, 0.08);
+  background: var(--dictionary-selected-bg);
   pointer-events: none;
 }
 
@@ -939,7 +939,7 @@ everything blue. */
 .dictionaryTileItem--placeholder {
   border: 1px dashed var(--accent);
   border-radius: var(--radius);
-  background: rgba(231, 185, 77, 0.08);
+  background: var(--dictionary-selected-bg);
 }
 
 .dictionaryTile--placeholder {
@@ -1884,7 +1884,7 @@ button.instructionTreeDisclosure:hover {
   min-width: 0;
   padding: 7px 7px 7px 9px;
   color: var(--text);
-  background: #29261f;
+  background: var(--menu-surface);
   border: 1px solid var(--line);
   border-radius: 5px;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
