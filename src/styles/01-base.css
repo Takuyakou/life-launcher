@@ -2208,17 +2208,6 @@ button.instructionTreeDisclosure:hover {
   font-size: 10px;
 }
 
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  border: 0;
-  clip: rect(0, 0, 0, 0);
-}
-
 .instructionContentPane {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;

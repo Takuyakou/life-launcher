@@ -505,6 +505,8 @@
 
 /* P62-03 start environment picker */
 .srOnly {
+  padding: 0;
+  border: 0;
   position: absolute;
   width: 1px;
   height: 1px;
