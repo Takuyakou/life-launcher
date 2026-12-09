@@ -1680,6 +1680,7 @@
 }
 
 .recordsTab--active {
+  color: var(--text);
   background: transparent;
 }
 

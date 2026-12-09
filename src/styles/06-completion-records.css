@@ -1312,11 +1312,6 @@
   color: var(--text);
 }
 
-.recordsTab--active {
-  background: var(--surface-soft);
-  color: var(--text);
-}
-
 /* V165 PR 3.8: the accent line rides on the sliding face, so it moves with it. */
 .recordsTabFace::after {
   position: absolute;
