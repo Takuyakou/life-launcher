@@ -1241,11 +1241,11 @@
 }
 
 .nextStepOpenChip--missing .nextStepOpenChipLabel {
-  color: #f2a65a;
+  color: var(--warn);
 }
 
 .nextStepOpenChipMissing {
-  color: #f2a65a;
+  color: var(--warn);
   background: rgba(242, 166, 90, 0.12);
 }
 
@@ -1570,7 +1570,7 @@
 
 .contextMenu button.contextMenuDanger .contextMenuShortcut {
   border-color: rgba(240, 111, 104, 0.5);
-  background: rgba(240, 111, 104, 0.12);
+  background: var(--menu-danger-hover-bg);
   color: #ffb4ad;
 }
 

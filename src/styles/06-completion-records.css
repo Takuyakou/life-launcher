@@ -844,7 +844,7 @@
 .victoryBar:hover,
 .victoryBar:has(.victoryInput:focus) {
   border-color: var(--accent);
-  background: rgba(231, 185, 77, 0.08);
+  background: var(--dictionary-selected-bg);
   transform: translateY(-1px);
 }
 
@@ -960,7 +960,7 @@
   margin: 9px 10px 0 0;
   border: 1px solid rgba(231, 185, 77, 0.42);
   border-radius: var(--radius);
-  background: rgba(231, 185, 77, 0.08);
+  background: var(--dictionary-selected-bg);
   color: var(--accent-strong);
   font-size: var(--dashboard-font-body);
   font-weight: 700;
