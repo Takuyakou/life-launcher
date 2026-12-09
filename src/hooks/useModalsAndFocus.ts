@@ -12,7 +12,8 @@ export interface ModalsAndFocusDeps
   dismissNonCriticalModal: () => void;
   hasDismissibleModal: boolean;
   openSearchRef: MutableRefObject<() => void>;
-  searchOpen: boolean;
+  /** Set by SearchPaletteHost on every render (V170 A1); read here at key time. */
+  searchOpenRef: MutableRefObject<boolean>;
   setHelpGuideOpen: Dispatch<SetStateAction<boolean>>;
 }
 
@@ -28,7 +29,7 @@ export function useModalsAndFocus(deps: ModalsAndFocusDeps) {
     hasDismissibleModal,
     helpGuideOpen,
     openSearchRef,
-    searchOpen,
+    searchOpenRef,
     setHelpGuideOpen,
   } = deps;
 
@@ -64,7 +65,7 @@ export function useModalsAndFocus(deps: ModalsAndFocusDeps) {
       if (activeView !== "main") return;
       if (completionPrompt || confirmDialog || earlyStop) return;
       if (contextMenu) return;
-      if (hasDismissibleModal && !searchOpen) return;
+      if (hasDismissibleModal && !searchOpenRef.current) return;
       openSearchRef.current();
     };
     window.addEventListener("keydown", openOnCtrlF, true);
@@ -76,8 +77,8 @@ export function useModalsAndFocus(deps: ModalsAndFocusDeps) {
     contextMenu,
     earlyStop,
     hasDismissibleModal,
-    searchOpen,
     openSearchRef,
+    searchOpenRef,
   ]);
   // P10-02: F1 opens the guide from the main window. It stays out of the way when a dialog or a
   // menu is open, while Japanese input is composing, or when the dictionary key is exactly F1.

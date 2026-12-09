@@ -15,7 +15,9 @@ import type {
 // V164-A5: the in-app search (Ctrl+F) items and the launch, moved out of App.tsx.
 // The body is the same code in the same order; every input arrives in one deps object.
 
-export type SearchPaletteDeps = {
+// V170 A1: the inputs come from App; the state (open, query, busy, opener) lives in
+// SearchPaletteHost, so typing in the palette no longer re-renders App.
+export type SearchPaletteInputs = {
   actions: {
     openDictionaryManually: () => Promise<void>;
     openInstructionWindow: (options: InstructionWindowOpenOptions) => Promise<unknown>;
@@ -39,6 +41,9 @@ export type SearchPaletteDeps = {
   instructionChoices: InstructionChoice[];
   instructionChoicesLoading: boolean;
   openSearchRef: MutableRefObject<() => void>;
+};
+
+export type SearchPaletteState = {
   searchBusy: boolean;
   searchOpenerRef: MutableRefObject<HTMLElement | null>;
   searchOpen: boolean;
@@ -47,6 +52,8 @@ export type SearchPaletteDeps = {
   setSearchOpen: Dispatch<SetStateAction<boolean>>;
   setSearchQuery: Dispatch<SetStateAction<string>>;
 };
+
+export type SearchPaletteDeps = SearchPaletteInputs & SearchPaletteState;
 
 export function createSearchPaletteController(deps: SearchPaletteDeps) {
   const {

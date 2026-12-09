@@ -168,3 +168,18 @@ test("@manual @render timer-10s", async ({ page }) => {
   await page.clock.runFor(10_000);
   write("timer-10s", await readCounts(page));
 });
+
+// V170 A1: ten keys typed into the search window (Ctrl+F). Before A1 every key re-rendered App.
+test("@manual @render search-typing", async ({ page }) => {
+  await prepare(page);
+  await page.keyboard.press("Control+f");
+  const input = page.getByRole("dialog", { name: "検索" }).getByRole("combobox");
+  await expect(input).toBeFocused();
+  await page.clock.runFor(1_000);
+  await pauseClock(page);
+  await resetCounts(page);
+  await input.pressSequentially(TYPED_DIGITS);
+  await expect(input).toHaveValue(TYPED_DIGITS);
+  await page.clock.runFor(1_000);
+  write("search-typing", await readCounts(page));
+});
