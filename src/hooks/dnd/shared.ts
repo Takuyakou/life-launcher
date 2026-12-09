@@ -4,7 +4,7 @@ import type { PersistResult } from "../../app/saveQueue";
 import type {
   ActiveTimer,
   ContextMenuState,
-  DropDialogState,
+  DropDialogOpening,
   InboxDragPreview,
   InboxPointerDrag,
   ProjectDragPreview,
@@ -65,11 +65,10 @@ export type DashboardDragAndDropDeps = {
   };
   setters: {
     setActionDragId: Dispatch<SetStateAction<string | null>>;
-    setBuilderKind: Dispatch<SetStateAction<"file" | "folder" | "url" | null>>;
     setConfig: Dispatch<SetStateAction<AppConfig | null>>;
     setContextMenu: Dispatch<SetStateAction<ContextMenuState | null>>;
     setDragActive: Dispatch<SetStateAction<boolean>>;
-    setDropDraft: Dispatch<SetStateAction<DropDialogState | null>>;
+    setDropOpening: Dispatch<SetStateAction<DropDialogOpening | null>>;
     setImportDialogOpen: Dispatch<SetStateAction<boolean>>;
     setImportInitialError: Dispatch<SetStateAction<string | null>>;
     setImportInitialText: Dispatch<SetStateAction<string>>;

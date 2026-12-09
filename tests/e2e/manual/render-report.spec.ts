@@ -202,3 +202,20 @@ test("@manual @render session-add-typing", async ({ page }) => {
   await page.clock.runFor(1_000);
   write("session-add-typing", await readCounts(page));
 });
+
+// V170 A3: ten keys typed into the source field of the Button Builder (右クリック → ボタンを追加).
+test("@manual @render builder-typing", async ({ page }) => {
+  await prepare(page);
+  await page.locator(".topBrand").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "ボタンを追加" }).click();
+  const dialog = page.getByRole("dialog", { name: "Button Builder" });
+  const source = dialog.getByRole("textbox", { name: "ファイル", exact: true });
+  await source.click();
+  await page.clock.runFor(1_000);
+  await pauseClock(page);
+  await resetCounts(page);
+  await source.pressSequentially(TYPED_DIGITS);
+  await expect(source).toHaveValue(TYPED_DIGITS);
+  await page.clock.runFor(1_000);
+  write("builder-typing", await readCounts(page));
+});

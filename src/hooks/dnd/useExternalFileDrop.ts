@@ -16,9 +16,8 @@ export function useExternalFileDrop(deps: DashboardDragAndDropDeps) {
   const { dragPathsRef, importOpenerRef, lastDropRef } = refs;
   const {
     setActionDragId,
-    setBuilderKind,
     setDragActive,
-    setDropDraft,
+    setDropOpening,
     setImportDialogOpen,
     setImportInitialError,
     setImportInitialText,
@@ -46,24 +45,26 @@ export function useExternalFileDrop(deps: DashboardDragAndDropDeps) {
         const draft = await resolveDropItem(
           input.kind === "url" ? { ...input, suggestedLabel } : input,
         );
-        setBuilderKind(null);
-        setDropDraft({
-          ...draft,
-          label: draft.label,
-          group: draft.group?.trim() || state.groupNames[0] || DEFAULT_BUTTON_GROUP,
-          groupMode: state.groupNames.length > 0 ? "existing" : "new",
-          existingGroup: draft.group?.trim() || state.groupNames[0] || DEFAULT_BUTTON_GROUP,
-          newGroup: "",
-          showInSidebar: true,
-          showInOverlay: true,
-          overlayPageId: null,
+        setDropOpening({
+          builderKind: null,
+          draft: {
+            ...draft,
+            label: draft.label,
+            group: draft.group?.trim() || state.groupNames[0] || DEFAULT_BUTTON_GROUP,
+            groupMode: state.groupNames.length > 0 ? "existing" : "new",
+            existingGroup: draft.group?.trim() || state.groupNames[0] || DEFAULT_BUTTON_GROUP,
+            newGroup: "",
+            showInSidebar: true,
+            showInOverlay: true,
+            overlayPageId: null,
+          },
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         showToast("error", `登録できません: ${message}`);
       }
     },
-    [setBuilderKind, setDropDraft, showToast],
+    [setDropOpening, showToast],
   );
 
   const handleDroppedPaths = useCallback(
@@ -194,23 +195,28 @@ export function useExternalFileDrop(deps: DashboardDragAndDropDeps) {
 
   const openRecycleBinDropDialog = useCallback(() => {
     const state = mainDropStateRef.current;
-    setDropDraft({
-      label: "ごみ箱",
-      group: state.groupNames[0] ?? DEFAULT_BUTTON_GROUP,
-      groupMode: state.groupNames.length > 0 ? "existing" : "new",
-      existingGroup: state.groupNames[0] ?? DEFAULT_BUTTON_GROUP,
-      newGroup: "",
-      iconSource: null,
-      action: {
-        type: "open_shell_special",
-        payload: { item: "recycle_bin" },
+    // V170 A3: always the Drop Register (builderKind null). Before A3 the builder kind left over
+    // from an Escape-closed Button Builder could show here.
+    setDropOpening({
+      builderKind: null,
+      draft: {
+        label: "ごみ箱",
+        group: state.groupNames[0] ?? DEFAULT_BUTTON_GROUP,
+        groupMode: state.groupNames.length > 0 ? "existing" : "new",
+        existingGroup: state.groupNames[0] ?? DEFAULT_BUTTON_GROUP,
+        newGroup: "",
+        iconSource: null,
+        action: {
+          type: "open_shell_special",
+          payload: { item: "recycle_bin" },
+        },
+        source: "Windowsデスクトップのごみ箱",
+        showInSidebar: true,
+        showInOverlay: true,
+        overlayPageId: null,
       },
-      source: "Windowsデスクトップのごみ箱",
-      showInSidebar: true,
-      showInOverlay: true,
-      overlayPageId: null,
     });
-  }, [setDropDraft]);
+  }, [setDropOpening]);
 
   useEffect(() => {
     let mounted = true;

@@ -144,7 +144,7 @@ import {
   toggleDictionaryWindow,
 } from "./dictionaryWindow";
 import { DICTIONARY_LAUNCH_REQUEST, LAUNCH_REQUEST_EVENT, MINI_TIMER_SNAPSHOT_EVENT, MINI_WINDOW_HEIGHT_PX, MINI_WINDOW_LABEL, MINI_WINDOW_WIDTH_PX, PROJECT_CARD_COMPACT_LIMIT, SHORTCUT_DRAFT_FIELDS, SOURCE_LIST_COMPACT_LIMIT, SOURCE_LIST_PAGE_SIZE, SOURCE_LIST_PAGINATION_THRESHOLD } from "./app/constants";
-import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogState, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniDoNowSnapshot, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
+import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogOpening, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniDoNowSnapshot, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
 import { buttonGroupName, buttonHasIconCacheSource, createStableId, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, normalizeTimerMinutes, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, uniqueSuggestions, writeCollapsedGroups } from "./app/helpers";
@@ -413,14 +413,9 @@ function DashboardApp() {
   const [completionFollowupChoice, setCompletionFollowupChoice] = useState("");
   const [collapsedGroups, setCollapsedGroups] =
     useState<Record<string, boolean>>(readCollapsedGroups);
-  const [dropDraft, setDropDraft] = useState<DropDialogState | null>(null);
-  const [builderKind, setBuilderKind] = useState<"file" | "folder" | "url" | null>(null);
-  const [builderSource, setBuilderSource] = useState("");
-  const [builderLabelTouched, setBuilderLabelTouched] = useState(false);
-  const [builderModeDrafts, setBuilderModeDrafts] = useState<
-    Partial<Record<"file" | "folder" | "url", { source: string; label: string; labelTouched: boolean }>>
-  >({});
-  const [builderBusy, setBuilderBusy] = useState(false);
+  // V170 A3: what the drop register / Button Builder dialog was opened with (and so whether it is
+  // open). What is typed and picked in it lives in the dialog (useDropRegister).
+  const [dropOpening, setDropOpening] = useState<DropDialogOpening | null>(null);
   const [groupDraft, setGroupDraft] = useState<string | null>(null);
   const [groupRenameDraft, setGroupRenameDraft] = useState<{
     from: string;
@@ -1872,7 +1867,7 @@ function DashboardApp() {
       setConfigSaveBlocked,
       setContextMenu,
       setDefaultTimerDraft,
-      setDropDraft,
+      setDropOpening,
       setGroupDraft,
       setGroupRenameDraft,
       setInstructionSettingsBusy,
@@ -2222,7 +2217,7 @@ function DashboardApp() {
   // (dismissible / hides the skip link) live in src/app/dialogRegistry.ts.
   const inboxEditOpen = inboxEditingIndex !== null;
   const settingsOpen = Boolean(settingsDraft);
-  const dropOpen = Boolean(dropDraft);
+  const dropOpen = Boolean(dropOpening);
   const sessionEditOpen = Boolean(sessionEditDraft);
   const manualSessionOpen = Boolean(manualSessionDraft);
   const buttonEditOpen = Boolean(buttonEditDraft);
@@ -2292,7 +2287,7 @@ function DashboardApp() {
       inboxEdit: () => closeInboxEditDialog(),
       helpGuide: () => setHelpGuideOpen(false),
       settings: () => requestCloseSettings(),
-      drop: () => setDropDraft(null),
+      drop: () => setDropOpening(null),
       sessionEdit: () => setSessionEditDraft(null),
       manualSession: () => setManualSessionDraft(null),
       buttonEdit: () => requestCloseButtonEdit(),
@@ -2467,11 +2462,10 @@ function DashboardApp() {
     },
     setters: {
       setActionDragId,
-      setBuilderKind,
       setConfig,
       setContextMenu,
       setDragActive,
-      setDropDraft,
+      setDropOpening,
       setImportDialogOpen,
       setImportInitialError,
       setImportInitialText,
@@ -2513,7 +2507,6 @@ function DashboardApp() {
   }, [config?.settings.launcherHotkey, toggleDictionaryFromShortcut]);
 
   const {
-    confirmDropRegistration,
     confirmGroupAddition,
     confirmGroupRename,
     deleteButton,
@@ -2525,39 +2518,25 @@ function DashboardApp() {
     openButtonEditDialog,
     openGroupDialog,
     openGroupRenameDialog,
-    pickBuilderSource,
     saveButtonEdit,
-    switchBuilderKind,
-    updateBuilderSource,
     updateButtonAction,
   } = useLauncherButtons({
     actions: { persistConfig, refreshButtonIcon, requestConfirmation, showToast },
     refs: { configRef },
     setters: {
-      setBuilderBusy,
-      setBuilderKind,
-      setBuilderLabelTouched,
-      setBuilderModeDrafts,
-      setBuilderSource,
       setButtonEditDraft,
       setButtonEditInitialDraft,
       setButtonIconSources,
       setCollapsedGroups,
       setConfig,
       setContextMenu,
-      setDropDraft,
+      setDropOpening,
       setGroupDraft,
       setGroupRenameDraft,
     },
     state: {
-      builderBusy,
-      builderKind,
-      builderLabelTouched,
-      builderModeDrafts,
-      builderSource,
       buttonEditDraft,
       config,
-      dropDraft,
       groupDraft,
       groupNames,
       groupRenameDraft,
@@ -3984,19 +3963,11 @@ function DashboardApp() {
         requestMiniWindowPositionReset={requestMiniWindowPositionReset}
         requestSoftwareReset={requestSoftwareReset}
         requestTaskReset={requestTaskReset}
-        dropDraft={dropDraft}
-        builderBusy={builderBusy}
-        builderKind={builderKind}
-        builderSource={builderSource}
-        confirmDropRegistration={confirmDropRegistration}
+        dropOpening={dropOpening}
         groupNames={groupNames}
-        pickBuilderSource={pickBuilderSource}
-        setBuilderKind={setBuilderKind}
-        setBuilderLabelTouched={setBuilderLabelTouched}
-        setBuilderModeDrafts={setBuilderModeDrafts}
-        setDropDraft={setDropDraft}
-        switchBuilderKind={switchBuilderKind}
-        updateBuilderSource={updateBuilderSource}
+        persistConfig={persistConfig}
+        refreshButtonIcon={refreshButtonIcon}
+        setDropOpening={setDropOpening}
         helpGuideOpen={helpGuideOpen}
         earlyStop={earlyStop}
         earlyStopSaving={earlyStopSaving}

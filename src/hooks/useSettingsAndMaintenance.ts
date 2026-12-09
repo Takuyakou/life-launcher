@@ -47,7 +47,7 @@ import type {
   ActiveView,
   ButtonEditDraft,
   ContextMenuState,
-  DropDialogState,
+  DropDialogOpening,
   ManualSessionDraft,
   NextStepEditDraft,
   NotesSaveStatus,
@@ -126,7 +126,7 @@ export type SettingsMaintenanceDeps = {
     setConfigSaveBlocked: Dispatch<SetStateAction<boolean>>;
     setContextMenu: Dispatch<SetStateAction<ContextMenuState | null>>;
     setDefaultTimerDraft: Dispatch<SetStateAction<string>>;
-    setDropDraft: Dispatch<SetStateAction<DropDialogState | null>>;
+    setDropOpening: Dispatch<SetStateAction<DropDialogOpening | null>>;
     setGroupDraft: Dispatch<SetStateAction<string | null>>;
     setGroupRenameDraft: Dispatch<SetStateAction<{ from: string; to: string } | null>>;
     setInstructionSettingsBusy: Dispatch<SetStateAction<boolean>>;
@@ -200,7 +200,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setConfigSaveBlocked,
     setContextMenu,
     setDefaultTimerDraft,
-    setDropDraft,
+    setDropOpening,
     setGroupDraft,
     setGroupRenameDraft,
     setInstructionSettingsBusy,
@@ -613,7 +613,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setButtonEditDraft(null);
     setProjectEditDraft(null);
     setNextStepEditDraft(null);
-    setDropDraft(null);
+    setDropOpening(null);
     setGroupDraft(null);
     setGroupRenameDraft(null);
     setContextMenu(null);
@@ -623,7 +623,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     resetInProgressRef,
     setButtonEditDraft,
     setContextMenu,
-    setDropDraft,
+    setDropOpening,
     setGroupDraft,
     setGroupRenameDraft,
     setManualSessionDraft,
