@@ -88,7 +88,7 @@ import { WishlistSection } from "./components/WishlistSection";
 import { DashboardContextMenu } from "./components/DashboardContextMenu";
 import { ToastStack } from "./components/ToastStack";
 import { useToasts } from "./hooks/useToasts";
-import { createSearchPaletteController } from "./app/searchPaletteController";
+import type { SearchPaletteInputs } from "./app/searchPaletteController";
 import { useLauncherButtons } from "./hooks/useLauncherButtons";
 import { useDashboardDragAndDrop } from "./hooks/useDashboardDragAndDrop";
 import { useSettingsAndMaintenance } from "./hooks/useSettingsAndMaintenance";
@@ -246,11 +246,10 @@ function DashboardApp() {
   // V163-C4: while the dictionary keeps the main screen locked (範囲外クリックで閉じる: オフ).
   const [dictionaryLocked, setDictionaryLocked] = useState(false);
   // P10-03: the search window (D4).
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchBusy, setSearchBusy] = useState(false);
-  const searchOpenerRef = useRef<HTMLElement | null>(null);
   const openSearchRef = useRef<() => void>(() => {});
+  // V170 A1: the search window's state lives in SearchPaletteHost; App only reads whether it is
+  // open (Ctrl+F) and opens it through openSearchRef.
+  const searchOpenRef = useRef(false);
   const doNowInitialCopyKeyRef = useRef<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("main");
   const [pendingActionId, setPendingActionId] = useState<string | null>(null);
@@ -2330,7 +2329,7 @@ function DashboardApp() {
     hasDismissibleModal,
     helpGuideOpen,
     openSearchRef,
-    searchOpen,
+    searchOpenRef,
     setHelpGuideOpen,
   });
 
@@ -3359,37 +3358,31 @@ function DashboardApp() {
   }
 
   // --- P10-03: the search window (D4) ---------------------------------------
-  const { closeSearchPalette, openSearchPalette, runSearchItem, searchSections } =
-    // A plain function (no React state or effect), so calling it after the loading guards is fine.
-    createSearchPaletteController({
-      actions: {
-        openDictionaryManually,
-        openInstructionWindow,
-        openInstructionsManually,
-        openSettingsCenter,
-        promoteInboxToNextStep,
-        refreshInstructionChoices,
-        runActions,
-        setActiveView,
-        setHelpGuideOpen,
-        showToast,
-        startDoNowProject,
-        toggleMiniMode,
-      },
-      config,
-      configRef,
-      doNowSelection,
-      instructionChoices,
-      instructionChoicesLoading,
-      openSearchRef,
-      searchBusy,
-      searchOpenerRef,
-      searchOpen,
-      searchQuery,
-      setSearchBusy,
-      setSearchOpen,
-      setSearchQuery,
-    });
+  // V170 A1: App only gathers the inputs. SearchPaletteHost (in DashboardModals) owns the state and
+  // builds the items with createSearchPaletteController.
+  const searchPaletteInputs: SearchPaletteInputs = {
+    actions: {
+      openDictionaryManually,
+      openInstructionWindow,
+      openInstructionsManually,
+      openSettingsCenter,
+      promoteInboxToNextStep,
+      refreshInstructionChoices,
+      runActions,
+      setActiveView,
+      setHelpGuideOpen,
+      showToast,
+      startDoNowProject,
+      toggleMiniMode,
+    },
+    config,
+    configRef,
+    doNowSelection,
+    instructionChoices,
+    instructionChoicesLoading,
+    openSearchRef,
+  };
+  const openSearchPalette = () => openSearchRef.current();
   return (
     <main
       className={
@@ -4008,13 +4001,8 @@ function DashboardApp() {
         earlyStop={earlyStop}
         earlyStopSaving={earlyStopSaving}
         resolveEarlyStop={resolveEarlyStop}
-        searchOpen={searchOpen}
-        searchBusy={searchBusy}
-        searchQuery={searchQuery}
-        searchSections={searchSections}
-        setSearchQuery={setSearchQuery}
-        runSearchItem={runSearchItem}
-        closeSearchPalette={closeSearchPalette}
+        searchPaletteInputs={searchPaletteInputs}
+        searchOpenRef={searchOpenRef}
         expandedTimerOpen={expandedTimerOpen}
         completionPrompt={completionPrompt}
         activeTimerProject={activeTimerProject}

@@ -29,7 +29,8 @@ import type { NextStepEditDialogProps } from "./NextStepEditDialog";
 import { ProjectEditDialog } from "./ProjectEditDialog";
 import type { ProjectEditDialogProps } from "./ProjectEditDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
-import { SearchPalette } from "./SearchPalette";
+import { SearchPaletteHost } from "./SearchPaletteHost";
+import type { SearchPaletteHostProps } from "./SearchPaletteHost";
 import { SettingsDialog } from "./SettingsDialog";
 import type { SettingsDialogProps } from "./SettingsDialog";
 import {
@@ -164,15 +165,9 @@ type SoftwareResetBoundaryProps = {
   softwareResetProgressRef: ComponentProps<typeof SoftwareResetProgressDialog>["progressRef"];
 };
 
-type SearchProps = ComponentProps<typeof SearchPalette>;
 type SearchBoundaryProps = {
-  closeSearchPalette: SearchProps["onClose"];
-  runSearchItem: (...args: Parameters<SearchProps["onActivate"]>) => Promise<void>;
-  searchBusy: boolean;
-  searchOpen: boolean;
-  searchQuery: SearchProps["query"];
-  searchSections: SearchProps["sections"];
-  setSearchQuery: SearchProps["onQueryChange"];
+  searchPaletteInputs: SearchPaletteHostProps["inputs"];
+  searchOpenRef: SearchPaletteHostProps["searchOpenRef"];
 };
 
 type HelpAndEarlyStopBoundaryProps = {
@@ -210,6 +205,8 @@ export function DashboardModals(props: Props) {
   probeRender("DashboardModals");
   const {
     confirmDialog,
+    searchPaletteInputs,
+    searchOpenRef,
     onCancel,
     config,
     importDialogOpen,
@@ -340,13 +337,6 @@ export function DashboardModals(props: Props) {
     earlyStop,
     earlyStopSaving,
     resolveEarlyStop,
-    searchOpen,
-    searchBusy,
-    searchQuery,
-    searchSections,
-    setSearchQuery,
-    runSearchItem,
-    closeSearchPalette,
     expandedTimerOpen,
     completionPrompt,
     activeTimerProject,
@@ -865,23 +855,7 @@ export function DashboardModals(props: Props) {
           </ExitPresence>
         )}
       </AnimatePresence>
-      <AnimatePresence initial={false}>
-        {searchOpen && (
-          <ExitPresence key="search">
-            {(_exiting, exitProps) => (
-              <SearchPalette
-                exitProps={exitProps}
-                busy={searchBusy}
-                onActivate={(item, mode) => void runSearchItem(item, mode)}
-                onClose={closeSearchPalette}
-                onQueryChange={setSearchQuery}
-                query={searchQuery}
-                sections={searchSections}
-              />
-            )}
-          </ExitPresence>
-        )}
-      </AnimatePresence>
+      <SearchPaletteHost inputs={searchPaletteInputs} searchOpenRef={searchOpenRef} />
       <AnimatePresence initial={false}>
         {helpGuideOpen && (
           <ExitPresence key="help">
