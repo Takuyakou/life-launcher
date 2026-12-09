@@ -236,3 +236,20 @@ test("@manual @render button-edit-typing", async ({ page }) => {
   await page.clock.runFor(1_000);
   write("button-edit-typing", await readCounts(page));
 });
+
+// V170 A5: ten keys typed into the name of プロジェクトを編集 (右クリック on the first project card).
+test("@manual @render project-edit-typing", async ({ page }) => {
+  await prepare(page);
+  await page.locator(".nextStepCard[data-project-id]").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "プロジェクトを編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "プロジェクトを編集" });
+  const name = dialog.getByRole("textbox", { name: "プロジェクト名" });
+  await name.fill("");
+  await page.clock.runFor(1_000);
+  await pauseClock(page);
+  await resetCounts(page);
+  await name.pressSequentially(TYPED_DIGITS);
+  await expect(name).toHaveValue(TYPED_DIGITS);
+  await page.clock.runFor(1_000);
+  write("project-edit-typing", await readCounts(page));
+});

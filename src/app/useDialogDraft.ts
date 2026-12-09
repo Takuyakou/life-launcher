@@ -18,3 +18,13 @@ export function useDialogDraft<T>(opened: T): [T, Dispatch<SetStateAction<T>>] {
   }
   return [draft, setDraft];
 }
+
+/**
+ * V170 A5: how App's code reaches a dialog's draft while the dialog is open. The dialog sets it on
+ * every render; `get` gives the draft it last drew, `update` changes it. App keeps the value the
+ * dialog was opened with, so closing code still compares against that.
+ */
+export type DialogDraftLink<T> = {
+  get: () => T;
+  update: Dispatch<SetStateAction<T>>;
+};

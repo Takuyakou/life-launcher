@@ -171,6 +171,7 @@ import {
 } from "./app/timerClockStore";
 import { WindowTimerLine } from "./components/TimerLiveParts";
 import { probeRender } from "./app/renderProbe";
+import type { DialogDraftLink } from "./app/useDialogDraft";
 import {
   firstOpenDismissible,
   hasOpenDismissible,
@@ -229,8 +230,12 @@ function DashboardApp() {
   const [instructionChoicesError, setInstructionChoicesError] = useState<string | null>(null);
   const [instructionSettingsBusy, setInstructionSettingsBusy] = useState(false);
   const projectEditSavingRef = useRef(false);
-  const projectEditInitialDraftRef = useRef<ProjectEditDraft | null>(null);
-  const nextStepEditInitialDraftRef = useRef<NextStepEditDraft | null>(null);
+  // V170 A5: the project edit dialog keeps the draft being edited (ProjectEditHost); it points this
+  // at "does the draft differ from what it was opened with?" for closeProjectEditDialog.
+  const projectEditIsDirtyRef = useRef<() => boolean>(() => false);
+  // V170 A5: the next step dialog keeps the draft being edited (NextStepEditHost) and points this
+  // link at it. nextStepEditDraft above is the value it was opened with.
+  const nextStepEditLiveRef = useRef<DialogDraftLink<NextStepEditDraft> | null>(null);
   const projectEditReturnFocusRef = useRef<HTMLElement | null>(null);
   const nextStepEditReturnFocusRef = useRef<HTMLElement | null>(null);
   configRef.current = config;
@@ -650,14 +655,9 @@ function DashboardApp() {
   const closeProjectEditDialog = useCallback(
     (afterSuccessfulSave = false) => {
       if (!projectEditDraft || (!afterSuccessfulSave && projectEditSavingRef.current)) return;
-      const initialDraft = projectEditInitialDraftRef.current;
-      const dirty =
-        !afterSuccessfulSave &&
-        Boolean(initialDraft) &&
-        JSON.stringify(projectEditDraft) !== JSON.stringify(initialDraft);
+      const dirty = !afterSuccessfulSave && projectEditIsDirtyRef.current();
       if (dirty) {
         requestDiscardConfirmation(() => {
-          projectEditInitialDraftRef.current = null;
           setProjectEditDraft(null);
           restoreDialogFocus(projectEditReturnFocusRef);
         });
@@ -667,7 +667,6 @@ function DashboardApp() {
         ? undefined
         : `[data-project-id="${CSS.escape(projectEditDraft.id)}"] .nextStepProjectRegion`;
       setProjectEditDraft(null);
-      projectEditInitialDraftRef.current = null;
       restoreDialogFocus(projectEditReturnFocusRef, fallbackSelector);
     },
     [projectEditDraft, requestDiscardConfirmation, restoreDialogFocus],
@@ -678,29 +677,29 @@ function DashboardApp() {
   const closeNextStepEditDialog = useCallback(
     (afterSuccessfulSave = false) => {
       if (!nextStepEditDraft || (!afterSuccessfulSave && sourceEditBusyRef.current)) return;
-      const initialDraft = nextStepEditInitialDraftRef.current;
+      // The value the dialog was opened with, and the draft it holds now (V170 A5).
+      const initialDraft = nextStepEditDraft;
+      const editing = nextStepEditLiveRef.current?.get() ?? nextStepEditDraft;
       const hasNewInput = Boolean(
-        nextStepEditDraft.text.trim() ||
-        nextStepEditDraft.trigger.trim() ||
-        nextStepEditDraft.buttonIds.length ||
-        nextStepEditDraft.defaultTimerMinutes.trim() ||
-        nextStepEditDraft.shortTimerMinutes.trim() ||
-        nextStepEditDraft.expandTimerOnStart ||
-        nextStepEditDraft.startNoteTemplate.trim() ||
-        nextStepEditDraft.instructionPath.trim() ||
-        nextStepEditDraft.projectId !== initialDraft?.projectId ||
-        nextStepEditDraft.legacyChoice !== initialDraft?.legacyChoice ||
-        nextStepEditDraft.replacementChoice !== initialDraft?.replacementChoice,
+        editing.text.trim() ||
+        editing.trigger.trim() ||
+        editing.buttonIds.length ||
+        editing.defaultTimerMinutes.trim() ||
+        editing.shortTimerMinutes.trim() ||
+        editing.expandTimerOnStart ||
+        editing.startNoteTemplate.trim() ||
+        editing.instructionPath.trim() ||
+        editing.projectId !== initialDraft.projectId ||
+        editing.legacyChoice !== initialDraft.legacyChoice ||
+        editing.replacementChoice !== initialDraft.replacementChoice,
       );
       const dirty =
         !afterSuccessfulSave &&
-        (nextStepEditDraft.mode === "edit"
-          ? Boolean(initialDraft) &&
-            JSON.stringify(nextStepEditDraft) !== JSON.stringify(initialDraft)
+        (editing.mode === "edit"
+          ? JSON.stringify(editing) !== JSON.stringify(initialDraft)
           : hasNewInput);
       if (dirty) {
         requestDiscardConfirmation(() => {
-          nextStepEditInitialDraftRef.current = null;
           setNextStepOpenMenuOpen(false);
           setNextStepOpenPicker(null);
           setNextStepEditDraft(null);
@@ -708,13 +707,12 @@ function DashboardApp() {
         });
         return;
       }
-      const fallbackSelector = nextStepEditDraft.projectId
-        ? `[data-project-id="${CSS.escape(nextStepEditDraft.projectId)}"] .nextStepActionRegion`
+      const fallbackSelector = editing.projectId
+        ? `[data-project-id="${CSS.escape(editing.projectId)}"] .nextStepActionRegion`
         : undefined;
       setNextStepOpenMenuOpen(false);
       setNextStepOpenPicker(null);
       setNextStepEditDraft(null);
-      nextStepEditInitialDraftRef.current = null;
       restoreDialogFocus(nextStepEditReturnFocusRef, fallbackSelector);
     },
     [nextStepEditDraft, requestDiscardConfirmation, restoreDialogFocus],
@@ -1848,6 +1846,7 @@ function DashboardApp() {
       iconRefreshGenerationRef,
       iconRequestIdsRef,
       lastSettingsApplyErrorRef,
+      nextStepEditLiveRef,
       notesSaveTimersRef,
       numberInputDragRef,
       resetInProgressRef,
@@ -2085,7 +2084,7 @@ function DashboardApp() {
     selectNextStepDecisionMode,
     selectNextStepProject,
     selectPromotedWishlist,
-    setProjectWeeklyFocus,
+    canSetProjectWeeklyFocus,
     setWeeklyReviewProjectFocus,
   } = useProjectsAndNextSteps({
     activeTimerRef,
@@ -2110,7 +2109,6 @@ function DashboardApp() {
     projectEditDraft,
     setProjectEditDraft,
     setProjectEditSaving,
-    nextStepEditDraft,
     setNextStepEditDraft,
     setNextStepOpenMenuOpen,
     setNextStepOpenPicker,
@@ -2118,8 +2116,7 @@ function DashboardApp() {
     setInstructionChoicesLoading,
     setInstructionChoicesError,
     projectEditSavingRef,
-    projectEditInitialDraftRef,
-    nextStepEditInitialDraftRef,
+    nextStepEditLiveRef,
     projectEditReturnFocusRef,
     nextStepEditReturnFocusRef,
     projectSelectableButtons,
@@ -3878,7 +3875,7 @@ function DashboardApp() {
         nextStepOpenPicker={nextStepOpenPicker}
         numberInputDragging={numberInputDragging}
         projectNextStepSuggestions={projectNextStepSuggestions}
-        setNextStepEditDraft={setNextStepEditDraft}
+        nextStepEditLiveRef={nextStepEditLiveRef}
         setNextStepOpenMenuOpen={setNextStepOpenMenuOpen}
         setNextStepOpenPicker={setNextStepOpenPicker}
         cancelNumberInputDrag={cancelNumberInputDrag}
@@ -3988,8 +3985,8 @@ function DashboardApp() {
         saveSessionEdit={saveSessionEdit}
         projectEditDraft={projectEditDraft}
         projectEditSaving={projectEditSaving}
-        setProjectEditDraft={setProjectEditDraft}
-        setProjectWeeklyFocus={setProjectWeeklyFocus}
+        projectEditIsDirtyRef={projectEditIsDirtyRef}
+        canSetProjectWeeklyFocus={canSetProjectWeeklyFocus}
         closeProjectEditDialog={closeProjectEditDialog}
         requestProjectDeletion={requestProjectDeletion}
         saveProjectEdit={saveProjectEdit}

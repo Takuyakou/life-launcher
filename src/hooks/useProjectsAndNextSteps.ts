@@ -1,4 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { DialogDraftLink } from "../app/useDialogDraft";
 import type { AppConfig, LauncherButton, LauncherNextStep, LauncherProject } from "../types";
 import { listInstructionDirectory, listInstructionRoots } from "../tauri";
 import { resolveProjectColorId } from "../projectIdentity";
@@ -46,10 +47,9 @@ export interface ProjectsAndNextStepsDeps
   captureDialogReturnFocus: (returnFocusRef: { current: HTMLElement | null }) => void;
   closeNextStepEditDialog: (afterSuccessfulSave?: boolean) => void;
   closeProjectEditDialog: (afterSuccessfulSave?: boolean) => void;
-  nextStepEditDraft: NextStepEditDraft | null;
-  nextStepEditInitialDraftRef: MutableRefObject<NextStepEditDraft | null>;
+  /** V170 A5: the open next step dialog's draft (it sets this on every render). */
+  nextStepEditLiveRef: MutableRefObject<DialogDraftLink<NextStepEditDraft> | null>;
   nextStepEditReturnFocusRef: MutableRefObject<HTMLElement | null>;
-  projectEditInitialDraftRef: MutableRefObject<ProjectEditDraft | null>;
   projectEditReturnFocusRef: MutableRefObject<HTMLElement | null>;
   projectEditSavingRef: MutableRefObject<boolean>;
   projectSelectableButtons: LauncherButton[];
@@ -89,7 +89,6 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     projectEditDraft,
     setProjectEditDraft,
     setProjectEditSaving,
-    nextStepEditDraft,
     setNextStepEditDraft,
     setNextStepOpenMenuOpen,
     setNextStepOpenPicker,
@@ -97,8 +96,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     setInstructionChoicesLoading,
     setInstructionChoicesError,
     projectEditSavingRef,
-    projectEditInitialDraftRef,
-    nextStepEditInitialDraftRef,
+    nextStepEditLiveRef,
     projectEditReturnFocusRef,
     nextStepEditReturnFocusRef,
     projectSelectableButtons,
@@ -158,7 +156,6 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       colorId: "amber",
       isNew: true,
     };
-    projectEditInitialDraftRef.current = draft;
     setProjectEditDraft(draft);
   };
 
@@ -177,7 +174,6 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       colorId: resolveProjectColorId(project.id, project.colorId),
       isNew: false,
     };
-    projectEditInitialDraftRef.current = draft;
     setProjectEditDraft(draft);
   };
 
@@ -279,7 +275,6 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       ...(options?.promotedWishlistId ? { promotedWishlistId: options.promotedWishlistId } : {}),
       ...(options?.prefill ?? {}),
     };
-    nextStepEditInitialDraftRef.current = draft;
     setNextStepOpenMenuOpen(false);
     setNextStepOpenPicker(null);
     setNextStepEditDraft(draft);
@@ -334,7 +329,6 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       replacedNextStep: undefined,
       promotedWishlistId: item.id,
     };
-    nextStepEditInitialDraftRef.current = draft;
     setNextStepOpenMenuOpen(false);
     setNextStepOpenPicker(null);
     setNextStepEditDraft(draft);
@@ -403,7 +397,9 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     }
   }
 
+  // V170 A5: these read the draft the dialog holds now and change it there (nextStepEditLiveRef).
   const selectNextStepProject = (projectId: string) => {
+    const nextStepEditDraft = nextStepEditLiveRef.current?.get() ?? null;
     if (!nextStepEditDraft || nextStepEditDraft.projectLocked) return;
     const project = configRef.current?.projects.find((candidate) => candidate.id === projectId);
     if (project && warnSourceEditBlocked(`project:${project.id}`)) {
@@ -416,7 +412,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
             (item) => item.id === nextStepEditDraft.promotedWishlistId && !item.projectId,
           )
         : undefined;
-    setNextStepEditDraft({
+    nextStepEditLiveRef.current?.update({
       ...nextStepEditDraft,
       mode:
         nextStepEditDraft.decisionMode === "wishlist"
@@ -439,12 +435,12 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
   };
 
   const selectPromotedWishlist = (itemId: string) => {
-    const draft = nextStepEditDraft;
+    const draft = nextStepEditLiveRef.current?.get() ?? null;
     const current = configRef.current;
     const item = current?.inbox.find((candidate) => candidate.id === itemId);
     if (!draft || !current || !item) return;
     const project = current.projects.find((candidate) => candidate.id === draft.projectId);
-    setNextStepEditDraft({
+    nextStepEditLiveRef.current?.update({
       ...draft,
       mode: "promote",
       promotedWishlistId: itemId,
@@ -455,7 +451,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
   };
 
   const selectNextStepDecisionMode = (decisionMode: NextStepDecisionMode) => {
-    const draft = nextStepEditDraft;
+    const draft = nextStepEditLiveRef.current?.get() ?? null;
     const current = configRef.current;
     if (!draft || !current || draft.decisionMode === decisionMode) return;
     const project = current.projects.find((candidate) => candidate.id === draft.projectId);
@@ -465,7 +461,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
         (item.projectId === draft.projectId || !item.projectId),
     );
     if (decisionMode === "wishlist") {
-      setNextStepEditDraft({
+      nextStepEditLiveRef.current?.update({
         ...draft,
         mode: "promote",
         decisionMode,
@@ -481,7 +477,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       });
       return;
     }
-    setNextStepEditDraft({
+    nextStepEditLiveRef.current?.update({
       ...draft,
       mode: project?.nextStep ? "edit" : "set",
       decisionMode,
@@ -493,11 +489,12 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
   };
 
   const chooseLegacyNextStepSettings = (choice: Exclude<LegacyNextStepChoice, null>) => {
+    const nextStepEditDraft = nextStepEditLiveRef.current?.get() ?? null;
     if (!nextStepEditDraft) return;
     const project = configRef.current?.projects.find(
       (candidate) => candidate.id === nextStepEditDraft.projectId,
     );
-    setNextStepEditDraft({
+    nextStepEditLiveRef.current?.update({
       ...nextStepEditDraft,
       ...nextStepExecutionDraft(choice === "inherit" ? project?.legacyNextStepSettings : undefined),
       legacyChoice: choice,
@@ -515,7 +512,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
 
   const saveNextStepEdit = async () => {
     const current = configRef.current;
-    const draft = nextStepEditDraft;
+    const draft = nextStepEditLiveRef.current?.get() ?? null;
     if (!current || !draft || sourceEditBusyRef.current) return;
     const project = current.projects.find((candidate) => candidate.id === draft.projectId);
     if (!project) {
@@ -818,9 +815,10 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     });
   };
 
-  const saveProjectEdit = async () => {
+  // V170 A5: the dialog passes the draft it holds (App keeps only the value it was opened with).
+  const saveProjectEdit = async (projectEditDraft: ProjectEditDraft) => {
     const config = configRef.current;
-    if (!config || !projectEditDraft || projectEditSavingRef.current) return;
+    if (!config || projectEditSavingRef.current) return;
     if (!projectEditDraft.isNew && !config.projects.some((p) => p.id === projectEditDraft.id)) {
       showToast("warn", "元の登録が見つかりません");
       return;
@@ -863,16 +861,17 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     }
   };
 
-  const setProjectWeeklyFocus = (checked: boolean) => {
-    if (!config || !projectEditDraft) return;
+  // V170 A5: the dialog changes its own draft when this says yes (same check and message).
+  const canSetProjectWeeklyFocus = (projectId: string, checked: boolean) => {
+    if (!config) return false;
     const otherFocusedProjects = config.projects.filter(
-      (project) => project.id !== projectEditDraft.id && project.weeklyFocus === true,
+      (project) => project.id !== projectId && project.weeklyFocus === true,
     ).length;
     if (checked && otherFocusedProjects >= WEEKLY_FOCUS_LIMIT) {
       showToast("neutral", `今週の重点は最大${WEEKLY_FOCUS_LIMIT}件まで選べます`);
-      return;
+      return false;
     }
-    setProjectEditDraft({ ...projectEditDraft, weeklyFocus: checked });
+    return true;
   };
 
   const setWeeklyReviewProjectFocus = (projectId: string, checked: boolean) => {
@@ -915,7 +914,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     selectNextStepDecisionMode,
     selectNextStepProject,
     selectPromotedWishlist,
-    setProjectWeeklyFocus,
+    canSetProjectWeeklyFocus,
     setWeeklyReviewProjectFocus,
   };
 }

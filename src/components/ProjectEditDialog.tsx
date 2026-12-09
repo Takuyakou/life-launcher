@@ -1,6 +1,8 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { MutableRefObject } from "react";
 import type { AppConfig, LauncherProject } from "../types";
 import type { ProjectEditDraft } from "../app/dashboardTypes";
+import { probeRender } from "../app/renderProbe";
+import { useDialogDraft } from "../app/useDialogDraft";
 import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../projectIdentity";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
@@ -12,7 +14,7 @@ export type ProjectEditDialogProps = {
   config: AppConfig;
   projectEditDraft: ProjectEditDraft;
   projectEditSaving: boolean;
-  setProjectEditDraft: Dispatch<SetStateAction<ProjectEditDraft | null>>;
+  setProjectEditDraft: (next: ProjectEditDraft) => void;
   setProjectWeeklyFocus: (checked: boolean) => void;
   closeProjectEditDialog: (afterSuccessfulSave?: boolean) => void;
   requestProjectDeletion: (project: LauncherProject) => void;
@@ -177,5 +179,43 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
         </div>
       </section>
     </div>
+  );
+}
+
+// V170 A5: the dialog keeps the draft being edited. App keeps only the value it was opened with
+// (also its "open" flag). App's closeProjectEditDialog asks isDirtyRef whether to confirm first.
+export type ProjectEditHostProps = Omit<
+  ProjectEditDialogProps,
+  "projectEditDraft" | "setProjectEditDraft" | "setProjectWeeklyFocus" | "saveProjectEdit"
+> & {
+  opened: ProjectEditDraft;
+  canSetProjectWeeklyFocus: (projectId: string, checked: boolean) => boolean;
+  onSave: (draft: ProjectEditDraft) => void;
+  /** Set on every render; true when the draft differs from the value the dialog was opened with. */
+  isDirtyRef: MutableRefObject<() => boolean>;
+};
+
+export function ProjectEditHost({
+  opened,
+  canSetProjectWeeklyFocus,
+  onSave,
+  isDirtyRef,
+  ...rest
+}: ProjectEditHostProps) {
+  probeRender("ProjectEditHost");
+  const [projectEditDraft, setProjectEditDraft] = useDialogDraft(opened);
+  isDirtyRef.current = () => JSON.stringify(projectEditDraft) !== JSON.stringify(opened);
+  return (
+    <ProjectEditDialog
+      {...rest}
+      projectEditDraft={projectEditDraft}
+      saveProjectEdit={() => onSave(projectEditDraft)}
+      setProjectEditDraft={setProjectEditDraft}
+      setProjectWeeklyFocus={(checked) => {
+        if (canSetProjectWeeklyFocus(projectEditDraft.id, checked)) {
+          setProjectEditDraft({ ...projectEditDraft, weeklyFocus: checked });
+        }
+      }}
+    />
   );
 }

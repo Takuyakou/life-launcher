@@ -24,10 +24,10 @@ import type { InboxEditDialogProps } from "./InboxEditDialog";
 import { InboxAddDialog } from "./InboxAddDialog";
 import { ManualSessionDialogHost, SessionEditDialogHost } from "./SessionDialogs";
 import type { ManualSessionDialogHostProps, SessionEditDialogHostProps } from "./SessionDialogs";
-import { NextStepEditDialog } from "./NextStepEditDialog";
-import type { NextStepEditDialogProps } from "./NextStepEditDialog";
-import { ProjectEditDialog } from "./ProjectEditDialog";
-import type { ProjectEditDialogProps } from "./ProjectEditDialog";
+import { NextStepEditHost } from "./NextStepEditDialog";
+import type { NextStepEditDialogProps, NextStepEditHostProps } from "./NextStepEditDialog";
+import { ProjectEditHost } from "./ProjectEditDialog";
+import type { ProjectEditHostProps } from "./ProjectEditDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SearchPaletteHost } from "./SearchPaletteHost";
 import type { SearchPaletteHostProps } from "./SearchPaletteHost";
@@ -147,14 +147,25 @@ type CompletionNextStepBoundaryProps = CompletionNextStepDialogProps["actions"] 
   setCompletionFollowupChoice: CompletionNextStepDialogProps["setChoice"];
 };
 
-type NextStepEditBoundaryProps = Omit<NextStepEditDialogProps["draft"], "nextStepEditDraft"> &
+type NextStepEditBoundaryProps = NextStepEditHostProps["draft"] &
   NextStepEditDialogProps["data"] &
-  NextStepEditDialogProps["actions"] & {
-    nextStepEditDraft: NextStepEditDialogProps["draft"]["nextStepEditDraft"] | null;
+  NextStepEditHostProps["actions"] & {
+    /** V170 A5: the value the dialog was opened with; null = closed. */
+    nextStepEditDraft: NextStepEditHostProps["opened"] | null;
+    nextStepEditLiveRef: NextStepEditHostProps["liveRef"];
   };
 
-type ProjectEditBoundaryProps = Omit<ProjectEditDialogProps, "exitProps" | "projectEditDraft"> & {
-  projectEditDraft: ProjectEditDialogProps["projectEditDraft"] | null;
+type ProjectEditBoundaryProps = Pick<
+  ProjectEditHostProps,
+  | "canSetProjectWeeklyFocus"
+  | "closeProjectEditDialog"
+  | "projectEditSaving"
+  | "requestProjectDeletion"
+> & {
+  /** V170 A5: the value the dialog was opened with; null = closed. */
+  projectEditDraft: ProjectEditHostProps["opened"] | null;
+  saveProjectEdit: ProjectEditHostProps["onSave"];
+  projectEditIsDirtyRef: ProjectEditHostProps["isDirtyRef"];
 };
 
 type CompletionPromptBoundaryProps = Omit<
@@ -268,7 +279,7 @@ export function DashboardModals(props: Props) {
     nextStepOpenPicker,
     numberInputDragging,
     projectNextStepSuggestions,
-    setNextStepEditDraft,
+    nextStepEditLiveRef,
     setNextStepOpenMenuOpen,
     setNextStepOpenPicker,
     cancelNumberInputDrag,
@@ -376,8 +387,8 @@ export function DashboardModals(props: Props) {
     saveSessionEdit,
     projectEditDraft,
     projectEditSaving,
-    setProjectEditDraft,
-    setProjectWeeklyFocus,
+    projectEditIsDirtyRef,
+    canSetProjectWeeklyFocus,
     closeProjectEditDialog,
     requestProjectDeletion,
     saveProjectEdit,
@@ -657,11 +668,12 @@ export function DashboardModals(props: Props) {
         {nextStepEditDraft && (
           <ExitPresence key="next-step-edit">
             {(_exiting, exitProps) => (
-              <NextStepEditDialog
+              <NextStepEditHost
                 exitProps={exitProps}
                 config={config}
+                opened={nextStepEditDraft}
+                liveRef={nextStepEditLiveRef}
                 draft={{
-                  nextStepEditDraft,
                   nextStepOpenMenuOpen,
                   nextStepOpenPicker,
                 }}
@@ -689,7 +701,6 @@ export function DashboardModals(props: Props) {
                   selectNextStepDecisionMode,
                   selectNextStepProject,
                   selectPromotedWishlist,
-                  setNextStepEditDraft,
                   setNextStepOpenMenuOpen,
                   setNextStepOpenPicker,
                   startNumberInputDrag,
@@ -704,16 +715,16 @@ export function DashboardModals(props: Props) {
         {projectEditDraft && (
           <ExitPresence key="project-edit">
             {(_exiting, exitProps) => (
-              <ProjectEditDialog
+              <ProjectEditHost
                 exitProps={exitProps}
                 config={config}
-                projectEditDraft={projectEditDraft}
+                opened={projectEditDraft}
                 projectEditSaving={projectEditSaving}
-                setProjectEditDraft={setProjectEditDraft}
-                setProjectWeeklyFocus={setProjectWeeklyFocus}
+                canSetProjectWeeklyFocus={canSetProjectWeeklyFocus}
                 closeProjectEditDialog={closeProjectEditDialog}
+                isDirtyRef={projectEditIsDirtyRef}
                 requestProjectDeletion={requestProjectDeletion}
-                saveProjectEdit={saveProjectEdit}
+                onSave={saveProjectEdit}
               />
             )}
           </ExitPresence>
