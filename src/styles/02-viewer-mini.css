@@ -264,11 +264,11 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid #4a4639;
+  border: 1px solid var(--line);
   border-left: 3px solid var(--mini-accent);
   border-radius: 10px;
   padding: 16px 18px 14px 15px;
-  background: #211f1a;
+  background: var(--surface);
 }
 
 .timerPanel--mini .timerProgress {
@@ -283,7 +283,7 @@
 
 .timerPanel--mini .timerProgress span {
   border-radius: 0;
-  background: #e7b94d;
+  background: var(--accent);
 }
 
 .miniRow {
@@ -326,7 +326,7 @@
 
 .miniProjectLineFallback {
   overflow: hidden;
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
@@ -335,7 +335,7 @@
 }
 
 .miniTimerTitle {
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 700;
 }
@@ -349,7 +349,7 @@
 
 .timerPanel--mini .timerClock {
   flex: 0 0 auto;
-  color: #ffce5b;
+  color: var(--accent-strong);
   font-family: var(--font-ui);
   font-size: 30px;
   font-weight: 700;
@@ -385,10 +385,10 @@
   height: 32px;
   flex: 0 0 auto;
   padding: 0;
-  border: 1px solid #4a4639;
+  border: 1px solid var(--line);
   border-radius: 8px;
   place-items: center;
-  background: #2b2922;
+  background: var(--surface-strong);
   color: var(--text);
   cursor: pointer;
 }
@@ -466,7 +466,7 @@
   flex: 1 1 auto;
   overflow: hidden;
   min-width: 0;
-  color: #f4f0e8;
+  color: var(--text);
   font-size: 14px;
   font-weight: 400;
   line-height: 1.3;
@@ -478,7 +478,7 @@
   overflow: hidden;
   flex: 1 1 auto;
   min-width: 0;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 13px;
   font-weight: 400;
   line-height: 1.3;
@@ -561,7 +561,7 @@ h3 {
 }
 .appShell {
   min-height: 100vh;
-  background: linear-gradient(180deg, rgba(244, 240, 232, 0.04), transparent 260px), #161512;
+  background: linear-gradient(180deg, rgba(244, 240, 232, 0.04), transparent 260px), var(--app-background);
   color: var(--text);
 }
 
@@ -1003,8 +1003,8 @@ h3 {
 .expandedTimerHeader {
   min-height: 44px;
   padding: 0 16px;
-  border-bottom: 1px solid #353126;
-  background: #1b1a17;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-soft);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1168,7 +1168,7 @@ h3 {
   align-items: baseline;
   gap: 2px;
   border-radius: var(--radius);
-  background: rgba(231, 185, 77, 0.08);
+  background: var(--dictionary-selected-bg);
   cursor: text;
 }
 
@@ -1499,7 +1499,7 @@ input[type="number"]::-webkit-inner-spin-button {
   border: 1px solid rgba(240, 111, 104, 0.55);
   border-radius: var(--radius);
   padding: 10px 12px;
-  background: rgba(240, 111, 104, 0.12);
+  background: var(--menu-danger-hover-bg);
   color: #ffe7e4;
   line-height: 1.45;
   overflow-wrap: anywhere;
