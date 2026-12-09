@@ -1,6 +1,8 @@
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from "react";
 import type { AppConfig, LauncherButton, OverlayPage } from "../types";
 import type { InstructionChoice } from "../app/dashboardTypes";
+import { probeRender } from "../app/renderProbe";
+import { useDialogDraft, type DialogDraftLink } from "../app/useDialogDraft";
 import { InstructionPicker } from "../InstructionPicker";
 import { StartEnvironmentPicker } from "../StartEnvironmentPicker";
 import { ProjectIdentity } from "./ProjectIdentity";
@@ -171,5 +173,29 @@ export function InboxEditDialog(props: InboxEditDialogProps) {
         </div>
       </section>
     </div>
+  );
+}
+
+// V170 A7: the wishlist edit dialog keeps the text being typed. App keeps the text it was opened
+// with; its code that reads the text (saving, the "discard?" check) goes through textLiveRef. The
+// other fields (project, buttons, instruction) are clicks and stay in App.
+export type InboxEditHostProps = Omit<
+  InboxEditDialogProps,
+  "inboxEditDraft" | "setInboxEditDraft"
+> & {
+  openedText: string;
+  textLiveRef: MutableRefObject<DialogDraftLink<string> | null>;
+};
+
+export function InboxEditHost({ openedText, textLiveRef, ...rest }: InboxEditHostProps) {
+  probeRender("InboxEditHost");
+  const [inboxEditDraft, setInboxEditDraft] = useDialogDraft(openedText);
+  textLiveRef.current = { get: () => inboxEditDraft, update: setInboxEditDraft };
+  return (
+    <InboxEditDialog
+      {...rest}
+      inboxEditDraft={inboxEditDraft}
+      setInboxEditDraft={setInboxEditDraft}
+    />
   );
 }

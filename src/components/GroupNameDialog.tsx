@@ -1,3 +1,5 @@
+import { probeRender } from "../app/renderProbe";
+import { useDialogDraft } from "../app/useDialogDraft";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 
 type GroupNameDialogProps = {
@@ -75,5 +77,25 @@ export function GroupNameDialog({
         </div>
       </section>
     </div>
+  );
+}
+
+// V170 A7: the group dialogs keep the name being typed. App keeps only the value each was opened
+// with (also its "open" flag) and gets the name back when the dialog is confirmed.
+type GroupNameHostProps = Omit<GroupNameDialogProps, "value" | "onChange" | "onConfirm"> & {
+  opened: string;
+  onConfirm: (value: string) => void;
+};
+
+export function GroupNameHost({ opened, onConfirm, ...rest }: GroupNameHostProps) {
+  probeRender("GroupNameHost");
+  const [value, setValue] = useDialogDraft(opened);
+  return (
+    <GroupNameDialog
+      {...rest}
+      onChange={setValue}
+      onConfirm={() => onConfirm(value)}
+      value={value}
+    />
   );
 }

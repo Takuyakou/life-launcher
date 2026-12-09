@@ -16,12 +16,13 @@ import type { ConfirmDialogRequest } from "./ConfirmDialog";
 import type { EarlyStop } from "../hooks/sharedDeps";
 import type { AppConfig, LauncherProject } from "../types";
 import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react";
-import { GroupNameDialog } from "./GroupNameDialog";
+import { GroupNameHost } from "./GroupNameDialog";
 import { HelpGuideDialog } from "./HelpGuideDialog";
 import { ImportDialog } from "./ImportDialog";
-import { InboxEditDialog } from "./InboxEditDialog";
-import type { InboxEditDialogProps } from "./InboxEditDialog";
-import { InboxAddDialog } from "./InboxAddDialog";
+import { InboxEditHost } from "./InboxEditDialog";
+import type { InboxEditHostProps } from "./InboxEditDialog";
+import { InboxAddHost } from "./InboxAddDialog";
+import type { InboxAddHostProps } from "./InboxAddDialog";
 import { ManualSessionDialogHost, SessionEditDialogHost } from "./SessionDialogs";
 import type { ManualSessionDialogHostProps, SessionEditDialogHostProps } from "./SessionDialogs";
 import { NextStepEditHost } from "./NextStepEditDialog";
@@ -37,8 +38,8 @@ import {
   SoftwareResetChoiceDialog,
   SoftwareResetProgressDialog,
 } from "./SoftwareResetDialogs";
-import { TodayPickerDialog } from "./TodayPickerDialog";
-import type { TodayPickerDialogProps } from "./TodayPickerDialog";
+import { TodayPickerHost } from "./TodayPickerDialog";
+import type { TodayPickerHostProps } from "./TodayPickerDialog";
 import { probeRender } from "../app/renderProbe";
 // V165 PR 2.6: the Settings and session dialog boundaries are typed from the child components
 // themselves, so a prop that stops being passed is a compile error here instead of a dialog that
@@ -96,7 +97,7 @@ type ImportBoundaryProps = {
   showToast: ImportProps["onNotify"];
 };
 
-type InboxAddProps = ComponentProps<typeof InboxAddDialog>;
+type InboxAddProps = InboxAddHostProps;
 type InboxAddBoundaryProps = {
   addInboxItem: () => Promise<void>;
   closeInboxAddDialog: () => void;
@@ -104,25 +105,28 @@ type InboxAddBoundaryProps = {
   inboxAddOpen: boolean;
   inboxAddProjectId: InboxAddProps["projectId"];
   inboxAddSaving: boolean;
-  inboxDraft: InboxAddProps["draft"];
+  /** V170 A7: the add dialog keeps the line being typed; App reaches it through this. */
+  inboxAddTextLiveRef: InboxAddHostProps["textLiveRef"];
   setInboxAddError: Dispatch<SetStateAction<string | null>>;
   setInboxAddProjectId: InboxAddProps["onProjectIdChange"];
-  setInboxDraft: InboxAddProps["onDraftChange"];
 };
 
-type InboxEditBoundaryProps = Omit<InboxEditDialogProps, "exitProps"> & {
+type InboxEditBoundaryProps = Omit<InboxEditHostProps, "exitProps" | "openedText" | "textLiveRef"> & {
   inboxEditingIndex: number | null;
+  /** V170 A7: the text the edit dialog was opened with, and the link to the text being typed. */
+  inboxEditDraft: string;
+  inboxEditTextLiveRef: InboxEditHostProps["textLiveRef"];
 };
 
-type TodayPickerBoundaryProps = Omit<TodayPickerDialogProps, "exitProps" | "rows"> &
-  TodayPickerDialogProps["rows"] & {
+type TodayPickerBoundaryProps = Omit<TodayPickerHostProps, "exitProps" | "rows"> &
+  TodayPickerHostProps["rows"] & {
     todayPickerOpen: boolean;
   };
 
-type GroupNameProps = ComponentProps<typeof GroupNameDialog>;
 type GroupBoundaryProps = {
-  confirmGroupAddition: GroupNameProps["onConfirm"];
-  confirmGroupRename: GroupNameProps["onConfirm"];
+  confirmGroupAddition: (groupName: string) => void;
+  confirmGroupRename: (draft: { from: string; to: string }) => void;
+  /** V170 A7: the values the two group dialogs were opened with; null = closed. */
   groupDraft: string | null;
   groupRenameDraft: { from: string; to: string } | null;
   setGroupDraft: Dispatch<SetStateAction<string | null>>;
@@ -241,12 +245,11 @@ export function DashboardModals(props: Props) {
     handleImported,
     showToast,
     inboxAddOpen,
-    inboxDraft,
+    inboxAddTextLiveRef,
     inboxAddError,
     inboxAddProjectId,
     inboxAddSaving,
     closeInboxAddDialog,
-    setInboxDraft,
     setInboxAddError,
     setInboxAddProjectId,
     addInboxItem,
@@ -262,7 +265,7 @@ export function DashboardModals(props: Props) {
     overlayPages,
     projectSelectableButtons,
     renderButtonIcon,
-    setInboxEditDraft,
+    inboxEditTextLiveRef,
     setInboxEditProjectId,
     setInboxEditButtonIds,
     setInboxEditInstructionPath,
@@ -298,12 +301,11 @@ export function DashboardModals(props: Props) {
     todayPickerFilter,
     todayPickerPills,
     todayPickerQuickProject,
-    todayPickerQuickText,
+    quickTextLiveRef,
     todayPickerSaving,
     todayPickerVisibleNextSteps,
     todayPickerVisibleWishlist,
     setTodayPickerFilter,
-    setTodayPickerQuickText,
     addTodayPickerQuickWish,
     moveTodayPickerItemToIndex,
     requestCloseTodayPicker,
@@ -416,10 +418,11 @@ export function DashboardModals(props: Props) {
         {inboxEditingIndex !== null && config.inbox[inboxEditingIndex] && (
           <ExitPresence key="inbox-edit">
             {(_exiting, exitProps) => (
-              <InboxEditDialog
+              <InboxEditHost
                 exitProps={exitProps}
                 config={config}
-                inboxEditDraft={inboxEditDraft}
+                openedText={inboxEditDraft}
+                textLiveRef={inboxEditTextLiveRef}
                 inboxEditProjectId={inboxEditProjectId}
                 inboxEditButtonIds={inboxEditButtonIds}
                 inboxEditInstructionPath={inboxEditInstructionPath}
@@ -430,7 +433,6 @@ export function DashboardModals(props: Props) {
                 overlayPages={overlayPages}
                 projectSelectableButtons={projectSelectableButtons}
                 renderButtonIcon={renderButtonIcon}
-                setInboxEditDraft={setInboxEditDraft}
                 setInboxEditProjectId={setInboxEditProjectId}
                 setInboxEditButtonIds={setInboxEditButtonIds}
                 setInboxEditInstructionPath={setInboxEditInstructionPath}
@@ -448,19 +450,18 @@ export function DashboardModals(props: Props) {
         {todayPickerOpen && (
           <ExitPresence key="today-picker">
             {(_exiting, exitProps) => (
-              <TodayPickerDialog
+              <TodayPickerHost
                 exitProps={exitProps}
+                quickTextLiveRef={quickTextLiveRef}
                 todayPickerDraftItems={todayPickerDraftItems}
                 todayPickerDragIndex={todayPickerDragIndex}
                 todayPickerFilter={todayPickerFilter}
                 todayPickerPills={todayPickerPills}
                 todayPickerQuickProject={todayPickerQuickProject}
-                todayPickerQuickText={todayPickerQuickText}
                 todayPickerSaving={todayPickerSaving}
                 todayPickerVisibleNextSteps={todayPickerVisibleNextSteps}
                 todayPickerVisibleWishlist={todayPickerVisibleWishlist}
                 setTodayPickerFilter={setTodayPickerFilter}
-                setTodayPickerQuickText={setTodayPickerQuickText}
                 addTodayPickerQuickWish={addTodayPickerQuickWish}
                 moveTodayPickerItemToIndex={moveTodayPickerItemToIndex}
                 requestCloseTodayPicker={requestCloseTodayPicker}
@@ -483,13 +484,12 @@ export function DashboardModals(props: Props) {
         {groupDraft !== null && (
           <ExitPresence key="group-add">
             {(_exiting, exitProps) => (
-              <GroupNameDialog
+              <GroupNameHost
                 exitProps={exitProps}
                 mode="add"
                 onCancel={() => setGroupDraft(null)}
-                onChange={setGroupDraft}
                 onConfirm={confirmGroupAddition}
-                value={groupDraft}
+                opened={groupDraft}
               />
             )}
           </ExitPresence>
@@ -499,13 +499,12 @@ export function DashboardModals(props: Props) {
         {groupRenameDraft && (
           <ExitPresence key="group-rename">
             {(_exiting, exitProps) => (
-              <GroupNameDialog
+              <GroupNameHost
                 exitProps={exitProps}
                 mode="rename"
                 onCancel={() => setGroupRenameDraft(null)}
-                onChange={(to) => setGroupRenameDraft({ ...groupRenameDraft, to })}
-                onConfirm={confirmGroupRename}
-                value={groupRenameDraft.to}
+                onConfirm={(to) => confirmGroupRename({ ...groupRenameDraft, to })}
+                opened={groupRenameDraft.to}
               />
             )}
           </ExitPresence>
@@ -619,15 +618,14 @@ export function DashboardModals(props: Props) {
         {inboxAddOpen && (
           <ExitPresence key="inbox-add">
             {(_exiting, exitProps) => (
-              <InboxAddDialog
+              <InboxAddHost
                 exitProps={exitProps}
-                draft={inboxDraft}
                 error={inboxAddError}
                 onClose={() => closeInboxAddDialog()}
-                onDraftChange={(value) => {
-                  setInboxDraft(value);
+                onTyped={() => {
                   if (inboxAddError) setInboxAddError(null);
                 }}
+                textLiveRef={inboxAddTextLiveRef}
                 onProjectIdChange={setInboxAddProjectId}
                 onSubmit={() => void addInboxItem()}
                 projectId={inboxAddProjectId}

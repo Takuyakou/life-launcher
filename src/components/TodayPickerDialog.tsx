@@ -1,6 +1,8 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { motion } from "motion/react";
 import type { ActiveTimer } from "../app/dashboardTypes";
+import { probeRender } from "../app/renderProbe";
+import type { DialogDraftLink } from "../app/useDialogDraft";
 import { todayEntries, todaySourceKey, todayTimerSourceId } from "../app/helpers";
 import type { LauncherProject, TodayItem } from "../types";
 import type { TodayCandidate } from "../todayCandidates";
@@ -392,5 +394,28 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
         </div>
       </section>
     </div>
+  );
+}
+
+// V170 A7: the quick-add line of the Picker keeps what is typed. App's code that reads or clears it
+// (opening, closing, the "discard?" check, adding the wish) goes through quickTextLiveRef, so
+// typing no longer re-renders App. Everything else in the Picker is unchanged.
+export type TodayPickerHostProps = Omit<
+  TodayPickerDialogProps,
+  "todayPickerQuickText" | "setTodayPickerQuickText"
+> & {
+  quickTextLiveRef: MutableRefObject<DialogDraftLink<string> | null>;
+};
+
+export function TodayPickerHost({ quickTextLiveRef, ...rest }: TodayPickerHostProps) {
+  probeRender("TodayPickerHost");
+  const [todayPickerQuickText, setTodayPickerQuickText] = useState("");
+  quickTextLiveRef.current = { get: () => todayPickerQuickText, update: setTodayPickerQuickText };
+  return (
+    <TodayPickerDialog
+      {...rest}
+      setTodayPickerQuickText={setTodayPickerQuickText}
+      todayPickerQuickText={todayPickerQuickText}
+    />
   );
 }
