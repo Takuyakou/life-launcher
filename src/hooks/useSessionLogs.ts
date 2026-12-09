@@ -10,11 +10,9 @@ export interface SessionLogsDeps
     SharedDeps,
     | "activeView"
     | "config"
-    | "manualSessionDraft"
     | "refreshRecords"
     | "refreshTodayActivity"
     | "requestConfirmation"
-    | "sessionEditDraft"
     | "showToast"
   > {
   dailyActivityCopying: boolean;
@@ -31,12 +29,10 @@ export function useSessionLogs(deps: SessionLogsDeps) {
     activeView,
     config,
     dailyActivityCopying,
-    manualSessionDraft,
     refreshRecords,
     refreshSessions,
     refreshTodayActivity,
     requestConfirmation,
-    sessionEditDraft,
     setDailyActivityCopying,
     setSessionSummary,
     setManualSessionDraft,
@@ -77,8 +73,9 @@ export function useSessionLogs(deps: SessionLogsDeps) {
   // 保存の途中でもう一度押されても、記録が 2 つできないように(手で足す・直す の両方)。
   const sessionSaveInFlightRef = useRef(false);
 
-  const saveManualSession = async () => {
-    if (!config || !manualSessionDraft || sessionSaveInFlightRef.current) return;
+  // V170 A2: the dialog passes the draft it holds (App keeps only the value it was opened with).
+  const saveManualSession = async (manualSessionDraft: ManualSessionDraft) => {
+    if (!config || sessionSaveInFlightRef.current) return;
     const minutes = Number.parseInt(manualSessionDraft.minutes, 10);
     if (!Number.isFinite(minutes) || minutes < 1) {
       showToast("warn", "分数は1以上で入力してください");
@@ -134,8 +131,8 @@ export function useSessionLogs(deps: SessionLogsDeps) {
     });
   };
 
-  const saveSessionEdit = async () => {
-    if (!sessionEditDraft || sessionSaveInFlightRef.current) return;
+  const saveSessionEdit = async (sessionEditDraft: SessionEditDraft) => {
+    if (sessionSaveInFlightRef.current) return;
     const minutes = Number.parseInt(sessionEditDraft.minutes, 10);
     if (!sessionEditDraft.date.trim()) {
       showToast("warn", "日付を入力してください");

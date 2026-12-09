@@ -183,3 +183,22 @@ test("@manual @render search-typing", async ({ page }) => {
   await page.clock.runFor(1_000);
   write("search-typing", await readCounts(page));
 });
+
+// V170 A2: ten keys typed into 実行内容 of 実行記録を追加 (記録ビュー・すべての記録). Before A2 every key re-rendered App.
+test("@manual @render session-add-typing", async ({ page }) => {
+  await prepare(page);
+  await page.getByRole("button", { name: "記録ビューを開く" }).click();
+  const records = page.locator(".recordsView");
+  await records.getByRole("tab", { name: "すべての記録" }).click();
+  await records.getByRole("button", { name: "実行記録を追加" }).click();
+  const dialog = page.getByRole("dialog", { name: "実行記録を追加" });
+  const note = dialog.getByRole("textbox", { name: "実行内容" });
+  await note.click();
+  await page.clock.runFor(1_000);
+  await pauseClock(page);
+  await resetCounts(page);
+  await note.pressSequentially(TYPED_DIGITS);
+  await expect(note).toHaveValue(TYPED_DIGITS);
+  await page.clock.runFor(1_000);
+  write("session-add-typing", await readCounts(page));
+});

@@ -22,8 +22,8 @@ import { ImportDialog } from "./ImportDialog";
 import { InboxEditDialog } from "./InboxEditDialog";
 import type { InboxEditDialogProps } from "./InboxEditDialog";
 import { InboxAddDialog } from "./InboxAddDialog";
-import { ManualSessionDialog, SessionEditDialog } from "./SessionDialogs";
-import type { ManualSessionDialogProps, SessionEditDialogProps } from "./SessionDialogs";
+import { ManualSessionDialogHost, SessionEditDialogHost } from "./SessionDialogs";
+import type { ManualSessionDialogHostProps, SessionEditDialogHostProps } from "./SessionDialogs";
 import { NextStepEditDialog } from "./NextStepEditDialog";
 import type { NextStepEditDialogProps } from "./NextStepEditDialog";
 import { ProjectEditDialog } from "./ProjectEditDialog";
@@ -52,15 +52,17 @@ type SettingsBoundaryProps = Pick<SettingsDialogProps, "config"> &
   };
 
 type ManualSessionBoundaryProps = {
-  manualSessionDraft: ManualSessionDialogProps["draft"] | null;
-  saveManualSession: ManualSessionDialogProps["onSave"];
-  setManualSessionDraft: (next: ManualSessionDialogProps["draft"] | null) => void;
+  /** The value the dialog was opened with (V170 A2: the draft being typed lives in the dialog). */
+  manualSessionDraft: ManualSessionDialogHostProps["opened"] | null;
+  saveManualSession: ManualSessionDialogHostProps["onSave"];
+  setManualSessionDraft: (next: ManualSessionDialogHostProps["opened"] | null) => void;
 };
 
 type SessionEditBoundaryProps = {
-  saveSessionEdit: SessionEditDialogProps["onSave"];
-  sessionEditDraft: SessionEditDialogProps["draft"] | null;
-  setSessionEditDraft: (next: SessionEditDialogProps["draft"] | null) => void;
+  saveSessionEdit: SessionEditDialogHostProps["onSave"];
+  /** The value the dialog was opened with (V170 A2: the draft being typed lives in the dialog). */
+  sessionEditDraft: SessionEditDialogHostProps["opened"] | null;
+  setSessionEditDraft: (next: SessionEditDialogHostProps["opened"] | null) => void;
 };
 
 // V165 PR 2.7: the timer / mini window boundary the clock isolation touches. The overlay draws its
@@ -556,11 +558,10 @@ export function DashboardModals(props: Props) {
         {manualSessionDraft && (
           <ExitPresence key="manual-session">
             {(_exiting, exitProps) => (
-              <ManualSessionDialog
+              <ManualSessionDialogHost
                 exitProps={exitProps}
-                draft={manualSessionDraft}
+                opened={manualSessionDraft}
                 onCancel={() => setManualSessionDraft(null)}
-                onDraftChange={setManualSessionDraft}
                 onSave={saveManualSession}
                 projects={config.projects}
                 projectsById={projectsById}
@@ -573,11 +574,10 @@ export function DashboardModals(props: Props) {
         {sessionEditDraft && (
           <ExitPresence key="session-edit">
             {(_exiting, exitProps) => (
-              <SessionEditDialog
+              <SessionEditDialogHost
                 exitProps={exitProps}
-                draft={sessionEditDraft}
+                opened={sessionEditDraft}
                 onCancel={() => setSessionEditDraft(null)}
-                onDraftChange={setSessionEditDraft}
                 onSave={saveSessionEdit}
                 projects={config.projects}
                 projectsById={projectsById}
