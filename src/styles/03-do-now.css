@@ -8,20 +8,6 @@
   line-height: 1.25;
 }
 
-.doNowMeta {
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-}
-
-.doNowMetaItem,
-.doNowReason {
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .doNowMetaItem {
   min-width: 0;
   display: inline-flex;

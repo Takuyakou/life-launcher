@@ -1507,6 +1507,10 @@
 }
 
 .doNowBand {
+  container-type: inline-size;
+  display: grid;
+  padding: 14px 0;
+  border-top: 1px solid var(--line-soft);
   gap: 8px;
   padding-block: 12px;
 }
@@ -1520,11 +1524,24 @@
   padding-left: 10px;
 }
 
-.doNowCopy {
-  gap: 6px;
-}
-
 .doNowAlternateButton {
+  width: max-content;
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: start;
+  margin-inline-start: -6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 3px 6px;
+  background: transparent;
+  color: var(--muted);
+  line-height: 1.4;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
   font-size: var(--dashboard-font-meta);
   font-weight: 600;
 }
@@ -1548,6 +1565,7 @@
 
 .doNowMetaItem,
 .doNowReason {
+  color: var(--muted);
   font-size: var(--dashboard-font-meta);
   font-weight: 450;
   line-height: 1.4;

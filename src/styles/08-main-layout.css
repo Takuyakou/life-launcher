@@ -9,10 +9,6 @@
   justify-content: space-between;
 }
 
-.doNowContent--active .doNowActions {
-  justify-content: flex-start;
-}
-
 .doNowSecondaryActions {
   display: flex;
   flex-wrap: wrap;
@@ -224,15 +220,22 @@
 }
 
 .doNowCopy {
+  min-width: 0;
+  display: grid;
   gap: 12px;
   padding-inline-start: 0;
 }
 
 .doNowKicker {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
 }
 
 .doNowStatusDot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--project-color, var(--good)) 18%, transparent);
   width: 10px;
   height: 10px;
   flex: 0 0 auto;
@@ -296,6 +299,10 @@
 }
 
 .doNowMeta {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px 14px;
   color: #b8b0a0;
   font-size: 13px;
@@ -341,6 +348,7 @@
 }
 
 .doNowContent--active .doNowActions {
+  justify-content: flex-start;
   gap: 10px;
 }
 

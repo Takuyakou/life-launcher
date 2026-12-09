@@ -1855,14 +1855,6 @@ input[type="number"]::-webkit-inner-spin-button {
   font-weight: 700;
 }
 
-.doNowBand {
-  container-type: inline-size;
-  display: grid;
-  gap: 10px;
-  padding: 14px 0;
-  border-top: 1px solid var(--line-soft);
-}
-
 .doNowHeading {
   display: flex;
   align-items: center;
@@ -1875,28 +1867,6 @@ input[type="number"]::-webkit-inner-spin-button {
   color: var(--text);
   font-size: 15px;
   font-weight: 700;
-}
-
-.doNowAlternateButton {
-  width: max-content;
-  min-height: 26px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: start;
-  margin-inline-start: -6px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  padding: 3px 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.4;
-  transition:
-    background 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
 }
 
 .doNowAlternateButton:hover,
@@ -1945,21 +1915,6 @@ input[type="number"]::-webkit-inner-spin-button {
   background: color-mix(in srgb, var(--project-color) 7%, var(--dashboard-action-surface));
 }
 
-.doNowCopy {
-  min-width: 0;
-  display: grid;
-  gap: 9px;
-  padding-inline-start: 15px;
-}
-
-.doNowKicker {
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 .doNowKicker h2 {
   display: inline-flex;
   align-items: center;
@@ -1968,15 +1923,6 @@ input[type="number"]::-webkit-inner-spin-button {
   color: var(--project-color, var(--good));
   font-size: 12px;
   font-weight: 700;
-}
-
-.doNowStatusDot {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--project-color, var(--good));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--project-color, var(--good)) 18%, transparent);
 }
 
 .doNowProjectChip {
