@@ -52,7 +52,7 @@
 }
 
 .mainDateWeekday {
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 13px;
 }
 
@@ -84,7 +84,7 @@
 .mainHeaderRow .victoryBar:hover,
 .mainHeaderRow .victoryBar:has(.victoryInput:focus) {
   border-color: var(--accent);
-  background: rgba(231, 185, 77, 0.08);
+  background: var(--dictionary-selected-bg);
   transform: translateY(-1px);
 }
 
@@ -183,10 +183,10 @@
    V165 PR 3.7: one size smaller (title 32px -> 24px, padding 28/32/30 -> 20/26/22, gaps 18 -> 14/12). */
 .doNowContent {
   gap: 14px;
-  border: 1px solid #4a4639;
+  border: 1px solid var(--line);
   border-radius: 14px;
   padding: 20px 26px 22px;
-  background: #211f1a;
+  background: var(--surface);
   transition:
     border-color 120ms ease,
     background-color 120ms ease,
@@ -198,10 +198,10 @@
    The hover look (border colour, background, 1px lift) lives in 09-ui-parts-book.css and never
    touches the padding. */
 .doNowContent[data-project-color] {
-  border: 1px solid #4a4639;
+  border: 1px solid var(--line);
   padding-left: 26px;
   padding-right: 26px;
-  background: #211f1a;
+  background: var(--surface);
 }
 
 .doNowContent:hover,
@@ -245,7 +245,7 @@
   min-height: 20px;
   display: inline-flex;
   align-items: center;
-  border: 1px solid #4a4639;
+  border: 1px solid var(--line);
   border-radius: 999px;
   padding: 1px 7px;
   color: var(--text);
@@ -256,7 +256,7 @@
 
 .doNowReason {
   margin-left: auto;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 12px;
 }
 
@@ -277,7 +277,7 @@
 
 .doNowResumeLabel {
   flex: none;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 12px;
   font-weight: 700;
 }
@@ -296,19 +296,19 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 13px;
 }
 
 .doNowMetaLabel {
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 13px;
 }
 
 .doNowDivider {
   width: 1px;
   height: 14px;
-  background: #4a4639;
+  background: var(--line);
 }
 
 .doNowOpenChip {
@@ -330,7 +330,7 @@
 }
 
 .doNowOpenChip--missing {
-  color: #f2a65a;
+  color: var(--warn);
   box-shadow: inset 0 0 0 1px rgba(242, 166, 90, 0.45);
 }
 
@@ -429,7 +429,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 .todaySectionBar .todaySectionDescription,
 .disclosureHeader .disclosureCount,
 .disclosureHeader .disclosureDescription {
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: calc(var(--dashboard-font-meta) + 1px);
   font-weight: 400;
 }
@@ -531,12 +531,12 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 .quickGroupHeader {
   font-size: 12px;
   font-weight: 700;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
 }
 
 .quickGroupHeader small {
   margin-left: auto;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 12px;
   font-weight: 400;
 }
@@ -570,14 +570,14 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   border: 0;
   padding: 0;
   background: transparent;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 12px;
   font-weight: 400;
 }
 
 .contextMenuDanger,
 .contextMenu button.contextMenuDanger {
-  color: #f06f68;
+  color: var(--error);
 }
 
 .contextMenuDanger:hover:not(:disabled),
@@ -703,7 +703,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 
 /* P10-14d (K1): one yellow ring (2px #ffce5b, 2px outside) for keyboard focus. */
 :where(button, a[href], [tabindex="0"]):focus-visible {
-  outline: 2px solid #ffce5b;
+  outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
 }
 
@@ -753,7 +753,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
@@ -1148,10 +1148,10 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   max-height: min(620px, calc(100vh - 24px));
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 20px;
-  border: 1px solid #4a4639;
+  border: 1px solid var(--line);
   border-radius: 16px;
   padding: 26px 30px;
-  background: #211f1a;
+  background: var(--surface);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.48);
 }
 
@@ -1170,7 +1170,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 
 .todayPickerHeadCopy .eyebrow {
   margin: 0;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.2;
@@ -1186,7 +1186,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 
 .todayPickerIntro {
   margin: 0 0 2px auto;
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -1313,7 +1313,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 
 .todayPickerGroupTitle {
   margin: 0;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.3;
@@ -1334,11 +1334,11 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   align-items: center;
   gap: 12px;
   min-height: 48px;
-  border: 1px solid #4a4639;
-  border-left: 3px solid var(--project-color, #4a4639);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--project-color, var(--line));
   border-radius: 8px;
   padding: 0 12px 0 12px;
-  background: #1b1a17;
+  background: var(--surface-soft);
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
@@ -1346,8 +1346,8 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 }
 
 .todayPickerRow:hover {
-  border-color: var(--project-color, #4a4639);
-  background: #2b2922;
+  border-color: var(--project-color, var(--line));
+  background: var(--surface-strong);
   transform: translateY(-1px);
 }
 
@@ -1355,9 +1355,9 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   grid-template-columns: minmax(0, 1fr) auto;
   min-height: 48px;
   padding: 0 12px 0 12px;
-  border-left: 3px solid var(--project-color, #4a4639);
+  border-left: 3px solid var(--project-color, var(--line));
   border-radius: 8px;
-  background: #1b1a17;
+  background: var(--surface-soft);
 }
 
 .todayPickerCopy {
@@ -1371,7 +1371,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   align-items: center;
   gap: 6px;
   overflow: hidden;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 11px;
   font-weight: 400;
   line-height: 1.2;
@@ -1391,7 +1391,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   display: -webkit-box;
   overflow: hidden;
   min-width: 0;
-  color: #f4f0e8;
+  color: var(--text);
   font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
@@ -1406,7 +1406,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   border-radius: 8px;
   padding: 0 8px;
   background: rgba(231, 185, 77, 0.1);
-  color: #ffce5b;
+  color: var(--accent-strong);
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
@@ -1456,7 +1456,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 
 .todayPickerDestinationHeader h3 {
   margin: 0;
-  color: #ffce5b;
+  color: var(--accent-strong);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.3;
@@ -1467,7 +1467,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   display: inline-flex;
   align-items: baseline;
   margin-left: 0;
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.3;
   white-space: nowrap;
@@ -1480,7 +1480,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 .todayPickerDragHint {
   margin-left: auto;
   overflow: hidden;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 12px;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -1502,10 +1502,10 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   grid-template-columns: 34px minmax(0, 1fr) 44px;
   align-items: center;
   gap: 14px;
-  border: 1px solid #4a4639;
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0 16px;
-  background: #211f1a;
+  background: var(--surface);
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
@@ -1513,30 +1513,30 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 }
 
 .todayPickerSlot--selected {
-  border-top: 2px solid var(--project-color, #4a4639);
+  border-top: 2px solid var(--project-color, var(--line));
 }
 
 .todayPickerSlot--selected:hover {
-  border-color: var(--project-color, #4a4639);
-  background: #2b2922;
+  border-color: var(--project-color, var(--line));
+  background: var(--surface-strong);
   transform: translateY(-1px);
 }
 
 .todayPickerSlot--empty {
   grid-template-columns: 34px minmax(0, 1fr);
-  border: 1px dashed #4a4639;
+  border: 1px dashed var(--line);
   border-radius: 12px;
   padding: 16px;
 }
 
 .todayPickerSlot--empty .todayPickerSlotIndex {
   grid-area: auto;
-  color: #4a4639;
+  color: var(--line);
 }
 
 .todayPickerSlotIndex {
   grid-area: index;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 22px;
   font-weight: 700;
   line-height: 1;
@@ -1556,7 +1556,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   align-items: center;
   gap: 6px;
   overflow: hidden;
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 11px;
   font-weight: 400;
   line-height: 1.2;
@@ -1575,7 +1575,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   white-space: nowrap;
   display: -webkit-box;
   overflow: hidden;
-  color: #f4f0e8;
+  color: var(--text);
   font-size: 14px;
   font-weight: 700;
   line-height: 1.4;
@@ -1585,7 +1585,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 }
 
 .todayPickerSlotEmptyLabel {
-  color: #a39c8e;
+  color: var(--text-muted-readable);
   font-size: 14px;
   font-weight: 400;
   line-height: 1.3;
@@ -1607,11 +1607,11 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   border-radius: 8px;
   padding: 0;
   background: transparent;
-  color: #b8b0a0;
+  color: var(--muted);
 }
 
 .todayPickerRemoveButton:hover:not(:disabled) {
-  background: #2b2922;
+  background: var(--surface-strong);
   color: var(--text);
 }
 
@@ -1714,8 +1714,8 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   flex: 0 0 auto;
   margin-bottom: 0;
   padding: 0 16px;
-  border-bottom: 1px solid #353126;
-  background: #1b1a17;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-soft);
   user-select: none;
 }
 
@@ -1737,8 +1737,8 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   place-items: center;
   flex: 0 0 auto;
   border-radius: 8px;
-  background: #2b2922;
-  color: #ffce5b;
+  background: var(--surface-strong);
+  color: var(--accent-strong);
 }
 
 .topBrandIcon img {
@@ -1751,7 +1751,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: #f4f0e8;
+  color: var(--text);
   font-size: 13px;
   font-weight: 700;
   line-height: 1.2;
@@ -1767,24 +1767,24 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid #4a4639;
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0 12px;
-  background: #211f1a;
-  color: #a39c8e;
+  background: var(--surface);
+  color: var(--text-muted-readable);
 }
 
 .topBar .topSearchButton:hover,
 .topBar .topSearchButton:focus-visible {
-  border-color: #4a4639;
-  background: #2b2922;
+  border-color: var(--line);
+  background: var(--surface-strong);
   color: var(--accent-strong);
 }
 
 .topBar .topSearchLabel {
   overflow: hidden;
   flex: 1 1 auto;
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 13px;
   font-weight: 400;
   text-align: left;
@@ -1827,11 +1827,11 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   border-radius: 6px;
   padding: 0 5px;
   background: transparent;
-  color: #a39c8e;
+  color: var(--text-muted-readable);
 }
 
 .topBar .viewToggleButtonLabel {
-  color: #b8b0a0;
+  color: var(--muted);
   font-size: 13px;
   font-weight: 400;
   white-space: nowrap;
@@ -1839,7 +1839,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 
 .topBar .viewToggleButton:hover:not(:disabled):not(.viewToggleButton--active),
 .topBar .viewToggleButton:focus-visible:not(.viewToggleButton--active) {
-  background: #2b2922;
+  background: var(--surface-strong);
   color: var(--accent-strong);
 }
 
@@ -1849,14 +1849,14 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
 }
 
 .topBar .viewToggleButton--active {
-  color: #ffce5b;
+  color: var(--accent-strong);
 }
 
 .topPillsDivider {
   width: 1px;
   height: 20px;
   flex: 0 0 auto;
-  background: #353126;
+  background: var(--line-soft);
 }
 
 .appBody {
@@ -1872,14 +1872,14 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   display: flex;
   flex-direction: column;
   gap: 18px;
-  border-right: 1px solid #353126;
+  border-right: 1px solid var(--line-soft);
   padding: 16px 12px 20px;
-  background: #161512;
+  background: var(--app-background);
   overflow-y: auto;
 }
 
 .appBody .launcherOpenButton > span {
-  color: #f4f0e8;
+  color: var(--text);
   font-size: 14px;
   font-weight: 700;
 }
@@ -1932,7 +1932,7 @@ values in 06-completion-records.css; the card's padding there stays var(--main-c
   display: grid;
   place-items: center;
   border-radius: 6px;
-  background: #2b2922;
+  background: var(--surface-strong);
   color: var(--project-color, #a8b2c1);
   font-size: 11px;
   font-weight: 700;
