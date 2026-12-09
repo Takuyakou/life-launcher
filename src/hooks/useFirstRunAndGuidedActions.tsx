@@ -1,11 +1,6 @@
 import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction } from "react";
 import type { LauncherButton, LauncherProject, TodayItem } from "../types";
-import type {
-  ButtonEditDraft,
-  DoNowCompletionHold,
-  DropDialogState,
-  SettingsCenterDraft,
-} from "../app/dashboardTypes";
+import type { DoNowCompletionHold } from "../app/dashboardTypes";
 import type { SharedDeps } from "./sharedDeps";
 import type { useProjectsAndNextSteps } from "./useProjectsAndNextSteps";
 import type { useTimerRuntime } from "./useTimerRuntime";
@@ -21,40 +16,25 @@ export interface FirstRunAndGuidedActionsDeps
   extends Pick<
     SharedDeps,
     | "activeView"
-    | "completionPrompt"
     | "configRef"
-    | "confirmDialog"
-    | "earlyStop"
-    | "helpGuideOpen"
     | "mainScrollAreaRef"
-    | "manualSessionDraft"
     | "persistConfig"
-    | "projectEditDraft"
     | "refreshDoNow"
-    | "sessionEditDraft"
     | "setDoNowCompletionHold"
     | "setDoNowExcludedProjectId"
     | "setDoNowPickedProjectId"
     | "showToast"
   > {
   beginInboxEdit: ReturnType<typeof useWishlistAndSources>["beginInboxEdit"];
-  buttonEditDraft: ButtonEditDraft | null;
   buttonIconSources: Record<string, string>;
   buttonsById: Map<string, LauncherButton>;
   doNowCompletionHold: DoNowCompletionHold | null;
-  dropDraft: DropDialogState | null;
   firstRunIdsRef: MutableRefObject<{ projectId: string; generationId: string } | null>;
   firstRunSaving: boolean;
-  groupDraft: string | null;
-  groupRenameDraft: { from: string; to: string } | null;
-  importDialogOpen: boolean;
   isTimerOnTodayItem: (item: TodayItem, index: number) => boolean;
   openNextStepEditor: ReturnType<typeof useProjectsAndNextSteps>["openNextStepEditor"];
   projectsById: Map<string, LauncherProject>;
   setFirstRunSaving: Dispatch<SetStateAction<boolean>>;
-  settingsDraft: SettingsCenterDraft | null;
-  softwareResetChoiceOpen: boolean;
-  softwareResetStage: "idle" | "resetting" | "restart";
   startDoNowProject: (project: LauncherProject, timerKind: "short" | "normal" | "measure") => void;
   startTimer: ReturnType<typeof useTimerRuntime>["startTimer"];
 }
@@ -82,21 +62,6 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
     setDoNowPickedProjectId,
     setDoNowCompletionHold,
     buttonIconSources,
-    settingsDraft,
-    helpGuideOpen,
-    confirmDialog,
-    softwareResetChoiceOpen,
-    softwareResetStage,
-    earlyStop,
-    manualSessionDraft,
-    sessionEditDraft,
-    buttonEditDraft,
-    projectEditDraft,
-    dropDraft,
-    importDialogOpen,
-    groupDraft,
-    groupRenameDraft,
-    completionPrompt,
   } = deps;
 
   // v1.6.7 (利用者 2026-12-08): what the guide registers also goes into 今日の3件, in the same save
@@ -313,24 +278,6 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
       </span>
     );
   };
-  const skipLinkBlocked = Boolean(
-    settingsDraft ||
-    helpGuideOpen ||
-    confirmDialog ||
-    softwareResetChoiceOpen ||
-    softwareResetStage !== "idle" ||
-    earlyStop ||
-    manualSessionDraft ||
-    sessionEditDraft ||
-    buttonEditDraft ||
-    projectEditDraft ||
-    dropDraft ||
-    importDialogOpen ||
-    groupDraft !== null ||
-    groupRenameDraft ||
-    completionPrompt,
-  );
-
   const focusSkipTarget = () => {
     const scrollArea = mainScrollAreaRef.current as HTMLElement | null;
     if (!scrollArea) return;
@@ -358,7 +305,6 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
     acknowledgeDoNowCompletion,
     renderButtonIcon,
     renderSidebarButtonIcon,
-    skipLinkBlocked,
     focusSkipTarget,
   };
 }
