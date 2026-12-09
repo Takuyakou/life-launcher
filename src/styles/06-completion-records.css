@@ -807,12 +807,6 @@
   }
 }
 
-/* P72-05 completion feedback: transient only; saved completion state remains above. */
-.victoryBar {
-  position: relative;
-  overflow: hidden;
-}
-
 .victoryBar--reward {
   border-color: rgba(231, 185, 77, 0.78);
   background: rgba(231, 185, 77, 0.1);
@@ -823,7 +817,22 @@
    or while the input is being edited (the input shows no ring). This holds for an empty victory too (the frame only: the
    empty text stays muted, see .victoryTextButton--empty). Keyboard focus on the text button, the checkbox or a
    suggestion chip keeps the bar as it is: their own ring is the only square. */
+/* P72-05 completion feedback: transient only; saved completion state remains above. */
 .victoryBar {
+  display: grid;
+  grid-template-columns: 28px 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(231, 185, 77, 0.48);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  background: rgba(231, 185, 77, 0.045);
+  min-height: 72px;
+  padding-block: 10px;
+  border-color: rgba(231, 185, 77, 0.42);
+  position: relative;
+  overflow: hidden;
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
@@ -2045,6 +2054,15 @@ button.mainActionButton:is(
 }
 
 .todayTriggerButton--empty {
+  left: 0;
+  top: 50%;
+  z-index: 1;
+  max-width: none;
+  opacity: 0;
+  pointer-events: none;
+  position: static;
+  order: 3;
+  transform: none;
   border-color: transparent;
   background: transparent;
 }

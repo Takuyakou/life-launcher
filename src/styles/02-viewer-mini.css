@@ -1707,19 +1707,6 @@ input[type="number"]::-webkit-inner-spin-button {
   font-size: 25px;
 }
 
-.victoryBar {
-  min-height: 76px;
-  display: grid;
-  grid-template-columns: 28px 30px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-  border: 1px solid rgba(231, 185, 77, 0.48);
-  border-radius: var(--radius);
-  padding: 12px 14px;
-  background: rgba(231, 185, 77, 0.045);
-}
-
 .victoryBar--done {
   border-color: rgba(231, 185, 77, 0.72);
   background:

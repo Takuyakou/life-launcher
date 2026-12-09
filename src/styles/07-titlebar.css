@@ -1061,23 +1061,6 @@
   font-weight: 700;
 }
 
-/* P10-10 (§6.1): the Picker is candidates on the left, numbered Today3 slots on the right. */
-.todayPickerDialog {
-  width: min(980px, calc(100vw - 24px));
-  height: min(700px, calc(100vh - 24px));
-  max-height: min(calc(100vh - 24px), 700px);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-
-.todayPickerBody {
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 18px;
-  overflow: hidden;
-  padding: 12px 16px;
-}
-
 .todayPickerSource {
   min-height: 0;
   display: grid;
@@ -1094,38 +1077,9 @@
   padding-right: 4px;
 }
 
-.todayPickerDestination {
-  min-height: 0;
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  overflow-y: auto;
-  border: 1px dashed rgba(231, 185, 77, 0.5);
-  border-radius: 14px;
-  padding: 14px;
-  background: rgba(241, 194, 76, 0.03);
-}
-
-.todayPickerDestinationHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-}
-
 .todayPickerDestinationHeader h3 {
   color: var(--accent-strong);
   font-size: 15px;
-}
-
-.todayPickerProgress {
-  width: 84px;
-  flex: 0 1 84px;
-  margin-left: 0;
-}
-
-.todayPickerCounter {
-  margin-left: auto;
 }
 
 .todayPickerSlots {
@@ -1150,22 +1104,6 @@
   grid-template-areas: "index copy remove";
   align-items: center;
   gap: 14px;
-}
-
-.todayPickerSlotIndex {
-  grid-area: index;
-  color: var(--text-muted-readable);
-  font-size: 22px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.todayPickerSlotCopy {
-  grid-area: copy;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
 }
 
 .todayPickerSlotCopy > .todayPickerSlotProject {
@@ -1218,15 +1156,6 @@
   padding: 8px 10px 8px 14px;
   color: var(--text-muted-readable);
   font-size: 13px;
-}
-
-.todayPickerSlotEmptyLabel {
-  color: var(--text-muted-readable);
-  font-size: 13px;
-}
-
-.todayPickerSlot--empty .todayPickerSlotIndex {
-  grid-area: auto;
 }
 
 @media (max-width: 760px) {

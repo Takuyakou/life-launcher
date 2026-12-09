@@ -772,11 +772,6 @@
   gap: 14px;
 }
 
-.todayPickerSourceGroup {
-  display: grid;
-  gap: 8px;
-}
-
 .todayPickerSourceGroup + .todayPickerSourceGroup {
   border-top: 1px solid var(--line-soft);
   padding-top: 14px;
@@ -1136,7 +1131,11 @@
 }
 
 /* P10-14e (4): the Picker follows handoff/mocks/Picker.html. */
+/* P10-10 (§6.1): the Picker is candidates on the left, numbered Today3 slots on the right. */
 .todayPickerDialog {
+  --today-picker-font-body: 13px;
+  --today-picker-font-meta: 11px;
+  overflow: hidden;
   width: min(980px, calc(100vw - 24px));
   height: min(620px, calc(100vh - 24px));
   max-height: min(620px, calc(100vh - 24px));
@@ -1280,6 +1279,7 @@
 }
 
 .todayPickerBody {
+  padding: 12px 16px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 24px;
@@ -1426,6 +1426,9 @@
 }
 
 .todayPickerDestination {
+  border-bottom: 1px solid var(--line);
+  align-content: start;
+  overflow-y: auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -1437,6 +1440,7 @@
 }
 
 .todayPickerDestinationHeader {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1452,6 +1456,7 @@
 }
 
 .todayPickerCounter {
+  gap: 7px;
   display: inline-flex;
   align-items: baseline;
   margin-left: 0;
@@ -1518,10 +1523,12 @@
 }
 
 .todayPickerSlot--empty .todayPickerSlotIndex {
+  grid-area: auto;
   color: #4a4639;
 }
 
 .todayPickerSlotIndex {
+  grid-area: index;
   color: #a39c8e;
   font-size: 22px;
   font-weight: 700;
@@ -1530,12 +1537,14 @@
 }
 
 .todayPickerSlotCopy {
+  grid-area: copy;
   display: grid;
   gap: 3px;
   min-width: 0;
 }
 
 .todayPickerSlotProject {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1554,6 +1563,9 @@
 }
 
 .todayPickerSlotTask {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   display: -webkit-box;
   overflow: hidden;
   color: #f4f0e8;
@@ -1573,6 +1585,13 @@
 }
 
 .todayPickerRemoveButton {
+  min-width: 0;
+  min-height: 24px;
+  justify-self: end;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
   width: 44px;
   height: 44px;
   display: grid;
@@ -1611,6 +1630,7 @@
 }
 
 .todayPickerProgress {
+  margin-left: 0;
   width: 100%;
   flex: 0 0 auto;
   height: 6px;
