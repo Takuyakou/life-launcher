@@ -671,17 +671,6 @@
   content: "";
 }
 
-.sidebar .quickButton {
-  min-height: 32px;
-  height: 32px;
-  padding: 0 6px;
-  gap: 10px;
-  border: 0 !important;
-  border-radius: 6px !important;
-  background: transparent !important;
-  grid-template-columns: 20px minmax(0, 1fr);
-}
-
 .sidebar .quickButton span:last-child {
   color: #f4f0e8;
   font-size: 13px;
@@ -787,6 +776,14 @@
   color: #ffce5b;
 }
 .sidebar .quickButton {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 6px;
+  gap: 10px;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  grid-template-columns: 20px minmax(0, 1fr);
   font-weight: 500;
 }
 /* P10-15c K1: menus fade out from where they open. */

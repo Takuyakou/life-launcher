@@ -922,6 +922,10 @@
 
 /* P10-05 (§4.4): one Project per row, always. */
 .projectsBand .projectGrid {
+  display: grid;
+  gap: 9px;
+  border-left: 0;
+  padding-left: 0;
   grid-template-columns: minmax(0, 1fr);
 }
 

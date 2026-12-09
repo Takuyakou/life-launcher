@@ -754,15 +754,6 @@
   min-height: 38px;
 }
 
-.sectionHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-  color: var(--text);
-}
-
 .sectionHeading h2 {
   color: var(--muted);
   font-size: 13px;
@@ -773,20 +764,6 @@
 .sectionHeading span {
   color: var(--muted);
   font-size: 13px;
-}
-
-.sectionAddButton {
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  border-radius: var(--radius);
-  padding: 3px 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 750;
 }
 
 .sectionAddButton--barHitTarget {
@@ -810,12 +787,6 @@
   color: var(--muted);
   cursor: not-allowed;
   opacity: 0.45;
-}
-
-.projectGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
-  gap: 10px;
 }
 
 .runningBadge {
@@ -858,12 +829,6 @@
   border-color: rgba(231, 185, 77, 0.6);
   background-color: rgba(231, 185, 77, 0.06);
   color: var(--accent-strong) !important;
-}
-
-.projectNextStepTrigger {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .nextStepStartGlyph,
@@ -1017,24 +982,6 @@
   border-color: var(--control-danger-active-border);
   background: var(--control-danger-active-bg);
   box-shadow: var(--control-danger-press-shadow);
-}
-
-.disclosure {
-  width: 100%;
-  min-height: 44px;
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 36px;
-  align-items: center;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  font-size: 18px;
-}
-.disclosureHeader {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px 36px;
-  align-items: center;
-  gap: 4px;
 }
 
 .disclosureHeader .disclosure {

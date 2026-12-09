@@ -179,14 +179,6 @@
   border-radius: 10px;
 }
 
-/* V165 PR 3.7: the Do Now card's sizes, one place for each display size. 大 / 特大 set their own
-   values in 06-completion-records.css; the card's padding there stays var(--main-card-padding). */
-.mainScrollContent {
-  --do-now-title-size: 24px;
-  --do-now-button-height: 42px;
-  --do-now-button-font: 14px;
-}
-
 /* P10-14d (M2): the Do Now box, its three content rows and the chip row.
    V165 PR 3.7: one size smaller (title 32px -> 24px, padding 28/32/30 -> 20/26/22, gaps 18 -> 14/12). */
 .doNowContent {
@@ -402,7 +394,13 @@
 }
 
 /* P10-14d (M3): the main content is capped at 1200px and centered. */
+/* V165 PR 3.7: the Do Now card's sizes, one place for each display size. 大 / 特大 set their own
+values in 06-completion-records.css; the card's padding there stays var(--main-card-padding). */
 .mainScrollContent {
+  margin-inline: auto;
+  --do-now-title-size: 24px;
+  --do-now-button-height: 42px;
+  --do-now-button-font: 14px;
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
@@ -438,6 +436,11 @@
 
 /* P10-14d (M5): the Next Step row's text sizes; 編集 shows on hover/focus only. */
 .nextStepCard .nextStepProjectRegion h3 .projectIdentity {
+  width: auto;
+  max-width: 100%;
+  flex: 0 1 auto;
+  color: var(--muted);
+  line-height: 1.3;
   font-size: 14px;
   font-weight: 700;
 }
@@ -1869,24 +1872,6 @@
   padding: 16px 12px 20px;
   background: #161512;
   overflow-y: auto;
-}
-
-.appBody .launcherOpenButton {
-  min-height: 40px;
-  border: 1px solid #4a4639;
-  border-radius: 8px;
-  padding: 0 6px;
-  background: #211f1a;
-}
-
-.appBody .launcherOpenButtonLabel {
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: 4px;
-}
-
-.appBody .launcherOpenButtonIcon {
-  width: 28px;
-  height: 28px;
 }
 
 .appBody .launcherOpenButton > span {
