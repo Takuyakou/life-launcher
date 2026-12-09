@@ -121,7 +121,6 @@ import {
   plannedEndAtMs,
   timerMetrics,
 } from "./timerRuntime";
-import { findShortcutConflicts } from "./shortcutConflicts";
 import { localDayKey } from "./localDay";
 import { useTopMenuLabelLevel } from "./topMenuLabels";
 import { useHoverSuppressionAfterResize } from "./hoverSuppression";
@@ -143,7 +142,7 @@ import {
   openDictionaryWindow,
   toggleDictionaryWindow,
 } from "./dictionaryWindow";
-import { DICTIONARY_LAUNCH_REQUEST, LAUNCH_REQUEST_EVENT, MINI_TIMER_SNAPSHOT_EVENT, MINI_WINDOW_HEIGHT_PX, MINI_WINDOW_LABEL, MINI_WINDOW_WIDTH_PX, PROJECT_CARD_COMPACT_LIMIT, SHORTCUT_DRAFT_FIELDS, SOURCE_LIST_COMPACT_LIMIT, SOURCE_LIST_PAGE_SIZE, SOURCE_LIST_PAGINATION_THRESHOLD } from "./app/constants";
+import { DICTIONARY_LAUNCH_REQUEST, LAUNCH_REQUEST_EVENT, MINI_TIMER_SNAPSHOT_EVENT, MINI_WINDOW_HEIGHT_PX, MINI_WINDOW_LABEL, MINI_WINDOW_WIDTH_PX, PROJECT_CARD_COMPACT_LIMIT, SOURCE_LIST_COMPACT_LIMIT, SOURCE_LIST_PAGE_SIZE, SOURCE_LIST_PAGINATION_THRESHOLD } from "./app/constants";
 import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogOpening, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniDoNowSnapshot, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
@@ -427,7 +426,10 @@ function DashboardApp() {
     to: string;
   } | null>(null);
   const [, setOverlayPageDragId] = useState<string | null>(null);
+  // V170 A6: the value the settings dialog was opened with (and so whether it is open). The draft
+  // being edited lives in the dialog (SettingsHost); App's code reaches it through settingsLiveRef.
   const [settingsDraft, setSettingsDraft] = useState<SettingsCenterDraft | null>(null);
+  const settingsLiveRef = useRef<DialogDraftLink<SettingsCenterDraft> | null>(null);
   const [shortcutRecordingField, setShortcutRecordingField] = useState<ShortcutDraftField | null>(
     null,
   );
@@ -1819,7 +1821,6 @@ function DashboardApp() {
     requestSoftwareReset,
     requestTaskReset,
     saveSettingsCenter,
-    settingsHaveUnsavedChanges,
     startNumberInputDrag,
     updateNumberInputDrag,
   } = useSettingsAndMaintenance({
@@ -1850,6 +1851,7 @@ function DashboardApp() {
       notesSaveTimersRef,
       numberInputDragRef,
       resetInProgressRef,
+      settingsLiveRef,
       shortcutCaptureActiveRef,
       softwareResetChoiceOpenerRef,
       timerStartRequestRef,
@@ -1914,9 +1916,11 @@ function DashboardApp() {
         showToast("warn", "英数字、F1〜F12、Spaceのいずれかを押してください");
         return;
       }
-      setSettingsDraft((current) =>
-        current ? { ...current, [shortcutRecordingField]: shortcut } : current,
-      );
+      // V170 A6: the settings dialog holds the draft; change it there.
+      settingsLiveRef.current?.update((current) => ({
+        ...current,
+        [shortcutRecordingField]: shortcut,
+      }));
       void finishShortcutRecording();
     };
     window.addEventListener("keydown", captureShortcut, true);
@@ -3153,15 +3157,6 @@ function DashboardApp() {
 
   const todayActivityCount =
     todayActivityDate === displayedDayKey ? todayActivityEntries.length : 0;
-  const shortcutConflicts = settingsDraft
-    ? findShortcutConflicts(
-        SHORTCUT_DRAFT_FIELDS.map(({ field, label }) => ({
-          field,
-          label,
-          value: settingsDraft[field],
-        })),
-      )
-    : [];
   const timerStatus = completionPrompt
     ? "完了確認中"
     : activeTimer
@@ -3911,11 +3906,10 @@ function DashboardApp() {
         setTodayPickerDragIndex={setTodayPickerDragIndex}
         todayPickerCandidateSelected={todayPickerCandidateSelected}
         settingsDraft={settingsDraft}
-        settingsHaveUnsavedChanges={settingsHaveUnsavedChanges}
+        settingsLiveRef={settingsLiveRef}
         settingsSection={settingsSection}
         dailyActivityCopying={dailyActivityCopying}
         instructionSettingsBusy={instructionSettingsBusy}
-        shortcutConflicts={shortcutConflicts}
         shortcutRecordingField={shortcutRecordingField}
         softwareResetStage={softwareResetStage}
         testProfile={testProfile}
@@ -3924,7 +3918,6 @@ function DashboardApp() {
         requestCloseSettings={requestCloseSettings}
         saveSettingsCenter={saveSettingsCenter}
         setHelpGuideOpen={setHelpGuideOpen}
-        setSettingsDraft={setSettingsDraft}
         setSettingsSection={setSettingsSection}
         addInstructionFolder={addInstructionFolder}
         chooseBackupFolder={chooseBackupFolder}
