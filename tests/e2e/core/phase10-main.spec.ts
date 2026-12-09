@@ -341,9 +341,10 @@ test("P10-17 N2 the three Do Now reason phrases use everyday Japanese", async ({
     reason: "manualOrder" | "oldestSession";
     expected: string;
   }> = [
+    // V170 X1: the owner removed the manual-order sentence; nothing is shown for it now.
     {
       reason: "manualOrder",
-      expected: "ほかの条件が同じなので、次の一手の並びで上のプロジェクトを選びました",
+      expected: "",
     },
     {
       reason: "oldestSession",

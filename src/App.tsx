@@ -3216,7 +3216,7 @@ function DashboardApp() {
             ? "今週の重点で、今日はまだ取り組んでいません"
             : "今日はまだ取り組んでいない候補です"
           : doNowSelection.candidate.reason === "manualOrder"
-            ? "ほかの条件が同じなので、次の一手の並びで上のプロジェクトを選びました"
+            ? "" // V170 X1: the owner removed this one (it read like an explanation, not a reason).
             : "最後に取り組んでから、いちばん間があいている一手です"
     : "";
   const doNowDefaultTimerMinutes = doNowSelection
