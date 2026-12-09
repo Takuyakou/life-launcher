@@ -319,15 +319,6 @@
   font-weight: 700;
 }
 
-.projectTimerStepButton:hover {
-  border-color: var(--muted);
-}
-
-.projectTimerInput .numberDragInput,
-.projectTimerInput .textInput {
-  height: 100%;
-}
-
 .projectTimerFooter {
   min-width: 0;
   display: flex;
@@ -1658,8 +1649,7 @@
   font-weight: 600;
 }
 
-.inboxBody,
-.todayActivityBody {
+.inboxBody {
   margin-top: 0;
   padding-top: 8px;
 }
@@ -1690,9 +1680,7 @@
 /* P96-01 追加修正: 上部メニューの文字を隠すかどうかは、幅の決まった境目ではなく
    文字を出したときに必要な幅の実測で決める(src/topMenuLabels.ts)。
    段階は .topBar の data-top-menu-labels で受け取る。
-   1 = 自動起動・ミニ・使い方・設定の文字を隠す / 2 = 記録・手順書の文字も隠す。 */
-.topBar[data-top-menu-labels="1"] .topPillGroup--window .viewToggleButtonLabel,
-.topBar[data-top-menu-labels="1"] .topPillGroup--support .viewToggleButtonLabel,
+   2 = すべての文字を隠す。1(手順書・設定の文字を隠す)は 08-main-layout.css の [data-menu-label-secondary] で受け取る。 */
 .topBar[data-top-menu-labels="2"] .viewToggleButtonLabel {
   display: none;
 }

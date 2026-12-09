@@ -265,10 +265,7 @@
   }
 }
 
-/* ドラッグできる範囲: サイドバーのブランド表示と、手順書ビューアーのヘッダー */
-.brandBlock {
-  user-select: none;
-}
+/* ドラッグできる範囲: 手順書ビューアーのヘッダー */
 
 .instructionHeader {
   padding: 10px 143px 10px 18px; /* 右は窓のボタンの帯(127px+右8px+間8px)を避ける */
@@ -1265,12 +1262,6 @@
 
 .todayPickerSlot--empty .todayPickerSlotIndex {
   grid-area: auto;
-}
-
-.todayPickerActions > button {
-  min-height: 40px;
-  height: 40px;
-  font-size: 13px;
 }
 
 @media (max-width: 760px) {

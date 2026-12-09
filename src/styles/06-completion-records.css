@@ -797,7 +797,6 @@
   line-height: 1.45;
 }
 
-.weeklyReviewBlockHeading > .recordsInlineHeading,
 .sectionHeading > .recordsInlineHeading {
   flex: 1 1 auto;
 }
