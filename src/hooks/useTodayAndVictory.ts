@@ -1,4 +1,5 @@
 import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction } from "react";
+import type { DialogDraftLink } from "../app/useDialogDraft";
 import { createStableId, toThreeNoteDraft, todayBatchComplete, todayEntries, todayTimerSourceId } from "../app/helpers";
 import type { PersistResult } from "../app/saveQueue";
 import { saveNotesForDate, undoTodaySelection } from "../tauri";
@@ -38,7 +39,6 @@ export interface TodayAndVictoryDeps
   setTodayPickerAddedWishes: Dispatch<SetStateAction<InboxItem[]>>;
   setTodayPickerDraftItems: Dispatch<SetStateAction<TodayItem[]>>;
   setTodayPickerDragIndex: Dispatch<SetStateAction<number | null>>;
-  setTodayPickerQuickText: Dispatch<SetStateAction<string>>;
   setTodayPickerSaving: Dispatch<SetStateAction<boolean>>;
   setTodayTriggerDraft: Dispatch<SetStateAction<string>>;
   setTodayTriggerEditingIndex: Dispatch<SetStateAction<number | null>>;
@@ -49,7 +49,8 @@ export interface TodayAndVictoryDeps
   todayPickerDragIndex: number | null;
   todayPickerFilter: string;
   todayPickerInitialItemsRef: MutableRefObject<TodayItem[]>;
-  todayPickerQuickText: string;
+  /** V170 A7: the Picker's quick-add line (TodayPickerHost sets it on every render). */
+  todayPickerQuickTextLiveRef: MutableRefObject<DialogDraftLink<string> | null>;
   todayPickerSaving: boolean;
   todayPickerSavingRef: MutableRefObject<boolean>;
   todayTriggerDraft: string;
@@ -93,8 +94,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     todayPickerAddedWishes,
     setTodayPickerAddedWishes,
     todayPickerInitialItemsRef,
-    todayPickerQuickText,
-    setTodayPickerQuickText,
+    todayPickerQuickTextLiveRef,
     todayPickerFilter,
     closeTodayPicker,
     todayPickerDragIndex,
@@ -510,7 +510,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
   // (P10-10 §6.1: one save point); when Today3 has room it also joins the draft at once.
   const addTodayPickerQuickWish = () => {
     if (todayPickerSaving) return;
-    const text = todayPickerQuickText.trim().slice(0, 120);
+    const text = (todayPickerQuickTextLiveRef.current?.get() ?? "").trim().slice(0, 120);
     if (!text) return;
     const current = configRef.current;
     if (!current) return;
@@ -526,7 +526,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     };
     const nextAdded = [...todayPickerAddedWishes, wish];
     setTodayPickerAddedWishes(nextAdded);
-    setTodayPickerQuickText("");
+    todayPickerQuickTextLiveRef.current?.update("");
     const candidate = buildTodayCandidates({
       ...current,
       inbox: [...current.inbox, ...nextAdded],

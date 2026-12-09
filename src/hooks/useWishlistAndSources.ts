@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import type { DialogDraftLink } from "../app/useDialogDraft";
 import type { ConfirmDialogRequest } from "../components/ConfirmDialog";
 import type { AppConfig, SourceCompletion } from "../types";
 import type {
@@ -55,7 +56,11 @@ export function useWishlistAndSources({
   withoutSourceFromToday,
   projectsById,
 }: WishlistDeps) {
-  const [inboxDraft, setInboxDraft] = useState("");
+  // V170 A7: the add dialog keeps the line being typed and the edit dialog the text being edited
+  // (InboxAddHost / InboxEditHost); these links reach them. inboxEditDraft below is the text the
+  // edit dialog was opened with.
+  const inboxAddTextLiveRef = useRef<DialogDraftLink<string> | null>(null);
+  const inboxEditTextLiveRef = useRef<DialogDraftLink<string> | null>(null);
   const [inboxAddProjectId, setInboxAddProjectId] = useState("");
   const [inboxAddOpen, setInboxAddOpen] = useState(false);
   const [inboxAddSaving, setInboxAddSaving] = useState(false);
@@ -84,7 +89,7 @@ export function useWishlistAndSources({
 
   const addInboxItem = async () => {
     if (!config || inboxAddSavingRef.current) return;
-    const text = inboxDraft.trim();
+    const text = (inboxAddTextLiveRef.current?.get() ?? "").trim();
     if (!text) {
       setInboxAddError("やりたいことを入力してください");
       return;
@@ -185,6 +190,7 @@ export function useWishlistAndSources({
       ),
     };
     setInboxEditDraft(item.text);
+    inboxEditTextLiveRef.current?.update(item.text);
     setInboxEditProjectId(item.projectId ?? "");
     setInboxEditButtonIds(item.buttonIds ?? []);
     setInboxEditInstructionPath(item.instructionPath ?? "");
@@ -205,7 +211,7 @@ export function useWishlistAndSources({
     if (warnSourceEditBlocked(`wishlist:${editingId}`, sourceEditOriginRef.current === "today")) {
       return;
     }
-    const text = inboxEditDraft.trim();
+    const text = (inboxEditTextLiveRef.current?.get() ?? inboxEditDraft).trim();
     if (!text) {
       closeInboxEditDialog(true);
       return;
@@ -346,7 +352,8 @@ export function useWishlistAndSources({
     (afterSuccessfulSave = false) => {
       if (inboxAddSavingRef.current) return;
       const dirty = Boolean(
-        inboxDraft.trim() || inboxAddProjectId !== inboxAddInitialProjectIdRef.current,
+        (inboxAddTextLiveRef.current?.get() ?? "").trim() ||
+          inboxAddProjectId !== inboxAddInitialProjectIdRef.current,
       );
       if (!afterSuccessfulSave && dirty) {
         requestDiscardConfirmation(() => closeInboxAddDialog(true));
@@ -355,7 +362,7 @@ export function useWishlistAndSources({
       const opener = inboxAddOpenerRef.current;
       inboxAddOpenerRef.current = null;
       setInboxAddOpen(false);
-      setInboxDraft("");
+      inboxAddTextLiveRef.current?.update("");
       setInboxAddProjectId("");
       inboxAddInitialProjectIdRef.current = "";
       setInboxAddError(null);
@@ -365,14 +372,14 @@ export function useWishlistAndSources({
         opener.focus();
       });
     },
-    [inboxAddProjectId, inboxDraft, requestDiscardConfirmation],
+    [inboxAddProjectId, requestDiscardConfirmation],
   );
 
   const closeInboxEditDialog = useCallback(
     (afterSuccessfulSave = false) => {
       if (sourceEditBusyRef.current) return;
       const currentDraft = {
-        text: inboxEditDraft,
+        text: inboxEditTextLiveRef.current?.get() ?? inboxEditDraft,
         projectId: inboxEditProjectId,
         buttonIds: inboxEditButtonIds,
         instructionPath: inboxEditInstructionPath,
@@ -409,7 +416,7 @@ export function useWishlistAndSources({
     if (opener) inboxAddOpenerRef.current = opener;
     setContextMenu(null);
     setInboxOpen(true);
-    setInboxDraft("");
+    inboxAddTextLiveRef.current?.update("");
     const initialProjectId =
       projectId && config?.projects.some((project) => project.id === projectId) ? projectId : "";
     inboxAddInitialProjectIdRef.current = initialProjectId;
@@ -419,8 +426,7 @@ export function useWishlistAndSources({
   };
 
   return {
-    inboxDraft,
-    setInboxDraft,
+    inboxAddTextLiveRef,
     inboxAddProjectId,
     setInboxAddProjectId,
     inboxAddOpen,
@@ -434,7 +440,7 @@ export function useWishlistAndSources({
     sourceEditSaving,
     setSourceEditSaving,
     inboxEditDraft,
-    setInboxEditDraft,
+    inboxEditTextLiveRef,
     inboxEditProjectId,
     setInboxEditProjectId,
     inboxEditButtonIds,

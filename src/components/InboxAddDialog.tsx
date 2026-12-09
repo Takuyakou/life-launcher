@@ -1,9 +1,12 @@
+import { useState, type MutableRefObject } from "react";
 import type { LauncherProject } from "../types";
+import { probeRender } from "../app/renderProbe";
+import type { DialogDraftLink } from "../app/useDialogDraft";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 import { tip } from "../tooltip/tooltip";
 
-type InboxAddDialogProps = {
+export type InboxAddDialogProps = {
   draft: string;
   projectId: string;
   projects: LauncherProject[];
@@ -130,5 +133,29 @@ export function InboxAddDialog({
         </form>
       </section>
     </div>
+  );
+}
+
+// V170 A7: the wishlist add dialog keeps the line being typed. App's code that reads or clears it
+// (adding, the "discard?" check, opening and closing) goes through textLiveRef.
+export type InboxAddHostProps = Omit<InboxAddDialogProps, "draft" | "onDraftChange"> & {
+  textLiveRef: MutableRefObject<DialogDraftLink<string> | null>;
+  /** Called after each change (App clears a shown error with it). */
+  onTyped: () => void;
+};
+
+export function InboxAddHost({ textLiveRef, onTyped, ...rest }: InboxAddHostProps) {
+  probeRender("InboxAddHost");
+  const [draft, setDraft] = useState("");
+  textLiveRef.current = { get: () => draft, update: setDraft };
+  return (
+    <InboxAddDialog
+      {...rest}
+      draft={draft}
+      onDraftChange={(value) => {
+        setDraft(value);
+        onTyped();
+      }}
+    />
   );
 }

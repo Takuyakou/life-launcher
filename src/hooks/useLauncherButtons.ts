@@ -55,9 +55,7 @@ export type LauncherButtonsDeps = {
   };
   state: {
     config: AppConfig | null;
-    groupDraft: string | null;
     groupNames: string[];
-    groupRenameDraft: { from: string; to: string } | null;
     overlayPages: OverlayPage[];
   };
 };
@@ -82,9 +80,7 @@ export function useLauncherButtons(deps: LauncherButtonsDeps) {
   } = setters;
   const {
     config,
-    groupDraft,
     groupNames,
-    groupRenameDraft,
     overlayPages,
   } = state;
 
@@ -179,8 +175,9 @@ const openButtonBuilder = (groupName?: string) => {
   });
 };
 
-const confirmGroupAddition = () => {
-  if (!config || groupDraft === null) return;
+// V170 A7: the group dialogs pass the name being typed (App keeps only whether they are open).
+const confirmGroupAddition = (groupDraft: string) => {
+  if (!config) return;
 
   const groupName = groupDraft.trim();
   if (!groupName) return;
@@ -277,8 +274,8 @@ const openGroupRenameDialog = (groupName?: string) => {
   setGroupRenameDraft({ from: cleanName, to: cleanName });
 };
 
-const confirmGroupRename = () => {
-  if (!config || !groupRenameDraft) return;
+const confirmGroupRename = (groupRenameDraft: { from: string; to: string }) => {
+  if (!config) return;
   const from = groupRenameDraft.from.trim();
   const to = groupRenameDraft.to.trim();
   if (!to) return;

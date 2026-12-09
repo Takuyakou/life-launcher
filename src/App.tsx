@@ -357,7 +357,9 @@ function DashboardApp() {
   const [todayPickerFilter, setTodayPickerFilter] = useState<string>("all");
   // V163-B7: wishes added in the Picker stay here until 決定 saves them with Today3 (one save point).
   const [todayPickerAddedWishes, setTodayPickerAddedWishes] = useState<InboxItem[]>([]);
-  const [todayPickerQuickText, setTodayPickerQuickText] = useState("");
+  // V170 A7: the Picker's quick-add line keeps what is typed (TodayPickerHost); App reads and clears
+  // it through this link.
+  const todayPickerQuickTextLiveRef = useRef<DialogDraftLink<string> | null>(null);
   const [, setNotesSaveStatus] = useState<NotesSaveStatus>("saved");
   const [buttonIconSources, setButtonIconSources] = useState<Record<string, string>>({});
   const [sessionSummary, setSessionSummary] = useState<SessionSummaryResponse | null>(null);
@@ -1944,7 +1946,7 @@ function DashboardApp() {
     setTodayPickerDragIndex(null);
     setTodayPickerFilter("all");
     setTodayPickerAddedWishes([]);
-    setTodayPickerQuickText("");
+    todayPickerQuickTextLiveRef.current?.update("");
     window.requestAnimationFrame(() => {
       // Never steal focus from a dialog that opened while the Picker was closing. The Picker itself
       // stays in the DOM while its close motion runs (V164), so focus still inside it means「戻す」.
@@ -1963,7 +1965,7 @@ function DashboardApp() {
     const dirty =
       JSON.stringify(todayPickerDraftItems) !== JSON.stringify(todayPickerInitialItemsRef.current) ||
       todayPickerAddedWishes.length > 0 ||
-      todayPickerQuickText.trim().length > 0;
+      (todayPickerQuickTextLiveRef.current?.get() ?? "").trim().length > 0;
     if (dirty) {
       requestDiscardConfirmation(() => {
         closeTodayPicker();
@@ -1977,7 +1979,6 @@ function DashboardApp() {
     requestDiscardConfirmation,
     todayPickerAddedWishes,
     todayPickerDraftItems,
-    todayPickerQuickText,
     todayPickerSaving,
   ]);
 
@@ -1994,7 +1995,7 @@ function DashboardApp() {
     // V163-B7: every open starts on すべて with no quick-added wishes and an empty quick-add line.
     setTodayPickerFilter("all");
     setTodayPickerAddedWishes([]);
-    setTodayPickerQuickText("");
+    todayPickerQuickTextLiveRef.current?.update("");
     setTodayPickerOpen(true);
   }, []);
 
@@ -2018,8 +2019,7 @@ function DashboardApp() {
   };
 
   const {
-    inboxDraft,
-    setInboxDraft,
+    inboxAddTextLiveRef,
     inboxAddProjectId,
     setInboxAddProjectId,
     inboxAddOpen,
@@ -2030,7 +2030,7 @@ function DashboardApp() {
     sourceEditSaving,
     setSourceEditSaving,
     inboxEditDraft,
-    setInboxEditDraft,
+    inboxEditTextLiveRef,
     inboxEditProjectId,
     setInboxEditProjectId,
     inboxEditButtonIds,
@@ -2173,8 +2173,7 @@ function DashboardApp() {
     todayPickerAddedWishes,
     setTodayPickerAddedWishes,
     todayPickerInitialItemsRef,
-    todayPickerQuickText,
-    setTodayPickerQuickText,
+    todayPickerQuickTextLiveRef,
     todayPickerFilter,
     closeTodayPicker,
     resetInProgressRef,
@@ -2518,9 +2517,7 @@ function DashboardApp() {
     },
     state: {
       config,
-      groupDraft,
       groupNames,
-      groupRenameDraft,
       overlayPages,
     },
   });
@@ -3831,12 +3828,11 @@ function DashboardApp() {
         handleImported={handleImported}
         showToast={showToast}
         inboxAddOpen={inboxAddOpen}
-        inboxDraft={inboxDraft}
+        inboxAddTextLiveRef={inboxAddTextLiveRef}
         inboxAddError={inboxAddError}
         inboxAddProjectId={inboxAddProjectId}
         inboxAddSaving={inboxAddSaving}
         closeInboxAddDialog={closeInboxAddDialog}
-        setInboxDraft={setInboxDraft}
         setInboxAddError={setInboxAddError}
         setInboxAddProjectId={setInboxAddProjectId}
         addInboxItem={addInboxItem}
@@ -3851,7 +3847,7 @@ function DashboardApp() {
         overlayPages={overlayPages}
         projectSelectableButtons={projectSelectableButtons}
         renderButtonIcon={renderButtonIcon}
-        setInboxEditDraft={setInboxEditDraft}
+        inboxEditTextLiveRef={inboxEditTextLiveRef}
         setInboxEditProjectId={setInboxEditProjectId}
         setInboxEditButtonIds={setInboxEditButtonIds}
         setInboxEditInstructionPath={setInboxEditInstructionPath}
@@ -3888,12 +3884,11 @@ function DashboardApp() {
         todayPickerFilter={todayPickerFilter}
         todayPickerPills={todayPickerPills}
         todayPickerQuickProject={todayPickerQuickProject}
-        todayPickerQuickText={todayPickerQuickText}
         todayPickerSaving={todayPickerSaving}
         todayPickerVisibleNextSteps={todayPickerVisibleNextSteps}
         todayPickerVisibleWishlist={todayPickerVisibleWishlist}
         setTodayPickerFilter={setTodayPickerFilter}
-        setTodayPickerQuickText={setTodayPickerQuickText}
+        quickTextLiveRef={todayPickerQuickTextLiveRef}
         addTodayPickerQuickWish={addTodayPickerQuickWish}
         moveTodayPickerItemToIndex={moveTodayPickerItemToIndex}
         requestCloseTodayPicker={requestCloseTodayPicker}
