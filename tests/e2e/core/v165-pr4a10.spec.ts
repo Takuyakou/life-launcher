@@ -44,7 +44,9 @@ test("V165-PR4a.10 1 a focused Next Step row shows the whole Enter hint and keep
   });
   expect(measured.shown).toBeGreaterThanOrEqual(measured.needed - 0.5);
   expect(measured.keyRight).toBeLessThanOrEqual(measured.dotsLeft);
-  expect(Math.abs(measured.dotsTop - menuTopBefore)).toBeLessThan(1);
+  // The menu may move by one rounded pixel when the row takes focus (seen on the CI runner).
+  // A wrapped line would move it by a whole line, so under 2px still catches the wrap.
+  expect(Math.abs(measured.dotsTop - menuTopBefore)).toBeLessThan(2);
 });
 
 test("V165-PR4a.10 2 the first sidebar group heading's focus ring is not cut by the list", async ({
