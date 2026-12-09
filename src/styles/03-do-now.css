@@ -706,9 +706,6 @@
   place-items: center;
   background: var(--control-neutral-bg);
   line-height: 1;
-}
-
-.iconButton {
   font-size: 23px;
 }
 
@@ -1438,21 +1435,6 @@
     grid-column: 2 / 3;
     justify-self: start;
   }
-}
-
-.contextMenu {
-  position: fixed;
-  z-index: 40;
-  width: min(240px, calc(100vw - 16px));
-  min-width: 116px;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 5px;
-  background: var(--menu-surface);
-  box-shadow: var(--menu-shadow);
 }
 
 .contextMenu button {
