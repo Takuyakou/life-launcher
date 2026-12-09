@@ -785,6 +785,11 @@
    key would run adds a 1px gold border on top of the existing sliding highlight, and
    spells out what Enter does (no key badges). */
 .searchPaletteItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text);
   gap: 12px;
   min-height: 44px;
   padding: 0 12px;
@@ -806,6 +811,10 @@
    the 1px row border so its box keeps matching the row, and it paints the gold ring
    above its own background because the row's border sits underneath it. */
 .searchPaletteHighlight {
+  position: absolute;
+  z-index: 0;
+  background: var(--surface-soft);
+  pointer-events: none;
   inset: -1px;
   border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--accent);
@@ -846,6 +855,11 @@
 }
 
 .searchPaletteItemText {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  min-width: 0;
+  gap: 1px;
   flex: 1 1 auto;
 }
 
@@ -856,28 +870,15 @@
 }
 
 .searchPaletteItemTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 14px;
   line-height: 1.3;
 }
 
 .searchPaletteItem[data-kind="nextStep"] .searchPaletteItemTitle {
   font-weight: 700;
-}
-
-.searchPaletteItemRight {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
-}
-
-.searchPaletteItemHint {
-  color: var(--text-muted-readable);
-  font-size: 12px;
-  line-height: 1.2;
-  white-space: nowrap;
 }
 
 .searchPaletteItemEnter {
@@ -895,11 +896,21 @@
 /* P10-14d (S1): keep a long folder/page hint from pushing the row wider than the list;
    the action text ("開く" and friends) never shrinks. */
 .searchPaletteItemRight {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
   max-width: 60%;
 }
 
 .searchPaletteItemHint {
+  color: var(--text-muted-readable);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;

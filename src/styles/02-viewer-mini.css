@@ -1426,10 +1426,6 @@ input[type="number"]::-webkit-inner-spin-button {
   gap: 8px;
 }
 
-.topSummary .topTitle:not(.topTitle--records) {
-  font-size: 18px;
-}
-
 .topDateLabel {
   color: var(--muted);
   font-size: 12px;
@@ -1450,27 +1446,6 @@ input[type="number"]::-webkit-inner-spin-button {
   background: var(--surface-soft);
 }
 
-.viewToggleButton {
-  display: inline-flex;
-  min-width: 32px;
-  height: 32px;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 16px;
-  font-weight: 700;
-  white-space: nowrap;
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease,
-    color 120ms ease;
-}
-
 .viewToggleButton:nth-child(2) {
   margin-right: 8px;
 }
@@ -1489,12 +1464,6 @@ input[type="number"]::-webkit-inner-spin-button {
   background: var(--line);
   content: "";
   pointer-events: none;
-}
-
-.viewToggleButtonLabel {
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
 }
 
 .viewToggleButton--active {

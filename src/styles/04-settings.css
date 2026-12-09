@@ -1402,6 +1402,23 @@
 }
 
 .viewToggleButton {
+  display: inline-flex;
+  min-width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  white-space: nowrap;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
   font-weight: 600;
 }
 
@@ -1459,11 +1476,6 @@
 .settingsGuideButton {
   flex: 0 0 auto;
   min-width: 112px;
-}
-
-.viewToggleButtonLabel {
-  font-size: var(--dashboard-font-meta);
-  font-weight: 650;
 }
 
 .victoryBar {

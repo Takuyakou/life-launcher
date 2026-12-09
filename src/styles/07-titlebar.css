@@ -811,41 +811,6 @@
   letter-spacing: 0.04em;
 }
 
-.searchPaletteItem {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 8px;
-  border-radius: 5px;
-  color: var(--text);
-  font-size: 13px;
-}
-
-.searchPaletteHighlight {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  border-radius: 5px;
-  background: var(--surface-soft);
-  pointer-events: none;
-}
-
-.searchPaletteItemText {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-
-.searchPaletteItemTitle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .searchPaletteItemSubtitle,
 .searchPaletteItemMeta {
   color: var(--text-muted-readable);
