@@ -201,18 +201,15 @@ body {
   font-size: 13px;
 }
 
-/* V165 PR 4a: in the dictionary only the text you type can be selected (the search box, the
-   fields of its dialogs). Dragging over tiles or Ctrl+A outside a field no longer paints
-   everything blue. */
-.dictionaryWindowShell {
-  user-select: none;
-}
-
 .dictionaryWindowShell :is(input, textarea, select, [contenteditable="true"]) {
   user-select: text;
 }
 
+/* V165 PR 4a: in the dictionary only the text you type can be selected (the search box, the
+fields of its dialogs). Dragging over tiles or Ctrl+A outside a field no longer paints
+everything blue. */
 .dictionaryWindowShell {
+  user-select: none;
   position: relative;
   width: 100%;
   height: 100%;
