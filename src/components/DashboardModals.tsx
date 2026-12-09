@@ -31,8 +31,8 @@ import type { ProjectEditHostProps } from "./ProjectEditDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SearchPaletteHost } from "./SearchPaletteHost";
 import type { SearchPaletteHostProps } from "./SearchPaletteHost";
-import { SettingsDialog } from "./SettingsDialog";
-import type { SettingsDialogProps } from "./SettingsDialog";
+import { SettingsHost } from "./SettingsDialog";
+import type { SettingsHostProps } from "./SettingsDialog";
 import {
   SoftwareResetChoiceDialog,
   SoftwareResetProgressDialog,
@@ -43,12 +43,13 @@ import { probeRender } from "../app/renderProbe";
 // V165 PR 2.6: the Settings and session dialog boundaries are typed from the child components
 // themselves, so a prop that stops being passed is a compile error here instead of a dialog that
 // silently loses a value. V170 T3: every other dialog has its boundary typed the same way.
-type SettingsBoundaryProps = Pick<SettingsDialogProps, "config"> &
-  Omit<SettingsDialogProps["data"], "settingsDraft"> &
-  SettingsDialogProps["actions"] &
-  SettingsDialogProps["maintenance"] & {
-    /** Null while the dialog is closed; the gate below reads it. */
-    settingsDraft: SettingsDialogProps["data"]["settingsDraft"] | null;
+type SettingsBoundaryProps = Pick<SettingsHostProps, "config"> &
+  SettingsHostProps["data"] &
+  SettingsHostProps["actions"] &
+  SettingsHostProps["maintenance"] & {
+    /** V170 A6: the value the dialog was opened with; null = closed (the gate below reads it). */
+    settingsDraft: SettingsHostProps["opened"] | null;
+    settingsLiveRef: SettingsHostProps["liveRef"];
   };
 
 type ManualSessionBoundaryProps = {
@@ -315,11 +316,10 @@ export function DashboardModals(props: Props) {
     setTodayPickerDragIndex,
     todayPickerCandidateSelected,
     settingsDraft,
-    settingsHaveUnsavedChanges,
+    settingsLiveRef,
     settingsSection,
     dailyActivityCopying,
     instructionSettingsBusy,
-    shortcutConflicts,
     shortcutRecordingField,
     softwareResetStage,
     testProfile,
@@ -328,7 +328,6 @@ export function DashboardModals(props: Props) {
     requestCloseSettings,
     saveSettingsCenter,
     setHelpGuideOpen,
-    setSettingsDraft,
     setSettingsSection,
     addInstructionFolder,
     chooseBackupFolder,
@@ -516,17 +515,16 @@ export function DashboardModals(props: Props) {
         {settingsDraft && (
           <ExitPresence key="settings">
             {(_exiting, exitProps) => (
-              <SettingsDialog
+              <SettingsHost
                 exitProps={exitProps}
                 config={config}
+                opened={settingsDraft}
+                liveRef={settingsLiveRef}
                 data={{
                   dailyActivityCopying,
                   instructionSettingsBusy,
                   numberInputDragging,
-                  settingsDraft,
-                  settingsHaveUnsavedChanges,
                   settingsSection,
-                  shortcutConflicts,
                   shortcutRecordingField,
                   softwareResetStage,
                   testProfile,
@@ -539,7 +537,6 @@ export function DashboardModals(props: Props) {
                   requestCloseSettings,
                   saveSettingsCenter,
                   setHelpGuideOpen,
-                  setSettingsDraft,
                   setSettingsSection,
                   showToast,
                   startNumberInputDrag,

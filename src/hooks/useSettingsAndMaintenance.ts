@@ -1,5 +1,6 @@
 import { useCallback, useRef, type Dispatch, type PointerEvent, type SetStateAction } from "react";
 import type { DialogDraftLink } from "../app/useDialogDraft";
+import { settingsDraftHasChanges } from "../app/settingsDraftChanges";
 import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -108,6 +109,7 @@ export type SettingsMaintenanceDeps = {
     iconRequestIdsRef: { current: Map<string, number> };
     lastSettingsApplyErrorRef: { current: string | null };
     nextStepEditLiveRef: { current: DialogDraftLink<NextStepEditDraft> | null };
+    settingsLiveRef: { current: DialogDraftLink<SettingsCenterDraft> | null };
     notesSaveTimersRef: { current: Map<string, number> };
     numberInputDragRef: { current: NumberInputDrag | null };
     resetInProgressRef: { current: boolean };
@@ -184,6 +186,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     iconRequestIdsRef,
     lastSettingsApplyErrorRef,
     nextStepEditLiveRef,
+    settingsLiveRef,
     notesSaveTimersRef,
     numberInputDragRef,
     resetInProgressRef,
@@ -226,11 +229,23 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     activeView,
     config,
     nextStepEditDraft,
-    settingsDraft,
+    // V170 A6: the value the settings dialog was opened with (also its "open" flag). The dialog
+    // holds the draft being edited; the functions below read it with settingsDraftNow() and change
+    // it with changeSettingsDraft().
+    settingsDraft: settingsOpenedWith,
     shortcutRecordingField,
     softwareResetChoiceBusy,
     testProfile,
   } = state;
+
+  const settingsDraftNow = useCallback(
+    () => (settingsOpenedWith ? (settingsLiveRef.current?.get() ?? settingsOpenedWith) : null),
+    [settingsLiveRef, settingsOpenedWith],
+  );
+  const changeSettingsDraft = useCallback(
+    (action: SetStateAction<SettingsCenterDraft>) => settingsLiveRef.current?.update(action),
+    [settingsLiveRef],
+  );
 
   const finishShortcutRecording = useCallback(async () => {
     setShortcutRecordingField(null);
@@ -304,42 +319,15 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     });
   };
 
-  const settingsHaveUnsavedChanges = Boolean(
-    config &&
-    settingsDraft &&
-    (settingsDraft.mainDisplaySize !== (config.settings.mainDisplaySize ?? "standard") ||
-      settingsDraft.defaultTimerMinutes !== String(config.settings.defaultTimerMinutes) ||
-      settingsDraft.shortTimerMinutes !== String(config.settings.shortTimerMinutes) ||
-      settingsDraft.extendTimerMinutes !==
-        String(config.settings.extendTimerMinutes ?? DEFAULT_EXTEND_TIMER_MINUTES) ||
-      settingsDraft.dayStartHour !== String(config.settings.dayStartHour) ||
-      settingsDraft.focusHotkey !== (config.settings.focusHotkey ?? "") ||
-      settingsDraft.launcherHotkey !== (config.settings.launcherHotkey ?? "") ||
-      settingsDraft.miniHotkey !== (config.settings.miniHotkey ?? "") ||
-      settingsDraft.instructionHotkey !== (config.settings.instructionHotkey ?? "") ||
-      JSON.stringify(settingsDraft.instructionFolders) !==
-        JSON.stringify(config.settings.instructionFolders) ||
-      JSON.stringify(settingsDraft.weeklyFocusProjectIds) !==
-        JSON.stringify(
-          config.projects
-            .filter((project) => project.weeklyFocus === true)
-            .map((project) => project.id),
-        ) ||
-      settingsDraft.alwaysOnTop !== config.settings.alwaysOnTop ||
-      settingsDraft.autoStart !== config.settings.autoStart ||
-      settingsDraft.miniMode !== config.settings.miniMode ||
-      settingsDraft.restartShortFirst !== (config.settings.restartShortFirst ?? true) ||
-      settingsDraft.backupFolder !== (config.settings.backupFolder ?? "") ||
-      settingsDraft.backupKeep !== String(config.settings.backupKeep ?? 30)),
-  );
 
   const requestCloseSettings = useCallback(() => {
-    if (settingsHaveUnsavedChanges) {
+    const settingsDraft = settingsDraftNow();
+    if (config && settingsDraft && settingsDraftHasChanges(config, settingsDraft)) {
       requestDiscardConfirmation(() => setSettingsDraft(null));
       return;
     }
     setSettingsDraft(null);
-  }, [requestDiscardConfirmation, setSettingsDraft, settingsHaveUnsavedChanges]);
+  }, [config, requestDiscardConfirmation, setSettingsDraft, settingsDraftNow]);
 
   // V165 PR 2.6: the waiting timer's big "25分" is now the way into the minute input. A drag that
   // changed the number still ends with a click in the same task, and that click must not open the
@@ -370,15 +358,16 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       });
       return;
     }
+    const settingsDraft = settingsDraftNow();
     if (!settingsDraft) return;
     if (field === "settingsDefault") {
-      setSettingsDraft({ ...settingsDraft, defaultTimerMinutes: String(value) });
+      changeSettingsDraft({ ...settingsDraft, defaultTimerMinutes: String(value) });
     } else if (field === "settingsShort") {
-      setSettingsDraft({ ...settingsDraft, shortTimerMinutes: String(value) });
+      changeSettingsDraft({ ...settingsDraft, shortTimerMinutes: String(value) });
     } else if (field === "settingsExtend") {
-      setSettingsDraft({ ...settingsDraft, extendTimerMinutes: String(value) });
+      changeSettingsDraft({ ...settingsDraft, extendTimerMinutes: String(value) });
     } else {
-      setSettingsDraft({ ...settingsDraft, dayStartHour: String(value) });
+      changeSettingsDraft({ ...settingsDraft, dayStartHour: String(value) });
     }
   };
 
@@ -472,11 +461,12 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   };
 
   const chooseBackupFolder = async () => {
+    const settingsDraft = settingsDraftNow();
     if (!settingsDraft) return;
     try {
       const selected = await selectBackupFolder();
       if (selected) {
-        setSettingsDraft({ ...settingsDraft, backupFolder: selected });
+        changeSettingsDraft({ ...settingsDraft, backupFolder: selected });
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -485,6 +475,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   };
 
   const addInstructionFolder = async () => {
+    const settingsDraft = settingsDraftNow();
     if (!settingsDraft || settingsDraft.instructionFolders.length >= INSTRUCTION_FOLDER_LIMIT) return;
     setInstructionSettingsBusy(true);
     try {
@@ -498,7 +489,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         showToast("warn", "同じ手順書フォルダは重複して登録できません");
         return;
       }
-      setSettingsDraft({
+      changeSettingsDraft({
         ...settingsDraft,
         instructionFolders: [...settingsDraft.instructionFolders, selected.path],
       });
@@ -513,6 +504,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   };
 
   const removeInstructionFolder = (path: string) => {
+    const settingsDraft = settingsDraftNow();
     if (!config || !settingsDraft) return;
     const savedRoot = config.settings.instructionFolders.some(
       (folder) => instructionPathKey(folder) === instructionPathKey(path),
@@ -544,7 +536,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
             setConfigSaveBlocked(response.saveBlocked);
             commitServerConfig(response.config);
           }
-          setSettingsDraft((current) =>
+          changeSettingsDraft((current) =>
             current
               ? {
                   ...current,
@@ -742,7 +734,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       try {
         if (createBackup) {
           let backupFolder =
-            settingsDraft?.backupFolder.trim() ||
+            settingsDraftNow()?.backupFolder.trim() ||
             configRef.current?.settings.backupFolder?.trim() ||
             "";
           if (!backupFolder) {
@@ -765,7 +757,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
               },
             });
             if (saved !== "ok") throw new Error("バックアップ保存先を保存できませんでした");
-            setSettingsDraft((draft) => (draft ? { ...draft, backupFolder } : draft));
+            changeSettingsDraft((draft) => (draft ? { ...draft, backupFolder } : draft));
           }
 
           const backup = await createSoftwareResetBackup();
@@ -783,14 +775,14 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       }
     },
     [
+      changeSettingsDraft,
       configRef,
       closeSoftwareResetChoice,
       persistConfig,
       rejectSoftwareResetForTimer,
       requestFinalSoftwareResetConfirmation,
-      setSettingsDraft,
       setSoftwareResetChoiceBusy,
-      settingsDraft?.backupFolder,
+      settingsDraftNow,
       showToast,
       softwareResetChoiceBusy,
       softwareResetChoiceOpenerRef,
@@ -825,7 +817,9 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   const executeTaskReset = useCallback(async (): Promise<boolean> => {
     if (rejectTaskResetForTimer()) return false;
     let backupFolder =
-      settingsDraft?.backupFolder.trim() || configRef.current?.settings.backupFolder?.trim() || "";
+      settingsDraftNow()?.backupFolder.trim() ||
+      configRef.current?.settings.backupFolder?.trim() ||
+      "";
     if (!backupFolder) {
       const selected = await selectBackupFolder();
       if (!selected) {
@@ -842,7 +836,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         settings: { ...before.settings, backupFolder },
       });
       if (saved !== "ok") throw new Error("バックアップ保存先を保存できませんでした");
-      setSettingsDraft((draft) => (draft ? { ...draft, backupFolder } : draft));
+      changeSettingsDraft((draft) => (draft ? { ...draft, backupFolder } : draft));
     }
     const backup = await createSoftwareResetBackup();
     if (!backup?.path) throw new Error("バックアップを作成できませんでした");
@@ -873,16 +867,16 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setMorningVictorySuggestion(null);
     // V165 PR 3.9: the open settings still held this week's focus of the Projects just removed,
     // so closing them asked 「入力内容を破棄して閉じますか？」 for a change nobody made.
-    setSettingsDraft((draft) => (draft ? { ...draft, weeklyFocusProjectIds: [] } : draft));
+    changeSettingsDraft((draft) => (draft ? { ...draft, weeklyFocusProjectIds: [] } : draft));
     showToast("ok", "タスクを初期化しました。初期化の前のデータはバックアップに保存しました");
     return true;
   }, [
+    changeSettingsDraft,
     configRef,
     persistConfig,
     rejectTaskResetForTimer,
     setMorningVictorySuggestion,
-    setSettingsDraft,
-    settingsDraft?.backupFolder,
+    settingsDraftNow,
     showToast,
   ]);
 
@@ -904,6 +898,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   }, [executeTaskReset, rejectTaskResetForTimer, requestConfirmation]);
 
   const requestClearBackupFolder = () => {
+    const settingsDraft = settingsDraftNow();
     if (!settingsDraft?.backupFolder) return;
     requestConfirmation({
       title: "バックアップ保存先を未設定にしますか？",
@@ -913,12 +908,13 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       cancelLabel: "設定を維持",
       tone: "danger",
       onConfirm: () => {
-        setSettingsDraft((current) => (current ? { ...current, backupFolder: "" } : current));
+        changeSettingsDraft((current) => (current ? { ...current, backupFolder: "" } : current));
       },
     });
   };
 
   const saveSettingsCenter = async () => {
+    const settingsDraft = settingsDraftNow();
     if (!config || !settingsDraft) return;
     const shortcutError = validateShortcutSettings(settingsDraft, config.settings);
     if (shortcutError) {
@@ -1168,7 +1164,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     requestSoftwareReset,
     requestTaskReset,
     saveSettingsCenter,
-    settingsHaveUnsavedChanges,
     startNumberInputDrag,
     updateNumberInputDrag,
   };

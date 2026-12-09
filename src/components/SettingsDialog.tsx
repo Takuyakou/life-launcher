@@ -1,4 +1,4 @@
-import type { Dispatch, PointerEvent, SetStateAction } from "react";
+import type { Dispatch, MutableRefObject, PointerEvent, SetStateAction } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppConfig } from "../types";
 import { INSTRUCTION_FOLDER_LIMIT } from "../types";
@@ -13,7 +13,10 @@ import {
   type ShortcutDraftField,
 } from "../app/dashboardTypes";
 import { shortcutValidationMessage } from "../app/helpers";
-import type { ShortcutConflict } from "../shortcutConflicts";
+import { probeRender } from "../app/renderProbe";
+import { settingsDraftHasChanges } from "../app/settingsDraftChanges";
+import { useDialogDraft, type DialogDraftLink } from "../app/useDialogDraft";
+import { findShortcutConflicts, type ShortcutConflict } from "../shortcutConflicts";
 import type { useToasts } from "../hooks/useToasts";
 import { APP_VERSION } from "../version";
 import { ProjectIdentity } from "./ProjectIdentity";
@@ -46,7 +49,7 @@ export type SettingsDialogProps = {
     requestCloseSettings: () => void;
     saveSettingsCenter: () => void;
     setHelpGuideOpen: Dispatch<SetStateAction<boolean>>;
-    setSettingsDraft: Dispatch<SetStateAction<SettingsCenterDraft | null>>;
+    setSettingsDraft: Dispatch<SetStateAction<SettingsCenterDraft>>;
     setSettingsSection: Dispatch<SetStateAction<SettingsSectionKey>>;
     showToast: ReturnType<typeof useToasts>["showToast"];
     startNumberInputDrag: (
@@ -870,5 +873,45 @@ export function SettingsDialog(props: SettingsDialogProps) {
         </div>
       </section>
     </div>
+  );
+}
+
+// V170 A6: the dialog keeps the draft being edited. App keeps only the value it was opened with
+// (also its "open" flag); App's code that reads or changes the draft while the dialog is open (the
+// shortcut recording, the number drag, folders, backups, the task reset, saving and closing) goes
+// through liveRef. The two values derived from the draft (unsaved changes, shortcut conflicts)
+// are worked out here, with the same expressions App and useSettingsAndMaintenance used.
+export type SettingsHostProps = Omit<SettingsDialogProps, "data" | "actions"> & {
+  opened: SettingsCenterDraft;
+  liveRef: MutableRefObject<DialogDraftLink<SettingsCenterDraft> | null>;
+  data: Omit<
+    SettingsDialogProps["data"],
+    "settingsDraft" | "settingsHaveUnsavedChanges" | "shortcutConflicts"
+  >;
+  actions: Omit<SettingsDialogProps["actions"], "setSettingsDraft">;
+};
+
+export function SettingsHost({ opened, liveRef, data, actions, ...rest }: SettingsHostProps) {
+  probeRender("SettingsHost");
+  const [settingsDraft, setSettingsDraft] = useDialogDraft(opened);
+  liveRef.current = { get: () => settingsDraft, update: setSettingsDraft };
+  const shortcutConflicts = findShortcutConflicts(
+    SHORTCUT_DRAFT_FIELDS.map(({ field, label }) => ({
+      field,
+      label,
+      value: settingsDraft[field],
+    })),
+  );
+  return (
+    <SettingsDialog
+      {...rest}
+      data={{
+        ...data,
+        settingsDraft,
+        settingsHaveUnsavedChanges: settingsDraftHasChanges(rest.config, settingsDraft),
+        shortcutConflicts,
+      }}
+      actions={{ ...actions, setSettingsDraft }}
+    />
   );
 }
