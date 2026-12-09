@@ -7,8 +7,8 @@ import type { CompletionFollowupDialogProps } from "./CompletionFollowupDialog";
 import { ButtonEditDialog } from "./ButtonEditDialog";
 import type { ButtonEditDialogProps } from "./ButtonEditDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { DropRegisterDialog } from "./DropRegisterDialog";
-import type { DropRegisterDialogProps } from "./DropRegisterDialog";
+import { DropRegisterHost } from "./DropRegisterDialog";
+import type { DropRegisterHostProps } from "./DropRegisterDialog";
 import { ExitPresence } from "./ExitPresence";
 import { ExpandedTimerOverlay } from "./ExpandedTimerOverlay";
 import type { ActiveTimer, CompletionFollowup, TimerCompletionPrompt } from "../app/dashboardTypes";
@@ -155,8 +155,12 @@ type CompletionPromptBoundaryProps = Omit<
   "exitProps" | "completionPrompt"
 >;
 
-type DropBoundaryProps = Omit<DropRegisterDialogProps, "exitProps" | "dropDraft"> & {
-  dropDraft: DropRegisterDialogProps["dropDraft"] | null;
+type DropBoundaryProps = Pick<DropRegisterHostProps, "groupNames" | "overlayPages"> & {
+  /** V170 A3: the value the dialog was opened with; null = closed. */
+  dropOpening: DropRegisterHostProps["opening"] | null;
+  setDropOpening: (next: DropRegisterHostProps["opening"] | null) => void;
+  persistConfig: DropRegisterHostProps["persistConfig"];
+  refreshButtonIcon: DropRegisterHostProps["refreshButtonIcon"];
 };
 
 type SoftwareResetBoundaryProps = {
@@ -322,19 +326,11 @@ export function DashboardModals(props: Props) {
     requestMiniWindowPositionReset,
     requestSoftwareReset,
     requestTaskReset,
-    dropDraft,
-    builderBusy,
-    builderKind,
-    builderSource,
-    confirmDropRegistration,
+    dropOpening,
     groupNames,
-    pickBuilderSource,
-    setBuilderKind,
-    setBuilderLabelTouched,
-    setBuilderModeDrafts,
-    setDropDraft,
-    switchBuilderKind,
-    updateBuilderSource,
+    persistConfig,
+    refreshButtonIcon,
+    setDropOpening,
     helpGuideOpen,
     earlyStop,
     earlyStopSaving,
@@ -795,25 +791,19 @@ export function DashboardModals(props: Props) {
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
-        {dropDraft && (
+        {dropOpening && (
           <ExitPresence key="drop-register">
             {(_exiting, exitProps) => (
-              <DropRegisterDialog
+              <DropRegisterHost
                 exitProps={exitProps}
-                builderBusy={builderBusy}
-                builderKind={builderKind}
-                builderSource={builderSource}
-                confirmDropRegistration={confirmDropRegistration}
-                dropDraft={dropDraft}
+                opening={dropOpening}
+                config={config}
+                persistConfig={persistConfig}
+                refreshButtonIcon={refreshButtonIcon}
+                showToast={showToast}
+                onClose={() => setDropOpening(null)}
                 groupNames={groupNames}
                 overlayPages={overlayPages}
-                pickBuilderSource={pickBuilderSource}
-                setBuilderKind={setBuilderKind}
-                setBuilderLabelTouched={setBuilderLabelTouched}
-                setBuilderModeDrafts={setBuilderModeDrafts}
-                setDropDraft={setDropDraft}
-                switchBuilderKind={switchBuilderKind}
-                updateBuilderSource={updateBuilderSource}
               />
             )}
           </ExitPresence>

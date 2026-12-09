@@ -1,6 +1,7 @@
-import type { Dispatch, SetStateAction } from "react";
-import type { OverlayPage } from "../types";
-import type { DropDialogState } from "../app/dashboardTypes";
+import type { AppConfig, OverlayPage } from "../types";
+import type { DropDialogOpening, DropDialogState } from "../app/dashboardTypes";
+import { probeRender } from "../app/renderProbe";
+import { useDropRegister, type DropRegisterDeps } from "../hooks/useDropRegister";
 import { actionDescription } from "../app/helpers";
 import { DEFAULT_BUTTON_GROUP } from "../constants";
 import { GroupModeField } from "./GroupModeField";
@@ -19,14 +20,10 @@ export type DropRegisterDialogProps = {
   dropDraft: DropDialogState;
   groupNames: string[];
   overlayPages: OverlayPage[];
-  setBuilderKind: Dispatch<SetStateAction<BuilderKind | null>>;
-  setBuilderLabelTouched: Dispatch<SetStateAction<boolean>>;
-  setBuilderModeDrafts: Dispatch<
-    SetStateAction<
-      Partial<Record<BuilderKind, { source: string; label: string; labelTouched: boolean }>>
-    >
-  >;
-  setDropDraft: Dispatch<SetStateAction<DropDialogState | null>>;
+  setBuilderLabelTouched: (next: boolean) => void;
+  setDropDraft: (next: DropDialogState) => void;
+  /** V170 A3: キャンセル closes the dialog (the builder state goes with it). */
+  onCancel: () => void;
   confirmDropRegistration: () => void;
   pickBuilderSource: () => void;
   switchBuilderKind: (kind: BuilderKind) => void;
@@ -45,10 +42,9 @@ export function DropRegisterDialog(props: DropRegisterDialogProps) {
     groupNames,
     overlayPages,
     pickBuilderSource,
-    setBuilderKind,
     setBuilderLabelTouched,
-    setBuilderModeDrafts,
     setDropDraft,
+    onCancel,
     switchBuilderKind,
     updateBuilderSource,
     exitProps,
@@ -258,11 +254,7 @@ export function DropRegisterDialog(props: DropRegisterDialogProps) {
           </button>
           <button
             className="dangerButton"
-            onClick={() => {
-              setDropDraft(null);
-              setBuilderKind(null);
-              setBuilderModeDrafts({});
-            }}
+            onClick={onCancel}
             type="button"
           >
             キャンセル
@@ -270,5 +262,59 @@ export function DropRegisterDialog(props: DropRegisterDialogProps) {
         </div>
       </section>
     </div>
+  );
+}
+
+// V170 A3: the dialog with its own state (useDropRegister). App passes only the value it was opened
+// with; typing and picking no longer re-render App.
+export type DropRegisterHostProps = {
+  opening: DropDialogOpening;
+  config: AppConfig;
+  persistConfig: DropRegisterDeps["persistConfig"];
+  refreshButtonIcon: DropRegisterDeps["refreshButtonIcon"];
+  showToast: DropRegisterDeps["showToast"];
+  onClose: () => void;
+  groupNames: string[];
+  overlayPages: OverlayPage[];
+  exitProps?: ExitPresenceAttributes;
+};
+
+export function DropRegisterHost({
+  opening,
+  config,
+  persistConfig,
+  refreshButtonIcon,
+  showToast,
+  onClose,
+  groupNames,
+  overlayPages,
+  exitProps,
+}: DropRegisterHostProps) {
+  probeRender("DropRegisterHost");
+  const register = useDropRegister({
+    opening,
+    config,
+    persistConfig,
+    refreshButtonIcon,
+    showToast,
+    close: onClose,
+  });
+  return (
+    <DropRegisterDialog
+      exitProps={exitProps}
+      builderBusy={register.builderBusy}
+      builderKind={register.builderKind}
+      builderSource={register.builderSource}
+      confirmDropRegistration={register.confirmDropRegistration}
+      dropDraft={register.dropDraft}
+      groupNames={groupNames}
+      overlayPages={overlayPages}
+      onCancel={onClose}
+      pickBuilderSource={register.pickBuilderSource}
+      setBuilderLabelTouched={register.setBuilderLabelTouched}
+      setDropDraft={register.setDropDraft}
+      switchBuilderKind={register.switchBuilderKind}
+      updateBuilderSource={register.updateBuilderSource}
+    />
   );
 }

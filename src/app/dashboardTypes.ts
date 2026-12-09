@@ -105,6 +105,16 @@ export type DropDialogState = DropButtonDraft & {
   overlayPageId: string | null;
 };
 
+/**
+ * V170 A3: what the drop register / Button Builder dialog is opened with. App keeps only this (it
+ * is also the "open" flag); the dialog keeps what is typed and picked (useDropRegister).
+ * builderKind null = a drop from outside (Drop Register), "file" = the + button (Button Builder).
+ */
+export type DropDialogOpening = {
+  draft: DropDialogState;
+  builderKind: "file" | "folder" | "url" | null;
+};
+
 export type ActionDraft = LauncherAction & {
   draftId: string;
 };

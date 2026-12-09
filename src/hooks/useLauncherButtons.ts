@@ -5,22 +5,20 @@ import {
   aliasesInputToList,
   aliasesListToInput,
   buttonGroupName,
-  iconForAction,
   normalizeOptionalText,
   showButtonInOverlay,
   showButtonInSidebar,
   stripActionDraft,
   toActionDraft,
-  uniqueButtonId,
   writeCollapsedGroups,
 } from "../app/helpers";
 import { DEFAULT_BUTTON_GROUP } from "../constants";
-import { chooseLauncherTarget, deleteButtonIconCache, resolveDropItem } from "../tauri";
+import { deleteButtonIconCache } from "../tauri";
 import type {
   ActionDraft,
   ButtonEditDraft,
   ContextMenuState,
-  DropDialogState,
+  DropDialogOpening,
   ToastTone,
 } from "../app/dashboardTypes";
 import type { ConfirmDialogRequest } from "../components/ConfirmDialog";
@@ -29,9 +27,6 @@ import type { PersistResult } from "../app/saveQueue";
 
 // V164-A5: the drop registration, the button and group edits, moved out of App.tsx.
 // The body is the same code in the same order; every input arrives in one deps object.
-
-type BuilderKind = "file" | "folder" | "url";
-type BuilderModeDraft = { source: string; label: string; labelTouched: boolean };
 
 const ITEM_CHANGED_MESSAGE = "項目が変わったため、もう一度操作してください";
 
@@ -50,30 +45,19 @@ export type LauncherButtonsDeps = {
     configRef: MutableRefObject<AppConfig | null>;
   };
   setters: {
-    setBuilderBusy: Dispatch<SetStateAction<boolean>>;
-    setBuilderKind: Dispatch<SetStateAction<BuilderKind | null>>;
-    setBuilderLabelTouched: Dispatch<SetStateAction<boolean>>;
-    setBuilderModeDrafts: Dispatch<SetStateAction<Partial<Record<BuilderKind, BuilderModeDraft>>>>;
-    setBuilderSource: Dispatch<SetStateAction<string>>;
     setButtonEditDraft: Dispatch<SetStateAction<ButtonEditDraft | null>>;
     setButtonEditInitialDraft: Dispatch<SetStateAction<ButtonEditDraft | null>>;
     setButtonIconSources: Dispatch<SetStateAction<Record<string, string>>>;
     setCollapsedGroups: Dispatch<SetStateAction<Record<string, boolean>>>;
     setConfig: Dispatch<SetStateAction<AppConfig | null>>;
     setContextMenu: Dispatch<SetStateAction<ContextMenuState | null>>;
-    setDropDraft: Dispatch<SetStateAction<DropDialogState | null>>;
+    setDropOpening: Dispatch<SetStateAction<DropDialogOpening | null>>;
     setGroupDraft: Dispatch<SetStateAction<string | null>>;
     setGroupRenameDraft: Dispatch<SetStateAction<{ from: string; to: string } | null>>;
   };
   state: {
-    builderBusy: boolean;
-    builderKind: BuilderKind | null;
-    builderLabelTouched: boolean;
-    builderModeDrafts: Partial<Record<BuilderKind, BuilderModeDraft>>;
-    builderSource: string;
     buttonEditDraft: ButtonEditDraft | null;
     config: AppConfig | null;
-    dropDraft: DropDialogState | null;
     groupDraft: string | null;
     groupNames: string[];
     groupRenameDraft: { from: string; to: string } | null;
@@ -91,116 +75,23 @@ export function useLauncherButtons(deps: LauncherButtonsDeps) {
     showToast,
   } = actions;
   const {
-    setBuilderBusy,
-    setBuilderKind,
-    setBuilderLabelTouched,
-    setBuilderModeDrafts,
-    setBuilderSource,
     setButtonEditDraft,
     setButtonEditInitialDraft,
     setButtonIconSources,
     setCollapsedGroups,
     setContextMenu,
-    setDropDraft,
+    setDropOpening,
     setGroupDraft,
     setGroupRenameDraft,
   } = setters;
   const {
-    builderBusy,
-    builderKind,
-    builderLabelTouched,
-    builderModeDrafts,
-    builderSource,
     buttonEditDraft,
     config,
-    dropDraft,
     groupDraft,
     groupNames,
     groupRenameDraft,
     overlayPages,
   } = state;
-
-const confirmDropRegistration = async () => {
-  if (!config || !dropDraft) return;
-  if (builderBusy) return;
-  let resolved = dropDraft;
-  if (builderKind) {
-    const source = builderSource.trim();
-    if (!source) {
-      showToast("warn", "登録先を入力してください");
-      return;
-    }
-    try {
-      setBuilderBusy(true);
-      const target = await resolveDropItem(
-        builderKind === "url" ? { kind: "url", value: source } : { kind: "path", value: source },
-      );
-      if (
-        (builderKind === "folder" && target.action.type !== "open_folder") ||
-        (builderKind === "file" &&
-          target.action.type === "open_folder" &&
-          !source.toLowerCase().endsWith(".lnk"))
-      ) {
-        showToast(
-          "warn",
-          builderKind === "file" ? "ファイルを選んでください" : "フォルダを選んでください",
-        );
-        return;
-      }
-      resolved = {
-        ...dropDraft,
-        action: target.action,
-        iconSource: target.iconSource,
-        source: target.source,
-      };
-    } catch (error) {
-      showToast(
-        "error",
-        `登録先を確認できません: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return;
-    } finally {
-      setBuilderBusy(false);
-    }
-  }
-  const label = resolved.label.trim();
-  if (!label) {
-    showToast("warn", "ラベルを入力してください");
-    return;
-  }
-
-  const group =
-    dropDraft.groupMode === "existing"
-      ? dropDraft.existingGroup.trim()
-      : dropDraft.newGroup.trim();
-  const button: LauncherButton = {
-    id: uniqueButtonId(label, config.buttons),
-    label,
-    icon: iconForAction(resolved.action),
-    iconSource: resolved.iconSource ?? undefined,
-    group: group && group !== DEFAULT_BUTTON_GROUP ? group : undefined,
-    showInSidebar: dropDraft.showInSidebar,
-    showInOverlay: dropDraft.showInOverlay,
-    overlayPageId: dropDraft.overlayPageId ?? undefined,
-    aliases: [],
-    actions: [resolved.action],
-  };
-
-  const saved = await persistConfig({
-    ...config,
-    groups:
-      group && !config.groups.includes(group) && group !== DEFAULT_BUTTON_GROUP
-        ? [...config.groups, group]
-        : config.groups,
-    buttons: [...config.buttons, button],
-  });
-  if (saved !== "ok") return;
-  setDropDraft(null);
-  setBuilderKind(null);
-  setBuilderModeDrafts({});
-  void refreshButtonIcon(button, true);
-  showToast("ok", `${label} を登録しました`);
-};
 
 const deleteButton = (button: LauncherButton) => {
   if (!config) return;
@@ -273,65 +164,24 @@ const openButtonBuilder = (groupName?: string) => {
   if (!config) return;
   const group = groupName || groupNames[0] || DEFAULT_BUTTON_GROUP;
   setContextMenu(null);
-  setBuilderKind("file");
-  setBuilderSource("");
-  setBuilderLabelTouched(false);
-  setBuilderModeDrafts({});
-  setDropDraft({
-    label: "",
-    group,
-    groupMode: "existing",
-    existingGroup: group,
-    newGroup: "",
-    iconSource: null,
-    action: { type: "open_file", payload: { path: "" } },
-    source: "",
-    showInSidebar: true,
-    showInOverlay: true,
-    overlayPageId: null,
-  });
-};
-
-const updateBuilderSource = (source: string) => {
-  setBuilderSource(source);
-  if (!dropDraft || !builderKind) return;
-  const basename = source.trim().replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
-  let suggestion = basename.replace(/\.[^.]+$/, "");
-  if (builderKind === "url") {
-    try {
-      suggestion = new URL(source).hostname;
-    } catch {
-      suggestion = "";
-    }
-  }
-  if (!builderLabelTouched) setDropDraft({ ...dropDraft, label: suggestion });
-};
-
-const switchBuilderKind = (kind: "file" | "folder" | "url") => {
-  if (!builderKind || !dropDraft || builderKind === kind) return;
-  const restored = builderModeDrafts[kind];
-  setBuilderModeDrafts({
-    ...builderModeDrafts,
-    [builderKind]: {
-      source: builderSource,
-      label: dropDraft.label,
-      labelTouched: builderLabelTouched,
+  // V170 A3: the builder state (kind, source, label typed, per-kind memory) starts fresh in the
+  // dialog (useDropRegister) from this opening value.
+  setDropOpening({
+    builderKind: "file",
+    draft: {
+      label: "",
+      group,
+      groupMode: "existing",
+      existingGroup: group,
+      newGroup: "",
+      iconSource: null,
+      action: { type: "open_file", payload: { path: "" } },
+      source: "",
+      showInSidebar: true,
+      showInOverlay: true,
+      overlayPageId: null,
     },
   });
-  setBuilderKind(kind);
-  setBuilderSource(restored?.source ?? "");
-  setBuilderLabelTouched(restored?.labelTouched ?? false);
-  setDropDraft({ ...dropDraft, label: restored?.label ?? "" });
-};
-
-const pickBuilderSource = async () => {
-  if (!builderKind || builderKind === "url") return;
-  try {
-    const source = await chooseLauncherTarget(builderKind);
-    if (source) updateBuilderSource(source);
-  } catch (error) {
-    showToast("error", `選択できません: ${error instanceof Error ? error.message : String(error)}`);
-  }
 };
 
 const confirmGroupAddition = () => {
@@ -651,7 +501,6 @@ const moveButtonActionTo = (draggedId: string, targetId: string) => {
   });
 };
   return {
-    confirmDropRegistration,
     confirmGroupAddition,
     confirmGroupRename,
     deleteButton,
@@ -663,10 +512,7 @@ const moveButtonActionTo = (draggedId: string, targetId: string) => {
     openButtonEditDialog,
     openGroupDialog,
     openGroupRenameDialog,
-    pickBuilderSource,
     saveButtonEdit,
-    switchBuilderKind,
-    updateBuilderSource,
     updateButtonAction,
   };
 }
