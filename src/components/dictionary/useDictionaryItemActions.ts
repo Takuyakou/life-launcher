@@ -1,68 +1,40 @@
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Dispatch, DragEvent, KeyboardEvent, MouseEvent, SetStateAction } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BUTTON_GROUP, OVERLAY_PAGE_NAME_MAX_CHARS } from "../../constants";
-import { moveIdToSlot, normalizedDictionaryOrder, replaceVisibleOrder } from "./dictionaryTileReorder";
+import {
+  moveIdToSlot,
+  normalizedDictionaryOrder,
+  replaceVisibleOrder,
+} from "./dictionaryTileReorder";
 import { canRevealLauncherButton } from "../../launcherReveal";
 import {
   getButtonsForOverlayPage,
   OVERLAY_UNCLASSIFIED_PAGE_KEY,
   overlayCustomPageKey,
-  overlayPageIdFromKey,
 } from "../../overlayPages";
 import {
   deleteButtonIconCache,
-  enableMainShellDrop,
   revealLauncherItem,
-  resolveDropItem,
   saveConfigAndNotifyDashboard,
 } from "../../tauri";
-import type {
-  AppConfig,
-  DropButtonDraft,
-  DropResolveInput,
-  LauncherAction,
-  LauncherButton,
-  OverlayPage,
-  ProjectColorId,
-} from "../../types";
-import type { MainShellDropEvent } from "../../app/dashboardTypes";
+import type { AppConfig, LauncherButton, OverlayPage, ProjectColorId } from "../../types";
 import type { ConfirmDialogRequest } from "../ConfirmDialog";
-import type { GroupMode } from "../GroupModeField";
+import {
+  type ButtonDraft,
+  type PageDraft,
+  type Menu,
+  PAGE_DRAG_TYPE,
+  STATUS_DISPLAY_MS,
+  id,
+  groupOf,
+  valueOf,
+  toDraft,
+  stripDraft,
+  groupsOf,
+  aliases,
+} from "./dictionaryItemModel";
+import { useDictionaryFileDrop } from "./useDictionaryFileDrop";
 
-type ActionDraft = LauncherAction & { draftId: string };
-type ButtonDraft = {
-  id: string;
-  label: string;
-  groupMode: GroupMode;
-  existingGroup: string;
-  newGroup: string;
-  showInSidebar: boolean;
-  showInOverlay: boolean;
-  overlayPageId: string | null;
-  aliasesInput: string;
-  description: string;
-  actions: ActionDraft[];
-};
-type PageDraft = {
-  mode: "add" | "rename";
-  pageId?: string;
-  name: string;
-  assignToButton?: boolean;
-};
-type Menu =
-  | { kind: "button"; button: LauncherButton; x: number; y: number; opener: HTMLElement }
-  | { kind: "page"; page: OverlayPage; x: number; y: number; opener: HTMLElement }
-  // V165 PR 4a.5: the fixed tabs ("すべて" / "未分類") offer only their color.
-  | {
-      kind: "fixedPage";
-      fixedPageKey: "all" | "unclassified";
-      colorId: ProjectColorId | null;
-      x: number;
-      y: number;
-      opener: HTMLElement;
-    };
 type Input = {
   config: AppConfig | null;
   setConfig: Dispatch<SetStateAction<AppConfig | null>>;
@@ -72,93 +44,6 @@ type Input = {
   /** V165 PR 3.12: a dropped item was registered (or already there): select and show it. */
   showRegisteredButton: (buttonId: string) => void;
 };
-const PAGE_DRAG_TYPE = "application/x-life-launcher-dictionary-page";
-const STATUS_DISPLAY_MS = 3000;
-const id = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const groupOf = (button: LauncherButton) => button.group?.trim() || DEFAULT_BUTTON_GROUP;
-export const valueOf = (action: LauncherAction) =>
-  action.type === "open_url"
-    ? action.payload.url
-    : action.type === "open_shell_special"
-      ? "ごみ箱"
-      : action.payload.path;
-const toDraft = (action: LauncherAction) => ({ ...action, draftId: id() }) as ActionDraft;
-const stripDraft = (action: ActionDraft) => {
-  const next = { ...action };
-  delete (next as Partial<ActionDraft>).draftId;
-  return next as LauncherAction;
-};
-export function makeAction(type: LauncherAction["type"], value = ""): ActionDraft {
-  if (type === "open_url") return { draftId: id(), type, payload: { url: value } };
-  if (type === "open_shell_special")
-    return { draftId: id(), type, payload: { item: "recycle_bin" } };
-  return { draftId: id(), type, payload: { path: value } };
-}
-export function setValue(action: ActionDraft, value: string): ActionDraft {
-  if (action.type === "open_url") return { ...action, payload: { url: value } };
-  if (action.type === "open_shell_special") return action;
-  return { ...action, payload: { ...action.payload, path: value } };
-}
-function iconFor(action: LauncherAction) {
-  return action.type === "open_app"
-    ? "▣"
-    : action.type === "open_folder"
-      ? "□"
-      : action.type === "open_url"
-        ? "↗"
-        : action.type === "run_script"
-          ? ">"
-          : action.type === "open_shell_special"
-            ? "♻"
-            : "◇";
-}
-function groupsOf(config: AppConfig) {
-  const seen = new Set<string>();
-  const values: string[] = [];
-  const add = (value?: string | null) => {
-    const clean = value?.trim();
-    if (clean && !seen.has(clean)) {
-      seen.add(clean);
-      values.push(clean);
-    }
-  };
-  config.groups.forEach(add);
-  config.buttons.forEach((button) => add(groupOf(button)));
-  add(DEFAULT_BUTTON_GROUP);
-  return values;
-}
-function buttonId(label: string, buttons: LauncherButton[]) {
-  const base =
-    label
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 30) || "button";
-  const ids = new Set(buttons.map((button) => button.id));
-  let next = base;
-  let suffix = 2;
-  while (ids.has(next)) next = `${base}-${suffix++}`;
-  return next;
-}
-function aliases(input: string) {
-  const result: string[] = [];
-  input
-    .split(/[,\n]/)
-    .map((item) => item.trim())
-    .forEach((item) => {
-      if (item && !result.includes(item) && result.length < 20) result.push(item);
-    });
-  return result;
-}
-function firstUrl(text: string) {
-  return (
-    text
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find((line) => line && !line.startsWith("#") && /^https?:\/\//i.test(line)) ?? null
-  );
-}
 
 export function useDictionaryItemActions({
   config,
@@ -375,181 +260,20 @@ export function useDictionaryItemActions({
     },
     [persist],
   );
-  const currentDropPage = useCallback(() => {
-    if (searchActiveRef.current) return null;
-    const current = configRef.current;
-    const pageId = overlayPageIdFromKey(selectedPageKeyRef.current);
-    return pageId && current?.overlayPages?.some((page) => page.id === pageId) ? pageId : null;
-  }, []);
-  const claimDrop = useCallback((key: string) => {
-    const now = Date.now();
-    const previous = recentDropRef.current;
-    if (previous?.key === key && now - previous.at < 1000) return false;
-    recentDropRef.current = { key, at: now };
-    return true;
-  }, []);
-  // V165 PR 3.12: a drop registers at once, in the dictionary only (not the sidebar), on the page
-  // that is open (「未分類」 from 「すべて」 or a search). No dialog and no "registered" line: the
-  // new tile is selected and scrolled into view. The name can be changed later with 編集.
-  const registerDropped = useCallback(
-    async (draft: DropButtonDraft) => {
-      const current = configRef.current;
-      if (!current) return;
-      const sameTarget = current.buttons.find((button) => {
-        const only = button.actions[0];
-        return (
-          button.showInOverlay !== false &&
-          button.actions.length === 1 &&
-          only !== undefined &&
-          only.type === draft.action.type &&
-          valueOf(only).trim().toLocaleLowerCase() ===
-            valueOf(draft.action).trim().toLocaleLowerCase()
-        );
-      });
-      if (sameTarget) {
-        showRegisteredButton(sameTarget.id);
-        showStatus(`「${sameTarget.label}」はもう辞書にあります`);
-        return;
-      }
-      const label = draft.label.trim() || "名前のない項目";
-      const group = draft.group?.trim() || groupsOf(current)[0] || DEFAULT_BUTTON_GROUP;
-      const pageId = currentDropPage();
-      const button: LauncherButton = {
-        id: buttonId(label, current.buttons),
-        label,
-        icon: iconFor(draft.action),
-        iconSource: draft.iconSource ?? undefined,
-        group: group !== DEFAULT_BUTTON_GROUP ? group : undefined,
-        showInSidebar: false,
-        showInOverlay: true,
-        overlayPageId: pageId ?? undefined,
-        aliases: [],
-        actions: [draft.action],
-      };
-      const nextGroups =
-        group !== DEFAULT_BUTTON_GROUP && !current.groups.includes(group)
-          ? [...current.groups, group]
-          : current.groups;
-      if (
-        await persist(
-          { ...current, groups: nextGroups, buttons: [...current.buttons, button] },
-          null,
-        )
-      )
-        showRegisteredButton(button.id);
-    },
-    [currentDropPage, persist, showRegisteredButton, showStatus],
-  );
-  const openDrop = useCallback(
-    async (input: DropResolveInput, suggestedLabel?: string | null) => {
-      const current = configRef.current;
-      const key = `${input.kind}:${input.value.trim().toLocaleLowerCase()}`;
-      if (!current || !claimDrop(key)) return;
-      setError(null);
-      try {
-        const draft = await resolveDropItem(
-          input.kind === "url" ? { ...input, suggestedLabel } : input,
-        );
-        await registerDropped(draft);
-      } catch (cause) {
-        setError(`登録できません: ${cause instanceof Error ? cause.message : String(cause)}`);
-      }
-    },
-    [claimDrop, registerDropped],
-  );
-  const droppedPaths = useCallback(
-    (paths: string[]) => {
-      setDragActive(false);
-      if (paths[0]) void openDrop({ kind: "path", value: paths[0] });
-    },
-    [openDrop],
-  );
-  const recycleBin = useCallback(() => {
-    if (!configRef.current || !claimDrop("shell:recycle_bin")) return;
-    setError(null);
-    void registerDropped({
-      label: "ごみ箱",
-      group: null,
-      iconSource: null,
-      action: { type: "open_shell_special", payload: { item: "recycle_bin" } },
-      source: "Windowsデスクトップのごみ箱",
-    }).catch((cause) =>
-      setError(`登録できません: ${cause instanceof Error ? cause.message : String(cause)}`),
-    );
-  }, [claimDrop, registerDropped]);
-  useEffect(() => {
-    let alive = true;
-    let unlisten: (() => void) | undefined;
-    listen<MainShellDropEvent>("main-shell-drop-result", (event) => {
-      const payload = event.payload;
-      if (!alive || payload.windowLabel !== "dictionary") return;
-      // V165 PR 4a.4: only a real drop registers. `dragOver` used to fall into the old catch-all
-      // `else` and registered the file on every move over the window (the "already in the
-      // dictionary" line while the mouse was still dragging).
-      if (payload.stage === "error") {
-        setDragActive(false);
-        setError(`D&Dを初期化できません: ${payload.message}`);
-      } else if (payload.stage === "dragEnter" || payload.stage === "dragOver") {
-        setDragActive(true);
-      } else if (payload.stage === "dragLeave") {
-        setDragActive(false);
-      } else if (payload.stage === "drop") {
-        setDragActive(false);
-        if (payload.paths.length) droppedPaths(payload.paths);
-        else if (payload.url) void openDrop({ kind: "url", value: payload.url }, payload.label);
-        else if (payload.shellSpecial === "recycle_bin") recycleBin();
-      }
-    })
-      .then((dispose) => {
-        if (!alive) return dispose();
-        unlisten = dispose;
-        void enableMainShellDrop().catch((cause) =>
-          setError(
-            `D&Dを初期化できません: ${cause instanceof Error ? cause.message : String(cause)}`,
-          ),
-        );
-      })
-      .catch((cause) =>
-        setError(
-          `D&Dを初期化できません: ${cause instanceof Error ? cause.message : String(cause)}`,
-        ),
-      );
-    return () => {
-      alive = false;
-      unlisten?.();
-    };
-  }, [droppedPaths, openDrop, recycleBin]);
-  useEffect(() => {
-    let alive = true;
-    let unlisten: (() => void) | undefined;
-    getCurrentWebview()
-      .onDragDropEvent((event) => {
-        if (event.payload.type === "enter" || event.payload.type === "over") setDragActive(true);
-        else if (event.payload.type === "leave") setDragActive(false);
-        else if (event.payload.type === "drop") droppedPaths(event.payload.paths);
-      })
-      .then((dispose) => (alive ? (unlisten = dispose) : dispose()))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-      unlisten?.();
-    };
-  }, [droppedPaths]);
-  const onDragOver = (event: DragEvent<HTMLElement>) => {
-    if (event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return;
-    event.preventDefault();
-    setDragActive(true);
-  };
-  const onDrop = (event: DragEvent<HTMLElement>) => {
-    if (event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setDragActive(false);
-    const url = firstUrl(
-      event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain"),
-    );
-    if (url) void openDrop({ kind: "url", value: url });
-  };
+  const {
+    onDragOver,
+    onDrop,
+  } = useDictionaryFileDrop({
+    showRegisteredButton,
+    setDragActive,
+    setError,
+    configRef,
+    selectedPageKeyRef,
+    searchActiveRef,
+    recentDropRef,
+    showStatus,
+    persist,
+  });
   const pageError = (name: string, pageId?: string) => {
     const clean = name.trim();
     if (!clean) return "ページ名を入力してください";

@@ -6,12 +6,8 @@ import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../../projectIdentity";
 import type { LauncherAction, ProjectColorId } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ContextMenu, ContextMenuItem } from "../ContextMenu";
-import {
-  makeAction,
-  setValue,
-  valueOf,
-  type DictionaryItemActionsController,
-} from "./useDictionaryItemActions";
+import { makeAction, setValue, valueOf } from "./dictionaryItemModel";
+import type { DictionaryItemActionsController } from "./useDictionaryItemActions";
 import { UiIcon } from "../UiIcon";
 import { GroupModeField } from "../GroupModeField";
 import { ExitPresence } from "../ExitPresence";
