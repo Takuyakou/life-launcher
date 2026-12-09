@@ -503,22 +503,11 @@
   background: var(--control-neutral-hover-bg);
 }
 
-.quickButton .quickButtonIcon,
-.quickButton .quickButtonInitial {
+.quickButton .quickButtonIcon {
   width: 22px;
   height: 22px;
   flex: 0 0 22px;
   border-radius: 5px;
-}
-
-.quickButton .quickButtonInitial {
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--project-color, #a8b2c1) 18%, #2b2922);
-  color: var(--project-color, #a8b2c1);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
 }
 
 .quickButton .quickButtonIcon img {
@@ -771,28 +760,11 @@
   padding-top: 14px;
 }
 
-.todayPickerSourceGroup .todayPickerPanelHeading strong {
-  color: #a39c8e;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.todayPickerSourceGroup .todayPickerPanelHeading span {
-  color: #a39c8e;
-  font-size: 12px;
-}
-
 /* P10-14d (P2): the chosen slot gets a 2px project color line on top. */
 .todayPickerSlot--selected[data-project-color] {
   border-top: 2px solid var(--project-color);
 }
 
-/* P10-14d (P3): the carry-over note right of 決定. */
-.todayPickerNote {
-  margin-right: auto;
-  color: #a39c8e;
-  font-size: 12px;
-}
 /* P10-14d (S1/S2): the search window's rows take the mock's shape. Every row gets a
    leading icon (project dot / file / plus / initial), the Project name moves above the
    step text, and the hint moves to the right edge as 12px grey text. The row the Enter
@@ -1582,12 +1554,6 @@
 .todayPickerRemoveButton:hover:not(:disabled) {
   background: #2b2922;
   color: var(--text);
-}
-
-.todayPickerActions > button {
-  height: 44px;
-  min-height: 44px;
-  font-size: 14px;
 }
 
 .todayPickerCancelButton {

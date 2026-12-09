@@ -654,18 +654,15 @@
   box-shadow: var(--control-press-shadow);
 }
 
-.fieldStack--numberDrag,
-.timerPresetInputWrap {
+.fieldStack--numberDrag {
   cursor: ns-resize;
 }
 
-.fieldStack--numberDrag .textInput,
-.timerPresetInputWrap input {
+.fieldStack--numberDrag .textInput {
   cursor: ns-resize;
 }
 
-.fieldStack--numberDragging,
-.timerPresetInputWrap--dragging {
+.fieldStack--numberDragging {
   cursor: ns-resize;
   user-select: none;
 }
@@ -2274,32 +2271,6 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-}
-
-.launcherSearchScope small {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.launcherSearchResult:hover {
-  border-color: var(--muted);
-  background: var(--control-neutral-hover-bg);
-}
-
-.launcherSearchResult:focus-visible {
-  border-color: var(--accent-strong);
-}
-
-.launcherSearchResultCopy strong,
-.launcherSearchResultCopy small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.launcherSearchResultCopy small {
-  color: var(--text-muted-readable);
-  font-size: 12px;
 }
 
 .settingsDialog {

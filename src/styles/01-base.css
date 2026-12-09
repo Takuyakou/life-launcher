@@ -52,7 +52,6 @@
   --dialog-surface: var(--surface);
   --dialog-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
   --overlay-scrim: rgba(12, 11, 9, 0.68);
-  --overlay-scrim-strong: rgba(12, 11, 9, 0.72);
   --dictionary-selected-bg: rgba(231, 185, 77, 0.08);
   --empty-state-text: var(--muted);
   --dashboard-action-surface: var(--surface);
@@ -64,7 +63,6 @@
   --control-warning-hover-bg: rgba(242, 166, 90, 0.2);
   --control-warning-active-bg: rgba(242, 166, 90, 0.1);
 
-  --dialog-elevated-shadow: 0 28px 70px rgba(0, 0, 0, 0.48);
   --menu-shadow: 0 18px 40px rgba(0, 0, 0, 0.38);
   --radius: 8px;
   --scrollbar-size: 8px;

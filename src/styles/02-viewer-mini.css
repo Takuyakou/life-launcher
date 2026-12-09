@@ -630,21 +630,6 @@ h3 {
   font-size: 11px;
 }
 
-
-.brandCopy .eyebrow {
-  grid-column: 1 / -1;
-}
-
-.brandCopy .shortcutBadge {
-  max-width: 94px;
-  font-size: 10px;
-}
-
-.brandCopy strong {
-  font-size: 24px;
-  line-height: 1.05;
-}
-
 .eyebrow {
   color: var(--muted);
   font-size: 14px;
@@ -1280,17 +1265,6 @@ h3 {
   border-color: var(--muted);
 }
 
-.timerPresetInputWrap input {
-  min-width: 0;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: right;
-  outline: 0;
-}
-
 input[type="number"] {
   appearance: textfield;
 }
@@ -1353,9 +1327,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .fieldStack--numberDrag:hover .numberDragAffordance,
-.timerPresetInputWrap:hover .numberDragAffordance,
-.fieldStack--numberDragging .numberDragAffordance,
-.timerPresetInputWrap--dragging .numberDragAffordance {
+.fieldStack--numberDragging .numberDragAffordance {
   border-color: var(--accent);
   color: var(--accent);
 }
