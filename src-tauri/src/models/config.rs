@@ -435,7 +435,6 @@ pub struct LoadConfigResponse {
     pub backup_error: Option<String>,
     pub changed: bool,
     pub save_blocked: bool,
-    pub morning_victory_suggestion: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

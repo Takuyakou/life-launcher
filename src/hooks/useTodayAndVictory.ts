@@ -29,8 +29,6 @@ export interface TodayAndVictoryDeps
   announceReorder: (label: string, position: number) => void;
   closeTodayPicker: () => void;
   commitServerConfig: (next: AppConfig) => void;
-  /** V170 X2: yesterday's unachieved victory condition, the first suggestion until it is removed. */
-  morningVictorySuggestion: string | null;
   notesHistory: NotesHistoryResponse | null;
   notesSaveTimersRef: MutableRefObject<Map<string, number>>;
   resetInProgressRef: MutableRefObject<boolean>;
@@ -38,7 +36,6 @@ export interface TodayAndVictoryDeps
   setBanner: Dispatch<SetStateAction<string | null>>;
   setCompletionFeedback: Dispatch<SetStateAction<CompletionFeedback | null>>;
   setNotesHistory: Dispatch<SetStateAction<NotesHistoryResponse | null>>;
-  setMorningVictorySuggestion: Dispatch<SetStateAction<string | null>>;
   setNotesSaveStatus: Dispatch<SetStateAction<NotesSaveStatus>>;
   setTodayPickerAddedWishes: Dispatch<SetStateAction<InboxItem[]>>;
   setTodayPickerDraftItems: Dispatch<SetStateAction<TodayItem[]>>;
@@ -89,8 +86,6 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     victorySaveRef,
     setBanner,
     commitServerConfig,
-    morningVictorySuggestion,
-    setMorningVictorySuggestion,
     resetInProgressRef,
     notesSaveTimersRef,
     writeGenerationRef,
@@ -156,10 +151,8 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     });
   };
 
-  // V170 X2: the × on a suggestion. Yesterday's unachieved condition is only remembered since
-  // launch, so it is forgotten here; the achieved ones leave config.victoryHistory.
+  // V170 X2: the × on a suggestion takes the condition out of config.victoryHistory.
   const removeVictorySuggestion = (text: string) => {
-    if (text === morningVictorySuggestion) setMorningVictorySuggestion(null);
     const current = configRef.current;
     if (!current) return;
     const victoryHistory = removeVictoryHistoryText(current.victoryHistory, text);

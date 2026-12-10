@@ -237,7 +237,6 @@ fn broken_config_blocks_import_preview_commit_and_undo_without_writing() {
         backup_error: None,
         changed: false,
         save_blocked: true,
-        morning_victory_suggestion: None,
     };
 
     assert!(ensure_import_preview_allowed(&response).is_err());

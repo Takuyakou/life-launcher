@@ -45,22 +45,20 @@ describe("V170 X2 victory history", () => {
       { text: "昨日", date: "2026-12-09" },
       { text: "壊れた日付", date: "12/09" },
     ];
-    expect(victorySuggestions({ victoryHistory }, "2026-12-10", null)).toEqual([
+    expect(victorySuggestions({ victoryHistory }, "2026-12-10")).toEqual([
       "昨日",
       "一昨日",
       "3日前",
     ]);
   });
 
-  it("puts yesterday's unachieved condition first and drops repeats", () => {
+  // v1.8.0 F6 (利用者 2026-12-10): yesterday's unachieved condition is not offered any more.
+  it("offers only achieved conditions and drops repeats", () => {
     const victoryHistory = [
       { text: "曲を1つ書く", date: "2026-12-08" },
       { text: "曲を1つ書く", date: "2026-12-09" },
     ];
-    expect(victorySuggestions({ victoryHistory }, "2026-12-10", "ミックスを終える")).toEqual([
-      "ミックスを終える",
-      "曲を1つ書く",
-    ]);
+    expect(victorySuggestions({ victoryHistory }, "2026-12-10")).toEqual(["曲を1つ書く"]);
   });
 
   it("removes every entry with the text", () => {

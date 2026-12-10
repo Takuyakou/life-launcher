@@ -239,22 +239,6 @@ fn normalize_victory_history(
     }
 }
 
-pub(super) fn morning_victory_suggestion(config: &AppConfig) -> Option<String> {
-    let day_start_hour = if config.settings.day_start_hour <= 23 {
-        config.settings.day_start_hour
-    } else {
-        default_day_start_hour()
-    };
-    let today = datetime::today_date(day_start_hour);
-    let text = config.today.victory.text.trim();
-
-    if config.today.date != today && !config.today.victory.done && !text.is_empty() {
-        Some(text.to_string())
-    } else {
-        None
-    }
-}
-
 fn trim_empty_buttons(
     buttons: &mut Vec<LauncherButton>,
     changed: &mut bool,

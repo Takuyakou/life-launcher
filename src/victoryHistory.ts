@@ -44,11 +44,11 @@ export function removeVictoryHistoryText(
   return next.length === history.length ? history : next;
 }
 
-/** Yesterday's unachieved condition first, then the ones achieved in the last days, newest first. */
+/** The conditions achieved in the last days, newest first. v1.8.0 F6: yesterday's unachieved
+    condition is no longer offered (nothing unfinished is carried over to a new day). */
 export function victorySuggestions(
   config: Pick<AppConfig, "victoryHistory">,
   today: string,
-  morningSuggestion: string | null,
 ): string[] {
   const todayNumber = dayNumber(today);
   const recent =
@@ -67,8 +67,8 @@ export function victorySuggestions(
 
   const suggestions: string[] = [];
   const seen = new Set<string>();
-  for (const candidate of [morningSuggestion, ...recent]) {
-    const text = candidate?.trim();
+  for (const candidate of recent) {
+    const text = candidate.trim();
     if (!text || seen.has(text)) continue;
     seen.add(text);
     suggestions.push(text);
