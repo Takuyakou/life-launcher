@@ -123,6 +123,19 @@ pub fn clear_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<(), Stri
     tab.and(identity)
 }
 
+/// v1.8.0 D4: ショートカットキーで辞書を出し入れする時は、Windows の窓の出し入れの動き
+/// (薄くなって出る・消える)を止めて、すぐ出し、すぐ消す(instant = true)。ほかの出し方・
+/// 閉じ方(本体のボタン・外を押す・×など)の前には false に戻す。出す・隠す前に呼ぶ。
+#[tauri::command]
+pub fn set_dictionary_window_motion(app: tauri::AppHandle, instant: bool) -> Result<(), String> {
+    use tauri::Manager;
+
+    let Some(dictionary) = app.get_webview_window(DICTIONARY_WINDOW_LABEL) else {
+        return Ok(());
+    };
+    platform::set_window_transitions(&dictionary, !instant)
+}
+
 /// V165 PR 4a.9: ショートカットキーで辞書を出す位置(物理ピクセル。辞書の真ん中をここに合わせる)。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DictionaryAnchor {
@@ -224,6 +237,7 @@ mod platform {
 
     use windows::core::{Interface, HSTRING, PWSTR};
     use windows::Win32::Foundation::{E_OUTOFMEMORY, HWND, LPARAM, POINT, PROPERTYKEY, WPARAM};
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
     use windows::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO,
         MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
@@ -388,6 +402,22 @@ mod platform {
         window
             .set_skip_taskbar(!on)
             .map_err(|error| error.to_string())
+    }
+
+    /// v1.8.0 D4: Windows の窓の出し入れの動きを付ける(on)か、止める(off)。
+    /// DWMWA_TRANSITIONS_FORCEDISABLED は BOOL(4 バイトの整数)。1 で止める。
+    pub fn set_window_transitions(window: &tauri::WebviewWindow, on: bool) -> Result<(), String> {
+        let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+        let disabled: i32 = if on { 0 } else { 1 };
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_TRANSITIONS_FORCEDISABLED,
+                (&disabled as *const i32).cast(),
+                std::mem::size_of::<i32>() as u32,
+            )
+        }
+        .map_err(|error| error.to_string())
     }
 
     pub fn shortcut_anchor() -> Option<DictionaryAnchor> {
@@ -561,6 +591,10 @@ mod platform {
     }
 
     pub fn set_dictionary_tab(_window: &tauri::WebviewWindow, _on: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn set_window_transitions(_window: &tauri::WebviewWindow, _on: bool) -> Result<(), String> {
         Ok(())
     }
 
