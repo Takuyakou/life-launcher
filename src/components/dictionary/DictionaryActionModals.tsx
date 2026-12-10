@@ -3,7 +3,7 @@ import { AnimatePresence } from "motion/react";
 import { dialogOpener } from "../../app/menuFocusReturn";
 import { OVERLAY_PAGE_NAME_MAX_CHARS } from "../../constants";
 import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../../projectIdentity";
-import type { LauncherAction, ProjectColorId } from "../../types";
+import type { LauncherAction, LauncherButton, ProjectColorId } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ContextMenu, ContextMenuItem } from "../ContextMenu";
 import { makeAction, setValue, valueOf } from "./dictionaryItemModel";
@@ -151,7 +151,14 @@ function TabColorPicker({
   );
 }
 
-export function DictionaryActionModals({ c }: { c: DictionaryItemActionsController }) {
+export function DictionaryActionModals({
+  c,
+  openKeepingDictionary,
+}: {
+  c: DictionaryItemActionsController;
+  /** v1.8.0 D3: open the item and leave the dictionary open (the same as Ctrl+click). */
+  openKeepingDictionary: (button: LauncherButton) => void;
+}) {
   const {
     addButtonToSidebar,
     buttonDraft,
@@ -195,9 +202,19 @@ export function DictionaryActionModals({ c }: { c: DictionaryItemActionsControll
         >
           {menu.kind === "button" ? (
             <>
+              <ContextMenuItem
+                onClick={() => {
+                  const button = menu.button;
+                  setMenu(null);
+                  openKeepingDictionary(button);
+                }}
+              >
+                新しいウィンドウで開く
+              </ContextMenuItem>
               {!searchActive ? (
                 <>
                   <ContextMenuItem
+                    className="contextMenuSeparatorBefore"
                     disabled={!canMoveButton(menu.button.id, -1)}
                     onClick={() => void moveButton(menu.button, -1, menu.opener)}
                   >
@@ -212,6 +229,7 @@ export function DictionaryActionModals({ c }: { c: DictionaryItemActionsControll
                 </>
               ) : null}
               <ContextMenuItem
+                className={searchActive ? "contextMenuSeparatorBefore" : undefined}
                 disabled={menu.button.showInSidebar !== false}
                 onClick={() => void addButtonToSidebar(menu.button.id)}
               >

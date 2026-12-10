@@ -47,7 +47,10 @@ type UseDictionaryTileDragInput = {
   parity: DictionaryItemActionsController;
   selectedButtons: LauncherButton[];
   tileDragActive: boolean;
-  runButton: (button: LauncherButton | null | undefined) => Promise<void>;
+  runButton: (
+    button: LauncherButton | null | undefined,
+    options?: { keepOpen?: boolean },
+  ) => Promise<void>;
 };
 
 /** Dragging a tile with the pointer: reorder it on the page, or move it to another page. */
@@ -438,7 +441,7 @@ export function useDictionaryTileDrag({
       updateTilePointer(result.state);
       if (result.effect === "LAUNCH") {
         resetTilePointer();
-        void runButton(button);
+        void runButton(button, { keepOpen: event.ctrlKey });
         return;
       }
 
@@ -523,7 +526,7 @@ export function useDictionaryTileDrag({
         event.preventDefault();
         return;
       }
-      void runButton(button);
+      void runButton(button, { keepOpen: event.ctrlKey });
     },
     [runButton],
   );
