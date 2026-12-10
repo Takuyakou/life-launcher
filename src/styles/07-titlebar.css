@@ -104,7 +104,8 @@
   border-radius: var(--radius);
   transition:
     background-color 120ms ease,
-    color 120ms ease;
+    color 120ms ease,
+    opacity 120ms ease;
 }
 
 .windowControlButton--close {
@@ -181,9 +182,16 @@
   background: var(--line-soft);
 }
 
-/* 窓が裏にある(フォーカスを失った)ときは窓のボタン3つだけ薄くする */
-.windowControls--unfocused .windowControlsButtons {
+/* 窓が裏にある(フォーカスを失った)ときは窓のボタン3つだけ薄くする。
+   V170 X3: 薄くするのをボタンごとにし、乗せたボタン・キーで移ったボタンだけははっきり出す
+   (Windows の窓と同じ。前は乗せても薄いままで、× の赤も薄く見えた)。 */
+.windowControls--unfocused .windowControlButton {
   opacity: 0.45;
+}
+
+.windowControls--unfocused .windowControlButton:hover,
+.windowControls--unfocused .windowControlButton:focus-visible {
+  opacity: 1;
 }
 
 /* ダイアログの右上の × が窓のボタンの帯(窓の右端から 8px・幅 127px)と

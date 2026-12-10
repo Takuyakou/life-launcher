@@ -155,6 +155,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       weeklyFocus: false,
       colorId: "amber",
       isNew: true,
+      nextStep: null,
     };
     setProjectEditDraft(draft);
   };
@@ -173,6 +174,18 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       weeklyFocus: project.weeklyFocus === true,
       colorId: resolveProjectColorId(project.id, project.colorId),
       isNew: false,
+      nextStep:
+        !project.nextStep && project.legacyNextStepSettings
+          ? null
+          : {
+              text: project.nextStep?.text ?? "",
+              buttonIds: [...(project.nextStep?.buttonIds ?? [])],
+              instructionPath: project.nextStep?.instructionPath ?? "",
+              instructionOpenOnStart: Boolean(
+                project.nextStep?.instructionPath &&
+                  project.nextStep.instructionOpenOnStart !== false,
+              ),
+            },
     };
     setProjectEditDraft(draft);
   };
@@ -816,6 +829,58 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
   };
 
   // V170 A5: the dialog passes the draft it holds (App keeps only the value it was opened with).
+  // V170 X3: the Project edit dialog's 「行動」 changes the Next Step's text and what it opens.
+  // Returns the Next Step to save, the current one when 「行動」 changed nothing, or an error message.
+  const projectEditNextStep = (
+    project: LauncherProject,
+    edited: ProjectEditDraft["nextStep"],
+  ): { nextStep: LauncherNextStep | undefined; changed: boolean } | { error: string } => {
+    const existing = project.nextStep;
+    const opened = projectEditDraft?.id === project.id ? projectEditDraft.nextStep : null;
+    if (!edited || JSON.stringify(edited) === JSON.stringify(opened)) {
+      return { nextStep: existing, changed: false };
+    }
+    const text = edited.text.trim();
+    if (!text) {
+      // Taking the Next Step away asks where it goes (the Next Step menu does that), so an empty
+      // text is only allowed while nothing else is set either.
+      if (!existing && edited.buttonIds.length === 0 && !edited.instructionPath) {
+        return { nextStep: undefined, changed: false };
+      }
+      return { error: "次の一手を入力してください" };
+    }
+    const instruction = edited.instructionPath
+      ? {
+          instructionPath: edited.instructionPath,
+          instructionOpenOnStart: edited.instructionOpenOnStart,
+        }
+      : {};
+    if (existing) {
+      const nextStep: LauncherNextStep = {
+        ...existing,
+        text,
+        buttonIds: [...edited.buttonIds],
+        ...instruction,
+        updatedAt: text === existing.text ? existing.updatedAt : new Date().toISOString(),
+      };
+      if (!edited.instructionPath) {
+        delete nextStep.instructionPath;
+        delete nextStep.instructionOpenOnStart;
+      }
+      return { nextStep, changed: true };
+    }
+    return {
+      nextStep: {
+        text,
+        generationId: createStableId(),
+        buttonIds: [...edited.buttonIds],
+        ...instruction,
+        updatedAt: new Date().toISOString(),
+      },
+      changed: true,
+    };
+  };
+
   const saveProjectEdit = async (projectEditDraft: ProjectEditDraft) => {
     const config = configRef.current;
     if (!config || projectEditSavingRef.current) return;
@@ -832,6 +897,13 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     const existingProject = projectEditDraft.isNew
       ? undefined
       : config.projects.find((item) => item.id === projectEditDraft.id);
+    const nextStepEdit = existingProject
+      ? projectEditNextStep(existingProject, projectEditDraft.nextStep)
+      : { nextStep: undefined, changed: false };
+    if ("error" in nextStepEdit) {
+      showToast("warn", nextStepEdit.error);
+      return;
+    }
     const project: LauncherProject = {
       ...(existingProject ?? {}),
       id: projectEditDraft.isNew ? uniqueProjectId(name, config.projects) : projectEditDraft.id,
@@ -839,16 +911,28 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       northStar: projectEditDraft.northStar.trim() || undefined,
       weeklyFocus: projectEditDraft.weeklyFocus || undefined,
       colorId: projectEditDraft.colorId,
+      ...(nextStepEdit.changed ? { nextStep: nextStepEdit.nextStep } : {}),
     };
 
     const projects = projectEditDraft.isNew
       ? [...config.projects, project]
       : config.projects.map((item) => (item.id === project.id ? project : item));
+    const nextConfig = { ...config, projects };
 
     projectEditSavingRef.current = true;
     setProjectEditSaving(true);
     try {
-      if ((await persistConfig({ ...config, projects })) !== "ok") return;
+      if (nextStepEdit.changed && existingProject?.nextStep) {
+        // The same path as the Next Step editor: the Today item made from it follows the change.
+        const result = await saveSourceEdit(config, nextConfig, `project:${project.id}`);
+        if (!result) return;
+        closeProjectEditDialog(true);
+        showToast("ok", "プロジェクトを保存しました", {
+          detail: result.todayUpdated ? "今日の3件にも反映しました" : undefined,
+        });
+        return;
+      }
+      if ((await persistConfig(nextConfig)) !== "ok") return;
       closeProjectEditDialog(true);
       if (projectEditDraft.isNew) {
         showToast("ok", `${name} を追加しました`);

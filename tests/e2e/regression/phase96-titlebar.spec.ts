@@ -464,16 +464,24 @@ test.describe("P96-01 window control buttons", () => {
 
   test("dimmed while the window is not focused", async ({ page }) => {
     await prepare(page, 1080);
-    const buttons = page.locator(".windowControlsButtons");
-    await expect(buttons).toHaveCSS("opacity", "1");
+    // V170 X3: each button is dimmed, and the one under the mouse is shown fully.
+    const buttons = page.locator(".windowControlsButtons .windowControlButton");
+    const close = page.getByRole("button", { name: "閉じる", exact: true });
+    await expect(buttons).toHaveCount(3);
+    for (const button of await buttons.all()) await expect(button).toHaveCSS("opacity", "1");
     await page.evaluate(() => {
       (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.emit("tauri://blur");
     });
-    await expect(buttons).toHaveCSS("opacity", "0.45");
+    for (const button of await buttons.all()) await expect(button).toHaveCSS("opacity", "0.45");
+    await close.hover();
+    await expect(close).toHaveCSS("opacity", "1");
+    await expect(buttons.first()).toHaveCSS("opacity", "0.45");
+    await page.mouse.move(2, 400);
+    await expect(close).toHaveCSS("opacity", "0.45");
     await page.evaluate(() => {
       (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.emit("tauri://focus");
     });
-    await expect(buttons).toHaveCSS("opacity", "1");
+    for (const button of await buttons.all()) await expect(button).toHaveCSS("opacity", "1");
   });
 
   test("the hover colour does not stay after the window is restored", async ({ page }) => {

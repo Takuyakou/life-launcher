@@ -46,7 +46,8 @@
 }
 
 .mainDateText {
-  font-size: 22px;
+  /* V170 X3: 22px から少し小さく(利用者 2026-12-10) */
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.2;
 }
