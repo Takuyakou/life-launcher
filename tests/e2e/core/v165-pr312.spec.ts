@@ -610,8 +610,8 @@ test("V165-PR4a.5 both fixed tabs take a color from their own menu and can clear
     await expect(tab()).not.toHaveAttribute("data-project-color", /.*/);
 
     await tab().click({ button: "right" });
-    // Only the color block: no move, rename or delete item.
-    await expect(page.getByRole("menuitem")).toHaveCount(0);
+    // The color block and (v1.8.0 D1) 「ページを追加」: no move, rename or delete item.
+    await expect(page.getByRole("menuitem")).toHaveText(["ページを追加"]);
     const colors = page.getByRole("group", { name: "タブの色" });
     await expect(colors).toBeVisible();
     await expect(colors.locator(".contextMenuColorSwatch")).toHaveCount(12);

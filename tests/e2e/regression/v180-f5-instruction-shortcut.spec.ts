@@ -78,41 +78,46 @@ test("v1.8.0 F5 a hidden viewer fades back in when it is shown", async ({ page }
   await expect(shell).toHaveCSS("opacity", "1");
 });
 
-test("v1.8.0 F5 the lock sits next to the window buttons and is on by default", async ({ page }) => {
+// v1.8.0 D1: off by default (it was on in F5); the choice is still remembered.
+test("v1.8.0 F5 the lock sits next to the window buttons and is off by default", async ({ page }) => {
   await prepareViewer(page);
   const lock = page.getByRole("button", { name: /^範囲外クリックで閉じる/ });
-  await expect(lock).toHaveAttribute("aria-pressed", "true");
-  await expect(lock).toHaveAccessibleName("範囲外クリックで閉じる: オフ");
+  await expect(lock).toHaveAttribute("aria-pressed", "false");
+  await expect(lock).toHaveAccessibleName("範囲外クリックで閉じる: オン");
 
   // The last of the header's buttons, right before the window buttons.
   const lastAction = page.locator(".instructionHeaderActions > button").last();
-  await expect(lastAction).toHaveAccessibleName("範囲外クリックで閉じる: オフ");
+  await expect(lastAction).toHaveAccessibleName("範囲外クリックで閉じる: オン");
   const lockBox = await lock.boundingBox();
   const minimizeBox = await page.getByRole("button", { name: "最小化", exact: true }).boundingBox();
   expect(lockBox && minimizeBox && lockBox.x + lockBox.width <= minimizeBox.x).toBe(true);
+
+  await lock.click();
+  await expect(lock).toHaveAttribute("aria-pressed", "true");
+  await expect(lock).toHaveAccessibleName("範囲外クリックで閉じる: オフ");
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), LOCK_KEY)).toBe("true");
 
   // Locked, losing the focus keeps the viewer.
   await emit(page, "tauri://blur");
   await page.clock.runFor(100);
   expect(await calls(page, "plugin:window|hide")).toBe(0);
 
-  await lock.click();
-  await expect(lock).toHaveAttribute("aria-pressed", "false");
-  await expect(lock).toHaveAccessibleName("範囲外クリックで閉じる: オン");
-  expect(await page.evaluate((key) => window.localStorage.getItem(key), LOCK_KEY)).toBe("false");
-
   // The state is remembered for the next viewer.
   await page.reload();
   await expect(page.getByRole("heading", { name: "ようこそ" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^範囲外クリックで閉じる/ })).toHaveAttribute(
     "aria-pressed",
-    "false",
+    "true",
   );
 });
 
 test("v1.8.0 F5 unlocked, losing the focus hides the viewer", async ({ page }) => {
   await prepareViewer(page);
-  await page.getByRole("button", { name: "範囲外クリックで閉じる: オフ" }).click();
+  // Unlocked by default (v1.8.0 D1).
+  await expect(page.getByRole("button", { name: "範囲外クリックで閉じる: オン" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
   await emit(page, "tauri://blur");
   await expect.poll(() => calls(page, "plugin:window|hide")).toBe(1);
   await expect(page.locator("main.instructionShell")).toHaveAttribute("data-presence", "resting");
@@ -122,7 +127,11 @@ test("v1.8.0 F5 unlocked, the viewer stays over unsaved edits and its own dialog
   page,
 }) => {
   await prepareViewer(page);
-  await page.getByRole("button", { name: "範囲外クリックで閉じる: オフ" }).click();
+  // Unlocked by default (v1.8.0 D1).
+  await expect(page.getByRole("button", { name: "範囲外クリックで閉じる: オン" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 
   // Unsaved edits.
   await page.getByRole("button", { name: "手順書を編集" }).click();

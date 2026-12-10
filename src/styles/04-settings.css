@@ -1002,6 +1002,17 @@
   box-shadow: 0 0 0 1px var(--project-color);
 }
 
+/* v1.8.0 D1: 「色なし」 in the dictionary's add-page dialog: an empty dashed ring. */
+.projectColorSwatch--none > span {
+  border: 1px dashed var(--muted);
+  background: transparent;
+}
+
+.projectColorSwatch--none.projectColorSwatch--selected {
+  border-color: var(--text);
+  box-shadow: 0 0 0 1px var(--text);
+}
+
 .sessionProjectIdentity {
   min-width: 0;
   border-left: 3px solid var(--project-color, var(--line));

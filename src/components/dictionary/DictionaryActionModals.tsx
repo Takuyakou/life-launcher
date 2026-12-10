@@ -160,6 +160,7 @@ export function DictionaryActionModals({ c }: { c: DictionaryItemActionsControll
     confirmation,
     deleteButton,
     deletePage,
+    duplicatePage,
     editButton,
     error,
     groups,
@@ -232,10 +233,22 @@ export function DictionaryActionModals({ c }: { c: DictionaryItemActionsControll
           ) : menu.kind === "fixedPage" ? (
             // V165 PR 4a.5: a fixed tab offers its color and nothing else (no move, rename or
             // delete), so the block is the whole menu and needs no rule above it.
-            <TabColorPicker
-              colorId={menu.colorId}
-              onPick={(colorId) => void setFixedPageColor(menu.fixedPageKey, colorId)}
-            />
+            <>
+              {/* v1.8.0 D1: a page added here goes before every custom page. */}
+              <ContextMenuItem
+                onClick={() => {
+                  setMenu(null);
+                  setPageDraft({ mode: "add", name: "", afterPageId: "" });
+                }}
+              >
+                ページを追加
+              </ContextMenuItem>
+              <TabColorPicker
+                colorId={menu.colorId}
+                onPick={(colorId) => void setFixedPageColor(menu.fixedPageKey, colorId)}
+                separator
+              />
+            </>
           ) : (
             <>
               <ContextMenuItem
@@ -266,6 +279,19 @@ export function DictionaryActionModals({ c }: { c: DictionaryItemActionsControll
                 }
               >
                 名前を変更
+              </ContextMenuItem>
+              {/* v1.8.0 D1: a new page right after this one, or a copy of it with its items. */}
+              <ContextMenuItem
+                className="contextMenuSeparatorBefore"
+                onClick={() => {
+                  setMenu(null);
+                  setPageDraft({ mode: "add", name: "", afterPageId: menu.page.id });
+                }}
+              >
+                ページを追加
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => void duplicatePage(menu.page)}>
+                ページを複製
               </ContextMenuItem>
               {/* V165 PR 4a.4: the color of this custom tab, saved as soon as it is picked. */}
               <TabColorPicker
@@ -325,6 +351,48 @@ export function DictionaryActionModals({ c }: { c: DictionaryItemActionsControll
                       <small className="fieldError">{pageError(pageDraft.name, pageDraft.pageId)}</small>
                     ) : null}
                   </label>
+                  {pageDraft.mode === "add" ? (
+                    // v1.8.0 D1: the tab's color can be chosen while adding (色なし by default).
+                    <div className="fieldStack">
+                      <span>タブの色</span>
+                      <div aria-label="タブの色" className="projectColorPalette" role="radiogroup">
+                        <button
+                          aria-checked={!pageDraft.colorId}
+                          aria-label="色なし"
+                          className={
+                            !pageDraft.colorId
+                              ? "projectColorSwatch projectColorSwatch--none projectColorSwatch--selected"
+                              : "projectColorSwatch projectColorSwatch--none"
+                          }
+                          onClick={() => setPageDraft({ ...pageDraft, colorId: null })}
+                          role="radio"
+                          {...tip("色なし")}
+                          type="button"
+                        >
+                          <span aria-hidden="true" />
+                        </button>
+                        {PROJECT_COLOR_IDS.map((color) => (
+                          <button
+                            aria-checked={pageDraft.colorId === color}
+                            aria-label={PROJECT_COLOR_LABELS[color]}
+                            className={
+                              pageDraft.colorId === color
+                                ? "projectColorSwatch projectColorSwatch--selected"
+                                : "projectColorSwatch"
+                            }
+                            data-project-color={color}
+                            key={color}
+                            onClick={() => setPageDraft({ ...pageDraft, colorId: color })}
+                            role="radio"
+                            {...tip(PROJECT_COLOR_LABELS[color])}
+                            type="button"
+                          >
+                            <span aria-hidden="true" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                   {error ? (
                     <p className="fieldError" role="alert">
                       {error}

@@ -1,4 +1,5 @@
 import type { PointerEvent } from "react";
+import { useState } from "react";
 import {
   OVERLAY_ALL_PAGE_KEY,
   OVERLAY_UNCLASSIFIED_PAGE_KEY,
@@ -178,134 +179,141 @@ export function DictionaryPageTabBar({
   releasePageTab,
   cancelPageTab,
 }: DictionaryPageTabBarProps) {
+  // v1.8.0 D1: a click into the search box shows only the caret; the yellow frame is for the
+  // arrow keys (it comes back as soon as an arrow or Tab is pressed in the box).
+  const [pointerFocus, setPointerFocus] = useState(false);
   return (
     <>
-      {/* V165 PR 3.8: layoutScroll so the sliding face stays right when the row is scrolled. */}
-      <motion.div
-        aria-label="辞書ページ"
-        className="dictionaryPageTabs app-scrollbar"
-        layoutScroll
-        role="tablist"
-      >
-        {pageTabs.map((tab, index) => {
-          const selected = tab.key === effectiveSelectedPageKey;
-          const customPage = overlayPages.find((page) => overlayCustomPageKey(page.id) === tab.key);
-          // V165 PR 4a.5: the fixed tabs carry their color in their own block.
-          const fixedPageKey =
-            tab.key === OVERLAY_ALL_PAGE_KEY
-              ? ("all" as const)
-              : tab.key === OVERLAY_UNCLASSIFIED_PAGE_KEY
-                ? ("unclassified" as const)
-                : null;
-          const fixedPageColor = fixedPageKey
-            ? (config?.overlayFixedPageColors?.[fixedPageKey] ?? null)
-            : null;
-          const tabColor = customPage ? (customPage.colorId ?? null) : fixedPageColor;
-          const pageDragIsSource = Boolean(customPage && customPage.id === pagePointerDrag?.pageId);
-          const pageDragIsTarget = Boolean(
-            customPage && customPage.id === pagePointerDrag?.targetId,
-          );
-          return (
-            <button
-              aria-controls="dictionary-page-panel"
-              aria-selected={selected}
-              className={[
-                "dictionaryPageTab",
-                customPage ? "" : "dictionaryPageTab--fixed",
-                selected ? "dictionaryPageTab--selected" : "",
-                pageDragIsSource && pagePointerDrag?.dragging ? "dictionaryPageTab--dragging" : "",
-                dragPreview?.pageTargetKey === tab.key &&
-                tab.key !== effectiveSelectedPageKey &&
-                tab.key !== OVERLAY_ALL_PAGE_KEY
-                  ? "dictionaryPageTab--tile-drop-target"
-                  : "",
-                pageDragIsTarget
-                  ? pagePointerDrag?.after
-                    ? "dictionaryPageTab--drop-after"
-                    : "dictionaryPageTab--drop-before"
-                  : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              data-overlay-page-id={customPage?.id}
-              data-overlay-page-key={tab.key}
-              data-project-color={tabColor ?? undefined}
-              id={"dictionary-page-tab-" + index}
-              key={tab.key}
-              onContextMenu={
-                customPage
-                  ? (event) => parity.pageMenu(event, customPage)
-                  : fixedPageKey
-                    ? (event) => parity.fixedPageMenu(event, fixedPageKey, fixedPageColor)
-                    : undefined
-              }
-              onLostPointerCapture={(event) => cancelPageTab(event.pointerId)}
-              onPointerCancel={(event) => cancelPageTab(event.pointerId)}
-              onPointerDown={customPage ? (event) => pressPageTab(event, customPage.id) : undefined}
-              onPointerMove={customPage ? movePageTab : undefined}
-              onPointerUp={customPage ? releasePageTab : undefined}
-              onClick={(event) => {
-                if (customPage && pageClickSuppressionRef.current === customPage.id) {
-                  event.preventDefault();
-                  return;
+      {/* v1.8.0 D1: the add button sits outside the scrolling tabs, so it stays in view however
+          many pages there are. */}
+      <div className="dictionaryPageTabsRow">
+        {/* V165 PR 3.8: layoutScroll so the sliding face stays right when the row is scrolled. */}
+        <motion.div
+          aria-label="辞書ページ"
+          className="dictionaryPageTabs app-scrollbar"
+          layoutScroll
+          role="tablist"
+        >
+          {pageTabs.map((tab, index) => {
+            const selected = tab.key === effectiveSelectedPageKey;
+            const customPage = overlayPages.find((page) => overlayCustomPageKey(page.id) === tab.key);
+            // V165 PR 4a.5: the fixed tabs carry their color in their own block.
+            const fixedPageKey =
+              tab.key === OVERLAY_ALL_PAGE_KEY
+                ? ("all" as const)
+                : tab.key === OVERLAY_UNCLASSIFIED_PAGE_KEY
+                  ? ("unclassified" as const)
+                  : null;
+            const fixedPageColor = fixedPageKey
+              ? (config?.overlayFixedPageColors?.[fixedPageKey] ?? null)
+              : null;
+            const tabColor = customPage ? (customPage.colorId ?? null) : fixedPageColor;
+            const pageDragIsSource = Boolean(customPage && customPage.id === pagePointerDrag?.pageId);
+            const pageDragIsTarget = Boolean(
+              customPage && customPage.id === pagePointerDrag?.targetId,
+            );
+            return (
+              <button
+                aria-controls="dictionary-page-panel"
+                aria-selected={selected}
+                className={[
+                  "dictionaryPageTab",
+                  customPage ? "" : "dictionaryPageTab--fixed",
+                  selected ? "dictionaryPageTab--selected" : "",
+                  pageDragIsSource && pagePointerDrag?.dragging ? "dictionaryPageTab--dragging" : "",
+                  dragPreview?.pageTargetKey === tab.key &&
+                  tab.key !== effectiveSelectedPageKey &&
+                  tab.key !== OVERLAY_ALL_PAGE_KEY
+                    ? "dictionaryPageTab--tile-drop-target"
+                    : "",
+                  pageDragIsTarget
+                    ? pagePointerDrag?.after
+                      ? "dictionaryPageTab--drop-after"
+                      : "dictionaryPageTab--drop-before"
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                data-overlay-page-id={customPage?.id}
+                data-overlay-page-key={tab.key}
+                data-project-color={tabColor ?? undefined}
+                id={"dictionary-page-tab-" + index}
+                key={tab.key}
+                onContextMenu={
+                  customPage
+                    ? (event) => parity.pageMenu(event, customPage)
+                    : fixedPageKey
+                      ? (event) => parity.fixedPageMenu(event, fixedPageKey, fixedPageColor)
+                      : undefined
                 }
-                setSelectedPageKey(tab.key);
-                setFocusedPageKey(tab.key);
-                setFocusLayer("page");
-                setSelectedButtonId(lastFocusedButtonIdsRef.current[tab.key] ?? null);
-              }}
-              onFocus={() => {
-                setFocusLayer("page");
-                setFocusedPageKey(tab.key);
-              }}
-              onKeyDown={(event) => {
-                if (customPage) {
-                  parity.keyboardMenu(event, { kind: "page", page: customPage });
-                  if (event.defaultPrevented) return;
-                } else if (fixedPageKey) {
-                  parity.keyboardMenu(event, {
-                    kind: "fixedPage",
-                    fixedPageKey,
-                    colorId: fixedPageColor,
-                  });
-                  if (event.defaultPrevented) return;
-                }
-                if (event.key === "ArrowDown") {
+                onLostPointerCapture={(event) => cancelPageTab(event.pointerId)}
+                onPointerCancel={(event) => cancelPageTab(event.pointerId)}
+                onPointerDown={customPage ? (event) => pressPageTab(event, customPage.id) : undefined}
+                onPointerMove={customPage ? movePageTab : undefined}
+                onPointerUp={customPage ? releasePageTab : undefined}
+                onClick={(event) => {
+                  if (customPage && pageClickSuppressionRef.current === customPage.id) {
+                    event.preventDefault();
+                    return;
+                  }
+                  setSelectedPageKey(tab.key);
+                  setFocusedPageKey(tab.key);
+                  setFocusLayer("page");
+                  setSelectedButtonId(lastFocusedButtonIdsRef.current[tab.key] ?? null);
+                }}
+                onFocus={() => {
+                  setFocusLayer("page");
+                  setFocusedPageKey(tab.key);
+                }}
+                onKeyDown={(event) => {
+                  if (customPage) {
+                    parity.keyboardMenu(event, { kind: "page", page: customPage });
+                    if (event.defaultPrevented) return;
+                  } else if (fixedPageKey) {
+                    parity.keyboardMenu(event, {
+                      kind: "fixedPage",
+                      fixedPageKey,
+                      colorId: fixedPageColor,
+                    });
+                    if (event.defaultPrevented) return;
+                  }
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    focusSearchFromTab();
+                    return;
+                  }
+                  let nextIndex: number | null = null;
+                  if (event.key === "ArrowRight") nextIndex = index + 1;
+                  if (event.key === "ArrowLeft") nextIndex = index - 1;
+                  if (event.key === "Home") nextIndex = 0;
+                  if (event.key === "End") nextIndex = pageTabs.length - 1;
+                  if (nextIndex === null) return;
                   event.preventDefault();
                   event.stopPropagation();
-                  focusSearchFromTab();
-                  return;
-                }
-                let nextIndex: number | null = null;
-                if (event.key === "ArrowRight") nextIndex = index + 1;
-                if (event.key === "ArrowLeft") nextIndex = index - 1;
-                if (event.key === "Home") nextIndex = 0;
-                if (event.key === "End") nextIndex = pageTabs.length - 1;
-                if (nextIndex === null) return;
-                event.preventDefault();
-                event.stopPropagation();
-                focusPageAt(nextIndex);
-              }}
-              ref={(node) => {
-                if (node) tabRefs.current.set(tab.key, node);
-                else tabRefs.current.delete(tab.key);
-              }}
-              role="tab"
-              tabIndex={effectiveFocusedPageKey === tab.key ? 0 : -1}
-              type="button"
-            >
-              {selected && (
-                <SlidingFace
-                  className="dictionaryPageTabFace"
-                  layoutId="dictionary-page-tab-face"
-                />
-              )}
-              {tabColor ? <span aria-hidden="true" className="dictionaryPageTabColorDot" /> : null}
-              <span {...tip(tab.name, { overflow: true })}>{tab.name}</span>
-              <small>{pageCounts.get(tab.key) ?? 0}</small>
-            </button>
-          );
-        })}
+                  focusPageAt(nextIndex);
+                }}
+                ref={(node) => {
+                  if (node) tabRefs.current.set(tab.key, node);
+                  else tabRefs.current.delete(tab.key);
+                }}
+                role="tab"
+                tabIndex={effectiveFocusedPageKey === tab.key ? 0 : -1}
+                type="button"
+              >
+                {selected && (
+                  <SlidingFace
+                    className="dictionaryPageTabFace"
+                    layoutId="dictionary-page-tab-face"
+                  />
+                )}
+                {tabColor ? <span aria-hidden="true" className="dictionaryPageTabColorDot" /> : null}
+                <span {...tip(tab.name, { overflow: true })}>{tab.name}</span>
+                <small>{pageCounts.get(tab.key) ?? 0}</small>
+              </button>
+            );
+          })}
+        </motion.div>
         <button
           aria-label="辞書ページを追加"
           className="dictionaryPageTab dictionaryPageTab--add"
@@ -316,7 +324,7 @@ export function DictionaryPageTabBar({
         >
           <UiIcon name="add" size={16} />
         </button>
-      </motion.div>
+      </div>
       <label className="dictionarySearchField">
         <span className="dictionarySearchLabel">辞書を検索</span>
         <input
@@ -330,18 +338,23 @@ export function DictionaryPageTabBar({
           aria-label="辞書を検索"
           autoComplete="off"
           className={
-            searchCursorHere
+            searchCursorHere && !pointerFocus
               ? "dictionarySearchInput"
               : "dictionarySearchInput dictionarySearchInput--below"
           }
+          onBlur={() => setPointerFocus(false)}
           onChange={(event) => {
             setSearchQuery(event.target.value);
             setSelectedButtonId(null);
             // V165 PR 4a.11: typing chooses the first result, so the frame goes below.
             setSearchCursorHere(false);
           }}
-          onPointerDown={() => setSearchCursorHere(true)}
+          onPointerDown={() => {
+            setSearchCursorHere(true);
+            setPointerFocus(true);
+          }}
           onKeyDown={(event) => {
+            if (event.key.startsWith("Arrow") || event.key === "Tab") setPointerFocus(false);
             if (selectedButton)
               parity.keyboardMenu(event, { kind: "button", button: selectedButton });
           }}

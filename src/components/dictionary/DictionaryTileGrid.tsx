@@ -93,11 +93,6 @@ export function DictionaryTileGrid({
       ref={dictionaryBodyRef}
       role="tabpanel"
     >
-      {parity.dragActive ? (
-        <div className="dictionaryDropHint" role="status">
-          ここにドロップして辞書へ登録
-        </div>
-      ) : null}
       {config && configError ? (
         <div className="dictionaryWindowConfigWarning" role="status">
           辞書の更新を読み込めません: {configError}
