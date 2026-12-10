@@ -26,12 +26,12 @@ use commands::instruction_books::{
     read_instruction_book_page, release_instruction_books, save_instruction_book_state,
 };
 use commands::instructions::{
-    cancel_clip_import, choose_instruction_root, create_clip_collection, create_instruction_file,
-    create_instruction_folder, edit_clip_collection, fetch_clip_page, import_clip,
-    inspect_instruction_folder, list_instruction_directory, list_instruction_roots,
+    cancel_clip_import, choose_instruction_root, copy_clips_for_ai, create_clip_collection,
+    create_instruction_file, create_instruction_folder, edit_clip_collection, fetch_clip_page,
+    import_clip, inspect_instruction_folder, list_instruction_directory, list_instruction_roots,
     move_instruction_to_recycle_bin, open_instruction_folder, open_instruction_in_default_editor,
     read_clip_collection, read_instruction, read_instruction_bytes, read_instruction_info,
-    read_link_file, rename_instruction_file, rename_instruction_folder,
+    read_link_file, rename_instruction_file, rename_instruction_folder, reveal_clip_pdf,
     reveal_instruction_in_explorer, save_clip_article, save_clip_videos, search_instruction_files,
     validate_instruction_root, write_instruction,
 };
@@ -385,6 +385,8 @@ pub fn run() {
             cancel_clip_import,
             fetch_clip_page,
             save_clip_article,
+            copy_clips_for_ai,
+            reveal_clip_pdf,
             read_link_file,
             rename_instruction_file,
             rename_instruction_folder,

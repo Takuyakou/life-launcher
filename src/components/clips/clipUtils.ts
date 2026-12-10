@@ -224,6 +224,38 @@ export function formatMegabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** v1.8.0 C6: the size in the viewer's eyebrow: `0 MB`, `340 KB`, `12.3 MB`, or `1.2 GB` from 1 GB. */
+export function formatStorage(bytes: number): string {
+  const megabyte = 1024 * 1024;
+  const gigabyte = 1024 * megabyte;
+  if (bytes <= 0) return "0 MB";
+  if (bytes < megabyte) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return bytes >= gigabyte ? `${(bytes / gigabyte).toFixed(1)} GB` : formatMegabytes(bytes);
+}
+
+/** v1.8.0 C6: the saved videos (and GIFs) of a clip and its quoted post, with their size. */
+export function savedVideos(item: ClipItem): { count: number; bytes: number } {
+  let count = 0;
+  let bytes = 0;
+  const visit = (post: ClipPost | undefined) => {
+    if (!post) return;
+    for (const media of post.media) {
+      if (media.kind !== "photo" && media.file) {
+        count += 1;
+        bytes += media.bytes;
+      }
+    }
+    visit(post.quoted);
+  };
+  visit(item.post);
+  return { count, bytes };
+}
+
+/** v1.8.0 C6: 「文だけコピー」 of several clips, in the given order. */
+export function clipsMarkdown(items: ClipItem[]): string {
+  return items.map(clipMarkdown).join("\n---\n\n");
+}
+
 /** v1.8.0 C4: an X post link goes to the X import; every other link is read as an article. */
 export function isXPostLink(link: string): boolean {
   return /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:i\/web\/status|i\/status|[^/?#]+\/status(?:es)?)\/\d+/i.test(

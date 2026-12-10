@@ -21,8 +21,13 @@ import { resolveProjectColorId } from "../../projectIdentity";
 import { SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../../sourceEdit";
 import { ContextMenu } from "../ContextMenu";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { repliesBookmarkletUrl } from "../clips/repliesBookmarklet";
-import { UiIcon } from "../UiIcon";
+import {
+  BOOKMARKLET_COPIED,
+  BOOKMARKLET_HELP,
+  BOOKMARKLET_TITLE,
+  repliesBookmarkletUrl,
+} from "../clips/repliesBookmarklet";
+import { UiIcon, type UiIconName } from "../UiIcon";
 import { tip } from "../../tooltip/tooltip";
 import {
   ROOT_ORDER_KEY,
@@ -63,6 +68,17 @@ type InstructionTreeProps = {
   // P96-03: ファイルの行で → を押したとき、本文の欄へ移る(開く場合は true)。
   onEnterDocument?: (opening: boolean) => void;
 };
+
+/** v1.8.0 C6: the icon of a tree menu item (gray, or the tree's color for what it makes). */
+function MenuIcon({ name, tone }: { name: UiIconName; tone?: "folder" | "markdown" | "clips" }) {
+  return (
+    <UiIcon
+      className={`instructionContextMenuIcon${tone ? ` instructionContextMenuIcon--${tone}` : ""}`}
+      name={name}
+      size={16}
+    />
+  );
+}
 
 export function InstructionTree({
   selectedPath,
@@ -928,6 +944,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name={instructionFileIcon(contextMenu.target.name)} />
                 開く
               </button>
               {isEditableInstruction(contextMenu.target.name) ? (
@@ -936,6 +953,7 @@ export function InstructionTree({
                   role="menuitem"
                   type="button"
                 >
+                  <MenuIcon name="edit" />
                   編集
                 </button>
               ) : null}
@@ -944,6 +962,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="link" />
                 次の一手に紐づける
               </button>
               <button
@@ -951,6 +970,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="rename" />
                 名前を変更
               </button>
               {isClipCollectionName(contextMenu.target.name) ? null : (
@@ -959,6 +979,7 @@ export function InstructionTree({
                   role="menuitem"
                   type="button"
                 >
+                  <MenuIcon name="external" />
                   {isHtmlLikeInstruction(contextMenu.target.name)
                     ? "ブラウザで開く"
                     : "既定のアプリで開く"}
@@ -969,6 +990,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="folder" />
                 {isClipCollectionName(contextMenu.target.name)
                   ? "エクスプローラーで開く"
                   : "エクスプローラーで表示"}
@@ -979,6 +1001,7 @@ export function InstructionTree({
                   role="menuitem"
                   type="button"
                 >
+                  <MenuIcon name="bolt" />
                   返信をまとめて取り込む仕掛け
                 </button>
               ) : null}
@@ -988,6 +1011,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="unlink" />
                 登録を解除
               </button>
             </>
@@ -998,6 +1022,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="book" tone="markdown" />
                 新しい手順書
               </button>
               <button
@@ -1005,6 +1030,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="folder" tone="folder" />
                 新しいフォルダ
               </button>
               <button
@@ -1012,6 +1038,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="clips" tone="clips" />
                 新しいクリップ集
               </button>
               <button
@@ -1019,6 +1046,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="folder" />
                 エクスプローラーで開く
               </button>
               <button
@@ -1026,6 +1054,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="refresh" />
                 再読み込み
               </button>
               <button
@@ -1034,6 +1063,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="unlink" />
                 登録を解除
               </button>
             </>
@@ -1044,6 +1074,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="book" tone="markdown" />
                 新しい手順書
               </button>
               <button
@@ -1051,6 +1082,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="folder" tone="folder" />
                 新しいフォルダ
               </button>
               <button
@@ -1058,6 +1090,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="clips" tone="clips" />
                 新しいクリップ集
               </button>
               <button
@@ -1065,6 +1098,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="rename" />
                 名前を変更
               </button>
               <button
@@ -1072,6 +1106,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="folder" />
                 エクスプローラーで開く
               </button>
               <button
@@ -1080,6 +1115,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="unlink" />
                 登録を解除
               </button>
             </>
@@ -1090,6 +1126,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="book" tone="markdown" />
                 新しい手順書
               </button>
               <button
@@ -1097,6 +1134,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="folder" tone="folder" />
                 新しいフォルダ
               </button>
               <button
@@ -1104,6 +1142,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="clips" tone="clips" />
                 新しいクリップ集
               </button>
               <button
@@ -1111,6 +1150,7 @@ export function InstructionTree({
                 role="menuitem"
                 type="button"
               >
+                <MenuIcon name="refresh" />
                 再読み込み
               </button>
             </>
@@ -1121,16 +1161,16 @@ export function InstructionTree({
       <ConfirmDialog
         cancelLabel="閉じる"
         confirmLabel="仕掛けをコピー"
-        message="① 「仕掛けをコピー」を押す。② いつものブラウザでブックマークを 1 つ作り、URL の欄に貼る。③ X でポストを開いて返信を出し、そのブックマークを押して、クリップ集の欄に貼る。画面に出ている返信だけを拾います(もっと拾う時は、下へスクロールしてからもう一度押す)。Life Launcher はブラウザのログインには触れません。"
+        message={BOOKMARKLET_HELP}
         onCancel={() => setBookmarkletOpen(false)}
         onConfirm={async () => {
           if (!navigator.clipboard?.writeText) throw new Error("clipboard API is not available");
           await navigator.clipboard.writeText(repliesBookmarkletUrl());
-          setOperationStatus("仕掛けをコピーしました。ブックマークの URL の欄に貼ってください");
+          setOperationStatus(BOOKMARKLET_COPIED);
           return true;
         }}
         open={bookmarkletOpen}
-        title="返信をまとめて取り込む仕掛け"
+        title={BOOKMARKLET_TITLE}
         tone="normal"
       />
 

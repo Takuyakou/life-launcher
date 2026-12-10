@@ -68,3 +68,9 @@ export function repliesBookmarkletUrl(): string {
     .join(" ");
   return `javascript:${encodeURIComponent(oneLine)}`;
 }
+
+/** v1.8.0 C6: the dialog that hands the bookmark over (the tree's menu and the collection's 「…」). */
+export const BOOKMARKLET_TITLE = "返信をまとめて取り込む仕掛け";
+export const BOOKMARKLET_HELP =
+  "① 「仕掛けをコピー」を押す。② いつものブラウザでブックマークを 1 つ作り、URL の欄に貼る。③ X でポストを開いて返信を出し、そのブックマークを押して、クリップ集の欄に貼る。画面に出ている返信だけを拾います(もっと拾う時は、下へスクロールしてからもう一度押す)。Life Launcher はブラウザのログインには触れません。";
+export const BOOKMARKLET_COPIED = "仕掛けをコピーしました。ブックマークの URL の欄に貼ってください";

@@ -72,7 +72,7 @@ test("v1.8.0 C1 a collection is one green item that opens as a collection, not a
   await expect(icon).toHaveCSS("color", "rgb(111, 207, 143)");
 
   await row.click();
-  await expect(page.locator(".instructionHeaderEyebrow")).toHaveText("クリップ集");
+  await expect(page.locator(".instructionHeaderEyebrow")).toHaveText("クリップ集 · 0 件 · 0 MB");
   await expect(page.locator(".instructionHeaderTitle strong")).toHaveText("Reading.clips");
   await expect(page.locator(".clipCollection")).toContainText("クリップはまだありません");
   await expect(page.getByRole("button", { name: "手順書を編集" })).toHaveCount(0);

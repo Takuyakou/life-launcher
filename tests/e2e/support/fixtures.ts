@@ -57,6 +57,8 @@ export type VisualQaFixture = {
   clipPages?: Record<string, ClipPageFixture>;
   /** v1.8.0 C5: the text of files dropped on a collection (path → text). */
   linkFiles?: Record<string, string>;
+  /** v1.8.0 C6: what 「AI に渡す形でコピー」 does: makes one PDF (unset), two, fails the clipboard or fails. */
+  clipPdf?: "split" | "clipboard" | "error";
 };
 
 export type ClipPageFixture = {

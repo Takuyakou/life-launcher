@@ -9,14 +9,17 @@ import type {
   ClipImportResult,
   ClipItem,
   ClipMedia,
+  ClipPdfResult,
 } from "../../types";
 import {
   cancelClipImport,
+  copyClipsForAi,
   editClipCollection,
   fetchClipPage,
   importClip,
   openInstructionFolder,
   readLinkFile,
+  revealClipPdf,
   saveClipArticle,
   saveClipVideos,
 } from "../../tauri";
@@ -29,16 +32,24 @@ import { ClipCard } from "./ClipCard";
 import { ClipLightbox } from "./ClipLightbox";
 import { decodePage, readArticle } from "./readArticle";
 import {
+  BOOKMARKLET_COPIED,
+  BOOKMARKLET_HELP,
+  BOOKMARKLET_TITLE,
+  repliesBookmarkletUrl,
+} from "./repliesBookmarklet";
+import {
   CLIP_SORTS,
   buildReplyTree,
   clipLabel,
   countReplies,
   clipMarkdown,
+  clipsMarkdown,
   extractLinks,
   filterClips,
   formatMegabytes,
   isXPostLink,
   readClipSort,
+  savedVideos,
   sortClips,
   writeClipSort,
   type ClipSort,
@@ -55,6 +66,9 @@ type ClipCollectionViewProps = {
 };
 
 type MenuState = { item: ClipItem; x: number; y: number; opener: HTMLElement };
+
+/** v1.8.0 C6: 「AI に渡す形でコピー」, while the PDF is made and its result after. */
+type PdfState = { running: boolean; count: number; result?: ClipPdfResult };
 
 /** v1.8.0 C5: a bulk import, while it runs and its result after. */
 type BulkState = {
@@ -120,6 +134,12 @@ export function ClipCollectionView({
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [moreMenu, setMoreMenu] = useState<{ x: number; y: number; opener: HTMLElement } | null>(
+    null,
+  );
+  const [pdf, setPdf] = useState<PdfState | null>(null);
+  const [droppingVideo, setDroppingVideo] = useState<ClipItem | null>(null);
+  const [bookmarkletOpen, setBookmarkletOpen] = useState(false);
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number; opener: HTMLElement } | null>(
     null,
   );
@@ -538,6 +558,28 @@ export function ClipCollectionView({
     }
   };
 
+  /** v1.8.0 C6: the clips as PDFs on the clipboard, to paste into an AI chat. */
+  const copyForAi = async (ids: string[]) => {
+    if (ids.length === 0 || pdf?.running) return;
+    setPdf({ running: true, count: ids.length });
+    try {
+      const result = await copyClipsForAi(collection.path, ids);
+      setPdf({ running: false, count: ids.length, result });
+      if (!result.onClipboard && result.files[0]) void revealPdf(result.files[0]);
+    } catch (error) {
+      setPdf(null);
+      onStatus(`PDF を作れません: ${errorText(error)}`, "error");
+    }
+  };
+
+  const revealPdf = async (file: string) => {
+    try {
+      await revealClipPdf(file);
+    } catch (error) {
+      onStatus(errorText(error), "error");
+    }
+  };
+
   const openFolder = async () => {
     try {
       await openInstructionFolder(collection.path);
@@ -814,6 +856,41 @@ export function ClipCollectionView({
             )}
           </div>
         ) : null}
+        {pdf ? (
+          <div className="clipBulk" role="status">
+            {pdf.running ? (
+              <span>PDF を作っています({pdf.count} 件)…</span>
+            ) : (
+              <div className="clipBulkResult">
+                <div className="clipBulkSummary">
+                  <span>
+                    {pdf.result?.onClipboard
+                      ? `PDF を ${pdf.result.files.length} 個コピーしました。AI のチャット欄で Ctrl+V を押すと渡せます`
+                      : "クリップボードに入れられなかったので、PDF の場所を開きました。チャット欄へドラッグしてください"}
+                    {pdf.result && pdf.result.files.length > 1 ? "(画像が多いので分けました)" : ""}
+                  </span>
+                  {pdf.result?.files[0] ? (
+                    <button
+                      className="clipBulkAction"
+                      onClick={() => void revealPdf(pdf.result?.files[0] ?? "")}
+                      type="button"
+                    >
+                      場所を開く
+                    </button>
+                  ) : null}
+                  <button
+                    aria-label="結果を閉じる"
+                    className="clipBulkClose"
+                    onClick={() => setPdf(null)}
+                    type="button"
+                  >
+                    <UiIcon name="close" size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
         <div className="clipToolbarRow">
           <div aria-label="表示する範囲" className="clipFilter" role="group">
             <button
@@ -875,6 +952,19 @@ export function ClipCollectionView({
             {sortLabel}
             <UiIcon name="chevronDown" size={16} />
           </button>
+          <button
+            aria-haspopup="menu"
+            aria-label="クリップ集の操作"
+            className="clipSortButton clipMoreButton"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              setMoreMenu({ x: rect.right - 300, y: rect.bottom + 4, opener: event.currentTarget });
+            }}
+            {...tip("クリップ集の操作")}
+            type="button"
+          >
+            <UiIcon name="more" size={16} />
+          </button>
         </div>
       </div>
 
@@ -932,6 +1022,15 @@ export function ClipCollectionView({
                   }}
                 >
                   文だけコピー
+                </ContextMenuItem>
+                <ContextMenuItem
+                  disabled={pdf?.running}
+                  onClick={() => {
+                    setMenu(null);
+                    void copyForAi([menuItem.id]);
+                  }}
+                >
+                  AI に渡す形でコピー
                 </ContextMenuItem>
                 <ContextMenuItem
                   className="contextMenuSeparatorBefore"
@@ -993,6 +1092,16 @@ export function ClipCollectionView({
                 >
                   もう一度取り込む
                 </ContextMenuItem>
+                {savedVideos(menuItem).count > 0 ? (
+                  <ContextMenuItem
+                    onClick={() => {
+                      setMenu(null);
+                      setDroppingVideo(menuItem);
+                    }}
+                  >
+                    動画を消して最初のコマだけ残す
+                  </ContextMenuItem>
+                ) : null}
                 <ContextMenuItem
                   className="contextMenuDanger"
                   onClick={() => {
@@ -1001,6 +1110,57 @@ export function ClipCollectionView({
                   }}
                 >
                   このクリップ集から消す
+                </ContextMenuItem>
+              </ContextMenu>
+            )}
+          </ExitPresence>
+        ) : null}
+        {moreMenu ? (
+          <ExitPresence key="clip-more-menu">
+            {(_exiting, exitProps) => (
+              <ContextMenu
+                ariaLabel="クリップ集の操作"
+                className="contextMenu clipMoreMenu"
+                exitProps={exitProps}
+                onClose={() => setMoreMenu(null)}
+                opener={moreMenu.opener}
+                x={moreMenu.x}
+                y={moreMenu.y}
+              >
+                <ContextMenuItem
+                  disabled={visible.length === 0 || pdf?.running}
+                  onClick={() => {
+                    setMoreMenu(null);
+                    void copyForAi(visible.map((item) => item.id));
+                  }}
+                >
+                  表示中の {visible.length} 件を AI に渡す形でコピー
+                </ContextMenuItem>
+                <ContextMenuItem
+                  disabled={visible.length === 0}
+                  onClick={() => {
+                    setMoreMenu(null);
+                    void copy(clipsMarkdown(visible), `${visible.length} 件の文をコピーしました(Markdown)`);
+                  }}
+                >
+                  表示中の {visible.length} 件の文だけコピー
+                </ContextMenuItem>
+                <ContextMenuItem
+                  className="contextMenuSeparatorBefore"
+                  onClick={() => {
+                    setMoreMenu(null);
+                    void openFolder();
+                  }}
+                >
+                  保存した場所を開く
+                </ContextMenuItem>
+                <ContextMenuItem
+                  onClick={() => {
+                    setMoreMenu(null);
+                    setBookmarkletOpen(true);
+                  }}
+                >
+                  {BOOKMARKLET_TITLE}
                 </ContextMenuItem>
               </ContextMenu>
             )}
@@ -1055,6 +1215,43 @@ export function ClipCollectionView({
         subject={removing ? clipLabel(removing) : undefined}
         title="このクリップをクリップ集から消しますか？"
         tone="danger"
+      />
+
+      <ConfirmDialog
+        confirmLabel="動画を消す"
+        message={
+          droppingVideo
+            ? `動画ファイル(${formatMegabytes(savedVideos(droppingVideo).bytes)})をごみ箱へ移し、最初のコマと元のポストへのリンクを残します。あとで「もう一度取り込む」で取り直せます。`
+            : ""
+        }
+        onCancel={() => setDroppingVideo(null)}
+        onConfirm={async () => {
+          const target = droppingVideo;
+          if (!target) return true;
+          const done = await runEdit({ type: "dropVideo", id: target.id });
+          if (done) onStatus("動画を消して、最初のコマを残しました");
+          setDroppingVideo(null);
+          return done;
+        }}
+        open={Boolean(droppingVideo)}
+        subject={droppingVideo ? clipLabel(droppingVideo) : undefined}
+        title="動画を消して最初のコマだけ残しますか？"
+      />
+
+      <ConfirmDialog
+        cancelLabel="閉じる"
+        confirmLabel="仕掛けをコピー"
+        message={BOOKMARKLET_HELP}
+        onCancel={() => setBookmarkletOpen(false)}
+        onConfirm={async () => {
+          if (!navigator.clipboard?.writeText) throw new Error("clipboard API is not available");
+          await navigator.clipboard.writeText(repliesBookmarkletUrl());
+          onStatus(BOOKMARKLET_COPIED);
+          return true;
+        }}
+        open={bookmarkletOpen}
+        title={BOOKMARKLET_TITLE}
+        tone="normal"
       />
 
       <ConfirmDialog

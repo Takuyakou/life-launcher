@@ -28,18 +28,22 @@ export type UiIconName =
   | "grid"
   | "heart"
   | "help"
+  | "link"
   | "lock"
   | "maximize"
   | "miniMode"
+  | "more"
   | "pause"
   | "pin"
   | "play"
   | "power"
   | "records"
   | "refresh"
+  | "rename"
   | "search"
   | "settings"
   | "stop"
+  | "unlink"
   | "unlock"
   | "window"
   | "windowClose"
@@ -112,6 +116,28 @@ export function UiIcon({ name, size = 18, className, ...props }: UiIconProps) {
         <path {...common} d="M8 3.5h10.5A1.5 1.5 0 0 1 20 5v12" />
         <rect {...common} height="14" rx="1.5" width="12.5" x="4" y="6.5" />
         <path {...common} d="M8 6.5v6l2-1.5 2 1.5v-6M7 16h6.5M7 18.5h4" />
+      </>
+    ) : name === "more" ? (
+      // v1.8.0 C6: 「…」 (more operations).
+      <path {...common} d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth={3} />
+    ) : name === "link" ? (
+      // v1.8.0 C6: 「次の一手に紐づける」.
+      <>
+        <path {...common} d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+        <path {...common} d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+      </>
+    ) : name === "rename" ? (
+      // v1.8.0 C6: 「名前を変更」 (a text cursor in a field).
+      <>
+        <path {...common} d="M4 7.5h7M4 16.5h7M4 7.5v9" />
+        <path {...common} d="M14 5h4M14 19h4M16 5v14" />
+      </>
+    ) : name === "unlink" ? (
+      // v1.8.0 C6: 「登録を解除」 (the tree forgets it; the files stay).
+      <>
+        <path {...common} d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7" />
+        <path {...common} d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7" />
+        <path {...common} d="M4 4l16 16" />
       </>
     ) : name === "bolt" ? (
       // v1.8.0 C5: 「自動」 (take a link as soon as it is pasted).

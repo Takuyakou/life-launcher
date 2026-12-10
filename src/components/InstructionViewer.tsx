@@ -55,6 +55,7 @@ import type { InstructionDocument } from "../types";
 import { InstructionTree } from "./instructions/InstructionTree";
 import { isClipCollectionName } from "./instructions/instructionTreeUtils";
 import { ClipCollectionView } from "./clips/ClipCollectionView";
+import { formatStorage } from "./clips/clipUtils";
 import { InstructionUnsavedDialog } from "./InstructionUnsavedDialog";
 import { useHoverSuppressionAfterResize } from "../hoverSuppression";
 import { tip } from "../tooltip/tooltip";
@@ -1094,7 +1095,9 @@ export function InstructionViewer() {
       >
         <div className="instructionHeaderTitle" data-tauri-drag-region="">
           <span className="instructionHeaderEyebrow" data-tauri-drag-region="">
-            {clipCollection ? "クリップ集" : "手順書"}
+            {clipCollection
+              ? `クリップ集 · ${clipCollection.items.length} 件 · ${formatStorage(clipCollection.mediaBytes)}`
+              : "手順書"}
           </span>
           <strong data-tauri-drag-region="" {...tip(instruction?.name, { overflow: true })}>
             {instruction?.name ?? "手順書ビューアー"}

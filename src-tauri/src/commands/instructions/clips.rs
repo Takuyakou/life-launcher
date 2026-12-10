@@ -11,11 +11,13 @@ mod import;
 mod markdown;
 mod model;
 mod net;
+mod pdf;
 mod web;
 mod x;
 
 pub use import::*;
 pub use model::*;
+pub use pdf::{copy_clips_for_ai, reveal_clip_pdf};
 pub use web::*;
 
 const CLIPS_JSON: &str = "clips.json";
@@ -58,10 +60,25 @@ pub struct ClipCollectionResponse {
     rename_all_fields = "camelCase"
 )]
 pub enum ClipEdit {
-    Favorite { id: String, value: bool },
-    Move { id: String, to_index: usize },
-    Remove { id: String },
-    AutoImport { value: bool },
+    Favorite {
+        id: String,
+        value: bool,
+    },
+    Move {
+        id: String,
+        to_index: usize,
+    },
+    Remove {
+        id: String,
+    },
+    AutoImport {
+        value: bool,
+    },
+    /// v1.8.0 C6: 「動画を消して最初のコマだけ残す」. The saved videos of the clip go to the recycle
+    /// bin; their first frames stay.
+    DropVideo {
+        id: String,
+    },
 }
 
 pub(super) fn has_clip_collection_extension(path: &Path) -> bool {
@@ -219,19 +236,19 @@ pub(super) fn edit_clip_collection_for_roots(
         .lock()
         .map_err(|_| "failed to lock clip collection writes".to_string())?;
     let mut loaded = load_clip_collection(path, roots)?;
-    let removed = apply_clip_edit(&mut loaded.file, edit)?;
+    let recycle = apply_clip_edit(&mut loaded.file, &loaded.dir, edit)?;
     save_clip_collection(&loaded.dir, &loaded.file)?;
-    if let Some(item) = removed {
-        recycle_clip_media(&loaded.dir, &item);
-    }
+    recycle_media_files(&loaded.dir, &recycle);
     load_clip_collection(path, roots)?.into_response()
 }
 
-/// Applies one edit; returns the clip that was taken out (its media go to the recycle bin).
+/// Applies one edit; returns the media files that are no longer used (they go to the recycle bin
+/// once clips.json is saved).
 pub(super) fn apply_clip_edit(
     file: &mut ClipCollectionFile,
+    dir: &Path,
     edit: ClipEdit,
-) -> Result<Option<ClipItem>, String> {
+) -> Result<Vec<String>, String> {
     let index_of = |items: &[ClipItem], id: &str| {
         items
             .iter()
@@ -242,23 +259,60 @@ pub(super) fn apply_clip_edit(
         ClipEdit::Favorite { id, value } => {
             let index = index_of(&file.items, &id)?;
             file.items[index].favorite = value;
-            Ok(None)
+            Ok(Vec::new())
         }
         ClipEdit::Move { id, to_index } => {
             let index = index_of(&file.items, &id)?;
             let item = file.items.remove(index);
             let to_index = to_index.min(file.items.len());
             file.items.insert(to_index, item);
-            Ok(None)
+            Ok(Vec::new())
         }
         ClipEdit::Remove { id } => {
             let index = index_of(&file.items, &id)?;
-            Ok(Some(file.items.remove(index)))
+            Ok(file.items.remove(index).media_files())
         }
         ClipEdit::AutoImport { value } => {
             file.auto_import = value;
-            Ok(None)
+            Ok(Vec::new())
         }
+        ClipEdit::DropVideo { id } => {
+            let index = index_of(&file.items, &id)?;
+            let mut dropped = Vec::new();
+            if let Some(post) = file.items[index].post.as_mut() {
+                drop_post_videos(post, &dir.join(CLIPS_MEDIA_DIR), &mut dropped);
+            }
+            if dropped.is_empty() {
+                return Err("the clip has no saved video".to_string());
+            }
+            Ok(dropped)
+        }
+    }
+}
+
+/// Forgets the saved video files of a post and of the post it quotes (the first frames stay).
+fn drop_post_videos(post: &mut ClipPost, media_dir: &Path, dropped: &mut Vec<String>) {
+    for media in &mut post.media {
+        if media.kind == ClipMediaKind::Photo {
+            continue;
+        }
+        if let Some(name) = media.file.take() {
+            let size = if is_safe_media_name(&name) {
+                fs::metadata(media_dir.join(&name))
+                    .map(|metadata| metadata.len())
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            media.bytes = media.bytes.saturating_sub(size);
+            if media.remote_bytes.is_none() && size > 0 {
+                media.remote_bytes = Some(size);
+            }
+            dropped.push(name);
+        }
+    }
+    if let Some(quoted) = post.quoted.as_mut() {
+        drop_post_videos(quoted, media_dir, dropped);
     }
 }
 
@@ -375,12 +429,16 @@ fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
 
 /// The removed clip's saved files go to the recycle bin. A file that cannot be moved stays (it is
 /// no longer counted, and nothing points at it).
-fn recycle_clip_media(dir: &Path, item: &ClipItem) {
-    for name in item.media_files() {
-        if !is_safe_media_name(&name) {
+pub(super) fn recycle_clip_media(dir: &Path, item: &ClipItem) {
+    recycle_media_files(dir, &item.media_files());
+}
+
+fn recycle_media_files(dir: &Path, names: &[String]) {
+    for name in names {
+        if !is_safe_media_name(name) {
             continue;
         }
-        let path = dir.join(CLIPS_MEDIA_DIR).join(&name);
+        let path = dir.join(CLIPS_MEDIA_DIR).join(name);
         if path.is_file() {
             let _ = recycle_path(path);
         }
@@ -520,6 +578,7 @@ mod tests {
         };
         apply_clip_edit(
             &mut file,
+            Path::new("unused"),
             ClipEdit::Favorite {
                 id: "b".into(),
                 value: true,
@@ -529,6 +588,7 @@ mod tests {
         assert!(file.items[1].favorite);
         apply_clip_edit(
             &mut file,
+            Path::new("unused"),
             ClipEdit::Move {
                 id: "c".into(),
                 to_index: 0,
@@ -538,6 +598,7 @@ mod tests {
         assert_eq!(ids(&file), ["c", "a", "b"]);
         apply_clip_edit(
             &mut file,
+            Path::new("unused"),
             ClipEdit::Move {
                 id: "c".into(),
                 to_index: 99,
@@ -545,16 +606,72 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ids(&file), ["a", "b", "c"]);
-        let removed = apply_clip_edit(&mut file, ClipEdit::Remove { id: "a".into() }).unwrap();
-        assert_eq!(removed.map(|item| item.id), Some("a".to_string()));
+        let removed = apply_clip_edit(
+            &mut file,
+            Path::new("unused"),
+            ClipEdit::Remove { id: "a".into() },
+        )
+        .unwrap();
+        assert!(removed.is_empty(), "a link clip has no media");
         assert_eq!(ids(&file), ["b", "c"]);
-        apply_clip_edit(&mut file, ClipEdit::AutoImport { value: true }).unwrap();
+        apply_clip_edit(
+            &mut file,
+            Path::new("unused"),
+            ClipEdit::AutoImport { value: true },
+        )
+        .unwrap();
         assert!(file.auto_import);
-        assert!(apply_clip_edit(&mut file, ClipEdit::Remove { id: "zz".into() }).is_err());
+        assert!(apply_clip_edit(
+            &mut file,
+            Path::new("unused"),
+            ClipEdit::Remove { id: "zz".into() }
+        )
+        .is_err());
 
         let edit: ClipEdit =
             serde_json::from_str("{\"type\":\"move\",\"id\":\"b\",\"toIndex\":1}").unwrap();
         assert!(matches!(edit, ClipEdit::Move { to_index: 1, .. }));
+    }
+
+    #[test]
+    fn dropping_a_video_keeps_its_first_frame() {
+        let root = temp_dir("drop-video");
+        fs::create_dir_all(root.join(CLIPS_MEDIA_DIR)).expect("media dir");
+        fs::write(root.join(CLIPS_MEDIA_DIR).join("x-1-video.mp4"), [0u8; 10]).expect("video");
+        fs::write(root.join(CLIPS_MEDIA_DIR).join("x-1-poster.jpg"), [0u8; 4]).expect("poster");
+        let item: ClipItem = serde_json::from_str(
+            r#"{"id":"x-1","kind":"post","url":"https://x.com/a/status/1","savedAt":"2026-12-10T00:00:00Z",
+            "post":{"id":"1","createdAt":"2026-12-10T00:00:00Z","author":{"name":"A","screenName":"a"},
+            "media":[{"kind":"photo","file":"x-1-photo.jpg","bytes":3,"remoteUrl":"https://pbs.twimg.com/p.jpg"},
+            {"kind":"video","file":"x-1-video.mp4","poster":"x-1-poster.jpg","bytes":14,"remoteUrl":"https://video.twimg.com/v.mp4"}]}}"#,
+        )
+        .expect("item");
+        let mut file = ClipCollectionFile {
+            version: 1,
+            auto_import: false,
+            items: vec![item, link_item("b")],
+        };
+        let dropped =
+            apply_clip_edit(&mut file, &root, ClipEdit::DropVideo { id: "x-1".into() }).unwrap();
+        assert_eq!(dropped, ["x-1-video.mp4"]);
+        let media = &file.items[0].post.as_ref().unwrap().media;
+        assert_eq!(
+            media[0].file.as_deref(),
+            Some("x-1-photo.jpg"),
+            "photos stay"
+        );
+        assert_eq!(media[1].file, None);
+        assert_eq!(media[1].poster.as_deref(), Some("x-1-poster.jpg"));
+        assert_eq!(media[1].bytes, 4);
+        assert_eq!(media[1].remote_bytes, Some(10));
+        assert!(
+            apply_clip_edit(&mut file, &root, ClipEdit::DropVideo { id: "x-1".into() }).is_err(),
+            "no saved video is left"
+        );
+        let edit: ClipEdit =
+            serde_json::from_str("{\"type\":\"dropVideo\",\"id\":\"x-1\"}").unwrap();
+        assert!(matches!(edit, ClipEdit::DropVideo { .. }));
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
@@ -609,6 +726,54 @@ mod tests {
             search_instruction_files_in_roots("media", vec![root.clone()]).expect("search media");
         assert!(media.is_empty());
         fs::remove_dir_all(root).expect("remove temp dir");
+    }
+
+    /// v1.8.0 C6: the PDFs of 「AI に渡す形でコピー」, with the system font, in the order asked.
+    #[cfg(windows)]
+    #[test]
+    fn writes_the_pdfs_of_the_clips_asked_for_in_their_order() {
+        let root = temp_dir("pdf-roots");
+        let roots = vec![path_for_response(&root)];
+        let entry =
+            create_clip_collection_for_roots(&root, "Reading", &roots).expect("create collection");
+        let dir = PathBuf::from(&entry.path);
+        let file = ClipCollectionFile {
+            version: 1,
+            auto_import: false,
+            items: vec![link_item("a"), link_item("b"), link_item("c")],
+        };
+        save_clip_collection(&dir, &file).expect("save");
+        // A build server may have no Japanese font; on a PC it must be found.
+        let font = match pdf::system_font() {
+            Ok(font) => font,
+            Err(_) if std::env::var_os("CI").is_some() => return,
+            Err(error) => panic!("a Japanese system font: {error}"),
+        };
+        let out = temp_dir("pdf-out");
+        let files = pdf::write_clip_pdfs(
+            &dir,
+            &["c".to_string(), "a".to_string(), "c".to_string()],
+            &roots,
+            &font,
+            &out,
+        )
+        .expect("write the PDF");
+        assert_eq!(files.len(), 1);
+        assert_eq!(
+            files[0].file_name().and_then(|name| name.to_str()),
+            Some("Reading - 2件.pdf")
+        );
+        let bytes = fs::read(&files[0]).expect("read the PDF");
+        assert!(bytes.starts_with(b"%PDF-1.7"));
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("/ToUnicode") && text.contains("/FontFile2"));
+        assert!(
+            pdf::write_clip_pdfs(&dir, &["zz".to_string()], &roots, &font, &out).is_err(),
+            "no PDF of clips that are not there"
+        );
+        assert!(pdf::checked_pdf_path(&files[0], &out).is_ok());
+        let _ = fs::remove_dir_all(root);
+        let _ = fs::remove_dir_all(out);
     }
 
     #[cfg(windows)]
