@@ -99,34 +99,35 @@
 
 ### C6 今日の3件・勝利条件・今日やるものを選ぶ
 
-| 区域(クラスの頭)   | 持ち主                      |
-| ------------------ | --------------------------- |
-| `todayPicker`      | `05-main-today.css`         |
-| `todayActivity`    | `06-completion-records.css` |
-| `todayRow`         | `05-main-today.css`         |
-| `todaySection`     | `05-main-today.css`         |
-| `todayStart`       | `03-do-now.css`             |
-| `todayRemove`      | `05-main-today.css`         |
-| `todayTrigger`     | `03-do-now.css`             |
-| `victoryBar`       | `06-completion-records.css` |
-| `victoryText`      | `02-viewer-mini.css`        |
-| `todayTimer`       | `05-main-today.css`         |
-| `victoryInput`     | `02-viewer-mini.css`        |
-| `todayMeasure`     | `06-completion-records.css` |
-| `todayGrid`        | `06-completion-records.css` |
-| `todayEmpty`       | `05-main-today.css`         |
-| `todayText`        | `03-do-now.css`             |
-| `todayInstruction` | `06-completion-records.css` |
-| `todayItem`        | `09-ui-parts-book.css`      |
-| `todayCompletion`  | `05-main-today.css`         |
-| `focusBand`        | `06-completion-records.css` |
-| `todayCompleted`   | `05-main-today.css`         |
-| `todayCard`        | `05-main-today.css`         |
-| `victoryBadge`     | `06-completion-records.css` |
-| `todayProject`     | `09-ui-parts-book.css`      |
-| `todayDrag`        | `04-settings.css`           |
-| `todayNext`        | `05-main-today.css`         |
-| `victoryReward`    | `06-completion-records.css` |
+| 区域(クラスの頭)    | 持ち主                      |
+| ------------------- | --------------------------- |
+| `todayPicker`       | `05-main-today.css`         |
+| `todayActivity`     | `06-completion-records.css` |
+| `todayRow`          | `05-main-today.css`         |
+| `todaySection`      | `05-main-today.css`         |
+| `todayStart`        | `03-do-now.css`             |
+| `todayRemove`       | `05-main-today.css`         |
+| `todayTrigger`      | `03-do-now.css`             |
+| `victoryBar`        | `06-completion-records.css` |
+| `victoryText`       | `02-viewer-mini.css`        |
+| `todayTimer`        | `05-main-today.css`         |
+| `victoryInput`      | `02-viewer-mini.css`        |
+| `victorySuggestion` | `02-viewer-mini.css`        |
+| `todayMeasure`      | `06-completion-records.css` |
+| `todayGrid`         | `06-completion-records.css` |
+| `todayEmpty`        | `05-main-today.css`         |
+| `todayText`         | `03-do-now.css`             |
+| `todayInstruction`  | `06-completion-records.css` |
+| `todayItem`         | `09-ui-parts-book.css`      |
+| `todayCompletion`   | `05-main-today.css`         |
+| `focusBand`         | `06-completion-records.css` |
+| `todayCompleted`    | `05-main-today.css`         |
+| `todayCard`         | `05-main-today.css`         |
+| `victoryBadge`      | `06-completion-records.css` |
+| `todayProject`      | `09-ui-parts-book.css`      |
+| `todayDrag`         | `04-settings.css`           |
+| `todayNext`         | `05-main-today.css`         |
+| `victoryReward`     | `06-completion-records.css` |
 
 ### C7 次の一手・プロジェクト・やりたいこと・サイドバーのボタン
 

@@ -7,6 +7,7 @@ import type {
 } from "react";
 import type { CompletionFeedback } from "../app/dashboardTypes";
 import { UiIcon } from "./UiIcon";
+import { tip } from "../tooltip/tooltip";
 import { probeRender } from "../app/renderProbe";
 
 // V164-A1: the date and the victory condition row, moved out of App.tsx
@@ -19,6 +20,7 @@ export type MainHeaderVictoryBandProps = {
     enterVictoryEditing: () => void;
     handleVictoryKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
     leaveVictoryEditing: () => void;
+    removeVictorySuggestion: (text: string) => void;
     toggleVictoryDone: () => void;
     updateVictoryText: (text: string) => Promise<boolean>;
   };
@@ -60,9 +62,26 @@ export function MainHeaderVictoryBand({
     enterVictoryEditing,
     handleVictoryKeyDown,
     leaveVictoryEditing,
+    removeVictorySuggestion,
     toggleVictoryDone,
     updateVictoryText,
   } = actions;
+  // Leaving the chips for anything outside the row ends editing (the input and the chips keep it).
+  const leaveSuggestionsOnBlur = (next: EventTarget | null) => {
+    if (
+      next instanceof Node &&
+      (next === refs.input.current || refs.suggestions.current?.contains(next))
+    ) {
+      return;
+    }
+    setEditing(false);
+  };
+  const leaveOnEscape = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    leaveVictoryEditing();
+  };
   return (
     <div className="mainHeaderRow">
       <div className="mainHeaderDate">
@@ -159,32 +178,42 @@ export function MainHeaderVictoryBand({
             ref={refs.suggestions}
           >
             {suggestions.map((suggestion) => (
-              <button
-                className="suggestionChip"
-                key={suggestion}
-                onBlur={(event) => {
-                  const next = event.relatedTarget;
-                  if (
-                    next instanceof Node &&
-                    (next === refs.input.current || refs.suggestions.current?.contains(next))
-                  ) {
-                    return;
-                  }
-                  setEditing(false);
-                }}
-                onClick={() => applyVictorySuggestion(suggestion)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    leaveVictoryEditing();
-                  }
-                }}
-                onMouseDown={(event) => event.preventDefault()}
-                type="button"
-              >
-                {suggestion}
-              </button>
+              // V170 X2: one pill holding the suggestion and its ×, which slides in on hover or focus.
+              <span className="victorySuggestion" key={suggestion}>
+                <button
+                  aria-keyshortcuts="Delete"
+                  className="suggestionChip"
+                  onBlur={(event) => leaveSuggestionsOnBlur(event.relatedTarget)}
+                  onClick={() => applyVictorySuggestion(suggestion)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Delete") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      removeVictorySuggestion(suggestion);
+                      return;
+                    }
+                    leaveOnEscape(event);
+                  }}
+                  onMouseDown={(event) => event.preventDefault()}
+                  type="button"
+                >
+                  {suggestion}
+                </button>
+                {/* Out of the Tab order: on the keyboard, Delete on the chip removes it. */}
+                <button
+                  aria-label={`「${suggestion}」を候補から消す`}
+                  className="victorySuggestionRemove"
+                  onBlur={(event) => leaveSuggestionsOnBlur(event.relatedTarget)}
+                  onClick={() => removeVictorySuggestion(suggestion)}
+                  onKeyDown={leaveOnEscape}
+                  onMouseDown={(event) => event.preventDefault()}
+                  tabIndex={-1}
+                  type="button"
+                  {...tip("候補から消す")}
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              </span>
             ))}
           </div>
         )}
