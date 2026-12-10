@@ -230,3 +230,58 @@ export function isXPostLink(link: string): boolean {
     link.trim(),
   );
 }
+
+/**
+ * v1.8.0 C5: replies hang under the post they answer when that post is in the collection too.
+ * Returns the clips at the top (in the given order) and, for each clip id, its replies (oldest
+ * first). A reply whose parent is not in the list stays at the top.
+ */
+export function buildReplyTree(items: ClipItem[]): {
+  top: ClipItem[];
+  replies: Map<string, ClipItem[]>;
+} {
+  const byPostId = new Map<string, ClipItem>();
+  for (const item of items) {
+    if (item.post) byPostId.set(item.post.id, item);
+  }
+  const replies = new Map<string, ClipItem[]>();
+  const top: ClipItem[] = [];
+  for (const item of items) {
+    const parentPostId = item.post?.replyTo?.id;
+    const parent = parentPostId ? byPostId.get(parentPostId) : undefined;
+    if (parent && parent.id !== item.id) {
+      const list = replies.get(parent.id) ?? [];
+      list.push(item);
+      replies.set(parent.id, list);
+    } else {
+      top.push(item);
+    }
+  }
+  for (const list of replies.values()) {
+    list.sort((left, right) => Date.parse(clipPostedAt(left)) - Date.parse(clipPostedAt(right)));
+  }
+  // A loop of replies (A answers B, B answers A) would hide both; show them at the top instead.
+  const shown = new Set<string>();
+  const visit = (item: ClipItem, depth: number) => {
+    if (shown.has(item.id) || depth > 20) return;
+    shown.add(item.id);
+    for (const child of replies.get(item.id) ?? []) visit(child, depth + 1);
+  };
+  top.forEach((item) => visit(item, 0));
+  for (const item of items) {
+    if (!shown.has(item.id)) {
+      top.push(item);
+      visit(item, 0);
+    }
+  }
+  return { top, replies };
+}
+
+/** v1.8.0 C5: how many replies hang under a clip, all levels. */
+export function countReplies(id: string, replies: Map<string, ClipItem[]>, depth = 0): number {
+  if (depth > 20) return 0;
+  return (replies.get(id) ?? []).reduce(
+    (sum, child) => sum + 1 + countReplies(child.id, replies, depth + 1),
+    0,
+  );
+}

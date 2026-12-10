@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
+  buildReplyTree,
+  countReplies,
   clipMarkdown,
   clipSearchText,
   extractLinks,
@@ -88,5 +90,33 @@ describe("links in pasted text (v1.8.0 C3)", () => {
   test("sizes are in MB like Explorer", () => {
     expect(formatMegabytes(150 * 1024 * 1024)).toBe("150.0 MB");
     expect(formatMegabytes(1_572_864)).toBe("1.5 MB");
+  });
+});
+
+describe("replies (v1.8.0 C5)", () => {
+  test("a reply hangs under its post when the post is in the list, oldest first, any depth", () => {
+    const [first, second, third] = sampleClips();
+    const reply = (id: string, parentPostId: string, at: string) => ({
+      ...second,
+      id,
+      post: { ...second.post!, id: id.slice(2), createdAt: at, replyTo: { id: parentPostId, screenName: "x" } },
+    });
+    const late = reply("x-901", "101", "2026-08-12T15:00:00Z");
+    const early = reply("x-902", "101", "2026-08-12T14:00:00Z");
+    const deep = reply("x-903", "901", "2026-08-12T16:00:00Z");
+    const orphan = reply("x-904", "555", "2026-08-12T16:00:00Z");
+    const { top, replies } = buildReplyTree([first, late, third, early, deep, orphan]);
+    expect(ids(top)).toEqual(["x-101", "x-103", "x-904"]);
+    expect(ids(replies.get("x-101") ?? [])).toEqual(["x-902", "x-901"]);
+    expect(ids(replies.get("x-901") ?? [])).toEqual(["x-903"]);
+    expect(countReplies("x-101", replies)).toBe(3);
+  });
+
+  test("replies that answer each other are shown at the top instead of being lost", () => {
+    const [, second] = sampleClips();
+    const a = { ...second, id: "x-1", post: { ...second.post!, id: "1", replyTo: { id: "2", screenName: "b" } } };
+    const b = { ...second, id: "x-2", post: { ...second.post!, id: "2", replyTo: { id: "1", screenName: "a" } } };
+    const { top } = buildReplyTree([a, b]);
+    expect(ids(top)).toContain("x-1");
   });
 });

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type {
+  ReactNode,
   DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
@@ -36,6 +37,11 @@ type ClipCardProps = ClipCardActions & {
   dragging: boolean;
   /** v1.8.0 C3: just taken in, or already saved: lit for a moment. */
   flash: boolean;
+  /** v1.8.0 C5: replies in this collection that answer this clip (all levels), and whether they show. */
+  replyCount: number;
+  repliesOpen: boolean;
+  onToggleReplies: () => void;
+  children?: ReactNode;
   onDragStart: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
   onDragOver: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
   onDrop: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
@@ -571,6 +577,23 @@ export function ClipCard(props: ClipCardProps) {
           {sourceLabel(item)}
         </button>
       </div>
+      {props.replyCount > 0 ? (
+        <div className="clipReplies">
+          <button
+            aria-expanded={props.repliesOpen}
+            className="clipRepliesToggle"
+            onClick={(event) => {
+              event.stopPropagation();
+              props.onToggleReplies();
+            }}
+            type="button"
+          >
+            <UiIcon name={props.repliesOpen ? "chevronDown" : "chevronRight"} size={16} />
+            返信 {props.replyCount} 件
+          </button>
+          {props.repliesOpen ? <div className="clipRepliesList">{props.children}</div> : null}
+        </div>
+      ) : null}
     </article>
   );
 }

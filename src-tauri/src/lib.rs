@@ -31,9 +31,9 @@ use commands::instructions::{
     inspect_instruction_folder, list_instruction_directory, list_instruction_roots,
     move_instruction_to_recycle_bin, open_instruction_folder, open_instruction_in_default_editor,
     read_clip_collection, read_instruction, read_instruction_bytes, read_instruction_info,
-    rename_instruction_file, rename_instruction_folder, reveal_instruction_in_explorer,
-    save_clip_article, save_clip_videos, search_instruction_files, validate_instruction_root,
-    write_instruction,
+    read_link_file, rename_instruction_file, rename_instruction_folder,
+    reveal_instruction_in_explorer, save_clip_article, save_clip_videos, search_instruction_files,
+    validate_instruction_root, write_instruction,
 };
 use commands::main_shell_drop::{enable_main_shell_drop, remove_main_shell_drop_target};
 use commands::notes::{
@@ -385,6 +385,7 @@ pub fn run() {
             cancel_clip_import,
             fetch_clip_page,
             save_clip_article,
+            read_link_file,
             rename_instruction_file,
             rename_instruction_folder,
             move_instruction_to_recycle_bin,

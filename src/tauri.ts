@@ -481,6 +481,11 @@ export async function saveClipArticle(
   return invoke<ClipImportResult>("save_clip_article", { path, url, replace, article });
 }
 
+/** v1.8.0 C5: the text of a file dropped on a collection (text files up to 2MB). */
+export async function readLinkFile(path: string): Promise<string> {
+  return invoke<string>("read_link_file", { path });
+}
+
 /** v1.8.0 C3: save the videos a clip was kept without (over 100MB). */
 export async function saveClipVideos(path: string, id: string): Promise<ClipImportResult> {
   return invoke<ClipImportResult>("save_clip_videos", { path, id });

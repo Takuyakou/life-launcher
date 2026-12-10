@@ -116,6 +116,7 @@ test("v1.8.0 C1 a collection's menu opens Explorer instead of a default app, and
     "次の一手に紐づける",
     "名前を変更",
     "エクスプローラーで開く",
+    "返信をまとめて取り込む仕掛け",
     "登録を解除",
   ]);
   await menu.getByRole("menuitem", { name: "エクスプローラーで開く" }).click();

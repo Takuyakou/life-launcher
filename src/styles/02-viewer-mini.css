@@ -2019,6 +2019,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .clipToolbar {
+  container: clip-toolbar / inline-size;
   position: sticky;
   top: 0;
   z-index: 2;
@@ -2079,6 +2080,167 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .clipImportButton svg {
   color: var(--muted);
+}
+
+.clipImportButton--icon {
+  padding: 0 11px;
+}
+
+.clipAutoButton[aria-pressed="true"] {
+  border-color: #6fcf8f;
+  color: #6fcf8f;
+}
+
+.clipAutoButton[aria-pressed="true"] svg {
+  color: #6fcf8f;
+}
+
+.clipFileInput {
+  display: none;
+}
+
+/* v1.8.0 C5: a narrow viewer keeps the link field wide; 取り込む and 自動 show their names on hover. */
+@container clip-toolbar (max-width: 520px) {
+  .clipButtonLabel,
+  .clipFilterLabel {
+    display: none;
+  }
+
+  .clipImportButton {
+    padding: 0 11px;
+  }
+}
+
+.clipBulk {
+  display: grid;
+  gap: 6px;
+  width: min(100%, var(--clip-column));
+  margin: 10px auto 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipBulkBar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line-soft);
+}
+
+.clipBulkBar > span {
+  display: block;
+  height: 100%;
+  background: #6fcf8f;
+}
+
+.clipBulkResult {
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  background: var(--surface-soft);
+}
+
+.clipBulkSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text);
+}
+
+.clipBulkClose {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.clipBulkList {
+  display: grid;
+  gap: 4px;
+}
+
+.clipBulkList ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clipBulkList li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.clipBulkUrl {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipBulkReason {
+  flex: 0 1 auto;
+  color: var(--warn);
+}
+
+.clipBulkAction {
+  justify-self: start;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.clipReplies {
+  display: grid;
+  gap: 8px;
+}
+
+.clipRepliesToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--clip-link);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.clipRepliesList {
+  display: grid;
+  gap: 8px;
+  margin-left: 19px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+}
+
+.clipCollection--drop .clipList {
+  outline: 2px dashed #6fcf8f;
+  outline-offset: -6px;
+  border-radius: 14px;
 }
 
 .clipImportButton--empty {
@@ -2655,6 +2817,7 @@ button.clipMediaTile {
 
 .clipArticleToggle,
 .clipOpenSource {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-self: start;
@@ -2689,8 +2852,9 @@ button.clipMediaTile {
 
 .clipCardFooter {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 4px 14px;
   min-height: 32px;
   color: var(--muted);
   font-size: 12px;
@@ -2723,7 +2887,9 @@ button.clipMediaTile {
 
 .clipMetrics {
   display: inline-flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 

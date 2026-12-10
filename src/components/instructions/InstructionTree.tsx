@@ -20,6 +20,8 @@ import { INSTRUCTION_FOLDER_LIMIT } from "../../types";
 import { resolveProjectColorId } from "../../projectIdentity";
 import { SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../../sourceEdit";
 import { ContextMenu } from "../ContextMenu";
+import { ConfirmDialog } from "../ConfirmDialog";
+import { repliesBookmarkletUrl } from "../clips/repliesBookmarklet";
 import { UiIcon } from "../UiIcon";
 import { tip } from "../../tooltip/tooltip";
 import {
@@ -121,6 +123,8 @@ export function InstructionTree({
   const [projectLinkSubmitting, setProjectLinkSubmitting] = useState(false);
   const [projectLinkError, setProjectLinkError] = useState<string | null>(null);
   const [operationStatus, setOperationStatus] = useState<string | null>(null);
+  // v1.8.0 C5: how to keep the replies bookmarklet in the browser.
+  const [bookmarkletOpen, setBookmarkletOpen] = useState(false);
   const contextMenuOpenerRef = useRef<HTMLElement | null>(null);
   const operationDialogRef = useRef<HTMLElement>(null);
   const operationNameRef = useRef<HTMLInputElement>(null);
@@ -636,6 +640,8 @@ export function InstructionTree({
         } else {
           await openInstructionFolder(target.path);
         }
+      } else if (action === "bookmarklet") {
+        setBookmarkletOpen(true);
       } else if (action === "reload") {
         if (target.kind === "root" || target.kind === "folder") {
           await loadDirectory(target.path, true);
@@ -967,6 +973,15 @@ export function InstructionTree({
                   ? "エクスプローラーで開く"
                   : "エクスプローラーで表示"}
               </button>
+              {isClipCollectionName(contextMenu.target.name) ? (
+                <button
+                  onClick={() => void runContextAction("bookmarklet", contextMenu.target)}
+                  role="menuitem"
+                  type="button"
+                >
+                  返信をまとめて取り込む仕掛け
+                </button>
+              ) : null}
               <button
                 className="instructionContextMenuDanger"
                 onClick={() => void runContextAction("unregister", contextMenu.target)}
@@ -1102,6 +1117,22 @@ export function InstructionTree({
           )}
         </ContextMenu>
       ) : null}
+
+      <ConfirmDialog
+        cancelLabel="閉じる"
+        confirmLabel="仕掛けをコピー"
+        message="① 「仕掛けをコピー」を押す。② いつものブラウザでブックマークを 1 つ作り、URL の欄に貼る。③ X でポストを開いて返信を出し、そのブックマークを押して、クリップ集の欄に貼る。画面に出ている返信だけを拾います(もっと拾う時は、下へスクロールしてからもう一度押す)。Life Launcher はブラウザのログインには触れません。"
+        onCancel={() => setBookmarkletOpen(false)}
+        onConfirm={async () => {
+          if (!navigator.clipboard?.writeText) throw new Error("clipboard API is not available");
+          await navigator.clipboard.writeText(repliesBookmarkletUrl());
+          setOperationStatus("仕掛けをコピーしました。ブックマークの URL の欄に貼ってください");
+          return true;
+        }}
+        open={bookmarkletOpen}
+        title="返信をまとめて取り込む仕掛け"
+        tone="normal"
+      />
 
       <InstructionTreeDialogs
         roots={roots}
