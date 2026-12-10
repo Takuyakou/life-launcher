@@ -238,7 +238,6 @@ function DashboardApp() {
   const [todaySessionDate, setTodaySessionDate] = useState("");
   const [observedDayKey, setObservedDayKey] = useState("");
   const lastDayRefreshRef = useRef("");
-  const [morningVictorySuggestion, setMorningVictorySuggestion] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [dictionaryVisible, setDictionaryVisible] = useState(false);
@@ -1132,7 +1131,6 @@ function DashboardApp() {
         setShortcutRegistration(registration);
         configSaverRef.current?.noteCommitted(response.config);
         setConfig(response.config);
-        setMorningVictorySuggestion(response.morningVictorySuggestion ?? null);
         setBackupPath(response.backupPath);
         setBanner(response.error ?? null);
         if (response.backupError && response.backupError !== lastBackupErrorRef.current) {
@@ -1596,7 +1594,6 @@ function DashboardApp() {
       setGroupRenameDraft,
       setInstructionSettingsBusy,
       setManualSessionDraft,
-      setMorningVictorySuggestion,
       setNextStepEditDraft,
       setNotesSaveStatus,
       setNumberInputDragging,
@@ -1878,8 +1875,6 @@ function DashboardApp() {
     startNextTodayBatch,
   } = useTodayAndVictory({
     commitServerConfig,
-    morningVictorySuggestion,
-    setMorningVictorySuggestion,
     setBanner,
     todayPickerDraftItems,
     setTodayPickerDraftItems,
@@ -2715,11 +2710,7 @@ function DashboardApp() {
     config.today.items.length > 0 && todayCompletedCount === config.today.items.length;
   const victoryText = config.today.victory.text.trim();
   const victoryDone = Boolean(victoryText && config.today.victory.done);
-  const victorySuggestions = victorySuggestionsFor(
-    config,
-    observedDayKey || config.today.date,
-    morningVictorySuggestion,
-  );
+  const victorySuggestions = victorySuggestionsFor(config, observedDayKey || config.today.date);
   const rawTodayBuilderCandidates = buildTodayCandidates(config);
   announceReorderRef.current = announceReorder;
 

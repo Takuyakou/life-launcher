@@ -6,9 +6,8 @@ use super::backup::{
     DAILY_BACKUP_SUFFIX, ICON_CACHE_DIR_NAME,
 };
 use super::sanitize::{
-    migrate_overlay_pages_from_groups, morning_victory_suggestion, normalize_settings,
-    project_is_stale_at, should_backup_before_config_rewrite, trim_empty_projects,
-    PROJECT_NORTH_STAR_MAX_CHARS,
+    migrate_overlay_pages_from_groups, normalize_settings, project_is_stale_at,
+    should_backup_before_config_rewrite, trim_empty_projects, PROJECT_NORTH_STAR_MAX_CHARS,
 };
 use super::*;
 use crate::models::{
@@ -2226,22 +2225,6 @@ fn undo_candidate_exclusion_accepts_defaulted_snapshot_without_adopting_an_item(
             .selection_mutation_tokens
             .contains_key(&source_key));
     }
-}
-
-#[test]
-fn morning_victory_suggestion_uses_previous_undone_victory() {
-    let mut config = sample_config();
-    config.today.date = "2000-01-01".to_string();
-    config.today.victory.text = "first mixdown".to_string();
-    config.today.victory.done = false;
-
-    assert_eq!(
-        morning_victory_suggestion(&config),
-        Some("first mixdown".to_string())
-    );
-
-    config.today.victory.done = true;
-    assert_eq!(morning_victory_suggestion(&config), None);
 }
 
 #[test]

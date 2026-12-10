@@ -4,28 +4,26 @@ import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 
 // V165 PR 3.9: 「タスクを初期化」 (PR 3.8) left two things behind until the next launch.
-// - Yesterday's unachieved victory condition stayed as a victory suggestion.
+// - A victory suggestion stayed (v1.8.0 F6: the suggestions are the achieved conditions in
+//   config.victoryHistory, which the reset clears; yesterday's unachieved one is not offered).
 // - The open settings kept this week's focus of the removed Projects, so closing them asked to
 //   discard a change nobody made.
 
-async function open(
-  page: Page,
-  fixture: VisualQaFixture,
-  options: { morningVictorySuggestion?: string } = {},
-) {
+async function open(page: Page, fixture: VisualQaFixture) {
   await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await installTauriMock(page, fixture, "main", null, options);
+  await installTauriMock(page, fixture, "main", null);
   await page.goto("/");
   await waitForBundledFonts(page);
   await expect(page.locator(".victoryBar")).toBeVisible();
 }
 
-test("V165-PR3.9 タスクを初期化 also forgets yesterday's victory suggestion", async ({ page }) => {
+test("V165-PR3.9 タスクを初期化 also forgets the victory suggestions", async ({ page }) => {
   const fixture = createFullTodayFixture();
   fixture.config.settings.backupFolder = "C:\\PublicDemo\\Backups";
   fixture.config.today.victory = { text: "", done: false };
-  await open(page, fixture, { morningVictorySuggestion: "昨日の勝利条件" });
+  fixture.config.victoryHistory = [{ text: "昨日の勝利条件", date: "2026-08-12" }];
+  await open(page, fixture);
 
   const edit = page.getByRole("button", { name: "今日の勝利条件を編集" });
   const suggestions = page.locator(".victorySuggestions .suggestionChip");
@@ -49,7 +47,7 @@ test("V165-PR3.9 タスクを初期化 also forgets yesterday's victory suggesti
   await expect(page.getByRole("dialog", { name: "入力内容を破棄して閉じますか？" })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "設定" })).toHaveCount(0);
 
-  // Nothing is left to suggest: no Project, no wish, and yesterday's condition is forgotten.
+  // Nothing is left to suggest: the achieved conditions went with the reset.
   await edit.click();
   await expect(page.getByRole("textbox", { name: "今日の勝利条件" })).toBeFocused();
   await expect(page.locator(".victorySuggestions")).toHaveCount(0);

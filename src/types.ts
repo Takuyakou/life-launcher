@@ -296,7 +296,6 @@ export type LoadConfigResponse = {
   backupError?: string | null;
   changed: boolean;
   saveBlocked: boolean;
-  morningVictorySuggestion?: string | null;
 };
 
 export type SaveConfigResponse = {

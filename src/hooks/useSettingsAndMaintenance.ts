@@ -135,7 +135,6 @@ export type SettingsMaintenanceDeps = {
     setGroupRenameDraft: Dispatch<SetStateAction<{ from: string; to: string } | null>>;
     setInstructionSettingsBusy: Dispatch<SetStateAction<boolean>>;
     setManualSessionDraft: Dispatch<SetStateAction<ManualSessionDraft | null>>;
-    setMorningVictorySuggestion: Dispatch<SetStateAction<string | null>>;
     setNextStepEditDraft: Dispatch<SetStateAction<NextStepEditDraft | null>>;
     setNotesSaveStatus: Dispatch<SetStateAction<NotesSaveStatus>>;
     setNumberInputDragging: Dispatch<SetStateAction<NumberInputDragField | null>>;
@@ -211,7 +210,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setGroupRenameDraft,
     setInstructionSettingsBusy,
     setManualSessionDraft,
-    setMorningVictorySuggestion,
     setNextStepEditDraft,
     setNotesSaveStatus,
     setNumberInputDragging,
@@ -863,9 +861,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     );
     if (saved !== "ok") throw new Error("タスクを初期化できませんでした");
     TASK_RESET_STORAGE_KEYS.forEach((key) => window.localStorage.removeItem(key));
-    // V165 PR 3.9: yesterday's unachieved victory condition is remembered since launch; without
-    // this it stayed in the victory suggestions until the next launch.
-    setMorningVictorySuggestion(null);
     // V165 PR 3.9: the open settings still held this week's focus of the Projects just removed,
     // so closing them asked 「入力内容を破棄して閉じますか？」 for a change nobody made.
     changeSettingsDraft((draft) => (draft ? { ...draft, weeklyFocusProjectIds: [] } : draft));
@@ -876,7 +871,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     configRef,
     persistConfig,
     rejectTaskResetForTimer,
-    setMorningVictorySuggestion,
     settingsDraftNow,
     showToast,
   ]);
@@ -1106,7 +1100,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     iconRequestIdsRef.current.clear();
     setButtonIconSources({});
     commitServerConfig(response.config);
-    setMorningVictorySuggestion(response.morningVictorySuggestion ?? null);
     setBackupPath(response.backupPath);
     setBanner(response.error ?? null);
     setActiveTimer(null);

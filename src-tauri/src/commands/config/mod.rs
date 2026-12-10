@@ -35,8 +35,7 @@ pub(crate) use backup::{
 use backup::{daily_backup, restore_backup_from_path, write_bytes_atomically};
 pub(crate) use sanitize::sanitize_config;
 use sanitize::{
-    migrate_overlay_pages_from_groups, morning_victory_suggestion, project_is_stale_at,
-    should_backup_before_config_rewrite,
+    migrate_overlay_pages_from_groups, project_is_stale_at, should_backup_before_config_rewrite,
 };
 pub(crate) use schema::config_schema_json;
 
@@ -703,7 +702,6 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
             backup_error,
             changed: true,
             save_blocked: false,
-            morning_victory_suggestion: None,
         });
     }
 
@@ -720,7 +718,6 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
                 backup_error: None,
                 changed: false,
                 save_blocked: true,
-                morning_victory_suggestion: None,
             });
         }
     };
@@ -738,7 +735,6 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
             backup_error: None,
             changed: false,
             save_blocked: true,
-            morning_victory_suggestion: None,
         });
     }
     let mut errors = Vec::new();
@@ -778,13 +774,11 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
                 backup_error: None,
                 changed: false,
                 save_blocked: true,
-                morning_victory_suggestion: None,
             });
         }
     };
     let migrated_overlay_pages =
         missing_overlay_pages && migrate_overlay_pages_from_groups(&mut config);
-    let morning_victory_suggestion = morning_victory_suggestion(&config);
     let dictionary_order_before_sanitize = config.dictionary_order.clone();
 
     let (sanitized, changed, warnings) = sanitize_config(config);
@@ -826,7 +820,6 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
         backup_error,
         changed,
         save_blocked: false,
-        morning_victory_suggestion,
     })
 }
 
