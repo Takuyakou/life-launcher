@@ -1,8 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent as ReactDragEvent } from "react";
 import { AnimatePresence } from "motion/react";
-import type { ClipCollection, ClipEdit, ClipItem, ClipMedia } from "../../types";
-import { editClipCollection, openInstructionFolder } from "../../tauri";
+import type {
+  ClipCollection,
+  ClipEdit,
+  ClipImportResult,
+  ClipItem,
+  ClipMedia,
+} from "../../types";
+import {
+  cancelClipImport,
+  editClipCollection,
+  importClip,
+  openInstructionFolder,
+  saveClipVideos,
+} from "../../tauri";
+import { tip } from "../../tooltip/tooltip";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ContextMenu, ContextMenuItem } from "../ContextMenu";
 import { ExitPresence } from "../ExitPresence";
@@ -13,7 +26,9 @@ import {
   CLIP_SORTS,
   clipLabel,
   clipMarkdown,
+  extractLinks,
   filterClips,
+  formatMegabytes,
   readClipSort,
   sortClips,
   writeClipSort,
@@ -55,6 +70,12 @@ export function ClipCollectionView({
   );
   const [removing, setRemoving] = useState<ClipItem | null>(null);
   const [lightbox, setLightbox] = useState<{ photos: ClipMedia[]; index: number } | null>(null);
+  const [linkText, setLinkText] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const [largeVideo, setLargeVideo] = useState<{ id: string; bytes: number } | null>(null);
+  // The confirm dialog closes through onCancel after 「保存する」 too; this tells the two apart.
+  const videosChosenRef = useRef(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropState | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -90,6 +111,108 @@ export function ClipCollectionView({
       onStatus(`クリップ集を保存できません: ${errorText(error)}`, "error");
       return false;
     }
+  };
+
+  /** Shows a clip: scrolls to it and lights it up for a moment. */
+  const showCard = (id: string) => {
+    setFlashId(id);
+    window.setTimeout(() => setFlashId((current) => (current === id ? null : current)), 1400);
+    window.requestAnimationFrame(() => {
+      const element = listRef.current?.querySelector<HTMLElement>(
+        `[data-clip-id="${CSS.escape(id)}"]`,
+      );
+      element?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+    });
+  };
+
+  /** What an import did: the list, the message, and the question about large videos. */
+  const applyImport = (result: ClipImportResult, retry: boolean) => {
+    onCollectionChange(result.collection);
+    switch (result.status) {
+      case "added":
+      case "updated":
+        onStatus(retry ? "取り込み直しました" : "取り込みました");
+        break;
+      case "duplicate":
+        onStatus("すでに保存しています");
+        break;
+      case "failed":
+        onStatus("取り込めませんでした(鍵付き・削除済み・年齢制限などの可能性)", "error");
+        break;
+      case "cancelled":
+        onStatus("取り込みを止めました");
+        return;
+      case "unsupported":
+        onStatus(result.message ?? "このリンクは取り込めません", "error");
+        return;
+    }
+    if (result.id) {
+      // A filter or search may hide the clip; show everything so it can be seen.
+      setFavoritesOnly(false);
+      setQuery("");
+      showCard(result.id);
+    }
+    if (result.id && result.skippedVideoBytes) {
+      setLargeVideo({ id: result.id, bytes: result.skippedVideoBytes });
+    }
+  };
+
+  const runImport = async (url: string, retry = false): Promise<ClipImportResult | null> => {
+    setImporting(true);
+    onStatus(retry ? "取り込み直しています…" : "取り込んでいます…");
+    try {
+      const result = await importClip(collection.path, url, { replace: retry });
+      applyImport(result, retry);
+      return result;
+    } catch (error) {
+      onStatus(`取り込めません: ${errorText(error)}`, "error");
+      return null;
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const importFromField = async () => {
+    if (importing) return;
+    const links = extractLinks(linkText);
+    const [first] = links;
+    if (!first) {
+      onStatus("リンクが見つかりません", "error");
+      return;
+    }
+    if (links.length > 1) {
+      onStatus("リンクは 1 件ずつ貼ってください", "error");
+      return;
+    }
+    const result = await runImport(first);
+    if (result && result.status !== "cancelled" && result.status !== "unsupported") {
+      setLinkText("");
+    }
+  };
+
+  const saveLargeVideos = async () => {
+    const target = largeVideo;
+    if (!target) return true;
+    videosChosenRef.current = true;
+    setImporting(true);
+    onStatus("動画を保存しています…");
+    try {
+      const result = await saveClipVideos(collection.path, target.id);
+      onCollectionChange(result.collection);
+      onStatus(
+        result.status === "updated"
+          ? "動画を保存しました"
+          : result.status === "cancelled"
+            ? "動画の保存を止めました"
+            : (result.message ?? "動画を保存できませんでした"),
+        result.status === "updated" || result.status === "cancelled" ? "neutral" : "error",
+      );
+    } catch (error) {
+      onStatus(`動画を保存できません: ${errorText(error)}`, "error");
+    } finally {
+      setImporting(false);
+    }
+    return true;
   };
 
   const focusCard = (id: string) => {
@@ -172,6 +295,52 @@ export function ClipCollectionView({
   return (
     <div className="clipCollection" data-clip-count={items.length}>
       <div className="clipToolbar">
+        <form
+          className="clipToolbarRow clipImportRow"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void importFromField();
+          }}
+        >
+          {/* A text area of one line: pasted lines keep their breaks; Enter takes the links. */}
+          <textarea
+            aria-label="ポストや記事のリンク"
+            autoComplete="off"
+            className="clipLinkField"
+            disabled={importing}
+            onChange={(event) => setLinkText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void importFromField();
+              }
+            }}
+            placeholder="ポストや記事のリンクを貼る"
+            rows={1}
+            spellCheck={false}
+            value={linkText}
+          />
+          {importing ? (
+            <button
+              className="clipImportButton"
+              onClick={() => void cancelClipImport()}
+              type="button"
+            >
+              <UiIcon name="stop" size={16} />
+              止める
+            </button>
+          ) : (
+            <button
+              aria-disabled={linkText.trim() === "" || undefined}
+              className={`clipImportButton${linkText.trim() === "" ? " clipImportButton--empty" : ""}`}
+              {...tip(linkText.trim() === "" ? "リンクを貼ってください" : "取り込む")}
+              type="submit"
+            >
+              <UiIcon name="download" size={16} />
+              取り込む
+            </button>
+          )}
+        </form>
         <div className="clipToolbarRow">
           <div aria-label="表示する範囲" className="clipFilter" role="group">
             <button
@@ -258,6 +427,7 @@ export function ClipCollectionView({
               collectionPath={collection.path}
               draggable={canReorder}
               dragging={dragId === item.id}
+              flash={flashId === item.id}
               dropMarker={drop?.id === item.id && dragId !== item.id ? drop.position : null}
               item={item}
               key={item.id}
@@ -364,7 +534,17 @@ export function ClipCollectionView({
                   下へ移動
                 </ContextMenuItem>
                 <ContextMenuItem
-                  className="contextMenuDanger contextMenuSeparatorBefore"
+                  className="contextMenuSeparatorBefore"
+                  disabled={importing}
+                  onClick={() => {
+                    setMenu(null);
+                    void runImport(menuItem.url, true);
+                  }}
+                >
+                  もう一度取り込む
+                </ContextMenuItem>
+                <ContextMenuItem
+                  className="contextMenuDanger"
                   onClick={() => {
                     setMenu(null);
                     setRemoving(menuItem);
@@ -425,6 +605,28 @@ export function ClipCollectionView({
         subject={removing ? clipLabel(removing) : undefined}
         title="このクリップをクリップ集から消しますか？"
         tone="danger"
+      />
+
+      <ConfirmDialog
+        cancelLabel="保存しない"
+        confirmLabel="保存する"
+        message="保存しない時は、最初のコマと元のポストへのリンクだけを残します。"
+        onCancel={() => {
+          setLargeVideo(null);
+          if (videosChosenRef.current) {
+            videosChosenRef.current = false;
+            return;
+          }
+          onStatus("動画は保存せずに取り込みました");
+        }}
+        onConfirm={saveLargeVideos}
+        open={Boolean(largeVideo)}
+        processingLabel="保存しています…"
+        title={
+          largeVideo
+            ? `動画が合わせて ${formatMegabytes(largeVideo.bytes)} あります。保存しますか？`
+            : ""
+        }
       />
 
       {lightbox ? (

@@ -34,6 +34,8 @@ type ClipCardProps = ClipCardActions & {
   draggable: boolean;
   dropMarker: "before" | "after" | null;
   dragging: boolean;
+  /** v1.8.0 C3: just taken in, or already saved: lit for a moment. */
+  flash: boolean;
   onDragStart: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
   onDragOver: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
   onDrop: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
@@ -475,7 +477,7 @@ export function ClipCard(props: ClipCardProps) {
   return (
     <article
       aria-label={clipLabel(item)}
-      className={`clipCard${props.dragging ? " clipCard--dragging" : ""}${props.dropMarker ? ` clipCard--drop-${props.dropMarker}` : ""}`}
+      className={`clipCard${props.dragging ? " clipCard--dragging" : ""}${props.flash ? " clipCard--flash" : ""}${props.dropMarker ? ` clipCard--drop-${props.dropMarker}` : ""}`}
       data-clip-id={item.id}
       draggable={props.draggable}
       onContextMenu={(event: ReactMouseEvent<HTMLElement>) => {

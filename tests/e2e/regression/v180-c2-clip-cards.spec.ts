@@ -184,6 +184,7 @@ test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after as
     "お気に入りにする",
     "上へ移動Alt+↑",
     "下へ移動Alt+↓",
+    "もう一度取り込む",
     "このクリップ集から消す",
   ]);
   await menu.getByRole("menuitem", { name: "文だけコピー" }).click();

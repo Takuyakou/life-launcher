@@ -26,13 +26,13 @@ use commands::instruction_books::{
     read_instruction_book_page, release_instruction_books, save_instruction_book_state,
 };
 use commands::instructions::{
-    choose_instruction_root, create_clip_collection, create_instruction_file,
-    create_instruction_folder, edit_clip_collection, inspect_instruction_folder,
+    cancel_clip_import, choose_instruction_root, create_clip_collection, create_instruction_file,
+    create_instruction_folder, edit_clip_collection, import_clip, inspect_instruction_folder,
     list_instruction_directory, list_instruction_roots, move_instruction_to_recycle_bin,
     open_instruction_folder, open_instruction_in_default_editor, read_clip_collection,
     read_instruction, read_instruction_bytes, read_instruction_info, rename_instruction_file,
-    rename_instruction_folder, reveal_instruction_in_explorer, search_instruction_files,
-    validate_instruction_root, write_instruction,
+    rename_instruction_folder, reveal_instruction_in_explorer, save_clip_videos,
+    search_instruction_files, validate_instruction_root, write_instruction,
 };
 use commands::main_shell_drop::{enable_main_shell_drop, remove_main_shell_drop_target};
 use commands::notes::{
@@ -379,6 +379,9 @@ pub fn run() {
             create_clip_collection,
             read_clip_collection,
             edit_clip_collection,
+            import_clip,
+            save_clip_videos,
+            cancel_clip_import,
             rename_instruction_file,
             rename_instruction_folder,
             move_instruction_to_recycle_bin,

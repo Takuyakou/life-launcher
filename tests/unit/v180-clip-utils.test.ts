@@ -2,7 +2,9 @@ import { describe, expect, test } from "vitest";
 import {
   clipMarkdown,
   clipSearchText,
+  extractLinks,
   filterClips,
+  formatMegabytes,
   formatClipDate,
   formatDuration,
   sortClips,
@@ -69,5 +71,22 @@ describe("clip text", () => {
     expect(clipMarkdown(fourth)).toContain("(長文の途中まで。全文は元のポスト)");
     expect(clipMarkdown(article)).toContain("一つ目は、最弱の音でも芯が残ること。");
     expect(clipMarkdown(failed)).toContain("取り込めませんでした");
+  });
+});
+
+describe("links in pasted text (v1.8.0 C3)", () => {
+  test("finds http(s) links in order, once each, without the punctuation after them", () => {
+    expect(
+      extractLinks(
+        "見て https://x.com/a/status/1。\nhttps://x.com/a/status/2?s=20, (https://example.com/p) https://x.com/a/status/1",
+      ),
+    ).toEqual(["https://x.com/a/status/1", "https://x.com/a/status/2?s=20", "https://example.com/p"]);
+    expect(extractLinks("「https://example.com/q」")).toEqual(["https://example.com/q"]);
+    expect(extractLinks("ftp://example.com javascript:alert(1) ただの文")).toEqual([]);
+  });
+
+  test("sizes are in MB like Explorer", () => {
+    expect(formatMegabytes(150 * 1024 * 1024)).toBe("150.0 MB");
+    expect(formatMegabytes(1_572_864)).toBe("1.5 MB");
   });
 });

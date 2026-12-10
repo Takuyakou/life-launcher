@@ -121,6 +121,9 @@ pub struct ClipMedia {
     /// The size a video would take, when it was not saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_bytes: Option<u64>,
+    /// v1.8.0 C3: where a video's first frame came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

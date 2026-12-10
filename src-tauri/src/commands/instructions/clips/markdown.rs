@@ -224,6 +224,7 @@ mod tests {
             bytes: 10,
             remote_url: "https://video.example/v.mp4".to_string(),
             remote_bytes: Some(200),
+            poster_url: None,
             alt: None,
             duration_ms: Some(1000),
         });

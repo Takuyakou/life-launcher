@@ -417,6 +417,8 @@ export type ClipMedia = {
   bytes: number;
   remoteUrl: string;
   remoteBytes?: number;
+  /** v1.8.0 C3: where a video's first frame came from. */
+  posterUrl?: string;
   alt?: string;
   durationMs?: number;
 };
@@ -428,6 +430,16 @@ export type ClipArticle = {
   excerpt: string;
   image?: ClipMedia;
   paragraphs: string[];
+};
+
+/** v1.8.0 C3: what one import did. */
+export type ClipImportResult = {
+  status: "added" | "updated" | "duplicate" | "failed" | "cancelled" | "unsupported";
+  id?: string;
+  message?: string;
+  /** The post's videos were over 100MB together and were not saved (their size). */
+  skippedVideoBytes?: number;
+  collection: ClipCollection;
 };
 
 /** v1.8.0 C2: the changes the viewer asks Rust to make to clips.json. */

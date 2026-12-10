@@ -201,3 +201,25 @@ export function clipLabel(item: ClipItem): string {
   if (item.article) return `記事「${item.article.title}」`;
   return `リンク ${item.url}`;
 }
+
+/** v1.8.0 C3: the http(s) links in pasted text, in order, each once (trailing 、。)」 left out). */
+export function extractLinks(text: string): string[] {
+  const found = text.match(/https?:\/\/[^\s<>"'「」『』（）]+/gi) ?? [];
+  const links: string[] = [];
+  for (const raw of found) {
+    const link = raw.replace(/[、。，．,.)\]}>!?！？]+$/u, "");
+    try {
+      const url = new URL(link);
+      if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+    } catch {
+      continue;
+    }
+    if (!links.includes(link)) links.push(link);
+  }
+  return links;
+}
+
+/** `123.4 MB` (1 MB = 1,048,576 bytes, like Explorer). */
+export function formatMegabytes(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
