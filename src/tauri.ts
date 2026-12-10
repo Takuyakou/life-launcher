@@ -10,6 +10,7 @@ import {
   AppConfigSchema,
   ClipCollection,
   ClipEdit,
+  ClipImportResult,
   DropButtonDraft,
   DropResolveInput,
   InstructionBookOpenResult,
@@ -443,6 +444,30 @@ export async function readClipCollection(path: string): Promise<ClipCollection> 
 /** v1.8.0 C2: one change to clips.json (favorite, order, removal, the auto switch). */
 export async function editClipCollection(path: string, edit: ClipEdit): Promise<ClipCollection> {
   return invoke<ClipCollection>("edit_clip_collection", { path, edit });
+}
+
+/** v1.8.0 C3: take one link into a collection (X posts). */
+export async function importClip(
+  path: string,
+  url: string,
+  options: { replace?: boolean; allowLargeVideo?: boolean } = {},
+): Promise<ClipImportResult> {
+  return invoke<ClipImportResult>("import_clip", {
+    path,
+    url,
+    replace: options.replace ?? false,
+    allowLargeVideo: options.allowLargeVideo ?? false,
+  });
+}
+
+/** v1.8.0 C3: save the videos a clip was kept without (over 100MB). */
+export async function saveClipVideos(path: string, id: string): Promise<ClipImportResult> {
+  return invoke<ClipImportResult>("save_clip_videos", { path, id });
+}
+
+/** v1.8.0 C3: 「止める」 for the import that is running. */
+export async function cancelClipImport(): Promise<void> {
+  return invoke<void>("cancel_clip_import");
 }
 
 /** v1.8.0 C2: the asset URL of a file in a collection's media folder. */

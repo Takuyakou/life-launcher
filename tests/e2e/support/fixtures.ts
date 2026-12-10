@@ -51,6 +51,15 @@ export type VisualQaFixture = {
   instructionBookState?: Record<string, InstructionBookState>;
   /** v1.8.0 C1: clip collections (path → what clips.json holds), read by read_clip_collection. */
   clipCollections?: Record<string, ClipCollectionFixture>;
+  /** v1.8.0 C3: what import_clip does for a link (the item it adds, or that it fails). */
+  clipImports?: Record<string, ClipImportFixture>;
+};
+
+export type ClipImportFixture = {
+  status: "added" | "failed" | "unsupported";
+  item?: ClipItem;
+  message?: string;
+  skippedVideoBytes?: number;
 };
 
 export type ClipCollectionFixture = {

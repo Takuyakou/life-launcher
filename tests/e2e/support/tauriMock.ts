@@ -1042,6 +1042,67 @@ export async function installTauriMock(
                   modifiedAt: stored.modifiedAt ?? 1,
                 };
               }
+              case "import_clip":
+              case "save_clip_videos": {
+                const path = String(args.path ?? "");
+                const collections = fixture.clipCollections ?? {};
+                const key = Object.keys(collections).find(
+                  (item) => item.toLocaleLowerCase() === path.toLocaleLowerCase(),
+                );
+                if (!key) throw new Error("instruction path is not a clip collection");
+                const stored = collections[key];
+                const items = (stored.items ??= []);
+                const answer = (
+                  status: string,
+                  extra: Record<string, unknown> = {},
+                ): Record<string, unknown> => ({
+                  status,
+                  ...extra,
+                  collection: {
+                    name: key.split(/[\\/]/).filter(Boolean).at(-1) ?? key,
+                    path: key,
+                    version: 1,
+                    autoImport: stored.autoImport ?? false,
+                    items: clone(items),
+                    mediaBytes: 0,
+                    modifiedAt: stored.modifiedAt ?? 1,
+                  },
+                });
+                if (command === "save_clip_videos") {
+                  const id = String(args.id ?? "");
+                  const item = items.find((entry) => entry.id === id);
+                  for (const media of item?.post?.media ?? []) {
+                    if (media.kind !== "photo" && !media.file) media.file = `${id}-saved.mp4`;
+                  }
+                  stored.modifiedAt = (stored.modifiedAt ?? 1) + 1;
+                  return answer("updated", { id });
+                }
+                const url = String(args.url ?? "");
+                const planned = fixture.clipImports?.[url];
+                if (!planned) {
+                  return answer("unsupported", { message: "X のポストのリンクを貼ってください" });
+                }
+                if (planned.status === "unsupported") {
+                  return answer("unsupported", { message: planned.message });
+                }
+                const item = clone(planned.item);
+                if (!item) throw new Error("the import fixture has no item");
+                const index = items.findIndex((entry) => entry.id === item.id);
+                if (index >= 0 && !args.replace) return answer("duplicate", { id: item.id });
+                if (index >= 0) {
+                  items[index] = { ...item, favorite: items[index].favorite };
+                } else {
+                  items.unshift(item);
+                }
+                stored.modifiedAt = (stored.modifiedAt ?? 1) + 1;
+                return answer(index >= 0 ? "updated" : planned.status, {
+                  id: item.id,
+                  message: planned.message,
+                  skippedVideoBytes: planned.skippedVideoBytes,
+                });
+              }
+              case "cancel_clip_import":
+                return null;
               case "open_instruction_book": {
                 const path = String(args.path ?? "");
                 const book = fixture.instructionBookPages?.[path];

@@ -1,0 +1,808 @@
+//! v1.8.0 C3: taking a link into a collection. The network part runs without the write lock;
+//! the result is put into clips.json under the lock, against the file as it is then.
+
+use super::net::{FetchError, Fetcher};
+use super::x;
+use super::*;
+use std::time::Duration;
+
+/// Shown on a link-only card. Never says for sure why (X does not tell).
+pub const FAILURE_TEXT: &str = "取り込めませんでした(鍵付き・削除済み・年齢制限などの可能性)";
+/// 利用者 2026-12-10: one post's videos (its own and the quoted post's) up to 100MB together.
+pub const POST_VIDEO_LIMIT: u64 = 100 * 1024 * 1024;
+const POST_JSON_MAX: u64 = 2 * 1024 * 1024;
+const IMAGE_MAX: u64 = 20 * 1024 * 1024;
+const VIDEO_MAX: u64 = 2 * 1024 * 1024 * 1024;
+const JSON_TIMEOUT: Duration = Duration::from_secs(20);
+const HEAD_TIMEOUT: Duration = Duration::from_secs(15);
+const IMAGE_TIMEOUT: Duration = Duration::from_secs(60);
+const VIDEO_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipImportResponse {
+    /// `added`, `updated` (taken again or videos saved), `duplicate`, `failed` (kept as a link),
+    /// `cancelled` (nothing kept) or `unsupported` (not a link this build reads; nothing kept).
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// The post's videos were larger than 100MB together and were not saved (their size).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_video_bytes: Option<u64>,
+    pub collection: ClipCollectionResponse,
+}
+
+#[tauri::command]
+pub async fn import_clip(
+    path: String,
+    url: String,
+    replace: bool,
+    allow_large_video: bool,
+) -> Result<ClipImportResponse, String> {
+    let fetcher = Fetcher::new();
+    tauri::async_runtime::spawn_blocking(move || {
+        let roots = read_configured_root_strings()?;
+        import_clip_for_roots(
+            Path::new(&path),
+            &url,
+            ImportOptions {
+                replace,
+                allow_large_video,
+            },
+            &roots,
+            fetcher,
+        )
+    })
+    .await
+    .map_err(|error| format!("failed to import the clip: {error}"))?
+}
+
+/// Saves the videos that were left out (over 100MB, or during a bulk import).
+#[tauri::command]
+pub async fn save_clip_videos(path: String, id: String) -> Result<ClipImportResponse, String> {
+    let fetcher = Fetcher::new();
+    tauri::async_runtime::spawn_blocking(move || {
+        let roots = read_configured_root_strings()?;
+        save_clip_videos_for_roots(Path::new(&path), &id, &roots, fetcher)
+    })
+    .await
+    .map_err(|error| format!("failed to save the videos: {error}"))?
+}
+
+/// 「止める」: every import and download that is running stops at its next piece.
+#[tauri::command]
+pub fn cancel_clip_import() {
+    super::net::cancel_all();
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ImportOptions {
+    /// Take the link again even when it is saved (「もう一度取り込む」); the clip keeps its place
+    /// and its ♥.
+    pub replace: bool,
+    pub allow_large_video: bool,
+}
+
+fn response(
+    status: &str,
+    id: Option<String>,
+    message: Option<String>,
+    skipped_video_bytes: Option<u64>,
+    collection: ClipCollectionResponse,
+) -> ClipImportResponse {
+    ClipImportResponse {
+        status: status.to_string(),
+        id,
+        message,
+        skipped_video_bytes,
+        collection,
+    }
+}
+
+pub(super) fn now_rfc3339() -> String {
+    let now = time::OffsetDateTime::now_utc();
+    let now = now.replace_nanosecond(0).unwrap_or(now);
+    now.format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
+}
+
+fn unique_stamp() -> String {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    let sequence = TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{}{}", radix36(millis), radix36(sequence % 1296))
+}
+
+fn radix36(mut value: u64) -> String {
+    const CHARS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut out = Vec::new();
+    loop {
+        out.push(CHARS[(value % 36) as usize]);
+        value /= 36;
+        if value == 0 {
+            break;
+        }
+    }
+    out.reverse();
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// The link without its query and fragment (`?s=20` and the like), for a link-only card.
+fn plain_link(url: &str) -> String {
+    match reqwest::Url::parse(url.trim()) {
+        Ok(mut parsed) => {
+            parsed.set_query(None);
+            parsed.set_fragment(None);
+            parsed.to_string()
+        }
+        Err(_) => url.trim().to_string(),
+    }
+}
+
+pub(super) fn import_clip_for_roots(
+    path: &Path,
+    url: &str,
+    options: ImportOptions,
+    roots: &[String],
+    fetcher: Fetcher,
+) -> Result<ClipImportResponse, String> {
+    let loaded = load_clip_collection(path, roots)?;
+    let Some(post_id) = x::post_id_from_url(url) else {
+        return Ok(response(
+            "unsupported",
+            None,
+            Some("X のポストのリンクを貼ってください".to_string()),
+            None,
+            loaded.into_response()?,
+        ));
+    };
+    let id = format!("x-{post_id}");
+    if !options.replace && loaded.file.items.iter().any(|item| item.id == id) {
+        return Ok(response(
+            "duplicate",
+            Some(id),
+            None,
+            None,
+            loaded.into_response()?,
+        ));
+    }
+    let dir = loaded.dir.clone();
+    drop(loaded);
+
+    let fetched = fetcher
+        .get(&x::syndication_url(&post_id), POST_JSON_MAX, JSON_TIMEOUT)
+        .and_then(|fetched| {
+            serde_json::from_slice::<Value>(&fetched.bytes)
+                .map_err(|_| FetchError::Other("the answer is not a post".to_string()))
+        })
+        .and_then(|value| x::parse_post(&value, true).map_err(FetchError::Other));
+    let (mut item, message) = match fetched {
+        Err(FetchError::Cancelled) => {
+            return Ok(response(
+                "cancelled",
+                Some(id),
+                None,
+                None,
+                load_clip_collection(path, roots)?.into_response()?,
+            ));
+        }
+        Err(error) => (
+            ClipItem {
+                id: id.clone(),
+                kind: ClipKind::Link,
+                url: plain_link(url),
+                saved_at: now_rfc3339(),
+                favorite: false,
+                post: None,
+                article: None,
+                failure: Some(FAILURE_TEXT.to_string()),
+            },
+            Some(error.to_string()),
+        ),
+        Ok(post) => (
+            ClipItem {
+                id: id.clone(),
+                kind: ClipKind::Post,
+                url: x::post_url(&post.author.screen_name, &post.id),
+                saved_at: now_rfc3339(),
+                favorite: false,
+                post: Some(post),
+                article: None,
+                failure: None,
+            },
+            None,
+        ),
+    };
+
+    let mut written: Vec<PathBuf> = Vec::new();
+    let mut skipped_video_bytes = None;
+    if item.post.is_some() {
+        match save_item_media(
+            &fetcher,
+            &dir,
+            &mut item,
+            options.allow_large_video,
+            &mut written,
+        ) {
+            Ok(skipped) => skipped_video_bytes = skipped,
+            Err(FetchError::Cancelled) => {
+                remove_files(&written);
+                return Ok(response(
+                    "cancelled",
+                    Some(id),
+                    None,
+                    None,
+                    load_clip_collection(path, roots)?.into_response()?,
+                ));
+            }
+            Err(error) => {
+                remove_files(&written);
+                return Err(error.to_string());
+            }
+        }
+    }
+    let failed = item.kind == ClipKind::Link;
+    let status = commit_item(path, roots, item, options.replace, &written)?;
+    let collection = load_clip_collection(path, roots)?.into_response()?;
+    Ok(match status {
+        Committed::Duplicate => response("duplicate", Some(id), None, None, collection),
+        Committed::Added | Committed::Replaced => response(
+            if failed {
+                "failed"
+            } else if matches!(status, Committed::Replaced) {
+                "updated"
+            } else {
+                "added"
+            },
+            Some(id),
+            message,
+            skipped_video_bytes,
+            collection,
+        ),
+    })
+}
+
+enum Committed {
+    Added,
+    Replaced,
+    Duplicate,
+}
+
+/// Puts a clip into clips.json under the lock. A new clip goes to the top; one taken again keeps
+/// its place and ♥, and its old files go to the recycle bin.
+fn commit_item(
+    path: &Path,
+    roots: &[String],
+    mut item: ClipItem,
+    replace: bool,
+    written: &[PathBuf],
+) -> Result<Committed, String> {
+    let _guard = CLIP_WRITE_LOCK
+        .lock()
+        .map_err(|_| "failed to lock clip collection writes".to_string())?;
+    let mut fresh = match load_clip_collection(path, roots) {
+        Ok(fresh) => fresh,
+        Err(error) => {
+            remove_files(written);
+            return Err(error);
+        }
+    };
+    let existing = fresh
+        .file
+        .items
+        .iter()
+        .position(|entry| entry.id == item.id);
+    let (status, old) = match existing {
+        Some(_) if !replace => {
+            remove_files(written);
+            return Ok(Committed::Duplicate);
+        }
+        Some(index) => {
+            item.favorite = fresh.file.items[index].favorite;
+            let old = std::mem::replace(&mut fresh.file.items[index], item);
+            (Committed::Replaced, Some(old))
+        }
+        None => {
+            fresh.file.items.insert(0, item);
+            (Committed::Added, None)
+        }
+    };
+    if let Err(error) = save_clip_collection(&fresh.dir, &fresh.file) {
+        remove_files(written);
+        return Err(error);
+    }
+    if let Some(old) = old {
+        recycle_clip_media(&fresh.dir, &old);
+    }
+    Ok(status)
+}
+
+fn remove_files(paths: &[PathBuf]) {
+    for path in paths {
+        let _ = fs::remove_file(path);
+    }
+}
+
+/// The collection's `media` folder, made again if it was removed. A link or junction is refused.
+fn media_dir(dir: &Path) -> Result<PathBuf, FetchError> {
+    let media = dir.join(CLIPS_MEDIA_DIR);
+    match fs::symlink_metadata(&media) {
+        Ok(metadata) => {
+            if is_blocked_reparse_point(&media, &metadata) || !metadata.is_dir() {
+                return Err(FetchError::Other(
+                    "the media folder of the collection is not a plain folder".to_string(),
+                ));
+            }
+        }
+        Err(_) => {
+            fs::create_dir(&media).map_err(|error| {
+                FetchError::Other(format!("failed to create the media folder: {error}"))
+            })?;
+        }
+    }
+    Ok(media)
+}
+
+fn collect_media<'a>(post: &'a mut ClipPost, out: &mut Vec<&'a mut ClipMedia>) {
+    if let Some(avatar) = post.author.avatar.as_mut() {
+        out.push(avatar);
+    }
+    out.extend(post.media.iter_mut());
+    if let Some(card) = post.card.as_mut() {
+        if let Some(image) = card.image.as_mut() {
+            out.push(image);
+        }
+    }
+    if let Some(article) = post.x_article.as_mut() {
+        if let Some(cover) = article.cover.as_mut() {
+            out.push(cover);
+        }
+    }
+    if let Some(quoted) = post.quoted.as_mut() {
+        collect_media(quoted, out);
+    }
+}
+
+fn is_video(media: &ClipMedia) -> bool {
+    matches!(media.kind, ClipMediaKind::Video | ClipMediaKind::Gif)
+}
+
+/// Saves a post's pictures (a picture that cannot be read is left out) and, unless they are over
+/// 100MB together, its videos. Returns the videos' size when they were left out for that.
+fn save_item_media(
+    fetcher: &Fetcher,
+    dir: &Path,
+    item: &mut ClipItem,
+    allow_large_video: bool,
+    written: &mut Vec<PathBuf>,
+) -> Result<Option<u64>, FetchError> {
+    let media_dir = media_dir(dir)?;
+    let stamp = unique_stamp();
+    let prefix = format!("{}-{stamp}", item.id);
+    let Some(post) = item.post.as_mut() else {
+        return Ok(None);
+    };
+    let mut all = Vec::new();
+    collect_media(post, &mut all);
+
+    // Videos first: how large are they together?
+    let mut video_total = 0u64;
+    for media in all.iter_mut().filter(|media| is_video(media)) {
+        let size = match fetcher.content_length(&media.remote_url, HEAD_TIMEOUT) {
+            Ok(size) => size,
+            Err(FetchError::Cancelled) => return Err(FetchError::Cancelled),
+            Err(_) => None,
+        };
+        media.remote_bytes = size;
+        video_total += size.unwrap_or(0);
+    }
+    let save_videos = allow_large_video || video_total <= POST_VIDEO_LIMIT;
+
+    for (index, media) in all.into_iter().enumerate() {
+        let stem = format!("{prefix}-{}", index + 1);
+        if is_video(media) {
+            if let Some(poster_url) = media.poster_url.clone() {
+                let name = format!("{stem}p.{}", x::extension_of(&poster_url, "jpg"));
+                if let Some(bytes) = fetch_file(
+                    fetcher,
+                    &poster_url,
+                    &media_dir,
+                    &name,
+                    IMAGE_MAX,
+                    IMAGE_TIMEOUT,
+                    written,
+                )? {
+                    media.poster = Some(name);
+                    media.bytes += bytes;
+                }
+            }
+            if save_videos {
+                let name = format!("{stem}.mp4");
+                let url = media.remote_url.clone();
+                if let Some(bytes) = fetch_file(
+                    fetcher,
+                    &url,
+                    &media_dir,
+                    &name,
+                    VIDEO_MAX,
+                    VIDEO_TIMEOUT,
+                    written,
+                )? {
+                    media.file = Some(name);
+                    media.bytes += bytes;
+                }
+            }
+        } else {
+            let url = media.remote_url.clone();
+            let name = format!("{stem}.{}", x::extension_of(&url, "jpg"));
+            if let Some(bytes) = fetch_file(
+                fetcher,
+                &url,
+                &media_dir,
+                &name,
+                IMAGE_MAX,
+                IMAGE_TIMEOUT,
+                written,
+            )? {
+                media.file = Some(name);
+                media.bytes = bytes;
+            }
+        }
+    }
+    Ok((!save_videos).then_some(video_total))
+}
+
+/// One file into `media`. Ok(None) when it could not be read (the clip is kept without it);
+/// Err only when stopped.
+fn fetch_file(
+    fetcher: &Fetcher,
+    url: &str,
+    media_dir: &Path,
+    name: &str,
+    max_bytes: u64,
+    timeout: Duration,
+    written: &mut Vec<PathBuf>,
+) -> Result<Option<u64>, FetchError> {
+    if !is_safe_media_name(name) {
+        return Ok(None);
+    }
+    let destination = media_dir.join(name);
+    match fetcher.download(url, &destination, max_bytes, timeout) {
+        Ok((bytes, _)) => {
+            written.push(destination);
+            Ok(Some(bytes))
+        }
+        Err(FetchError::Cancelled) => Err(FetchError::Cancelled),
+        Err(_) => Ok(None),
+    }
+}
+
+pub(super) fn save_clip_videos_for_roots(
+    path: &Path,
+    id: &str,
+    roots: &[String],
+    fetcher: Fetcher,
+) -> Result<ClipImportResponse, String> {
+    let loaded = load_clip_collection(path, roots)?;
+    let dir = loaded.dir.clone();
+    let mut item = loaded
+        .file
+        .items
+        .iter()
+        .find(|item| item.id == id)
+        .cloned()
+        .ok_or_else(|| "the clip is no longer in the collection".to_string())?;
+    drop(loaded);
+    let media_dir = media_dir(&dir).map_err(|error| error.to_string())?;
+    let stamp = unique_stamp();
+    let mut written = Vec::new();
+    let mut saved_any = false;
+    if let Some(post) = item.post.as_mut() {
+        let mut all = Vec::new();
+        collect_media(post, &mut all);
+        for (index, media) in all.into_iter().enumerate() {
+            if !is_video(media) || media.file.is_some() || media.remote_url.is_empty() {
+                continue;
+            }
+            let name = format!("{id}-{stamp}-v{}.mp4", index + 1);
+            let url = media.remote_url.clone();
+            match fetch_file(
+                &fetcher,
+                &url,
+                &media_dir,
+                &name,
+                VIDEO_MAX,
+                VIDEO_TIMEOUT,
+                &mut written,
+            ) {
+                Ok(Some(bytes)) => {
+                    media.file = Some(name);
+                    media.bytes += bytes;
+                    saved_any = true;
+                }
+                Ok(None) => {}
+                Err(_) => {
+                    remove_files(&written);
+                    return Ok(response(
+                        "cancelled",
+                        Some(id.to_string()),
+                        None,
+                        None,
+                        load_clip_collection(path, roots)?.into_response()?,
+                    ));
+                }
+            }
+        }
+    }
+    if !saved_any {
+        return Ok(response(
+            "failed",
+            Some(id.to_string()),
+            Some("動画を保存できませんでした".to_string()),
+            None,
+            load_clip_collection(path, roots)?.into_response()?,
+        ));
+    }
+    {
+        let _guard = CLIP_WRITE_LOCK
+            .lock()
+            .map_err(|_| "failed to lock clip collection writes".to_string())?;
+        let mut fresh = load_clip_collection(path, roots)?;
+        let Some(index) = fresh.file.items.iter().position(|entry| entry.id == id) else {
+            remove_files(&written);
+            return Err("the clip is no longer in the collection".to_string());
+        };
+        item.favorite = fresh.file.items[index].favorite;
+        fresh.file.items[index] = item;
+        if let Err(error) = save_clip_collection(&fresh.dir, &fresh.file) {
+            remove_files(&written);
+            return Err(error);
+        }
+    }
+    Ok(response(
+        "updated",
+        Some(id.to_string()),
+        None,
+        None,
+        load_clip_collection(path, roots)?.into_response()?,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stamps_and_links_are_safe_for_file_names() {
+        let stamp = unique_stamp();
+        assert!(is_safe_media_name(&format!("x-1-{stamp}-1.jpg")));
+        assert_ne!(stamp, unique_stamp());
+        assert_eq!(radix36(0), "0");
+        assert_eq!(radix36(35), "z");
+        assert_eq!(radix36(36), "10");
+        assert_eq!(
+            plain_link(" https://x.com/a/status/1?s=20#x "),
+            "https://x.com/a/status/1"
+        );
+        let now = now_rfc3339();
+        assert!(now.ends_with('Z') && now.len() == 20, "{now}");
+    }
+
+    #[test]
+    fn collects_every_picture_of_a_post_and_its_quote() {
+        let photo = |url: &str| ClipMedia {
+            kind: ClipMediaKind::Photo,
+            file: None,
+            poster: None,
+            width: 1,
+            height: 1,
+            bytes: 0,
+            remote_url: url.to_string(),
+            remote_bytes: None,
+            poster_url: None,
+            alt: None,
+            duration_ms: None,
+        };
+        let mut quoted = ClipPost {
+            id: "1".into(),
+            created_at: String::new(),
+            author: ClipAuthor {
+                name: "q".into(),
+                screen_name: "q".into(),
+                verified: false,
+                avatar: Some(photo("qa")),
+            },
+            segments: Vec::new(),
+            truncated: false,
+            media: vec![photo("q1")],
+            metrics: ClipMetrics::default(),
+            quoted: None,
+            reply_to: None,
+            poll: None,
+            card: None,
+            x_article: None,
+        };
+        let mut post = quoted.clone();
+        post.author.avatar = Some(photo("a"));
+        post.media = vec![photo("m1"), photo("m2")];
+        post.card = Some(ClipLinkCard {
+            url: "u".into(),
+            title: "t".into(),
+            description: String::new(),
+            domain: String::new(),
+            image: Some(photo("c")),
+        });
+        quoted.media.clear();
+        post.quoted = Some(Box::new(ClipPost {
+            media: vec![photo("q1")],
+            ..quoted
+        }));
+        let mut all = Vec::new();
+        collect_media(&mut post, &mut all);
+        let urls: Vec<_> = all.iter().map(|media| media.remote_url.clone()).collect();
+        assert_eq!(urls, ["a", "m1", "m2", "c", "qa", "q1"]);
+    }
+
+    fn serve(answers: Vec<String>) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{BufRead, BufReader};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("address").port();
+        let handle = std::thread::spawn(move || {
+            for answer in answers {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                let mut line = String::new();
+                while reader
+                    .read_line(&mut line)
+                    .map(|read| read > 2)
+                    .unwrap_or(false)
+                {
+                    line.clear();
+                }
+                let _ = stream.write_all(answer.as_bytes());
+            }
+        });
+        (format!("http://127.0.0.1:{port}"), handle)
+    }
+
+    fn post_with(media: Vec<ClipMedia>) -> ClipItem {
+        ClipItem {
+            id: "x-9".into(),
+            kind: ClipKind::Post,
+            url: "https://x.com/a/status/9".into(),
+            saved_at: now_rfc3339(),
+            favorite: false,
+            post: Some(ClipPost {
+                id: "9".into(),
+                created_at: String::new(),
+                author: ClipAuthor {
+                    name: "a".into(),
+                    screen_name: "a".into(),
+                    verified: false,
+                    avatar: None,
+                },
+                segments: Vec::new(),
+                truncated: false,
+                media,
+                metrics: ClipMetrics::default(),
+                quoted: None,
+                reply_to: None,
+                poll: None,
+                card: None,
+                x_article: None,
+            }),
+            article: None,
+            failure: None,
+        }
+    }
+
+    #[test]
+    fn saves_pictures_and_leaves_videos_over_100mb_with_their_first_frame() {
+        let png = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 4\r\nConnection: close\r\n\r\nPNG!";
+        let big = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            POST_VIDEO_LIMIT + 1
+        );
+        // HEAD of the video, then the photo, then the first frame.
+        let (base, handle) = serve(vec![big, png.to_string(), png.to_string()]);
+        let dir = std::env::temp_dir().join(format!(
+            "life-launcher-clip-import-{}-{}",
+            std::process::id(),
+            TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(dir.join(CLIPS_MEDIA_DIR)).unwrap();
+        let photo = ClipMedia {
+            kind: ClipMediaKind::Photo,
+            file: None,
+            poster: None,
+            width: 2,
+            height: 2,
+            bytes: 0,
+            remote_url: format!("{base}/p.png"),
+            remote_bytes: None,
+            poster_url: None,
+            alt: None,
+            duration_ms: None,
+        };
+        let video = ClipMedia {
+            kind: ClipMediaKind::Video,
+            remote_url: format!("{base}/v.mp4"),
+            poster_url: Some(format!("{base}/f.png")),
+            ..photo.clone()
+        };
+        let mut item = post_with(vec![video, photo]);
+        let mut written = Vec::new();
+        let skipped = save_item_media(
+            &Fetcher::for_local_tests(),
+            &dir,
+            &mut item,
+            false,
+            &mut written,
+        )
+        .expect("save media");
+        assert_eq!(skipped, Some(POST_VIDEO_LIMIT + 1));
+        let media = &item.post.as_ref().unwrap().media;
+        assert!(media[0].file.is_none(), "the video is not saved");
+        assert_eq!(media[0].remote_bytes, Some(POST_VIDEO_LIMIT + 1));
+        let poster = media[0].poster.as_ref().expect("the first frame is saved");
+        assert!(poster.ends_with("p.png") && is_safe_media_name(poster));
+        assert_eq!(media[1].bytes, 4);
+        assert_eq!(written.len(), 2);
+        assert_eq!(item.media_bytes(), 8);
+        handle.join().unwrap();
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_new_clip_goes_on_top_and_taking_it_again_keeps_its_place_and_favorite() {
+        let root = std::env::temp_dir().join(format!(
+            "life-launcher-clip-commit-{}-{}",
+            std::process::id(),
+            TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let root = fs::canonicalize(root).unwrap();
+        let roots = vec![path_for_response(&root)];
+        let entry = create_clip_collection_for_roots(&root, "Reading", &roots).unwrap();
+        let path = PathBuf::from(&entry.path);
+        let mut first = post_with(Vec::new());
+        first.id = "x-1".into();
+        assert!(matches!(
+            commit_item(&path, &roots, first.clone(), false, &[]),
+            Ok(Committed::Added)
+        ));
+        assert!(matches!(
+            commit_item(&path, &roots, post_with(Vec::new()), false, &[]),
+            Ok(Committed::Added)
+        ));
+        assert!(matches!(
+            commit_item(&path, &roots, first.clone(), false, &[]),
+            Ok(Committed::Duplicate)
+        ));
+        edit_clip_collection_for_roots(
+            &path,
+            ClipEdit::Favorite {
+                id: "x-1".into(),
+                value: true,
+            },
+            &roots,
+        )
+        .unwrap();
+        first.url = "https://x.com/a/status/1".into();
+        assert!(matches!(
+            commit_item(&path, &roots, first, true, &[]),
+            Ok(Committed::Replaced)
+        ));
+        let read = read_clip_collection_for_roots(&path, &roots).unwrap();
+        let ids: Vec<_> = read.items.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, ["x-9", "x-1"]);
+        assert!(read.items[1].favorite);
+        assert_eq!(read.items[1].url, "https://x.com/a/status/1");
+        fs::remove_dir_all(root).unwrap();
+    }
+}
