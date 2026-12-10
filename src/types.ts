@@ -84,8 +84,8 @@ const InstructionPathSchema = z
   .min(3)
   .regex(/^[A-Za-z]:[\\/]/, "手順書パスはローカルドライブの絶対パスが必要です");
 
-/** v1.6.6: 5 → 10 (利用者 2026-12-07). The same number as INSTRUCTION_FOLDER_LIMIT in models.rs. */
-export const INSTRUCTION_FOLDER_LIMIT = 10;
+/** v1.6.6: 5 → 10, v1.7.0 X4: 10 → 50 (利用者 2026-12-10). The same number as INSTRUCTION_FOLDER_LIMIT in models/instructions.rs. */
+export const INSTRUCTION_FOLDER_LIMIT = 50;
 
 const InstructionFolderListSchema = z
   .array(InstructionPathSchema)

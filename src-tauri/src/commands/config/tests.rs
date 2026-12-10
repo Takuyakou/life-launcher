@@ -176,11 +176,11 @@ fn generated_config_schema_is_valid_json_with_project_fields() {
     );
     assert_eq!(
         schema["$defs"]["settings"]["properties"]["instructionFolders"]["maxItems"],
-        10
+        50
     );
     assert_eq!(
         schema["$defs"]["settings"]["properties"]["instructionFolderIdentities"]["maxItems"],
-        10
+        50
     );
     assert_eq!(
         schema["$defs"]["settings"]["properties"]["instructionFolderIdentities"]["items"]
