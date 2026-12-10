@@ -1,10 +1,12 @@
 #[cfg(test)]
 mod tests;
 
+mod clips;
 mod fs_ops;
 mod roots;
 mod shell_win;
 
+pub use clips::*;
 pub use fs_ops::*;
 pub use roots::*;
 pub use shell_win::*;
@@ -21,10 +23,12 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::models::{
-    InstructionEntry, InstructionFileInfo, InstructionFolderIdentity, InstructionFolderSummary,
-    InstructionReadResponse, InstructionRecycleResponse, InstructionRenameResponse,
-    InstructionRoot, InstructionWriteResponse, INSTRUCTION_FILE_MAX_BYTES,
-    INSTRUCTION_FOLDER_LIMIT, INSTRUCTION_MHTML_MAX_BYTES, INSTRUCTION_NAME_MAX_CHARS,
+    ClipCollectionResponse, InstructionEntry, InstructionFileInfo, InstructionFolderIdentity,
+    InstructionFolderSummary, InstructionReadResponse, InstructionRecycleResponse,
+    InstructionRenameResponse, InstructionRoot, InstructionWriteResponse,
+    CLIP_COLLECTION_EXTENSION, CLIP_COLLECTION_JSON_MAX_BYTES, CLIP_COLLECTION_VERSION,
+    INSTRUCTION_FILE_MAX_BYTES, INSTRUCTION_FOLDER_LIMIT, INSTRUCTION_MHTML_MAX_BYTES,
+    INSTRUCTION_NAME_MAX_CHARS,
 };
 
 use super::config::{config_path, load_config_internal};

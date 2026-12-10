@@ -8,6 +8,13 @@ pub const INSTRUCTION_NAME_MAX_CHARS: usize = 48;
 pub const INSTRUCTION_FILE_MAX_BYTES: u64 = 2 * 1024 * 1024;
 /// MHTML (single-file web page) is mostly images, so it gets its own, larger limit.
 pub const INSTRUCTION_MHTML_MAX_BYTES: u64 = 20 * 1024 * 1024;
+/// v1.8.0 C1: a clip collection is a folder `名前.clips` inside a registered instruction folder.
+pub const CLIP_COLLECTION_EXTENSION: &str = "clips";
+/// v1.8.0 C1: the version of clips.json that this build writes and reads.
+pub const CLIP_COLLECTION_VERSION: u32 = 1;
+/// v1.8.0 C1: clips.json holds text and media names only (the media are files beside it), so a
+/// file this large is broken or not ours; it is not read whole.
+pub const CLIP_COLLECTION_JSON_MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -95,4 +102,16 @@ pub struct InstructionFolderSummary {
 pub struct InstructionReferenceUpdateResponse {
     pub project_names: Vec<String>,
     pub changed: bool,
+}
+
+/// v1.8.0 C1: what the viewer needs to show a clip collection. `modified_at` is clips.json's.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipCollectionResponse {
+    pub name: String,
+    pub path: String,
+    pub version: u32,
+    pub auto_import: bool,
+    pub item_count: usize,
+    pub modified_at: u64,
 }

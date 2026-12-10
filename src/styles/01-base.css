@@ -1863,6 +1863,12 @@ button.instructionTreeDisclosure:hover {
   color: #56c9d8;
 }
 
+/* v1.8.0 C1: clip collections. */
+.instructionFileIcon--clips,
+.instructionTreeFileIcon--clips {
+  color: #6fcf8f;
+}
+
 .instructionTreeName {
   min-width: 0;
   overflow: hidden;

@@ -8,6 +8,7 @@ import {
   ActionResult,
   AppConfig,
   AppConfigSchema,
+  ClipCollection,
   DropButtonDraft,
   DropResolveInput,
   InstructionBookOpenResult,
@@ -424,6 +425,18 @@ export async function createInstructionFolder(
   name: string,
 ): Promise<InstructionEntry> {
   return invoke<InstructionEntry>("create_instruction_folder", { parent, name });
+}
+
+/** v1.8.0 C1: make `名前.clips` (clips.json, clips.md and media) in an instruction folder. */
+export async function createClipCollection(
+  parent: string,
+  name: string,
+): Promise<InstructionEntry> {
+  return invoke<InstructionEntry>("create_clip_collection", { parent, name });
+}
+
+export async function readClipCollection(path: string): Promise<ClipCollection> {
+  return invoke<ClipCollection>("read_clip_collection", { path });
 }
 
 export async function renameInstructionFile(

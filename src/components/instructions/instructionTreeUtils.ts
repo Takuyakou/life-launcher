@@ -28,12 +28,14 @@ export type ContextMenuState = {
 };
 
 export type OperationDialogState = {
-  kind: "create-file" | "create-folder" | "rename-file" | "rename-folder";
+  kind: "create-file" | "create-folder" | "create-clips" | "rename-file" | "rename-folder";
   targetPath?: string;
   parentPath?: string;
   initialName?: string;
-  extension?: "md" | "txt" | "html" | "mhtml" | "mht" | "zip";
+  extension?: InstructionExtension;
 };
+
+export type InstructionExtension = "md" | "txt" | "html" | "mhtml" | "mht" | "zip" | "clips";
 
 export type ConfirmState = {
   target: VisibleTreeNode;
@@ -115,6 +117,7 @@ export function fileStem(name: string): string {
 }
 
 export function instructionFileIcon(name: string): UiIconName {
+  if (isClipCollectionName(name)) return "clips";
   if (isInstructionBookName(name)) return "fileImages";
   if (isMhtmlInstruction(name)) return "fileWeb";
   if (isHtmlLikeInstruction(name)) return "fileCode";
@@ -124,12 +127,18 @@ export function instructionFileIcon(name: string): UiIconName {
 
 export function instructionFileTone(
   name: string,
-): "html" | "mhtml" | "markdown" | "text" | "images" {
+): "html" | "mhtml" | "markdown" | "text" | "images" | "clips" {
+  if (isClipCollectionName(name)) return "clips";
   if (isInstructionBookName(name)) return "images";
   if (isMhtmlInstruction(name)) return "mhtml";
   if (isHtmlLikeInstruction(name)) return "html";
   if (name.toLocaleLowerCase().endsWith(".txt")) return "text";
   return "markdown";
+}
+
+/** v1.8.0 C1: a clip collection is a folder `名前.clips`, shown in the tree as one item. */
+export function isClipCollectionName(name: string): boolean {
+  return /[^\\/]\.clips$/i.test(name.replace(/[\\/]+$/, ""));
 }
 
 export function isMhtmlInstruction(name: string): boolean {
@@ -142,10 +151,9 @@ export function isHtmlLikeInstruction(name: string): boolean {
   return lowerName.endsWith(".html") || lowerName.endsWith(".mhtml") || lowerName.endsWith(".mht");
 }
 
-export function instructionExtension(
-  name: string,
-): "md" | "txt" | "html" | "mhtml" | "mht" | "zip" {
+export function instructionExtension(name: string): InstructionExtension {
   const lowerName = name.toLocaleLowerCase();
+  if (isClipCollectionName(name)) return "clips";
   if (isInstructionBookName(name)) return "zip";
   if (lowerName.endsWith(".mhtml")) return "mhtml";
   if (lowerName.endsWith(".mht")) return "mht";

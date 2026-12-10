@@ -42,7 +42,9 @@ import {
   executeActions,
   instructionAssetBaseUrl,
   loadConfig,
+  openInstructionFolder,
   openInstructionInDefaultEditor,
+  readClipCollection,
   readInstruction,
   readInstructionBytes,
   readInstructionInfo,
@@ -51,6 +53,8 @@ import {
 } from "../tauri";
 import type { InstructionDocument } from "../types";
 import { InstructionTree } from "./instructions/InstructionTree";
+import { isClipCollectionName } from "./instructions/instructionTreeUtils";
+import { ClipCollectionView } from "./clips/ClipCollectionView";
 import { InstructionUnsavedDialog } from "./InstructionUnsavedDialog";
 import { useHoverSuppressionAfterResize } from "../hoverSuppression";
 import { tip } from "../tooltip/tooltip";
@@ -127,6 +131,22 @@ async function loadBookInstructionDocument(path: string): Promise<InstructionDoc
     modifiedAt: info.modifiedAt,
     extension: "zip",
     readOnly: true,
+  };
+}
+
+/** v1.8.0 C1: a clip collection is read from its clips.json; the folder is the asset base. */
+async function loadClipCollectionDocument(path: string): Promise<InstructionDocument> {
+  const collection = await readClipCollection(path);
+  return {
+    name: collection.name,
+    path: collection.path,
+    content: "",
+    assetBaseUrl: instructionAssetBaseUrl(`${collection.path}\\clips.json`),
+    size: 0,
+    modifiedAt: collection.modifiedAt,
+    extension: "clips",
+    readOnly: true,
+    clipCollection: collection,
   };
 }
 
@@ -247,11 +267,13 @@ export function InstructionViewer() {
     setLoading(true);
     setStatus(null);
     try {
-      const nextDocument = isInstructionBookName(path)
-        ? await loadBookInstructionDocument(path)
-        : isMhtmlInstructionName(path)
-          ? await loadMhtmlInstructionDocument(path)
-          : await readInstruction(path);
+      const nextDocument = isClipCollectionName(path)
+        ? await loadClipCollectionDocument(path)
+        : isInstructionBookName(path)
+          ? await loadBookInstructionDocument(path)
+          : isMhtmlInstructionName(path)
+            ? await loadMhtmlInstructionDocument(path)
+            : await readInstruction(path);
       if (request !== loadRequestRef.current) return;
       setInstruction(nextDocument);
       setSelectedPath(nextDocument.path);
@@ -509,6 +531,24 @@ export function InstructionViewer() {
       if (checking) return;
       checking = true;
       try {
+        if (isClipCollectionName(selectedPath)) {
+          const collection = await readClipCollection(selectedPath);
+          externalCheckErrorRef.current = null;
+          if (!disposed && collection.modifiedAt !== instruction.modifiedAt) {
+            setExternalDocument((existing) =>
+              existing?.modifiedAt === collection.modifiedAt
+                ? existing
+                : {
+                    ...instruction,
+                    modifiedAt: collection.modifiedAt,
+                    clipCollection: collection,
+                  },
+            );
+          } else if (!disposed) {
+            setExternalDocument(null);
+          }
+          return;
+        }
         if (isMhtmlInstructionName(selectedPath) || isInstructionBookName(selectedPath)) {
           const info = await readInstructionInfo(selectedPath);
           externalCheckErrorRef.current = null;
@@ -569,6 +609,7 @@ export function InstructionViewer() {
       (instruction.name.toLocaleLowerCase().endsWith(".html") || isMhtmlInstruction),
   );
   const isBookInstruction = Boolean(instruction && isInstructionBookName(instruction.name));
+  const clipCollection = instruction?.clipCollection ?? null;
 
   useEffect(() => {
     if (!instruction || !isMhtmlInstructionName(instruction.name) || !instruction.mhtmlBytes) {
@@ -684,11 +725,21 @@ export function InstructionViewer() {
     });
   };
 
-  const externalOpenLabel = isRichDocument ? "ブラウザで開く" : "既定のアプリで開く";
+  const selectedClipCollection = Boolean(selectedPath && isClipCollectionName(selectedPath));
+  const externalOpenLabel = selectedClipCollection
+    ? "保存した場所を開く"
+    : isRichDocument
+      ? "ブラウザで開く"
+      : "既定のアプリで開く";
 
   const openInDefaultApplication = async () => {
     if (!selectedPath) return;
     try {
+      if (selectedClipCollection) {
+        // v1.8.0 C1: the collection's folder (clips.json, clips.md and media) opens in Explorer.
+        await openInstructionFolder(selectedPath);
+        return;
+      }
       await openInstructionInDefaultEditor(selectedPath);
       if (!isRichDocument) {
         setStatus({ tone: "neutral", message: "既定のアプリで開きました" });
@@ -722,7 +773,8 @@ export function InstructionViewer() {
     if (!externalDocument) return;
     if (
       isMhtmlInstructionName(externalDocument.name) ||
-      isInstructionBookName(externalDocument.name)
+      isInstructionBookName(externalDocument.name) ||
+      isClipCollectionName(externalDocument.name)
     ) {
       setExternalDocument(null);
       void loadDocument(externalDocument.path);
@@ -1039,7 +1091,7 @@ export function InstructionViewer() {
       >
         <div className="instructionHeaderTitle" data-tauri-drag-region="">
           <span className="instructionHeaderEyebrow" data-tauri-drag-region="">
-            手順書
+            {clipCollection ? "クリップ集" : "手順書"}
           </span>
           <strong data-tauri-drag-region="" {...tip(instruction?.name, { overflow: true })}>
             {instruction?.name ?? "手順書ビューアー"}
@@ -1289,7 +1341,9 @@ export function InstructionViewer() {
                 ref={contentRef}
                 tabIndex={0}
               >
-                {isMhtmlInstruction && mhtmlState.status === "error" ? (
+                {clipCollection ? (
+                  <ClipCollectionView collection={clipCollection} />
+                ) : isMhtmlInstruction && mhtmlState.status === "error" ? (
                   <div className="instructionEmptyState instructionEmptyState--error" role="alert">
                     <strong>
                       {mhtmlState.code === "too-large"

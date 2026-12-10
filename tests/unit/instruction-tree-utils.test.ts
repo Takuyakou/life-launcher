@@ -7,6 +7,7 @@ import {
   instructionFileIcon,
   instructionFileTone,
   isEditableInstruction,
+  isClipCollectionName,
   isHtmlLikeInstruction,
   isMhtmlInstruction,
   isWithinPath,
@@ -83,6 +84,7 @@ describe("file names", () => {
 
   test("kinds, icons, tones and extensions follow the file name", () => {
     const cases: Array<[string, string, string, string]> = [
+      ["Reading.CLIPS", "clips", "clips", "clips"],
       ["book.ZIP", "fileImages", "images", "zip"],
       ["page.mhtml", "fileWeb", "mhtml", "mhtml"],
       ["page.mht", "fileWeb", "mhtml", "mht"],
@@ -104,6 +106,17 @@ describe("file names", () => {
     expect(isEditableInstruction("a.MD")).toBe(true);
     expect(isEditableInstruction("a.txt")).toBe(true);
     expect(isEditableInstruction("a.html")).toBe(false);
+    expect(isEditableInstruction("a.clips")).toBe(false);
+  });
+
+  test("v1.8.0 C1 a clip collection is a name that ends with .clips after at least one character", () => {
+    expect(isClipCollectionName("Reading.clips")).toBe(true);
+    expect(isClipCollectionName("C:\\Docs\\Reading.Clips")).toBe(true);
+    expect(isClipCollectionName("C:\\Docs\\Reading.clips\\")).toBe(true);
+    expect(isClipCollectionName(".clips")).toBe(false);
+    expect(isClipCollectionName("C:\\Docs\\.clips")).toBe(false);
+    expect(isClipCollectionName("Reading.clips.md")).toBe(false);
+    expect(isClipCollectionName("clips")).toBe(false);
   });
 });
 

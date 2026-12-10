@@ -407,6 +407,18 @@ export async function installTauriMock(
           );
           if (entry) entry.modifiedAt = modifiedAt;
         },
+        setClipCollectionModifiedAt: (path: string, modifiedAt: number, itemCount?: number) => {
+          const collections = fixture.clipCollections ?? {};
+          const key = Object.keys(collections).find(
+            (item) => item.toLocaleLowerCase() === path.toLocaleLowerCase(),
+          );
+          if (!key) return;
+          collections[key] = {
+            ...collections[key],
+            modifiedAt,
+            ...(itemCount === undefined ? {} : { itemCount }),
+          };
+        },
         setInstructionRootDelayed: (delayed: boolean) => {
           instructionRootDelayed = delayed;
         },
@@ -967,6 +979,45 @@ export async function installTauriMock(
                       extension === "mhtml" ||
                       extension === "mht" ||
                       extension === "zip"),
+                };
+              }
+              case "create_clip_collection": {
+                const parent = String(args.parent ?? "");
+                const name = String(args.name ?? "");
+                const path = `${parent}\\${name}.clips`;
+                const entries = (fixture.instructionExtraEntries ??= []);
+                if (
+                  entries.some((item) => item.path.toLocaleLowerCase() === path.toLocaleLowerCase())
+                ) {
+                  throw new Error("an instruction item with that name already exists");
+                }
+                const entry = {
+                  name: `${name}.clips`,
+                  path,
+                  kind: "file" as const,
+                  extension: "clips",
+                  modifiedAt: 1,
+                  readOnly: false,
+                };
+                entries.push(entry);
+                (fixture.clipCollections ??= {})[path] = { itemCount: 0, modifiedAt: 1 };
+                return clone(entry);
+              }
+              case "read_clip_collection": {
+                const path = String(args.path ?? "");
+                const collections = fixture.clipCollections ?? {};
+                const key = Object.keys(collections).find(
+                  (item) => item.toLocaleLowerCase() === path.toLocaleLowerCase(),
+                );
+                if (!key) throw new Error("instruction path is not a clip collection");
+                const stored = collections[key];
+                return {
+                  name: key.split(/[\\/]/).filter(Boolean).at(-1) ?? key,
+                  path: key,
+                  version: 1,
+                  autoImport: stored.autoImport ?? false,
+                  itemCount: stored.itemCount ?? 0,
+                  modifiedAt: stored.modifiedAt ?? 1,
                 };
               }
               case "open_instruction_book": {
