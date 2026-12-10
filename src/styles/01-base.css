@@ -1369,6 +1369,33 @@ everything blue. */
   grid-template-rows: 58px minmax(0, 1fr);
 }
 
+/* v1.8.0 F5: the viewer opens with the dictionary's motion (V165 PR 3.8). It is hidden, not closed,
+   so it waits faded while hidden and fades in (220ms, the same curve) when it is shown again. */
+.instructionShell[data-presence="resting"] {
+  opacity: 0;
+}
+
+.instructionShell[data-presence="entering"] {
+  animation: instruction-window-enter 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes instruction-window-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .instructionShell[data-presence="entering"] {
+    animation: none;
+  }
+}
+
 .instructionHeader {
   display: flex;
   align-items: center;
@@ -1434,6 +1461,13 @@ everything blue. */
   color: var(--accent-strong);
   background: rgba(231, 185, 77, 0.1);
   border-color: rgba(231, 185, 77, 0.42);
+}
+
+/* v1.8.0 F5: the lock reads by its icon alone, as in the dictionary (no yellow while locked). */
+.instructionLockButton[aria-pressed="true"]:not(:hover):not(:focus-visible) {
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
 }
 
 .instructionIconButton:disabled {

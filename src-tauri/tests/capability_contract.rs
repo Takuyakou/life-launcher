@@ -72,6 +72,7 @@ fn window_capabilities_match_the_reviewed_least_privilege_contract() {
                 "core:default",
                 "core:window:allow-destroy",
                 "core:window:allow-close",
+                "core:window:allow-hide",
                 "core:window:allow-minimize",
                 "core:window:allow-set-always-on-top",
                 "core:window:allow-outer-position",

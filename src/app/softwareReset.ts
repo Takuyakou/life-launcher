@@ -19,6 +19,7 @@ export const SOFTWARE_RESET_STORAGE_KEYS = [
   "life-launcher-instruction-expanded-folders",
   "life-launcher-instruction-tree-order-v1",
   "life-launcher.dictionary-focus-lock",
+  "life-launcher-instruction-focus-lock",
   "life-launcher-today-builder-dismissed",
 ] as const;
 

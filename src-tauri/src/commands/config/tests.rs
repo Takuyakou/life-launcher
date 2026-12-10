@@ -863,7 +863,11 @@ fn v120_optional_fields_keep_v113_and_partial_configs_compatible() {
     assert_eq!(legacy.settings.restart_short_first, None);
     assert_eq!(legacy.settings.instruction_folders, None);
     assert_eq!(legacy.settings.instruction_folder_identities, None);
-    assert_eq!(legacy.settings.instruction_hotkey, None);
+    // v1.8.0 F5: a config without the key gets the default shortcut.
+    assert_eq!(
+        legacy.settings.instruction_hotkey.as_deref(),
+        Some("Ctrl+Alt+T")
+    );
     assert_eq!(legacy.overlay_pages, None);
 
     let mut partial_value = serde_json::to_value(sample_config()).expect("sample config");
@@ -2225,6 +2229,39 @@ fn undo_candidate_exclusion_accepts_defaulted_snapshot_without_adopting_an_item(
             .selection_mutation_tokens
             .contains_key(&source_key));
     }
+}
+
+#[test]
+fn instruction_hotkey_defaults_to_ctrl_alt_t_and_a_cleared_key_stays_cleared() {
+    // v1.8.0 F5: a new config has the key; a cleared one is written as null and read back as None.
+    assert_eq!(
+        crate::models::initial_config()
+            .settings
+            .instruction_hotkey
+            .as_deref(),
+        Some("Ctrl+Alt+T")
+    );
+
+    let mut config = sample_config();
+    config.settings.instruction_hotkey = None;
+    let value = serde_json::to_value(&config).expect("serialize config");
+    assert_eq!(
+        value["settings"]["instructionHotkey"],
+        serde_json::Value::Null
+    );
+    let read: AppConfig = serde_json::from_value(value).expect("read config");
+    assert_eq!(read.settings.instruction_hotkey, None);
+
+    let mut missing = serde_json::to_value(sample_config()).expect("serialize config");
+    missing["settings"]
+        .as_object_mut()
+        .expect("settings")
+        .remove("instructionHotkey");
+    let read: AppConfig = serde_json::from_value(missing).expect("read config");
+    assert_eq!(
+        read.settings.instruction_hotkey.as_deref(),
+        Some("Ctrl+Alt+T")
+    );
 }
 
 #[test]
