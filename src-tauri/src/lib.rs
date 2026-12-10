@@ -52,8 +52,8 @@ use commands::sessions::{
 use dictionary_launch::{
     clear_dictionary_taskbar_button, create_dictionary_shortcut, dictionary_shortcut_anchor,
     dictionary_shortcut_status, launch_request_from_args, prepare_dictionary_taskbar_button,
-    repair_dictionary_shortcut_icon, show_dictionary_taskbar_button, take_launch_request,
-    LaunchRequestState, LAUNCH_REQUEST_EVENT,
+    repair_dictionary_shortcut_icon, set_dictionary_window_motion, show_dictionary_taskbar_button,
+    take_launch_request, LaunchRequestState, LAUNCH_REQUEST_EVENT,
 };
 use display_awake::{set_display_awake, DisplayAwakeState};
 use startup::{
@@ -423,6 +423,7 @@ pub fn run() {
             prepare_dictionary_taskbar_button,
             show_dictionary_taskbar_button,
             clear_dictionary_taskbar_button,
+            set_dictionary_window_motion,
             dictionary_shortcut_anchor
         ])
         .build(tauri::generate_context!())

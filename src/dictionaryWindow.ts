@@ -16,6 +16,8 @@ export const DICTIONARY_READY_EVENT = "dictionary-ready";
 export const DICTIONARY_SHOWN_EVENT = "dictionary-shown";
 /** V165 PR 3.8: sent after the window is hidden, so the page can wait faded for the next show. */
 export const DICTIONARY_HIDDEN_EVENT = "dictionary-hidden";
+/** v1.8.0 D4: sent just before a shortcut-key show; the page comes out at once (no fade-in). */
+export const DICTIONARY_INSTANT_SHOW_EVENT = "dictionary-instant-show";
 export const DICTIONARY_VISIBILITY_EVENT = "dictionary-visibility-changed";
 export const DICTIONARY_LOCK_EVENT = "dictionary-lock-changed";
 
@@ -168,14 +170,34 @@ async function clearDictionaryTaskbarButton() {
   await invoke("clear_dictionary_taskbar_button").catch(() => undefined);
 }
 
+/** v1.8.0 D4: the shortcut key shows and hides the dictionary at once — Windows' own fade of the
+    window is turned off for it (and on again for every other way in or out). A failure only
+    leaves the fade. */
+async function setDictionaryWindowMotion(instant: boolean) {
+  await invoke("set_dictionary_window_motion", { instant }).catch(() => undefined);
+}
+
+type DictionaryShowOptions = {
+  /** v1.8.0 D4: the shortcut key — no fade of the window or of the page. */
+  instant?: boolean;
+};
+
 async function showAndFocusDictionaryWindow(
   dictionaryWindow: WebviewWindow,
   anchor: DictionaryAnchor | null = null,
+  options: DictionaryShowOptions = {},
 ) {
   const comingOut = !(await dictionaryWindow.isVisible().catch(() => true));
   // V165 PR 4a.9: only a dictionary coming out goes to the anchor; one already shown stays put.
   await placeDictionaryWindowSafely(dictionaryWindow, comingOut ? anchor : null);
-  if (comingOut) await prepareDictionaryTaskbarButton();
+  if (comingOut) {
+    const instant = options.instant === true;
+    await setDictionaryWindowMotion(instant);
+    if (instant) {
+      await emitTo(DICTIONARY_WINDOW_LABEL, DICTIONARY_INSTANT_SHOW_EVENT).catch(() => undefined);
+    }
+    await prepareDictionaryTaskbarButton();
+  }
   await dictionaryWindow.show();
   await dictionaryWindow.unminimize();
   if (comingOut) await showDictionaryTaskbarButton();
@@ -242,10 +264,11 @@ async function createDictionaryReadyWaiter(timeoutMs = 10_000): Promise<{
 
 async function openDictionaryWindowInternal(
   anchor: DictionaryAnchor | null,
+  options: DictionaryShowOptions,
 ): Promise<WebviewWindow> {
   const existing = await WebviewWindow.getByLabel(DICTIONARY_WINDOW_LABEL);
   if (existing) {
-    await showAndFocusDictionaryWindow(existing, anchor);
+    await showAndFocusDictionaryWindow(existing, anchor, options);
     return existing;
   }
 
@@ -271,7 +294,7 @@ async function openDictionaryWindowInternal(
   try {
     await Promise.all([waitForWindowCreated(dictionaryWindow), readyWaiter.promise]);
     await restoreDictionaryWindowBounds();
-    await showAndFocusDictionaryWindow(dictionaryWindow, anchor);
+    await showAndFocusDictionaryWindow(dictionaryWindow, anchor, options);
     return dictionaryWindow;
   } catch (error) {
     await dictionaryWindow.close().catch(() => undefined);
@@ -283,18 +306,20 @@ async function openDictionaryWindowInternal(
 
 export function openDictionaryWindow(
   anchor: DictionaryAnchor | null = null,
+  options: DictionaryShowOptions = {},
 ): Promise<WebviewWindow> {
   if (openInFlight) return openInFlight;
-  openInFlight = openDictionaryWindowInternal(anchor).finally(() => {
+  openInFlight = openDictionaryWindowInternal(anchor, options).finally(() => {
     openInFlight = null;
   });
   return openInFlight;
 }
 
-export async function hideDictionaryWindow(): Promise<void> {
+export async function hideDictionaryWindow(options: DictionaryShowOptions = {}): Promise<void> {
   const dictionaryWindow = await WebviewWindow.getByLabel(DICTIONARY_WINDOW_LABEL);
   if (!dictionaryWindow) return;
   await saveDictionaryWindowBounds();
+  await setDictionaryWindowMotion(options.instant === true);
   await dictionaryWindow.hide();
   await clearDictionaryTaskbarButton();
   await setDictionaryMainDimmed(false);
@@ -322,12 +347,12 @@ export async function focusDictionaryWindowIfVisible(): Promise<boolean> {
   return true;
 }
 
-/** Only the shortcut key toggles. V165 PR 4a.9: a dictionary that comes out goes to the anchor
+/** Only the shortcut key toggles, at once both ways (v1.8.0 D4). V165 PR 4a.9: a dictionary that comes out goes to the anchor
     (the mouse cursor, or the middle of the monitor in use); one already shown is only focused. */
 async function toggleDictionaryWindowInternal(): Promise<void> {
   const dictionaryWindow = await WebviewWindow.getByLabel(DICTIONARY_WINDOW_LABEL);
   if (!dictionaryWindow) {
-    await openDictionaryWindow(await dictionaryShortcutAnchor());
+    await openDictionaryWindow(await dictionaryShortcutAnchor(), { instant: true });
     return;
   }
 
@@ -336,13 +361,14 @@ async function toggleDictionaryWindowInternal(): Promise<void> {
     dictionaryWindow.isFocused(),
   ]);
   if (visible && focused) {
-    await hideDictionaryWindow();
+    await hideDictionaryWindow({ instant: true });
     return;
   }
 
   await showAndFocusDictionaryWindow(
     dictionaryWindow,
     visible ? null : await dictionaryShortcutAnchor(),
+    { instant: true },
   );
 }
 
@@ -371,4 +397,8 @@ export function listenForDictionaryShown(onShown: () => void): Promise<() => voi
 
 export function listenForDictionaryHidden(onHidden: () => void): Promise<() => void> {
   return listen(DICTIONARY_HIDDEN_EVENT, onHidden);
+}
+
+export function listenForDictionaryInstantShow(onInstantShow: () => void): Promise<() => void> {
+  return listen(DICTIONARY_INSTANT_SHOW_EVENT, onInstantShow);
 }

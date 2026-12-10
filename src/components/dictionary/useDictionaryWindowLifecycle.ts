@@ -10,6 +10,7 @@ import {
   setDictionaryMainLocked,
   hideDictionaryWindow,
   listenForDictionaryHidden,
+  listenForDictionaryInstantShow,
   listenForDictionaryShown,
 } from "../../dictionaryWindow";
 import { OVERLAY_ALL_PAGE_KEY } from "../../overlayPages";
@@ -628,6 +629,8 @@ export function useDictionaryShowAndHide({
   useEffect(() => {
     let disposed = false;
     const unlistenHidden = listenForDictionaryHidden(() => setPresence("resting"));
+    // v1.8.0 D4: the shortcut key — the page is already there when the window comes out.
+    const unlistenInstant = listenForDictionaryInstantShow(() => setPresence("shown"));
     const unlistenFocus = dictionaryWindow?.onFocusChanged(({ payload: focused }) => {
       if (focused) enterFromRest();
     });
@@ -638,7 +641,7 @@ export function useDictionaryShowAndHide({
     return () => {
       disposed = true;
       document.removeEventListener("visibilitychange", onVisibility);
-      for (const pending of [unlistenHidden, unlistenFocus]) {
+      for (const pending of [unlistenHidden, unlistenInstant, unlistenFocus]) {
         void pending
           ?.then((unlisten) => {
             if (disposed) unlisten();
