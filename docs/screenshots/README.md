@@ -14,10 +14,13 @@ npm.cmd run screenshot:public
 | `dictionary.png` | Dictionary, 1000 x 640 | PASS - synthetic launcher entries only |
 | `instruction-viewer.png` | Instruction Viewer, 1080 x 680 | PASS - synthetic instruction tree and content only |
 | `weekly-planning.png` | Plan this week tab of Records, 1366 x 768 | PASS - synthetic projects, records, and completed items only |
+| `clips.png` | Clip collection in the Instruction Viewer, 1080 x 800 | PASS - made-up posts, people, sites, and an article from `tests/e2e/support/clipFixtures.ts`; the pictures are drawn by the test (`syntheticPhotoPng`), not real photos |
 | `demo-start.gif` | Starting the current step for 5 minutes and leaving a “Resume here” note, 960 x 570 | PASS - synthetic public fixture only; assembled by the lead from Playwright frames |
-| `contact-sheet.png` | Combined Windows product review sheet | PASS - contains only the three Windows product images above |
+| `contact-sheet.png` | Combined Windows product review sheet | PASS - contains only the main dashboard, dictionary, instruction viewer, and clip collection images above |
 | `web-demo.png` | Web Demo landing page (W21 update), first screen of the public site, 1440 x 900 | PASS - synthetic public landing page only |
 
 The Windows screenshot test fixes the date and time, installs a Tauri API mock before navigation, disables animation and caret rendering, uses a dedicated local Vite port, and never reads real application data. The weekly planning image is captured with reduced motion so the counters show their final values.
 
 The Windows images were regenerated for v1.6.5 (the smaller Do Now card, the dictionary title and its search-first focus, and the moved Today activity), and the main dashboard again for v1.7.0 (the Do Now card without the tie-break reason line, and the smaller date). `demo-start.gif` was regenerated for v1.6.7 with the same steps and frame timings (the current Do Now card, sidebar, timer and the extend-minutes control in the time-up dialog); the step is not in Today 3 so the "Resume here" field is shown. `web-demo.png` shows the Web Demo landing page rather than a dashboard crop. It was recaptured for W21 from the public site (https://life-launcher-web.takuyakou.workers.dev/) at 1440 x 900 with the page left on its first screen, after the W21 landing page and demo rebuild in [Takuyakou/life-launcher-web](https://github.com/Takuyakou/life-launcher-web) was released.
+
+All Windows images and `demo-start.gif` were regenerated for v1.8.0 (the Instruction Viewer shortcut, the clip collection, and the main dashboard of v1.7.0 and later). Every image is captured only after nothing on the page is moving. `demo-start.gif` keeps the same steps, size, and frame timings (its last 40 ms frame, the same as the one before it, is merged into it).

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createPublicFixture, FIXTURE_NOW } from "../support/fixtures";
+import { createPublicFixture, FIXTURE_NOW, syntheticPhotoPng } from "../support/fixtures";
+import { sampleClips } from "../support/clipFixtures";
 import { installTauriMock } from "../support/tauriMock";
 
 // V165 PR 3 (§3-2): PR 3 verification must not overwrite the published screenshots, so the output
@@ -147,11 +148,75 @@ test("@manual capture public weekly planning", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("@manual capture public clip collection", async ({ page }) => {
+  // v1.8.0 DOCS: a clip collection with made-up posts and an article (no real person or post);
+  // the saved pictures are drawn here (syntheticPhotoPng), never fetched.
+  const path = "C:\\PublicDemo\\Instructions\\音作りのメモ.clips";
+  const pictures = new Map<string, Buffer>();
+  const missing: string[] = [];
+  page.on("response", (response) => {
+    if (response.status() === 404) missing.push(response.url());
+  });
+  await page.route("http://asset.localhost/**", (route) => {
+    const name = decodeURIComponent(new URL(route.request().url()).pathname).split(/[\\/]/).at(-1) ?? "";
+    if (!pictures.has(name)) {
+      const seed = [...name].reduce((sum, character) => sum + character.charCodeAt(0), 0);
+      const avatar = name.includes("avatar");
+      pictures.set(name, avatar ? syntheticPhotoPng(96, 96, seed) : syntheticPhotoPng(640, 360, seed));
+    }
+    return name.endsWith(".png")
+      ? route.fulfill({ status: 200, contentType: "image/png", body: pictures.get(name) })
+      : route.fulfill({ status: 404, body: "" });
+  });
+  const errors = await prepare(
+    page,
+    `/?view=instruction&path=${encodeURIComponent(path)}`,
+    "life-launcher-instruction",
+    { width: 1080, height: 800 },
+    (fixture) => {
+      fixture.instructionExtraEntries = [
+        { name: "音作りのメモ.clips", path, kind: "file", extension: "clips", modifiedAt: 1, readOnly: false },
+      ];
+      // Sizes like real saved pictures and videos (the eyebrow shows their total).
+      const items = sampleClips().map((item) => {
+        const resize = (post: NonNullable<typeof item.post>) => {
+          for (const media of post.media) media.bytes = media.kind === "photo" ? 420_000 : 6_800_000;
+          if (post.quoted) resize(post.quoted);
+        };
+        if (item.post) resize(item.post);
+        return item;
+      });
+      // The first post's link card without its picture, so the next card shows too.
+      if (items[0].post?.card) items[0].post.card.image = undefined;
+      fixture.clipCollections = { [path]: { items, modifiedAt: 1 } };
+    },
+  );
+  const root = page.locator('.instructionTreeRow[aria-level="1"]').first();
+  await root.getByRole("button", { name: "Instructionsを展開する" }).click();
+  await expect(
+    page.locator('.instructionTreeRow[aria-level="2"]').filter({ hasText: "音作りのメモ.clips" }),
+  ).toBeVisible();
+  await expect(page.locator(".clipCard").first()).toBeVisible();
+  await page.mouse.move(1070, 790);
+  // Every picture on the screen is drawn before the capture.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll<HTMLImageElement>(".clipCollection img")].every(
+      (image) => image.complete && image.naturalWidth > 0,
+    ),
+  );
+  await settle(page);
+  await page.screenshot({ path: resolve(SCREENSHOT_DIR, "clips.png") });
+  // The saved videos are not served (their first frames are), so only their 404 is allowed.
+  expect(missing.filter((url) => !url.endsWith(".mp4"))).toEqual([]);
+  expect(errors.filter((error) => !error.includes("status of 404"))).toEqual([]);
+});
+
 test("@manual create public screenshot contact sheet", async ({ page }) => {
   const items = [
     ["Main dashboard", "main-dashboard.png"],
     ["Dictionary", "dictionary.png"],
     ["Instruction viewer", "instruction-viewer.png"],
+    ["Clip collection", "clips.png"],
   ].map(([label, file]) => ({
     label,
     source: `data:image/png;base64,${readFileSync(resolve(SCREENSHOT_DIR, file)).toString("base64")}`,
@@ -161,7 +226,7 @@ test("@manual create public screenshot contact sheet", async ({ page }) => {
     *{box-sizing:border-box}body{margin:0;padding:24px;background:#11110f;color:#f4f1e8;font:16px Arial,sans-serif}
     h1{font-size:24px;margin:0 0 20px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
     figure{margin:0;padding:12px;background:#1c1b17;border:1px solid #403d32;border-radius:6px}
-    figure:first-child{grid-column:1/-1}img{display:block;width:100%;height:auto;border:1px solid #302e27}
+    figure:first-child,figure:last-child{grid-column:1/-1}img{display:block;width:100%;height:auto;border:1px solid #302e27}
     figcaption{margin-top:10px;font-weight:600}
   </style></head><body><h1>Life Launcher public screenshots</h1><div class="grid">
     ${items.map((item) => `<figure><img src="${item.source}" alt=""><figcaption>${item.label}</figcaption></figure>`).join("")}

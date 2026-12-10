@@ -478,6 +478,66 @@ export function bookPagePng(
   return Buffer.from(png).toString("base64");
 }
 
+/**
+ * v1.8.0 DOCS: a made-up picture for the public clip collection screenshot: a soft two-color
+ * gradient with a few round shapes, the same for the same seed. No real photo is used.
+ */
+export function syntheticPhotoPng(width: number, height: number, seed: number): Buffer {
+  const palettes: Array<[[number, number, number], [number, number, number], [number, number, number]]> = [
+    [[52, 78, 120], [126, 170, 205], [236, 196, 106]],
+    [[38, 72, 64], [118, 176, 150], [240, 226, 170]],
+    [[86, 52, 96], [198, 132, 160], [250, 214, 170]],
+    [[40, 44, 60], [96, 112, 150], [224, 132, 96]],
+    [[70, 62, 44], [184, 156, 104], [246, 238, 214]],
+    [[30, 58, 86], [70, 140, 176], [210, 236, 240]],
+  ];
+  const [top, bottom, accent] = palettes[seed % palettes.length];
+  let state = seed * 2654435761 + 12345;
+  const random = () => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state / 2147483648;
+  };
+  const circles = Array.from({ length: 3 + (seed % 3) }, () => ({
+    x: random() * width,
+    y: height * (0.25 + random() * 0.6),
+    r: Math.min(width, height) * (0.08 + random() * 0.22),
+    alpha: 0.35 + random() * 0.45,
+  }));
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  header[8] = 8;
+  header[9] = 2;
+  const raw = new Uint8Array((width * 3 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    const row = y * (width * 3 + 1);
+    const t = y / Math.max(1, height - 1);
+    for (let x = 0; x < width; x += 1) {
+      let color = [0, 1, 2].map((channel) => top[channel] + (bottom[channel] - top[channel]) * t);
+      for (const circle of circles) {
+        const distance = Math.hypot(x - circle.x, y - circle.y);
+        const edge = Math.max(0, Math.min(1, circle.r - distance + 0.5));
+        if (edge > 0) {
+          const alpha = circle.alpha * edge;
+          color = color.map((value, channel) => value * (1 - alpha) + accent[channel] * alpha);
+        }
+      }
+      const offset = row + 1 + x * 3;
+      raw[offset] = Math.round(color[0]);
+      raw[offset + 1] = Math.round(color[1]);
+      raw[offset + 2] = Math.round(color[2]);
+    }
+  }
+  const parts = [
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", new Uint8Array(deflateSync(raw))),
+    pngChunk("IEND", new Uint8Array(0)),
+  ];
+  return Buffer.concat(parts);
+}
+
 const BOOK_PAGE_COLORS: Array<[number, number, number]> = [
   [244, 236, 214],
   [225, 236, 248],
