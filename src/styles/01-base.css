@@ -379,6 +379,15 @@ everything blue. */
   padding: 12px;
 }
 
+/* v1.8.0 D1: the tabs scroll; the add button beside them stays in view. */
+.dictionaryPageTabsRow {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+}
+
 .dictionaryPageTabs {
   min-width: 0;
   display: flex;
@@ -532,6 +541,8 @@ everything blue. */
   box-shadow: none;
 }
 
+/* v1.8.0 D1: a name that does not fit is cut at the edge (no "…"), so more of it shows. The whole
+   name is in the tooltip. */
 .dictionaryPageTab span:not(.dictionaryPageTabColorDot),
 .dictionaryTile > span:last-child,
 .dictionaryTileGhost > span:last-child {
@@ -539,7 +550,7 @@ everything blue. */
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   white-space: nowrap;
 }
 
@@ -565,20 +576,6 @@ everything blue. */
   border-radius: var(--radius);
   background: var(--dictionary-selected-bg);
   pointer-events: none;
-}
-
-.dictionaryDropHint {
-  position: sticky;
-  top: 0;
-  z-index: 19;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  padding: 8px 10px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-  text-align: center;
 }
 
 .dictionaryParityDialog {
@@ -727,7 +724,7 @@ everything blue. */
 .dictionarySearchResultCopy small {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   white-space: nowrap;
 }
 
@@ -1061,7 +1058,7 @@ everything blue. */
 .dictionaryWindowShell[data-view-mode="list"] .dictionaryTile > span:last-child {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   white-space: nowrap;
 }
 

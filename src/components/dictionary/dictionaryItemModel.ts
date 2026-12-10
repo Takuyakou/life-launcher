@@ -28,6 +28,11 @@ export type PageDraft = {
   pageId?: string;
   name: string;
   assignToButton?: boolean;
+  /** v1.8.0 D1: a page added from a tab's menu goes right after that page ("" = before every
+   *  custom page, for the fixed tabs). Unset = at the end. */
+  afterPageId?: string;
+  /** v1.8.0 D1: the color chosen while adding. */
+  colorId?: ProjectColorId | null;
 };
 export type Menu =
   | { kind: "button"; button: LauncherButton; x: number; y: number; opener: HTMLElement }
@@ -127,4 +132,18 @@ export function firstUrl(text: string) {
       .map((line) => line.trim())
       .find((line) => line && !line.startsWith("#") && /^https?:\/\//i.test(line)) ?? null
   );
+}
+
+/**
+ * v1.8.0 D1: the name of a copied page: the name and (1), or (2)… when that is taken. The name is
+ * shortened so the whole stays within the page name limit.
+ */
+export function copiedPageName(name: string, pages: Array<{ name: string }>, max: number): string {
+  const taken = new Set(pages.map((page) => page.name.toLocaleLowerCase()));
+  for (let number = 1; ; number += 1) {
+    const suffix = `(${number})`;
+    const base = [...name.trim()].slice(0, Math.max(1, max - suffix.length)).join("").trimEnd();
+    const candidate = `${base}${suffix}`;
+    if (!taken.has(candidate.toLocaleLowerCase())) return candidate;
+  }
 }

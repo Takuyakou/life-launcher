@@ -73,12 +73,13 @@ export function writeInstructionAlwaysOnTop(value: boolean) {
   window.localStorage.setItem(INSTRUCTION_ALWAYS_ON_TOP_KEY, String(value));
 }
 
-/** v1.8.0 F5: locked unless it was turned off (the viewer is read next to other work). */
+/** v1.8.0 D1: unlocked unless it was turned on, like the dictionary (F5 had it locked). The
+    choice is kept once made. */
 export function readInstructionFocusLock(): boolean {
   try {
-    return window.localStorage.getItem(INSTRUCTION_FOCUS_LOCK_KEY) !== "false";
+    return window.localStorage.getItem(INSTRUCTION_FOCUS_LOCK_KEY) === "true";
   } catch {
-    return true;
+    return false;
   }
 }
 

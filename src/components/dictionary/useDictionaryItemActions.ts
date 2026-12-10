@@ -32,6 +32,8 @@ import {
   stripDraft,
   groupsOf,
   aliases,
+  buttonId,
+  copiedPageName,
 } from "./dictionaryItemModel";
 import { useDictionaryFileDrop } from "./useDictionaryFileDrop";
 
@@ -255,7 +257,8 @@ export function useDictionaryItemActions({
             return next;
           }),
         },
-        `${button.label} の辞書グループを移動しました`,
+        // v1.8.0 D1: no line; the item is gone from this page and the tab's count changes.
+        null,
       );
     },
     [persist],
@@ -295,9 +298,21 @@ export function useDictionaryItemActions({
       const existing = new Set(pages.map((page) => page.id));
       let pageId = `overlay-page-${id()}`;
       while (existing.has(pageId)) pageId = `overlay-page-${id()}`;
+      const added: OverlayPage = pageDraft.colorId
+        ? { id: pageId, name, colorId: pageDraft.colorId }
+        : { id: pageId, name };
+      // v1.8.0 D1: from a tab's menu, right after that tab.
+      const nextPages = [...pages];
+      let at = nextPages.length;
+      if (pageDraft.afterPageId === "") at = 0;
+      else if (pageDraft.afterPageId) {
+        const index = nextPages.findIndex((page) => page.id === pageDraft.afterPageId);
+        if (index >= 0) at = index + 1;
+      }
+      nextPages.splice(at, 0, added);
       if (
         await persist(
-          { ...config, overlayPages: [...pages, { id: pageId, name }] },
+          { ...config, overlayPages: nextPages },
           `${name} を追加しました`,
         )
       ) {
@@ -319,6 +334,61 @@ export function useDictionaryItemActions({
       ))
     )
       setPageDraft(null);
+  };
+  /**
+   * v1.8.0 D1: 「ページを複製」: a new page right after this one, named with (1), with the same
+   * color and a copy of each of its items (new ids, dictionary only, in the same order).
+   */
+  const duplicatePage = async (page: OverlayPage) => {
+    setMenu(null);
+    const latest = configRef.current;
+    if (!latest) return false;
+    const latestPages = latest.overlayPages ?? [];
+    const index = latestPages.findIndex((item) => item.id === page.id);
+    if (index < 0) return false;
+    const source = latestPages[index]!;
+    const existing = new Set(latestPages.map((item) => item.id));
+    let pageId = `overlay-page-${id()}`;
+    while (existing.has(pageId)) pageId = `overlay-page-${id()}`;
+    const name = copiedPageName(source.name, latestPages, OVERLAY_PAGE_NAME_MAX_CHARS);
+    const copy: OverlayPage = source.colorId
+      ? { id: pageId, name, colorId: source.colorId }
+      : { id: pageId, name };
+    const items = getButtonsForOverlayPage(
+      latest.buttons,
+      overlayCustomPageKey(source.id),
+      latestPages,
+      latest.dictionaryOrder,
+    );
+    const buttons = [...latest.buttons];
+    const copiedIds: string[] = [];
+    for (const item of items) {
+      const copied: LauncherButton = {
+        ...structuredClone(item),
+        id: buttonId(item.label, buttons),
+        showInSidebar: false,
+        showInOverlay: true,
+        overlayPageId: pageId,
+      };
+      buttons.push(copied);
+      copiedIds.push(copied.id);
+    }
+    const nextPages = [...latestPages];
+    nextPages.splice(index + 1, 0, copy);
+    const saved = await persist(
+      {
+        ...latest,
+        overlayPages: nextPages,
+        buttons,
+        dictionaryOrder: [
+          ...normalizedDictionaryOrder(latest.buttons, latest.dictionaryOrder),
+          ...copiedIds,
+        ],
+      },
+      `${name} を作りました`,
+    );
+    if (saved) selectPage(overlayCustomPageKey(pageId));
+    return saved;
   };
   const movePage = async (pageId: string, offset: -1 | 1) => {
     if (!config) return;
@@ -674,6 +744,7 @@ export function useDictionaryItemActions({
     deleteButton,
     deletePage,
     dragActive,
+    duplicatePage,
     editButton,
     error,
     fixedPageMenu,

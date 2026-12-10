@@ -57,11 +57,13 @@ export const DICTIONARY_VIEW_MODE_STORAGE_KEY = "life-launcher.dictionary-view-m
 export const DICTIONARY_TILE_GHOST_OFFSET_PX = 10;
 export const DICTIONARY_PAGE_HOVER_SWITCH_DELAY_MS = 240;
 
+/** v1.8.0 D1: unlocked unless it was turned on (a new user is not met by a window that will not
+    go away). The choice is kept once made. */
 export function readDictionaryFocusLock(): boolean {
   try {
-    return window.localStorage.getItem(DICTIONARY_FOCUS_LOCK_STORAGE_KEY) !== "false";
+    return window.localStorage.getItem(DICTIONARY_FOCUS_LOCK_STORAGE_KEY) === "true";
   } catch {
-    return true;
+    return false;
   }
 }
 
