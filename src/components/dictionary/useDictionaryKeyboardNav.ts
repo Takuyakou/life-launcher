@@ -287,7 +287,10 @@ type DictionaryKeyboardNavInput = {
   effectiveSelectedButtonId: string | null;
   selectedButton: LauncherButton | null;
   selectedResultIndex: number;
-  runButton: (button: LauncherButton | null | undefined) => Promise<void>;
+  runButton: (
+    button: LauncherButton | null | undefined,
+    options?: { keepOpen?: boolean },
+  ) => Promise<void>;
   cancelTilePointer: (pointerId?: number) => boolean;
 };
 
@@ -520,7 +523,7 @@ export function useDictionaryKeyboardNav({
         event.preventDefault();
         // V165 PR 4a.11: with the frame on the search box, nothing below is chosen to open.
         if (searchCursorHere) return;
-        void runButton(selectedButton);
+        void runButton(selectedButton, { keepOpen: event.ctrlKey });
         return;
       }
       if (

@@ -36,7 +36,10 @@ type DictionaryTileGridProps = {
   tileDragActive: boolean;
   searchResults: LauncherButton[];
   effectiveSelectedButtonId: string | null;
-  runButton: (button: LauncherButton | null | undefined) => Promise<void>;
+  runButton: (
+    button: LauncherButton | null | undefined,
+    options?: { keepOpen?: boolean },
+  ) => Promise<void>;
   cancelTilePointer: (pointerId?: number) => boolean;
   pressTile: (event: PointerEvent<HTMLButtonElement>, button: LauncherButton) => void;
   moveTile: (event: PointerEvent<HTMLElement>) => void;
@@ -133,7 +136,7 @@ export function DictionaryTileGrid({
                   disabled={launchingButtonId !== null}
                   id={"dictionary-search-result-" + index}
                   key={button.id}
-                  onClick={() => void runButton(button)}
+                  onClick={(event) => void runButton(button, { keepOpen: event.ctrlKey })}
                   onContextMenu={(event) => parity.buttonMenu(event, button)}
                   onKeyDown={(event) => parity.keyboardMenu(event, { kind: "button", button })}
                   onMouseEnter={() => setSelectedButtonId(button.id)}
@@ -223,6 +226,14 @@ export function DictionaryTileGrid({
                   onKeyDown={(event) => {
                     parity.keyboardMenu(event, { kind: "button", button });
                     if (event.defaultPrevented) return;
+                    // v1.8.0 D3: Ctrl+Enter opens it and leaves the dictionary open (the
+                    // button's own Enter does not fire a click while Ctrl is held).
+                    if (event.key === "Enter" && event.ctrlKey && !event.repeat) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      void runButton(button, { keepOpen: true });
+                      return;
+                    }
                     const direction =
                       event.key === "ArrowLeft"
                         ? "left"

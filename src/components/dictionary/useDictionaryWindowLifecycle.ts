@@ -97,6 +97,10 @@ export function useDictionaryWindowLifecycle() {
   const focusRestoreTimerRef = useRef<number | null>(null);
   const windowDragActiveRef = useRef(false);
   const dictionaryBlockingRef = useRef(false);
+  // v1.8.0 D3: an item opened with Ctrl (or 「新しいウィンドウで開く」) leaves the dictionary open.
+  // "armed" from the launch until the dictionary loses the focus (the opened window takes it):
+  // that blur does not close it ("away"). Coming back to it, or the next press in it, ends this.
+  const keepOpenRef = useRef<"idle" | "armed" | "away">("idle");
   const tilePointerRef = useRef<DictionaryTilePointerState>(IDLE_DICTIONARY_TILE_POINTER_STATE);
   const tilePointerTargetRef = useRef<HTMLElement | null>(null);
   const tileGridRef = useRef<HTMLUListElement | null>(null);
@@ -125,6 +129,7 @@ export function useDictionaryWindowLifecycle() {
       scrollTop: dictionaryBodyRef.current?.scrollTop ?? 0,
     };
     dictionaryVisibleRef.current = false;
+    keepOpenRef.current = "idle";
     await hideDictionaryWindow();
   }, [dictionaryWindow, focusLayer, focusedPageKey, selectedButtonId, selectedPageKey]);
 
@@ -235,6 +240,14 @@ export function useDictionaryWindowLifecycle() {
   }, [dictionaryWindow, hideWindow]);
 
   useEffect(() => {
+    const endKeepOpen = () => {
+      keepOpenRef.current = "idle";
+    };
+    window.addEventListener("pointerdown", endKeepOpen, true);
+    return () => window.removeEventListener("pointerdown", endKeepOpen, true);
+  }, []);
+
+  useEffect(() => {
     if (!dictionaryWindow) return;
     let disposed = false;
     const restoreFocus = () => {
@@ -247,8 +260,16 @@ export function useDictionaryWindowLifecycle() {
       }, 0);
     };
     const unlistenPromise = dictionaryWindow.onFocusChanged(({ payload: focused }) => {
-      if (focused || !dictionaryVisibleRef.current) return;
+      if (focused) {
+        if (keepOpenRef.current === "away") keepOpenRef.current = "idle";
+        return;
+      }
+      if (!dictionaryVisibleRef.current) return;
       if (windowDragActiveRef.current) return;
+      if (keepOpenRef.current !== "idle") {
+        keepOpenRef.current = "away";
+        return;
+      }
       if (focusProtectionRef.current || dictionaryBlockingRef.current) {
         restoreFocus();
         return;
@@ -420,6 +441,7 @@ export function useDictionaryWindowLifecycle() {
     focusProtectionTimerRef,
     windowDragActiveRef,
     dictionaryBlockingRef,
+    keepOpenRef,
     tilePointerRef,
     tilePointerTargetRef,
     tileGridRef,
@@ -466,6 +488,7 @@ type DictionaryShowAndHideInput = {
   searchFocusFrameRef: DictionaryWindowLifecycle["searchFocusFrameRef"];
   dictionaryVisibleRef: DictionaryWindowLifecycle["dictionaryVisibleRef"];
   focusLockedRef: DictionaryWindowLifecycle["focusLockedRef"];
+  keepOpenRef: DictionaryWindowLifecycle["keepOpenRef"];
   dictionaryBodyRef: DictionaryWindowLifecycle["dictionaryBodyRef"];
   refreshConfig: DictionaryWindowLifecycle["refreshConfig"];
   pageTabs: DictionaryPageTab[];
@@ -490,6 +513,7 @@ export function useDictionaryShowAndHide({
   searchFocusFrameRef,
   dictionaryVisibleRef,
   focusLockedRef,
+  keepOpenRef,
   dictionaryBodyRef,
   refreshConfig,
   pageTabs,
@@ -567,6 +591,7 @@ export function useDictionaryShowAndHide({
     let disposed = false;
     const unlistenPromise = listenForDictionaryShown(() => {
       dictionaryVisibleRef.current = true;
+      keepOpenRef.current = "idle";
       enterFromRest();
       // V163-C4: every time the dictionary comes forward, tell the main window the lock state.
       void setDictionaryMainLocked(focusLockedRef.current);
@@ -592,6 +617,7 @@ export function useDictionaryShowAndHide({
     dictionaryWindow,
     enterFromRest,
     focusLockedRef,
+    keepOpenRef,
     refreshConfig,
     resetSearchAndFocus,
     searchFocusFrameRef,

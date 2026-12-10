@@ -87,6 +87,7 @@ export function DictionaryWindow() {
     setTitlebarMenu,
     settingsDialogRef,
     focusLockedRef,
+    keepOpenRef,
     focusProtectionRef,
     focusProtectionTimerRef,
     windowDragActiveRef,
@@ -293,14 +294,18 @@ export function DictionaryWindow() {
     selectedButtons,
   });
 
+  // v1.8.0 D3: keepOpen (Ctrl, or 「新しいウィンドウで開く」) opens the item and leaves the
+  // dictionary where it is, even when the opened window takes the focus.
   const runButton = useCallback(
-    async (button: LauncherButton | null | undefined) => {
+    async (button: LauncherButton | null | undefined, options?: { keepOpen?: boolean }) => {
       if (!button || launchInFlightRef.current) return;
       if (button.actions.length === 0) {
         setLaunchError("実行アクションが登録されていません。");
         return;
       }
 
+      const keepOpen = options?.keepOpen === true;
+      if (keepOpen) keepOpenRef.current = "armed";
       launchInFlightRef.current = true;
       setLaunchingButtonId(button.id);
       setLaunchError(null);
@@ -309,6 +314,7 @@ export function DictionaryWindow() {
         try {
           results = await executeActions(button.actions);
         } catch (error) {
+          if (keepOpen) keepOpenRef.current = "idle";
           setLaunchError(
             error instanceof Error && error.message.trim()
               ? error.message
@@ -319,12 +325,14 @@ export function DictionaryWindow() {
 
         const failedResult = results.find((result, index) => result.index !== index || !result.ok);
         if (results.length !== button.actions.length || failedResult) {
+          if (keepOpen) keepOpenRef.current = "idle";
           setLaunchError(
             failedResult?.message?.trim() || "項目を起動できませんでした。設定を確認してください。",
           );
           return;
         }
 
+        if (keepOpen) return;
         try {
           await hideWindow();
         } catch {
@@ -335,7 +343,7 @@ export function DictionaryWindow() {
         setLaunchingButtonId(null);
       }
     },
-    [hideWindow, launchInFlightRef, setLaunchError, setLaunchingButtonId],
+    [hideWindow, keepOpenRef, launchInFlightRef, setLaunchError, setLaunchingButtonId],
   );
 
   const {
@@ -391,6 +399,7 @@ export function DictionaryWindow() {
     searchFocusFrameRef,
     dictionaryVisibleRef,
     focusLockedRef,
+    keepOpenRef,
     dictionaryBodyRef,
     refreshConfig,
     pageTabs,
@@ -714,7 +723,10 @@ export function DictionaryWindow() {
           ) : null}
         </AnimatePresence>
       </div>
-      <DictionaryActionModals c={parity} />
+      <DictionaryActionModals
+        c={parity}
+        openKeepingDictionary={(button) => void runButton(button, { keepOpen: true })}
+      />
     </main>
   );
 }
