@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { springCollapse, staggerMax, staggerStep } from "../../motion";
 import {
+  createClipCollection,
   createInstructionFile,
   createInstructionFolder,
   loadConfig,
@@ -30,6 +31,7 @@ import {
   fileStem,
   instructionFileIcon,
   instructionFileTone,
+  isClipCollectionName,
   isHtmlLikeInstruction,
   instructionExtension,
   orderEntries,
@@ -295,7 +297,10 @@ export function InstructionTree({
     });
   };
 
-  const openCreateDialog = (kind: "create-file" | "create-folder", parentPath?: string) => {
+  const openCreateDialog = (
+    kind: "create-file" | "create-folder" | "create-clips",
+    parentPath?: string,
+  ) => {
     if (!parentPath && !roots.some((root) => root.available)) {
       setOperationStatus("設定から手順書フォルダを追加してください");
       return;
@@ -375,6 +380,14 @@ export function InstructionTree({
       setOperationError("名前は48文字以内で入力してください");
       return false;
     }
+    if (
+      (operationDialog.kind === "create-folder" || operationDialog.kind === "rename-folder") &&
+      isClipCollectionName(name)
+    ) {
+      // v1.8.0 C1: `.clips` marks a clip collection; a folder with it would look like a broken one.
+      setOperationError("フォルダの名前は .clips で終われません(クリップ集の印です)");
+      return false;
+    }
     setOperationSubmitting(true);
     operationSubmittingRef.current = true;
     setOperationError(null);
@@ -392,6 +405,22 @@ export function InstructionTree({
         } catch (error) {
           setOperationStatus(
             `${entry.name}は作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        return true;
+      } else if (operationDialog.kind === "create-clips") {
+        if (!operationParent) throw new Error("作成先フォルダを選んでください");
+        const entry = await createClipCollection(operationParent, name);
+        onSelectFile(entry.path);
+        setActivePath(entry.path);
+        setOperationDialog(null);
+        try {
+          await setFolderExpanded(operationParent, true);
+          await loadDirectory(operationParent, true);
+          setOperationStatus(`クリップ集「${name}」を作成しました`);
+        } catch (error) {
+          setOperationStatus(
+            `クリップ集「${name}」は作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
         return true;
@@ -573,6 +602,11 @@ export function InstructionTree({
           "create-folder",
           target.kind === "root" || target.kind === "folder" ? target.path : undefined,
         );
+      } else if (action === "create-clips") {
+        openCreateDialog(
+          "create-clips",
+          target.kind === "root" || target.kind === "folder" ? target.path : undefined,
+        );
       } else if (action === "open" && target.kind === "file") {
         onSelectFile(target.path);
       } else if (
@@ -596,8 +630,12 @@ export function InstructionTree({
           isHtmlLikeInstruction(target.name) ? "ブラウザで開きました" : "既定のアプリで開きました",
         );
       } else if (action === "explorer" && target.kind !== "blank") {
-        if (target.kind === "file") await revealInstructionInExplorer(target.path);
-        else await openInstructionFolder(target.path);
+        // A clip collection is a folder: Explorer opens it (clips.md and media are inside).
+        if (target.kind === "file" && !isClipCollectionName(target.name)) {
+          await revealInstructionInExplorer(target.path);
+        } else {
+          await openInstructionFolder(target.path);
+        }
       } else if (action === "reload") {
         if (target.kind === "root" || target.kind === "folder") {
           await loadDirectory(target.path, true);
@@ -909,21 +947,25 @@ export function InstructionTree({
               >
                 名前を変更
               </button>
-              <button
-                onClick={() => void runContextAction("external", contextMenu.target)}
-                role="menuitem"
-                type="button"
-              >
-                {isHtmlLikeInstruction(contextMenu.target.name)
-                  ? "ブラウザで開く"
-                  : "既定のアプリで開く"}
-              </button>
+              {isClipCollectionName(contextMenu.target.name) ? null : (
+                <button
+                  onClick={() => void runContextAction("external", contextMenu.target)}
+                  role="menuitem"
+                  type="button"
+                >
+                  {isHtmlLikeInstruction(contextMenu.target.name)
+                    ? "ブラウザで開く"
+                    : "既定のアプリで開く"}
+                </button>
+              )}
               <button
                 onClick={() => void runContextAction("explorer", contextMenu.target)}
                 role="menuitem"
                 type="button"
               >
-                エクスプローラーで表示
+                {isClipCollectionName(contextMenu.target.name)
+                  ? "エクスプローラーで開く"
+                  : "エクスプローラーで表示"}
               </button>
               <button
                 className="instructionContextMenuDanger"
@@ -949,6 +991,13 @@ export function InstructionTree({
                 type="button"
               >
                 新しいフォルダ
+              </button>
+              <button
+                onClick={() => void runContextAction("create-clips", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                新しいクリップ集
               </button>
               <button
                 onClick={() => void runContextAction("explorer", contextMenu.target)}
@@ -990,6 +1039,13 @@ export function InstructionTree({
                 新しいフォルダ
               </button>
               <button
+                onClick={() => void runContextAction("create-clips", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                新しいクリップ集
+              </button>
+              <button
                 onClick={() => void runContextAction("rename", contextMenu.target)}
                 role="menuitem"
                 type="button"
@@ -1027,6 +1083,13 @@ export function InstructionTree({
                 type="button"
               >
                 新しいフォルダ
+              </button>
+              <button
+                onClick={() => void runContextAction("create-clips", contextMenu.target)}
+                role="menuitem"
+                type="button"
+              >
+                新しいクリップ集
               </button>
               <button
                 onClick={() => void runContextAction("reload", contextMenu.target)}

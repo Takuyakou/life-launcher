@@ -95,7 +95,9 @@ export function InstructionTreeDialogs({
                         ? "新しい手順書"
                         : operationDialog.kind === "create-folder"
                           ? "新しいフォルダ"
-                          : "名前を変更"}
+                          : operationDialog.kind === "create-clips"
+                            ? "新しいクリップ集"
+                            : "名前を変更"}
                     </h2>
                     <button
                       aria-label="操作を閉じる"
@@ -115,9 +117,7 @@ export function InstructionTreeDialogs({
                       void submitOperationDialog();
                     }}
                   >
-                    {(operationDialog.kind === "create-file" ||
-                      operationDialog.kind === "create-folder") &&
-                    !operationDialog.parentPath ? (
+                    {operationDialog.kind.startsWith("create") && !operationDialog.parentPath ? (
                       <label className="fieldStack">
                         <span>作成先</span>
                         <select

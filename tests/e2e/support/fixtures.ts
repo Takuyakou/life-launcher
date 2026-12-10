@@ -48,6 +48,14 @@ export type VisualQaFixture = {
   instructionBookPages?: Record<string, InstructionBookFixture>;
   /** V160-B2: the remembered state the mock returns for a book before anything is saved. */
   instructionBookState?: Record<string, InstructionBookState>;
+  /** v1.8.0 C1: clip collections (path → what clips.json holds), read by read_clip_collection. */
+  clipCollections?: Record<string, ClipCollectionFixture>;
+};
+
+export type ClipCollectionFixture = {
+  autoImport?: boolean;
+  itemCount?: number;
+  modifiedAt?: number;
 };
 
 const INSTRUCTION_ROOT = "C:\\PublicDemo\\Instructions";

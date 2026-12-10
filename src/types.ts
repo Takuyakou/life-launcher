@@ -359,6 +359,18 @@ export type InstructionDocument = {
   readOnly: boolean;
   /** MHTML is decoded from raw bytes on the webview side; it has no editable text content. */
   mhtmlBytes?: ArrayBuffer;
+  /** v1.8.0 C1: a clip collection is read from its clips.json; it has no text content. */
+  clipCollection?: ClipCollection;
+};
+
+/** v1.8.0 C1: a clip collection (`名前.clips`) as the viewer shows it. modifiedAt is clips.json's. */
+export type ClipCollection = {
+  name: string;
+  path: string;
+  version: number;
+  autoImport: boolean;
+  itemCount: number;
+  modifiedAt: number;
 };
 
 export type InstructionFileInfo = {

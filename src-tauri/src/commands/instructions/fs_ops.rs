@@ -6,7 +6,7 @@ use super::*;
 pub fn list_instruction_directory(path: String) -> Result<Vec<InstructionEntry>, String> {
     let roots = read_configured_root_strings()?;
     let target = validate_existing_target(Path::new(&path), &roots)?;
-    if !target.metadata.is_dir() {
+    if !target.metadata.is_dir() || is_clip_collection_dir(&target.path, &target.metadata) {
         return Err("instruction path is not a directory".to_string());
     }
 
@@ -100,7 +100,11 @@ pub(super) fn search_instruction_files_in_roots(
                 if name_matches {
                     results.push(entry_from_metadata(&path, &metadata)?);
                 }
-                stack.push((path, root.clone()));
+                // v1.8.0 C1: a clip collection is one item; its clips.md and media are not
+                // instructions of their own.
+                if !is_clip_collection_dir(&path, &metadata) {
+                    stack.push((path, root.clone()));
+                }
             } else if metadata.is_file() && is_instruction_file(&path) && name_matches {
                 results.push(entry_from_metadata(&path, &metadata)?);
             }
@@ -180,7 +184,7 @@ pub fn create_instruction_file(
     let extension = normalize_extension(&extension)?;
     let roots = read_configured_root_strings()?;
     let parent = validate_existing_target(Path::new(&parent), &roots)?;
-    if !parent.metadata.is_dir() {
+    if !parent.metadata.is_dir() || is_clip_collection_dir(&parent.path, &parent.metadata) {
         return Err("instruction parent is not a directory".to_string());
     }
     let destination = parent.path.join(format!("{name}.{extension}"));
@@ -209,9 +213,10 @@ pub fn create_instruction_file(
 #[tauri::command]
 pub fn create_instruction_folder(parent: String, name: String) -> Result<InstructionEntry, String> {
     validate_instruction_name(&name)?;
+    reject_clip_collection_folder_name(&name)?;
     let roots = read_configured_root_strings()?;
     let parent = validate_existing_target(Path::new(&parent), &roots)?;
-    if !parent.metadata.is_dir() {
+    if !parent.metadata.is_dir() || is_clip_collection_dir(&parent.path, &parent.metadata) {
         return Err("instruction parent is not a directory".to_string());
     }
     let destination = parent.path.join(name);
@@ -280,7 +285,9 @@ pub(super) fn summarize_instruction_folder(
             if is_blocked_reparse_point(&entry_path, &metadata) {
                 continue;
             }
-            if metadata.is_dir() {
+            if is_clip_collection_dir(&entry_path, &metadata) {
+                summary.instruction_count += 1;
+            } else if metadata.is_dir() {
                 summary.folder_count += 1;
                 stack.push(entry_path);
             } else if metadata.is_file() && is_instruction_file(&entry_path) {
@@ -471,18 +478,23 @@ pub(crate) fn rename_instruction_for_roots(
     roots: &[String],
 ) -> Result<InstructionRenameResponse, String> {
     validate_instruction_name(new_name)?;
+    if expect_directory {
+        reject_clip_collection_folder_name(new_name)?;
+    }
     let target = validate_existing_target(path, roots)?;
     if paths_equal(&target.root, &target.path) {
         return Err("registered instruction roots cannot be renamed".to_string());
     }
-    if target.metadata.is_dir() != expect_directory {
+    // v1.8.0 C1: a clip collection is a folder that is renamed like a file (it keeps `.clips`).
+    let clip_collection = is_clip_collection_dir(&target.path, &target.metadata);
+    if (target.metadata.is_dir() && !clip_collection) != expect_directory {
         return Err(if expect_directory {
             "instruction path is not a directory".to_string()
         } else {
             "instruction path is not a file".to_string()
         });
     }
-    if !expect_directory && !is_instruction_file(&target.path) {
+    if !expect_directory && !clip_collection && !is_instruction_file(&target.path) {
         return Err(
             "only .md, .txt, .html, .mhtml, .mht, and .zip instruction files are supported"
                 .to_string(),
@@ -495,6 +507,8 @@ pub(crate) fn rename_instruction_for_roots(
         .ok_or_else(|| "instruction path has no parent directory".to_string())?;
     let destination_name = if expect_directory {
         new_name.to_string()
+    } else if clip_collection {
+        format!("{new_name}.{CLIP_COLLECTION_EXTENSION}")
     } else {
         let extension = instruction_extension(&target.path)
             .ok_or_else(|| "instruction file has an unsupported extension".to_string())?;
@@ -530,7 +544,18 @@ pub(super) fn entry_from_metadata(
     path: &Path,
     metadata: &Metadata,
 ) -> Result<InstructionEntry, String> {
-    if metadata.is_dir() {
+    if is_clip_collection_dir(path, metadata) {
+        // v1.8.0 C1: the tree shows a clip collection as one item, like a file.
+        Ok(InstructionEntry {
+            name: file_name_text(path)?,
+            path: path_for_response(path),
+            kind: "file".to_string(),
+            extension: Some(CLIP_COLLECTION_EXTENSION.to_string()),
+            modified_at: modified_at_millis(metadata).ok(),
+            size: None,
+            read_only: metadata.permissions().readonly(),
+        })
+    } else if metadata.is_dir() {
         Ok(InstructionEntry {
             name: file_name_text(path)?,
             path: path_for_response(path),
