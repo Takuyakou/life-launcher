@@ -124,7 +124,7 @@ type TodayPickerBoundaryProps = Omit<TodayPickerHostProps, "exitProps" | "rows">
   };
 
 type GroupBoundaryProps = {
-  confirmGroupAddition: (groupName: string) => void;
+  confirmGroupAddition: (groupName: string, alsoPage: boolean) => void;
   confirmGroupRename: (draft: { from: string; to: string }) => void;
   /** V170 A7: the values the two group dialogs were opened with; null = closed. */
   groupDraft: string | null;

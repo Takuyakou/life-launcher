@@ -415,12 +415,35 @@ fn split_windows_args(raw: &str) -> Vec<String> {
     args
 }
 
+/// v1.8.0 D2: a folder keeps its whole name; a file loses only a real extension, so a name such as
+/// `12.ラノベ - novel` is not cut to `12`.
 fn path_label(path: &Path) -> String {
-    path.file_stem()
-        .or_else(|| path.file_name())
+    let name = path
+        .file_name()
         .and_then(|name| name.to_str())
-        .unwrap_or("New Button")
-        .to_string()
+        .unwrap_or("New Button");
+    if path.is_dir() {
+        return name.to_string();
+    }
+    label_without_extension(name)
+}
+
+/// `report.pdf` → `report`. What follows the last dot counts as an extension only when it is 1 to
+/// 10 ASCII letters or digits (and something comes before the dot).
+fn label_without_extension(name: &str) -> String {
+    match name.rsplit_once('.') {
+        Some((stem, extension))
+            if !stem.is_empty()
+                && !extension.is_empty()
+                && extension.len() <= 10
+                && extension
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric()) =>
+        {
+            stem.to_string()
+        }
+        _ => name.to_string(),
+    }
 }
 
 fn url_label(url: &str) -> String {
@@ -449,6 +472,36 @@ fn expand_env_path(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_label_loses_only_a_real_extension() {
+        assert_eq!(label_without_extension("report.pdf"), "report");
+        assert_eq!(
+            label_without_extension("12.ラノベ - novel"),
+            "12.ラノベ - novel"
+        );
+        assert_eq!(
+            label_without_extension("12.ラノベ - novel.txt"),
+            "12.ラノベ - novel"
+        );
+        assert_eq!(label_without_extension("archive.tar.gz"), "archive.tar");
+        assert_eq!(label_without_extension(".gitignore"), ".gitignore");
+        assert_eq!(label_without_extension("v1.2 notes"), "v1.2 notes");
+        assert_eq!(label_without_extension("name."), "name.");
+    }
+
+    #[test]
+    fn a_folder_keeps_its_whole_name() {
+        let root =
+            std::env::temp_dir().join(format!("life-launcher-drop-label-{}", std::process::id()));
+        let folder = root.join("12.ラノベ - novel");
+        std::fs::create_dir_all(&folder).expect("create folder");
+        let file = root.join("memo.md");
+        std::fs::write(&file, "x").expect("write file");
+        assert_eq!(path_label(&folder), "12.ラノベ - novel");
+        assert_eq!(path_label(&file), "memo");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn normalize_http_url_accepts_non_ascii_hosts_and_rejects_other_schemes() {

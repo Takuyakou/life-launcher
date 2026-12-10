@@ -5,6 +5,7 @@ import { useDropRegister, type DropRegisterDeps } from "../hooks/useDropRegister
 import { actionDescription } from "../app/helpers";
 import { DEFAULT_BUTTON_GROUP } from "../constants";
 import { GroupModeField } from "./GroupModeField";
+import { overlayPageAfterGroupChange } from "../overlayPages";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 
@@ -49,6 +50,21 @@ export function DropRegisterDialog(props: DropRegisterDialogProps) {
     updateBuilderSource,
     exitProps,
   } = props;
+  // v1.8.0 D2: when the group changes, the dictionary page follows it (the page of the same
+  // name), unless the page was picked by hand.
+  const groupOf = (draft: DropDialogState) =>
+    draft.groupMode === "existing" ? draft.existingGroup : draft.newGroup;
+  const regroup = (next: DropDialogState) =>
+    setDropDraft({
+      ...next,
+      overlayPageId: overlayPageAfterGroupChange(
+        overlayPages,
+        groupOf(dropDraft),
+        groupOf(next),
+        dropDraft.overlayPageId,
+        dropDraft.overlayPageTouched ?? false,
+      ),
+    });
 
   return (
     <div className="modalBackdrop" role="presentation" {...exitProps}>
@@ -134,16 +150,16 @@ export function DropRegisterDialog(props: DropRegisterDialogProps) {
           groups={groupNames}
           newGroup={dropDraft.newGroup}
           onExistingGroupChange={(existingGroup) =>
-            setDropDraft({ ...dropDraft, existingGroup })
+            regroup({ ...dropDraft, existingGroup })
           }
           onGroupModeChange={(groupMode) =>
-            setDropDraft({
+            regroup({
               ...dropDraft,
               groupMode,
               existingGroup: dropDraft.existingGroup || groupNames[0] || DEFAULT_BUTTON_GROUP,
             })
           }
-          onNewGroupChange={(newGroup) => setDropDraft({ ...dropDraft, newGroup })}
+          onNewGroupChange={(newGroup) => regroup({ ...dropDraft, newGroup })}
         />
 
         <div className="fieldStack">
@@ -193,6 +209,7 @@ export function DropRegisterDialog(props: DropRegisterDialogProps) {
                 setDropDraft({
                   ...dropDraft,
                   overlayPageId: event.target.value || null,
+                  overlayPageTouched: true,
                 })
               }
               value={

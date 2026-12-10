@@ -103,6 +103,8 @@ export type DropDialogState = DropButtonDraft & {
   showInSidebar: boolean;
   showInOverlay: boolean;
   overlayPageId: string | null;
+  /** v1.8.0 D2: the dictionary page was picked by hand (it no longer follows the group). */
+  overlayPageTouched?: boolean;
 };
 
 /**
@@ -128,6 +130,8 @@ export type ButtonEditDraft = {
   showInSidebar: boolean;
   showInOverlay: boolean;
   overlayPageId: string | null;
+  /** v1.8.0 D2: the dictionary page was picked by hand (it no longer follows the group). */
+  overlayPageTouched?: boolean;
   aliasesInput: string;
   description: string;
   actions: ActionDraft[];

@@ -188,3 +188,34 @@ export function getOverlayDropPageId(
   const pageId = overlayPageIdFromKey(pageKey);
   return pageId && overlayPages.some((page) => page.id === pageId) ? pageId : null;
 }
+
+/**
+ * v1.8.0 D2: the dictionary page with the same name as a sidebar group (case and outer spaces do
+ * not matter), so an item put in that group lands on that page too. None for 未分類.
+ */
+export function overlayPageIdForGroup(
+  overlayPages: OverlayPage[] | undefined,
+  group: string,
+): string | null {
+  const name = group.trim().toLocaleLowerCase();
+  if (!name) return null;
+  return overlayPages?.find((page) => page.name.trim().toLocaleLowerCase() === name)?.id ?? null;
+}
+
+/**
+ * v1.8.0 D2: the page to keep when the group of an item changes in a dialog. Unless the page was
+ * picked by hand, an item on 未分類 or on the old group's page follows to the new group's page
+ * (or back to 未分類 when the new group has no page); a page picked for another reason stays.
+ */
+export function overlayPageAfterGroupChange(
+  overlayPages: OverlayPage[] | undefined,
+  previousGroup: string,
+  nextGroup: string,
+  currentPageId: string | null,
+  pageTouched: boolean,
+): string | null {
+  if (pageTouched) return currentPageId;
+  const previousPage = overlayPageIdForGroup(overlayPages, previousGroup);
+  if (currentPageId !== null && currentPageId !== previousPage) return currentPageId;
+  return overlayPageIdForGroup(overlayPages, nextGroup);
+}

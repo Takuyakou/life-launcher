@@ -12,7 +12,7 @@ import {
   toActionDraft,
   writeCollapsedGroups,
 } from "../app/helpers";
-import { DEFAULT_BUTTON_GROUP } from "../constants";
+import { DEFAULT_BUTTON_GROUP, OVERLAY_PAGE_NAME_MAX_CHARS } from "../constants";
 import { deleteButtonIconCache } from "../tauri";
 import type {
   ButtonEditDraft,
@@ -176,7 +176,7 @@ const openButtonBuilder = (groupName?: string) => {
 };
 
 // V170 A7: the group dialogs pass the name being typed (App keeps only whether they are open).
-const confirmGroupAddition = (groupDraft: string) => {
+const confirmGroupAddition = (groupDraft: string, alsoPage = false) => {
   if (!config) return;
 
   const groupName = groupDraft.trim();
@@ -193,9 +193,22 @@ const confirmGroupAddition = (groupDraft: string) => {
     return next;
   });
 
+  // v1.8.0 D2: 「辞書にも同じ名前のページを作る」. A page of that name already there is used as it is;
+  // the fixed names are not made; a long name is cut to the page name limit.
+  const pages = config.overlayPages ?? [];
+  const pageName = [...groupName].slice(0, OVERLAY_PAGE_NAME_MAX_CHARS).join("").trim();
+  const makePage =
+    alsoPage &&
+    pageName.length > 0 &&
+    !["すべて", "未分類"].includes(pageName) &&
+    !pages.some((page) => page.name.trim().toLocaleLowerCase() === pageName.toLocaleLowerCase());
+  let pageId = `overlay-page-${Date.now().toString(36)}`;
+  while (pages.some((page) => page.id === pageId)) pageId = `${pageId}-1`;
+
   void persistConfig({
     ...config,
     groups: [...config.groups, groupName],
+    ...(makePage ? { overlayPages: [...pages, { id: pageId, name: pageName }] } : {}),
   });
   setGroupDraft(null);
   showToast("ok", `${groupName} を追加しました`);

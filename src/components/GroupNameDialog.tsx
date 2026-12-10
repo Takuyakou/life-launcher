@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { probeRender } from "../app/renderProbe";
 import { useDialogDraft } from "../app/useDialogDraft";
 import type { ExitPresenceAttributes } from "./ExitPresence";
@@ -6,6 +7,9 @@ type GroupNameDialogProps = {
   mode: "add" | "rename";
   value: string;
   onChange: (value: string) => void;
+  /** v1.8.0 D2: (add only) also make a dictionary page of the same name. */
+  alsoPage?: boolean;
+  onAlsoPageChange?: (value: boolean) => void;
   onConfirm: () => void;
   onCancel: () => void;
   /** V164 (E1): attributes for the close motion; the backdrop is removed when it ends. */
@@ -17,6 +21,8 @@ export function GroupNameDialog({
   mode,
   value,
   onChange,
+  alsoPage = false,
+  onAlsoPageChange,
   onConfirm,
   onCancel,
   exitProps,
@@ -58,6 +64,17 @@ export function GroupNameDialog({
           />
         </label>
 
+        {isAdd && onAlsoPageChange ? (
+          <label className="projectWeeklyFocusToggle">
+            <input
+              checked={alsoPage}
+              onChange={(event) => onAlsoPageChange(event.target.checked)}
+              type="checkbox"
+            />
+            <span>辞書にも同じ名前のページを作る</span>
+          </label>
+        ) : null}
+
         <div className="dialogActions formDialogActions">
           <button
             className="primaryButton"
@@ -82,19 +99,26 @@ export function GroupNameDialog({
 
 // V170 A7: the group dialogs keep the name being typed. App keeps only the value each was opened
 // with (also its "open" flag) and gets the name back when the dialog is confirmed.
-type GroupNameHostProps = Omit<GroupNameDialogProps, "value" | "onChange" | "onConfirm"> & {
+type GroupNameHostProps = Omit<
+  GroupNameDialogProps,
+  "value" | "onChange" | "onConfirm" | "alsoPage" | "onAlsoPageChange"
+> & {
   opened: string;
-  onConfirm: (value: string) => void;
+  onConfirm: (value: string, alsoPage: boolean) => void;
 };
 
 export function GroupNameHost({ opened, onConfirm, ...rest }: GroupNameHostProps) {
   probeRender("GroupNameHost");
   const [value, setValue] = useDialogDraft(opened);
+  // v1.8.0 D2: on by default (a new group usually wants the same page in the dictionary).
+  const [alsoPage, setAlsoPage] = useState(true);
   return (
     <GroupNameDialog
       {...rest}
+      alsoPage={alsoPage}
+      onAlsoPageChange={rest.mode === "add" ? setAlsoPage : undefined}
       onChange={setValue}
-      onConfirm={() => onConfirm(value)}
+      onConfirm={() => onConfirm(value, alsoPage)}
       value={value}
     />
   );

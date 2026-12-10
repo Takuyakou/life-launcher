@@ -7,6 +7,7 @@ import { useDialogDraft } from "../app/useDialogDraft";
 import { actionValue, makeAction, setActionValue } from "../app/helpers";
 import { DEFAULT_BUTTON_GROUP } from "../constants";
 import { GroupModeField } from "./GroupModeField";
+import { overlayPageAfterGroupChange } from "../overlayPages";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 import { tip } from "../tooltip/tooltip";
@@ -44,6 +45,21 @@ export function ButtonEditDialog(props: ButtonEditDialogProps) {
     updateButtonAction,
     exitProps,
   } = props;
+  // v1.8.0 D2: when the group changes, the dictionary page follows it (the page of the same
+  // name), unless the page was picked by hand.
+  const groupOf = (draft: ButtonEditDraft) =>
+    draft.groupMode === "existing" ? draft.existingGroup : draft.newGroup;
+  const regroup = (next: ButtonEditDraft) =>
+    setButtonEditDraft({
+      ...next,
+      overlayPageId: overlayPageAfterGroupChange(
+        overlayPages,
+        groupOf(buttonEditDraft),
+        groupOf(next),
+        buttonEditDraft.overlayPageId,
+        buttonEditDraft.overlayPageTouched ?? false,
+      ),
+    });
 
   return (
     <div className="modalBackdrop" role="presentation" {...exitProps}>
@@ -91,19 +107,17 @@ export function ButtonEditDialog(props: ButtonEditDialogProps) {
               groups={groupNames}
               newGroup={buttonEditDraft.newGroup}
               onExistingGroupChange={(existingGroup) =>
-                setButtonEditDraft({ ...buttonEditDraft, existingGroup })
+                regroup({ ...buttonEditDraft, existingGroup })
               }
               onGroupModeChange={(groupMode) =>
-                setButtonEditDraft({
+                regroup({
                   ...buttonEditDraft,
                   groupMode,
                   existingGroup:
                     buttonEditDraft.existingGroup || groupNames[0] || DEFAULT_BUTTON_GROUP,
                 })
               }
-              onNewGroupChange={(newGroup) =>
-                setButtonEditDraft({ ...buttonEditDraft, newGroup })
-              }
+              onNewGroupChange={(newGroup) => regroup({ ...buttonEditDraft, newGroup })}
             />
           </section>
 
@@ -156,6 +170,7 @@ export function ButtonEditDialog(props: ButtonEditDialogProps) {
                     setButtonEditDraft({
                       ...buttonEditDraft,
                       overlayPageId: event.target.value || null,
+                      overlayPageTouched: true,
                     })
                   }
                   value={
@@ -172,7 +187,7 @@ export function ButtonEditDialog(props: ButtonEditDialogProps) {
                   ))}
                 </select>
                 <small className="quietText quietText--small">
-                  サイドバーのグループと辞書ページは別々に設定できます。
+                  グループを変えると、同じ名前の辞書ページへ移ります(選び直せます)。
                 </small>
               </div>
             )}

@@ -3,7 +3,8 @@ import { iconForAction, uniqueButtonId } from "../app/helpers";
 import { DEFAULT_BUTTON_GROUP } from "../constants";
 import { chooseLauncherTarget, resolveDropItem } from "../tauri";
 import type { DropDialogOpening, DropDialogState, ToastTone } from "../app/dashboardTypes";
-import type { AppConfig, LauncherButton } from "../types";
+import type { AppConfig, LauncherButton, OverlayPage } from "../types";
+import { overlayPageIdForGroup } from "../overlayPages";
 import type { PersistResult } from "../app/saveQueue";
 
 // V170 A3: the drop register / Button Builder dialog keeps what is being typed and picked (the
@@ -24,10 +25,16 @@ type DropRegisterState = {
   builderModeDrafts: Partial<Record<BuilderKind, BuilderModeDraft>>;
 };
 
-function fresh(opening: DropDialogOpening): DropRegisterState {
+function fresh(opening: DropDialogOpening, overlayPages?: OverlayPage[]): DropRegisterState {
+  const draft = opening.draft;
+  // v1.8.0 D2: an item put in a group starts on the dictionary page of the same name.
+  const group = draft.groupMode === "existing" ? draft.existingGroup : draft.newGroup;
   return {
     opening,
-    draft: opening.draft,
+    draft:
+      draft.overlayPageId === null
+        ? { ...draft, overlayPageId: overlayPageIdForGroup(overlayPages, group) }
+        : draft,
     builderKind: opening.builderKind,
     builderSource: "",
     builderLabelTouched: false,
@@ -57,10 +64,10 @@ export function useDropRegister({
   showToast,
   close,
 }: DropRegisterDeps) {
-  const [state, setState] = useState(() => fresh(opening));
+  const [state, setState] = useState(() => fresh(opening, config.overlayPages));
   const [builderBusy, setBuilderBusy] = useState(false);
   // Opened again with a new value (for example a second drop): start from it, as App's setters did.
-  const current = state.opening === opening ? state : fresh(opening);
+  const current = state.opening === opening ? state : fresh(opening, config.overlayPages);
   if (current !== state) setState(current);
   const {
     draft: dropDraft,
@@ -164,7 +171,10 @@ export function useDropRegister({
         .replace(/[\\/]+$/, "")
         .split(/[\\/]/)
         .pop() ?? "";
-    let suggestion = basename.replace(/\.[^.]+$/, "");
+    // v1.8.0 D2: a folder keeps its whole name; a file loses only a real extension (1 to 10
+    // letters or digits), so `12.ラノベ - novel` is not cut to `12`.
+    let suggestion =
+      builderKind === "folder" ? basename : basename.replace(/(.)\.[A-Za-z0-9]{1,10}$/, "$1");
     if (builderKind === "url") {
       try {
         suggestion = new URL(source).hostname;
