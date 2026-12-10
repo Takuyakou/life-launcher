@@ -1103,6 +1103,11 @@ export async function installTauriMock(
               }
               case "cancel_clip_import":
                 return null;
+              case "read_link_file": {
+                const text = fixture.linkFiles?.[String(args.path ?? "")];
+                if (text === undefined) throw new Error("only text files can be read for links");
+                return text;
+              }
               case "fetch_clip_page":
               case "save_clip_article": {
                 const path = String(args.path ?? "");

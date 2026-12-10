@@ -429,6 +429,46 @@ pub(super) fn save_clip_article_for_roots(
     respond(status, None)
 }
 
+/// v1.8.0 C5: a file dropped on a collection is read for its links (any text; the form is not
+/// fixed). Only plain text-like files, at most 2MB, and not through a link or junction.
+const LINK_FILE_MAX: u64 = 2 * 1024 * 1024;
+const LINK_FILE_EXTENSIONS: &[&str] = &[
+    "txt", "text", "md", "csv", "tsv", "html", "htm", "json", "url", "log",
+];
+
+#[tauri::command]
+pub fn read_link_file(path: String) -> Result<String, String> {
+    read_link_file_at(Path::new(&path))
+}
+
+pub(super) fn read_link_file_at(path: &Path) -> Result<String, String> {
+    reject_parent_components(path)?;
+    if normalize_local_drive_path_text(&path.to_string_lossy()).is_none() {
+        return Err("the file must be on a local drive".to_string());
+    }
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if !LINK_FILE_EXTENSIONS.contains(&extension.as_str()) {
+        return Err("only text files can be read for links".to_string());
+    }
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| format!("failed to inspect the file: {error}"))?;
+    if is_blocked_reparse_point(path, &metadata) || !metadata.is_file() {
+        return Err("the file is not a plain file".to_string());
+    }
+    if metadata.len() > LINK_FILE_MAX {
+        return Err("the file is larger than 2MB".to_string());
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(LINK_FILE_MAX + 1).read_to_end(&mut bytes))
+        .map_err(|error| format!("failed to read the file: {error}"))?;
+    let text = bytes.strip_prefix(UTF8_BOM).unwrap_or(&bytes);
+    Ok(String::from_utf8_lossy(text).into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -497,5 +537,34 @@ mod tests {
         let article = clean_article(&bad_date, "https://news.example/a");
         assert_eq!(article.published_at, None);
         assert_eq!(article.title, "news.example");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_dropped_text_file_is_read_and_other_files_are_not() {
+        let dir =
+            std::env::temp_dir().join(format!("life-launcher-link-file-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let links = dir.join("links.txt");
+        fs::write(
+            &links,
+            [UTF8_BOM, "https://x.com/a/status/1\n".as_bytes()].concat(),
+        )
+        .unwrap();
+        assert_eq!(
+            read_link_file_at(&links).unwrap(),
+            "https://x.com/a/status/1\n"
+        );
+        let binary = dir.join("photo.png");
+        fs::write(&binary, b"png").unwrap();
+        assert!(read_link_file_at(&binary).is_err());
+        let large = dir.join("large.txt");
+        File::create(&large)
+            .unwrap()
+            .set_len(LINK_FILE_MAX + 1)
+            .unwrap();
+        assert!(read_link_file_at(&large).is_err());
+        assert!(read_link_file_at(&dir.join("..").join("x.txt")).is_err());
+        fs::remove_dir_all(dir).unwrap();
     }
 }

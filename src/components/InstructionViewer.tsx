@@ -1356,6 +1356,9 @@ export function InstructionViewer() {
                       );
                       setExternalDocument(null);
                     }}
+                    onNativeDialog={(open) => {
+                      nativeDialogRef.current = open;
+                    }}
                     onOpenUrl={(url) => void openExternalHref(url)}
                     onStatus={(message, tone = "neutral") => setStatus({ tone, message })}
                     reducedMotion={reducedMotion}

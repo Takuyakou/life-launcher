@@ -55,6 +55,8 @@ export type VisualQaFixture = {
   clipImports?: Record<string, ClipImportFixture>;
   /** v1.8.0 C4: the web pages fetch_clip_page returns (a link not here cannot be read). */
   clipPages?: Record<string, ClipPageFixture>;
+  /** v1.8.0 C5: the text of files dropped on a collection (path → text). */
+  linkFiles?: Record<string, string>;
 };
 
 export type ClipPageFixture = {

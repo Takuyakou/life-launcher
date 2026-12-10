@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { DragEvent as ReactDragEvent } from "react";
 import { AnimatePresence } from "motion/react";
 import type {
@@ -14,6 +16,7 @@ import {
   fetchClipPage,
   importClip,
   openInstructionFolder,
+  readLinkFile,
   saveClipArticle,
   saveClipVideos,
 } from "../../tauri";
@@ -27,7 +30,9 @@ import { ClipLightbox } from "./ClipLightbox";
 import { decodePage, readArticle } from "./readArticle";
 import {
   CLIP_SORTS,
+  buildReplyTree,
   clipLabel,
+  countReplies,
   clipMarkdown,
   extractLinks,
   filterClips,
@@ -42,12 +47,57 @@ import {
 type ClipCollectionViewProps = {
   collection: ClipCollection;
   reducedMotion: boolean;
+  /** v1.8.0 C5: a system dialog (the file picker) is open; the viewer must not hide on blur. */
+  onNativeDialog?: (open: boolean) => void;
   onCollectionChange: (collection: ClipCollection) => void;
   onOpenUrl: (url: string) => void;
   onStatus: (message: string, tone?: "neutral" | "error") => void;
 };
 
 type MenuState = { item: ClipItem; x: number; y: number; opener: HTMLElement };
+
+/** v1.8.0 C5: a bulk import, while it runs and its result after. */
+type BulkState = {
+  total: number;
+  done: number;
+  added: number;
+  duplicates: number;
+  failed: Array<{ url: string; reason: string }>;
+  videos: Array<{ id: string; bytes: number; label: string; saved?: boolean }>;
+  running: boolean;
+  stopped: boolean;
+};
+
+const BULK_INTERVAL_MS = 1000;
+const LINK_FILE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** v1.8.0 C5: the links still to take, kept so a closed viewer can go on next time. */
+function queueKey(path: string): string {
+  return `life-launcher-clip-queue:${path.toLocaleLowerCase()}`;
+}
+
+function readQueue(path: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(queueKey(path)) ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((entry): entry is string => typeof entry === "string").slice(0, 5000)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeQueue(path: string, links: string[]) {
+  try {
+    if (links.length === 0) window.localStorage.removeItem(queueKey(path));
+    else window.localStorage.setItem(queueKey(path), JSON.stringify(links));
+  } catch {
+    // Going on next time is a convenience only.
+  }
+}
+
+const wait = (milliseconds: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds));
 type DropState = { id: string; position: "before" | "after" };
 
 function errorText(error: unknown): string {
@@ -61,6 +111,7 @@ function errorText(error: unknown): string {
 export function ClipCollectionView({
   collection,
   reducedMotion,
+  onNativeDialog,
   onCollectionChange,
   onOpenUrl,
   onStatus,
@@ -80,6 +131,19 @@ export function ClipCollectionView({
   const [largeVideo, setLargeVideo] = useState<{ id: string; bytes: number } | null>(null);
   // The confirm dialog closes through onCancel after 「保存する」 too; this tells the two apart.
   const videosChosenRef = useRef(false);
+  const [bulk, setBulk] = useState<BulkState | null>(null);
+  const [bulkAsk, setBulkAsk] = useState<string[] | null>(null);
+  const bulkStartRef = useRef(false);
+  const [resumeAsk, setResumeAsk] = useState<string[] | null>(() => {
+    const queued = readQueue(collection.path);
+    return queued.length > 0 ? queued : null;
+  });
+  const resumeChosenRef = useRef(false);
+  const stopBulkRef = useRef(false);
+  const [dropActive, setDropActive] = useState(false);
+  const [openReplies, setOpenReplies] = useState<Set<string>>(() => new Set());
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const autoImport = collection.autoImport;
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropState | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -92,6 +156,12 @@ export function ClipCollectionView({
     [favoritesOnly, items, query, sort],
   );
   const canReorder = sort === "custom" && !favoritesOnly && !searching;
+  // v1.8.0 C5: replies hang under their post, except while the list is narrowed.
+  const nested = !favoritesOnly && !searching;
+  const tree = useMemo(
+    () => (nested ? buildReplyTree(visible) : { top: visible, replies: new Map<string, ClipItem[]>() }),
+    [nested, visible],
+  );
 
   // Ctrl+F finds in the collection while it is open (the viewer has no other Ctrl+F).
   useEffect(() => {
@@ -158,6 +228,19 @@ export function ClipCollectionView({
       // A filter or search may hide the clip; show everything so it can be seen.
       setFavoritesOnly(false);
       setQuery("");
+      // A reply under a folded post: open the posts above it.
+      const { replies } = buildReplyTree(result.collection.items);
+      const parents = new Map<string, string>();
+      for (const [parentId, children] of replies) {
+        for (const child of children) parents.set(child.id, parentId);
+      }
+      const opened: string[] = [];
+      for (let id = parents.get(result.id); id && opened.length < 20; id = parents.get(id)) {
+        opened.push(id);
+      }
+      if (opened.length > 0) {
+        setOpenReplies((current) => new Set([...current, ...opened]));
+      }
       showCard(result.id);
     }
     if (result.id && result.skippedVideoBytes) {
@@ -213,7 +296,8 @@ export function ClipCollectionView({
       return;
     }
     if (links.length > 1) {
-      onStatus("リンクは 1 件ずつ貼ってください", "error");
+      setBulkAsk(links);
+      setLinkText("");
       return;
     }
     const result = await runImport(first);
@@ -247,6 +331,184 @@ export function ClipCollectionView({
     return true;
   };
 
+  /** v1.8.0 C5: one link of a bulk import (no messages; the bulk shows its own). */
+  const importOne = async (url: string): Promise<ClipImportResult> =>
+    isXPostLink(url) ? importClip(collection.path, url) : importArticle(url, false);
+
+  const runBulk = async (links: string[]) => {
+    stopBulkRef.current = false;
+    setImporting(true);
+    writeQueue(collection.path, links);
+    const state: BulkState = {
+      total: links.length,
+      done: 0,
+      added: 0,
+      duplicates: 0,
+      failed: [],
+      videos: [],
+      running: true,
+      stopped: false,
+    };
+    setBulk({ ...state });
+    onStatus(`${links.length} 件を取り込んでいます…`);
+    for (let index = 0; index < links.length; index += 1) {
+      if (stopBulkRef.current) break;
+      if (index > 0) await wait(BULK_INTERVAL_MS);
+      if (stopBulkRef.current) break;
+      const url = links[index] ?? "";
+      try {
+        const result = await importOne(url);
+        onCollectionChange(result.collection);
+        if (result.status === "cancelled") break;
+        if (result.status === "added" || result.status === "updated") state.added += 1;
+        else if (result.status === "duplicate") state.duplicates += 1;
+        else {
+          state.failed.push({
+            url,
+            reason:
+              result.collection.items.find((item) => item.id === result.id)?.failure ??
+              result.message ??
+              "取り込めませんでした",
+          });
+        }
+        if (result.id && result.skippedVideoBytes) {
+          const item = result.collection.items.find((entry) => entry.id === result.id);
+          state.videos.push({
+            id: result.id,
+            bytes: result.skippedVideoBytes,
+            label: item ? clipLabel(item) : url,
+          });
+        }
+      } catch (error) {
+        state.failed.push({ url, reason: errorText(error) });
+      }
+      state.done = index + 1;
+      writeQueue(collection.path, links.slice(index + 1));
+      setBulk({ ...state, failed: [...state.failed], videos: [...state.videos] });
+    }
+    state.stopped = state.done < state.total;
+    state.running = false;
+    writeQueue(collection.path, []);
+    setBulk({ ...state, failed: [...state.failed], videos: [...state.videos] });
+    setImporting(false);
+    onStatus(
+      state.stopped
+        ? `取り込みを止めました(${state.done} / ${state.total} 件)`
+        : `${state.total} 件の取り込みが終わりました`,
+    );
+  };
+
+  const stopImport = () => {
+    stopBulkRef.current = true;
+    void cancelClipImport();
+  };
+
+  /** Links found in a file, a drop or the bookmarklet: one is taken at once, more are asked. */
+  const takeLinks = async (text: string) => {
+    const links = extractLinks(text);
+    if (links.length === 0) {
+      onStatus("リンクが見つかりません", "error");
+      return;
+    }
+    if (links.length === 1 && links[0]) {
+      await runImport(links[0]);
+      return;
+    }
+    setBulkAsk(links);
+  };
+
+  const readLinkFileFromPicker = async (file: File) => {
+    if (file.size > LINK_FILE_MAX_BYTES) {
+      onStatus("ファイルが大きすぎます(2MB まで)", "error");
+      return;
+    }
+    try {
+      await takeLinks(await file.text());
+    } catch (error) {
+      onStatus(`ファイルを読めません: ${errorText(error)}`, "error");
+    }
+  };
+
+  const saveBulkVideo = async (id: string) => {
+    setImporting(true);
+    try {
+      const result = await saveClipVideos(collection.path, id);
+      onCollectionChange(result.collection);
+      if (result.status === "updated") {
+        setBulk((current) =>
+          current
+            ? {
+                ...current,
+                videos: current.videos.map((entry) =>
+                  entry.id === id ? { ...entry, saved: true } : entry,
+                ),
+              }
+            : current,
+        );
+        onStatus("動画を保存しました");
+      } else {
+        onStatus(result.message ?? "動画を保存できませんでした", "error");
+      }
+    } catch (error) {
+      onStatus(`動画を保存できません: ${errorText(error)}`, "error");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  // v1.8.0 C5: files dropped on the viewer are read for links (Tauri gives the paths).
+  const takeLinksRef = useRef(takeLinks);
+  takeLinksRef.current = takeLinks;
+  const dropFiles = useCallback(
+    async (paths: string[]) => {
+      const texts: string[] = [];
+      for (const path of paths.slice(0, 20)) {
+        try {
+          texts.push(await readLinkFile(path));
+        } catch (error) {
+          onStatus(`ファイルを読めません: ${errorText(error)}`, "error");
+          return;
+        }
+      }
+      await takeLinksRef.current(texts.join("\n"));
+    },
+    [onStatus],
+  );
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        const payload = event.payload;
+        if (payload.type === "enter" || payload.type === "over") setDropActive(true);
+        else if (payload.type === "leave") setDropActive(false);
+        else if (payload.type === "drop") {
+          setDropActive(false);
+          if (payload.paths.length > 0) void dropFiles(payload.paths);
+        }
+      })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [dropFiles]);
+
+  // The file picker is a system dialog: when it closes without a file, the input says
+  // 「cancel」 (React has no prop for it).
+  useEffect(() => {
+    const input = fileInputRef.current;
+    if (!input) return;
+    const closed = () => onNativeDialog?.(false);
+    input.addEventListener("cancel", closed);
+    return () => input.removeEventListener("cancel", closed);
+  }, [onNativeDialog]);
+
   const focusCard = (id: string) => {
     window.requestAnimationFrame(() => {
       listRef.current
@@ -256,7 +518,7 @@ export function ClipCollectionView({
   };
 
   const moveBy = async (item: ClipItem, delta: -1 | 1) => {
-    if (!canReorder) {
+    if (!canReorder || !tree.top.some((entry) => entry.id === item.id)) {
       onStatus("並べ替えは「自分の並び」で、絞り込んでいない時だけできます");
       return;
     }
@@ -320,12 +582,58 @@ export function ClipCollectionView({
     if (to !== from) await runEdit({ type: "move", id: sourceId, toIndex: to });
   };
 
+  const renderCard = (item: ClipItem, depth: number): JSX.Element => {
+    const children = tree.replies.get(item.id) ?? [];
+    const open = openReplies.has(item.id);
+    return (
+      <ClipCard
+        collectionPath={collection.path}
+        draggable={canReorder && depth === 0}
+        dragging={dragId === item.id}
+        dropMarker={drop?.id === item.id && dragId !== item.id ? drop.position : null}
+        flash={flashId === item.id}
+        item={item}
+        key={item.id}
+        onDragEnd={() => {
+          setDragId(null);
+          setDrop(null);
+        }}
+        onDragOver={onDragOver}
+        onDragStart={onDragStart}
+        onDrop={(target, event) => void onDrop(target, event)}
+        onMoveByKey={(target, delta) => void moveBy(target, delta)}
+        onOpenMenu={(target, x, y, opener) => setMenu({ item: target, x, y, opener })}
+        onOpenPhotos={(photos, index) => setLightbox({ photos, index })}
+        onOpenUrl={onOpenUrl}
+        onToggleFavorite={(target) =>
+          void runEdit({ type: "favorite", id: target.id, value: !target.favorite })
+        }
+        onToggleReplies={() =>
+          setOpenReplies((current) => {
+            const next = new Set(current);
+            if (next.has(item.id)) next.delete(item.id);
+            else next.add(item.id);
+            return next;
+          })
+        }
+        reducedMotion={reducedMotion}
+        replyCount={children.length > 0 ? countReplies(item.id, tree.replies) : 0}
+        repliesOpen={open}
+      >
+        {open && depth < 8 ? children.map((child) => renderCard(child, depth + 1)) : null}
+      </ClipCard>
+    );
+  };
+
   const menuItem = menu?.item;
   const menuIndex = menuItem ? items.findIndex((entry) => entry.id === menuItem.id) : -1;
   const sortLabel = CLIP_SORTS.find((entry) => entry.id === sort)?.label ?? "自分の並び";
 
   return (
-    <div className="clipCollection" data-clip-count={items.length}>
+    <div
+      className={`clipCollection${dropActive ? " clipCollection--drop" : ""}`}
+      data-clip-count={items.length}
+    >
       <div className="clipToolbar">
         <form
           className="clipToolbarRow clipImportRow"
@@ -347,32 +655,165 @@ export function ClipCollectionView({
                 void importFromField();
               }
             }}
-            placeholder="ポストや記事のリンクを貼る"
+            onPaste={(event) => {
+              // 「自動」: a paste is taken at once (typing is not). No link: the text stays.
+              if (!autoImport) return;
+              const pasted = event.clipboardData.getData("text");
+              const links = extractLinks(pasted);
+              if (links.length === 0) {
+                onStatus("リンクが見つかりません", "error");
+                return;
+              }
+              event.preventDefault();
+              setLinkText("");
+              void takeLinks(pasted);
+            }}
+            placeholder={
+              autoImport ? "リンクを貼るとすぐ取り込みます" : "ポストや記事のリンクを貼る"
+            }
             rows={1}
             spellCheck={false}
             value={linkText}
           />
           {importing ? (
-            <button
-              className="clipImportButton"
-              onClick={() => void cancelClipImport()}
-              type="button"
-            >
+            <button className="clipImportButton" onClick={stopImport} type="button">
               <UiIcon name="stop" size={16} />
-              止める
+              <span className="clipButtonLabel">止める</span>
             </button>
           ) : (
             <button
               aria-disabled={linkText.trim() === "" || undefined}
+              aria-label="取り込む"
               className={`clipImportButton${linkText.trim() === "" ? " clipImportButton--empty" : ""}`}
               {...tip(linkText.trim() === "" ? "リンクを貼ってください" : "取り込む")}
               type="submit"
             >
               <UiIcon name="download" size={16} />
-              取り込む
+              <span className="clipButtonLabel">取り込む</span>
             </button>
           )}
+          <button
+            aria-label="ファイルから取り込む"
+            className="clipImportButton clipImportButton--icon"
+            disabled={importing}
+            onClick={() => {
+              onNativeDialog?.(true);
+              fileInputRef.current?.click();
+            }}
+            {...tip("ファイルから取り込む")}
+            type="button"
+          >
+            <UiIcon name="fileUpload" size={16} />
+          </button>
+          <button
+            aria-label="自動"
+            aria-pressed={autoImport}
+            className="clipImportButton clipAutoButton"
+            onClick={() => void runEdit({ type: "autoImport", value: !autoImport })}
+            {...tip(autoImport ? "自動: 入(貼ったらすぐ取り込む)" : "貼ったらすぐ取り込む")}
+            type="button"
+          >
+            <UiIcon name="bolt" size={16} />
+            <span className="clipButtonLabel">自動</span>
+          </button>
+          <input
+            accept=".txt,.text,.md,.csv,.tsv,.html,.htm,.json,.url,.log,text/*"
+            aria-hidden="true"
+            className="clipFileInput"
+            onChange={(event) => {
+              onNativeDialog?.(false);
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void readLinkFileFromPicker(file);
+            }}
+            ref={fileInputRef}
+            tabIndex={-1}
+            type="file"
+          />
         </form>
+        {bulk ? (
+          <div className="clipBulk" role="status">
+            {bulk.running ? (
+              <>
+                <span>
+                  取り込んでいます {bulk.done} / {bulk.total}
+                </span>
+                <span className="clipBulkBar">
+                  <span style={{ width: `${(bulk.done * 100) / Math.max(1, bulk.total)}%` }} />
+                </span>
+              </>
+            ) : (
+              <div className="clipBulkResult">
+                <div className="clipBulkSummary">
+                  <span>
+                    {bulk.stopped ? "止めました" : "終わりました"}:{bulk.added} 件を取り込みました
+                    {bulk.duplicates > 0 ? ` ・すでに保存 ${bulk.duplicates} 件` : ""}
+                    {bulk.failed.length > 0 ? ` ・取り込めなかった物 ${bulk.failed.length} 件` : ""}
+                  </span>
+                  <button
+                    aria-label="結果を閉じる"
+                    className="clipBulkClose"
+                    onClick={() => setBulk(null)}
+                    type="button"
+                  >
+                    <UiIcon name="close" size={16} />
+                  </button>
+                </div>
+                {bulk.failed.length > 0 ? (
+                  <div className="clipBulkList">
+                    <strong>取り込めなかった物</strong>
+                    <ul>
+                      {bulk.failed.map((entry, index) => (
+                        <li key={`${entry.url}-${index}`}>
+                          <span className="clipBulkUrl">{entry.url}</span>
+                          <span className="clipBulkReason">{entry.reason}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      className="clipBulkAction"
+                      disabled={importing}
+                      onClick={() => {
+                        const again = bulk.failed.map((entry) => entry.url);
+                        setBulk(null);
+                        void runBulk(again);
+                      }}
+                      type="button"
+                    >
+                      もう一度試す
+                    </button>
+                  </div>
+                ) : null}
+                {bulk.videos.length > 0 ? (
+                  <div className="clipBulkList">
+                    <strong>動画を保存しなかった物</strong>
+                    <ul>
+                      {bulk.videos.map((entry) => (
+                        <li key={entry.id}>
+                          <span className="clipBulkUrl">
+                            {entry.label}({formatMegabytes(entry.bytes)})
+                          </span>
+                          {entry.saved ? (
+                            <span className="clipBulkReason">保存しました</span>
+                          ) : (
+                            <button
+                              className="clipBulkAction"
+                              disabled={importing}
+                              onClick={() => void saveBulkVideo(entry.id)}
+                              type="button"
+                            >
+                              保存する
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </div>
+        ) : null}
         <div className="clipToolbarRow">
           <div aria-label="表示する範囲" className="clipFilter" role="group">
             <button
@@ -384,13 +825,15 @@ export function ClipCollectionView({
               すべて <span className="clipFilterCount">{items.length}</span>
             </button>
             <button
+              aria-label={`お気に入り ${favoriteCount}`}
               aria-pressed={favoritesOnly}
               className="clipFilterButton clipFilterButton--favorite"
               onClick={() => setFavoritesOnly(true)}
               type="button"
             >
               <UiIcon name="heart" size={16} />
-              お気に入り <span className="clipFilterCount">{favoriteCount}</span>
+              <span className="clipFilterLabel">お気に入り</span>{" "}
+              <span className="clipFilterCount">{favoriteCount}</span>
             </button>
           </div>
           <label className={`clipSearch${searching ? " clipSearch--active" : ""}`}>
@@ -454,32 +897,7 @@ export function ClipCollectionView({
             </span>
           </div>
         ) : (
-          visible.map((item) => (
-            <ClipCard
-              collectionPath={collection.path}
-              draggable={canReorder}
-              dragging={dragId === item.id}
-              flash={flashId === item.id}
-              dropMarker={drop?.id === item.id && dragId !== item.id ? drop.position : null}
-              item={item}
-              key={item.id}
-              onDragEnd={() => {
-                setDragId(null);
-                setDrop(null);
-              }}
-              onDragOver={onDragOver}
-              onDragStart={onDragStart}
-              onDrop={(target, event) => void onDrop(target, event)}
-              onMoveByKey={(target, delta) => void moveBy(target, delta)}
-              onOpenMenu={(target, x, y, opener) => setMenu({ item: target, x, y, opener })}
-              onOpenPhotos={(photos, index) => setLightbox({ photos, index })}
-              onOpenUrl={onOpenUrl}
-              onToggleFavorite={(target) =>
-                void runEdit({ type: "favorite", id: target.id, value: !target.favorite })
-              }
-              reducedMotion={reducedMotion}
-            />
-          ))
+          tree.top.map((item) => renderCard(item, 0))
         )}
       </div>
 
@@ -659,6 +1077,44 @@ export function ClipCollectionView({
             ? `動画が合わせて ${formatMegabytes(largeVideo.bytes)} あります。保存しますか？`
             : ""
         }
+      />
+
+      <ConfirmDialog
+        cancelLabel="やめる"
+        confirmLabel="取り込む"
+        message="1 秒に 1 件ずつ取り込みます。途中で止められます。"
+        onCancel={() => {
+          if (!bulkStartRef.current) onStatus("取り込みをやめました");
+          bulkStartRef.current = false;
+          setBulkAsk(null);
+        }}
+        onConfirm={() => {
+          const links = bulkAsk;
+          bulkStartRef.current = true;
+          if (links) void runBulk(links);
+          return true;
+        }}
+        open={Boolean(bulkAsk)}
+        title={bulkAsk ? `${bulkAsk.length} 件のリンクを取り込みますか？` : ""}
+      />
+
+      <ConfirmDialog
+        cancelLabel="やめる"
+        confirmLabel="続ける"
+        message="前に閉じた時に、まとめての取り込みが途中でした。"
+        onCancel={() => {
+          if (!resumeChosenRef.current) writeQueue(collection.path, []);
+          resumeChosenRef.current = false;
+          setResumeAsk(null);
+        }}
+        onConfirm={() => {
+          const links = resumeAsk;
+          resumeChosenRef.current = true;
+          if (links) void runBulk(links);
+          return true;
+        }}
+        open={Boolean(resumeAsk) && !bulk}
+        title={resumeAsk ? `取り込みが ${resumeAsk.length} 件残っています。続けますか？` : ""}
       />
 
       {lightbox ? (

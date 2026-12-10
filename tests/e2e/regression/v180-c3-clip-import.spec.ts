@@ -92,7 +92,7 @@ test("v1.8.0 C3 a pasted post link is taken in at the top, and the field empties
 }) => {
   await openCollection(page);
   await field(page).fill(`見て ${NEW_LINK}。`);
-  await page.getByRole("button", { name: "取り込む" }).click();
+  await page.getByRole("button", { name: "取り込む", exact: true }).click();
   await expect(status(page)).toHaveText("取り込みました");
   expect(await cardIds(page)).toEqual(["x-201", "x-101", "x-102", "x-103"]);
   await expect(page.locator('.clipCard[data-clip-id="x-201"]')).toHaveClass(/clipCard--flash/);
@@ -118,21 +118,18 @@ test("v1.8.0 C3 Enter takes the link; a saved one is shown instead of taken twic
   await expect(page.locator('.clipCard[data-clip-id="x-201"]')).toHaveClass(/clipCard--flash/);
 });
 
-test("v1.8.0 C3 no link and several links keep the field and say why", async ({
+test("v1.8.0 C3 no link keeps the field and says why", async ({
   page,
 }) => {
   await openCollection(page);
-  await expect(page.getByRole("button", { name: "取り込む" })).toHaveClass(/clipImportButton--empty/);
+  await expect(page.getByRole("button", { name: "取り込む", exact: true })).toHaveClass(/clipImportButton--empty/);
   // Looks unavailable but still answers (Playwright waits for aria-disabled buttons; force it).
-  await page.getByRole("button", { name: "取り込む" }).click({ force: true });
+  await page.getByRole("button", { name: "取り込む", exact: true }).click({ force: true });
   await expect(status(page)).toHaveText("リンクが見つかりません");
   await field(page).fill("ただの文");
   await field(page).press("Enter");
   await expect(status(page)).toHaveText("リンクが見つかりません");
   await expect(field(page)).toHaveValue("ただの文");
-  await field(page).fill(`${NEW_LINK}\n${LOCKED_LINK}`);
-  await field(page).press("Enter");
-  await expect(status(page)).toHaveText("リンクは 1 件ずつ貼ってください");
 });
 
 test("v1.8.0 C3 a post that cannot be read stays as a link card", async ({ page }) => {
