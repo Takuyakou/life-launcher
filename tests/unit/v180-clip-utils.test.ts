@@ -3,12 +3,15 @@ import {
   buildReplyTree,
   countReplies,
   clipMarkdown,
+  clipsMarkdown,
   clipSearchText,
   extractLinks,
   filterClips,
   formatMegabytes,
   formatClipDate,
   formatDuration,
+  formatStorage,
+  savedVideos,
   sortClips,
 } from "../../src/components/clips/clipUtils";
 import { sampleClips } from "../e2e/support/clipFixtures";
@@ -118,5 +121,37 @@ describe("replies (v1.8.0 C5)", () => {
     const b = { ...second, id: "x-2", post: { ...second.post!, id: "2", replyTo: { id: "1", screenName: "a" } } };
     const { top } = buildReplyTree([a, b]);
     expect(ids(top)).toContain("x-1");
+  });
+});
+
+describe("AI copy and sizes (v1.8.0 C6)", () => {
+  test("the eyebrow's size is in KB under 1 MB, in MB, and in GB from 1 GB", () => {
+    expect(formatStorage(0)).toBe("0 MB");
+    expect(formatStorage(100)).toBe("1 KB");
+    expect(formatStorage(340 * 1024)).toBe("340 KB");
+    expect(formatStorage(5 * 1024 * 1024)).toBe("5.0 MB");
+    expect(formatStorage(1024 * 1024 * 1024 - 1)).toBe("1024.0 MB");
+    expect(formatStorage(1.5 * 1024 * 1024 * 1024)).toBe("1.5 GB");
+  });
+
+  test("saved videos are counted in the post and its quoted post, photos and unsaved ones are not", () => {
+    const [photos, video, quoted] = sampleClips();
+    expect(savedVideos(photos)).toEqual({ count: 0, bytes: 0 });
+    expect(savedVideos(video)).toEqual({ count: 1, bytes: 5000 });
+    expect(savedVideos(quoted)).toEqual({ count: 1, bytes: 800 });
+    const unsaved = {
+      ...video,
+      post: { ...video.post!, media: video.post!.media.map((media) => ({ ...media, file: undefined })) },
+    };
+    expect(savedVideos(unsaved).count).toBe(0);
+  });
+
+  test("several clips are copied as text one after another, split by a rule", () => {
+    const [first, second] = sampleClips();
+    const text = clipsMarkdown([second, first]);
+    expect(text).toBe(`${clipMarkdown(second)}\n---\n\n${clipMarkdown(first)}`);
+    expect(text.indexOf("x.com/kenban_demo/status/102")).toBeLessThan(
+      text.indexOf("x.com/neiro_memo_demo/status/101"),
+    );
   });
 });

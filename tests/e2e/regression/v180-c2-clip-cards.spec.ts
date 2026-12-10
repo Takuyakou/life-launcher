@@ -179,12 +179,14 @@ test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after as
   await expect(menu.getByRole("menuitem")).toHaveText([
     "元のポストのリンクをコピー",
     "文だけコピー",
+    "AI に渡す形でコピー",
     "元のポストを開く",
     "保存した場所を開く",
     "お気に入りにする",
     "上へ移動Alt+↑",
     "下へ移動Alt+↓",
     "もう一度取り込む",
+    "動画を消して最初のコマだけ残す",
     "このクリップ集から消す",
   ]);
   await menu.getByRole("menuitem", { name: "文だけコピー" }).click();
@@ -217,12 +219,15 @@ test("v1.8.0 C2 a card is dragged to a new place only in 自分の並び", async
   await source.scrollIntoViewIfNeeded();
   const target = card(page, "x-102");
   await target.scrollIntoViewIfNeeded();
-  const to = (await target.boundingBox())!;
-  const over = { clientX: to.x + 200, clientY: to.y + to.height * 0.25, dataTransfer };
-  await source.dispatchEvent("dragstart", { clientX: to.x + 200, clientY: to.y, dataTransfer });
-  await target.dispatchEvent("dragover", over);
+  await source.dispatchEvent("dragstart", { clientX: 0, clientY: 0, dataTransfer });
+  // Measured after the drag started: the card can move once it is the one being dragged.
+  const over = async () => {
+    const box = (await target.boundingBox())!;
+    return { clientX: box.x + 200, clientY: box.y + 8, dataTransfer };
+  };
+  await target.dispatchEvent("dragover", await over());
   await expect(target).toHaveClass(/clipCard--drop-before/);
-  await target.dispatchEvent("drop", over);
+  await target.dispatchEvent("drop", await over());
   await expect.poll(() => cardIds(page)).toEqual(["x-101", "x-104", "x-102", "x-103", "web-a1", "x-105", "x-106"]);
   await page.getByRole("searchbox", { name: "クリップ集の中を検索" }).fill("demo");
   await expect(card(page, "x-101")).toHaveAttribute("draggable", "false");

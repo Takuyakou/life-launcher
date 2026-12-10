@@ -13,6 +13,7 @@ import {
   ClipArticleDraft,
   ClipImportResult,
   ClipPageResult,
+  ClipPdfResult,
   DropButtonDraft,
   DropResolveInput,
   InstructionBookOpenResult,
@@ -484,6 +485,16 @@ export async function saveClipArticle(
 /** v1.8.0 C5: the text of a file dropped on a collection (text files up to 2MB). */
 export async function readLinkFile(path: string): Promise<string> {
   return invoke<string>("read_link_file", { path });
+}
+
+/** v1.8.0 C6: the clips `ids` as PDFs on the clipboard (as files, ready to paste into an AI chat). */
+export async function copyClipsForAi(path: string, ids: string[]): Promise<ClipPdfResult> {
+  return invoke<ClipPdfResult>("copy_clips_for_ai", { path, ids });
+}
+
+/** v1.8.0 C6: a PDF of 「AI に渡す形でコピー」 selected in Explorer. */
+export async function revealClipPdf(path: string): Promise<void> {
+  return invoke<void>("reveal_clip_pdf", { path });
 }
 
 /** v1.8.0 C3: save the videos a clip was kept without (over 100MB). */

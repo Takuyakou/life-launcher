@@ -2199,9 +2199,11 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .clipBulkAction {
+  flex: 0 0 auto;
   justify-self: start;
   min-height: 26px;
   padding: 0 10px;
+  white-space: nowrap;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: transparent;
@@ -2355,6 +2357,18 @@ input[type="number"]::-webkit-inner-spin-button {
   font-size: 12px;
   font-weight: 650;
   white-space: nowrap;
+}
+
+/* v1.8.0 C6: 「…」 (the collection's operations) is a round icon button; its menu is wide enough
+   for 「表示中の n 件を AI に渡す形でコピー」 on one line. */
+.clipMoreButton {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.clipMoreMenu {
+  width: min(300px, calc(100vw - 16px));
 }
 
 .clipSortCheck {

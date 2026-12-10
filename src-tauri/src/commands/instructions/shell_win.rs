@@ -100,13 +100,26 @@ pub(super) fn recycle_path(path: PathBuf) -> Result<(), String> {
         .map_err(|_| "recycle bin operation thread panicked".to_string())?
 }
 
+/// A path the shell can parse: canonical paths carry a `\\?\` prefix that the shell item
+/// refuses, so the prefix is taken off (and the UNC spelling is put back).
+#[cfg(windows)]
+fn plain_shell_path(path: &Path) -> String {
+    let text = path.to_string_lossy().to_string();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        text
+    }
+}
+
 #[cfg(windows)]
 pub(super) fn recycle_path_sta(path: &Path) -> Result<(), String> {
-    let path_wide: Vec<u16> = path
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
+    // The tree's paths are canonicalized with a `\\?\` prefix the shell item refuses; without
+    // this the video of a clip would stay on disk while clips.json forgets it.
+    let parsed = plain_shell_path(path);
+    let path_wide: Vec<u16> = parsed.encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
         let _guard = crate::win32_com::init_apartment()
             .map_err(|error| format!("failed to initialize recycle bin COM operation: {error}"))?;

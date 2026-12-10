@@ -1028,9 +1028,40 @@ export async function installTauriMock(
                     items.splice(Math.min(Number(edit.toIndex ?? 0), items.length), 0, moved);
                   } else if (edit.type === "remove") {
                     items.splice(index, 1);
+                  } else if (edit.type === "dropVideo") {
+                    let dropped = 0;
+                    const drop = (post: (typeof items)[number]["post"]) => {
+                      for (const media of post?.media ?? []) {
+                        if (media.kind !== "photo" && media.file) {
+                          delete media.file;
+                          dropped += 1;
+                        }
+                      }
+                      if (post?.quoted) drop(post.quoted);
+                    };
+                    drop(items[index].post);
+                    if (dropped === 0) throw new Error("the clip has no saved video");
                   }
                   stored.items = items;
                   stored.modifiedAt = (stored.modifiedAt ?? 1) + 1;
+                }
+                // v1.8.0 C6: the size the viewer shows (the media of the clips and quoted posts).
+                let mediaBytes = 0;
+                const count = (post: (typeof items)[number]["post"]) => {
+                  if (!post) return;
+                  for (const media of [
+                    post.author.avatar,
+                    ...post.media,
+                    post.card?.image,
+                    post.xArticle?.cover,
+                  ]) {
+                    mediaBytes += media?.bytes ?? 0;
+                  }
+                  count(post.quoted);
+                };
+                for (const item of items) {
+                  count(item.post);
+                  mediaBytes += item.article?.image?.bytes ?? 0;
                 }
                 return {
                   name: key.split(/[\\/]/).filter(Boolean).at(-1) ?? key,
@@ -1038,10 +1069,23 @@ export async function installTauriMock(
                   version: 1,
                   autoImport: stored.autoImport ?? false,
                   items: clone(items),
-                  mediaBytes: 0,
+                  mediaBytes,
                   modifiedAt: stored.modifiedAt ?? 1,
                 };
               }
+              case "copy_clips_for_ai": {
+                // v1.8.0 C6: the PDFs are only named here; fixture.clipPdf says what goes wrong.
+                const ids = (args.ids as string[] | undefined) ?? [];
+                if (fixture.clipPdf === "error") throw new Error("no Japanese font to put in the PDF was found");
+                const name = String(args.path ?? "").split(/[\\/]/).filter(Boolean).at(-1) ?? "clips";
+                const base = `C:\\PublicDemo\\Temp\\Life Launcher\\clips-pdf\\1\\${name.replace(/\.clips$/i, "")} - ${ids.length}件`;
+                const files = fixture.clipPdf === "split" ? [`${base} - 1.pdf`, `${base} - 2.pdf`] : [`${base}.pdf`];
+                return fixture.clipPdf === "clipboard"
+                  ? { files, onClipboard: false, message: "could not put the PDF on the clipboard" }
+                  : { files, onClipboard: true };
+              }
+              case "reveal_clip_pdf":
+                return null;
               case "import_clip":
               case "save_clip_videos": {
                 const path = String(args.path ?? "");

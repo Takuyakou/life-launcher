@@ -466,7 +466,16 @@ export type ClipEdit =
   | { type: "favorite"; id: string; value: boolean }
   | { type: "move"; id: string; toIndex: number }
   | { type: "remove"; id: string }
-  | { type: "autoImport"; value: boolean };
+  | { type: "autoImport"; value: boolean }
+  /** v1.8.0 C6: the saved videos of a clip go to the recycle bin; their first frames stay. */
+  | { type: "dropVideo"; id: string };
+
+/** v1.8.0 C6: 「AI に渡す形でコピー」: the PDFs made, and whether they are on the clipboard. */
+export type ClipPdfResult = {
+  files: string[];
+  onClipboard: boolean;
+  message?: string;
+};
 
 export type InstructionFileInfo = {
   name: string;

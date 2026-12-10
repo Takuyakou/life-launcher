@@ -1949,7 +1949,7 @@ button.instructionTreeDisclosure:hover {
   position: fixed;
   z-index: 90;
   display: grid;
-  width: 210px;
+  width: 236px;
   padding: 5px;
   background: #24221d;
   border: 1px solid var(--line);
@@ -1958,6 +1958,9 @@ button.instructionTreeDisclosure:hover {
 }
 
 .instructionContextMenu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-height: 32px;
   padding: 6px 9px;
   color: var(--text);
@@ -1976,6 +1979,29 @@ button.instructionTreeDisclosure:hover {
 
 .instructionContextMenu .instructionContextMenuDanger {
   color: #ffaaa4;
+}
+
+/* v1.8.0 C6: every item of the tree's menu has an icon. The items that make something are in
+   the colors the tree shows them in; the rest are gray. */
+.instructionContextMenuIcon {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.instructionContextMenuIcon--folder {
+  color: var(--accent-strong);
+}
+
+.instructionContextMenuIcon--markdown {
+  color: #9b8cf5;
+}
+
+.instructionContextMenuIcon--clips {
+  color: #6fcf8f;
+}
+
+.instructionContextMenuDanger .instructionContextMenuIcon {
+  color: inherit;
 }
 
 .instructionOperationBackdrop {
