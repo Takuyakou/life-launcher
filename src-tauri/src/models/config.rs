@@ -382,7 +382,9 @@ pub struct Settings {
     pub instruction_folders: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instruction_folder_identities: Option<Vec<InstructionFolderIdentity>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// v1.8.0 F5: Ctrl+Alt+T unless set. Cleared is written as null (like the dictionary's key), so a
+    /// cleared key stays cleared.
+    #[serde(default = "default_instruction_hotkey")]
     pub instruction_hotkey: Option<String>,
     /// P10-11: when the first-run guide was finished (or any save happened).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -481,6 +483,11 @@ pub fn default_launcher_hotkey() -> Option<String> {
     Some("Ctrl+K".to_string())
 }
 
+/// v1.8.0 F5 (利用者 2026-12-10): the instruction viewer's shortcut key unless set.
+pub fn default_instruction_hotkey() -> Option<String> {
+    Some("Ctrl+Alt+T".to_string())
+}
+
 pub fn default_focus_hotkey() -> Option<String> {
     Some("Ctrl+Alt+Space".to_string())
 }
@@ -507,7 +514,7 @@ pub(super) fn default_settings() -> Settings {
         main_display_size: None,
         instruction_folders: None,
         instruction_folder_identities: None,
-        instruction_hotkey: None,
+        instruction_hotkey: default_instruction_hotkey(),
         first_run_done_at: None,
         extend_timer_minutes: None,
     }

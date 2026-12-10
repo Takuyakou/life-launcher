@@ -381,7 +381,7 @@ pub(crate) fn config_schema_json() -> &'static str {
             }
           }
         },
-        "instructionHotkey": { "type": ["string", "null"], "default": null },
+        "instructionHotkey": { "type": ["string", "null"], "default": "Ctrl+Alt+T" },
         "firstRunDoneAt": { "type": "string", "format": "date-time" },
         "miniWindowPosition": {
           "type": ["object", "null"],

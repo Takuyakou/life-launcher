@@ -225,7 +225,8 @@ export const SettingsSchema = z.object({
     .array(InstructionFolderIdentitySchema)
     .max(INSTRUCTION_FOLDER_LIMIT)
     .optional(),
-  instructionHotkey: z.string().trim().min(1).nullable().optional(),
+  // v1.8.0 F5: Ctrl+Alt+T unless set; a cleared key is saved as null and stays cleared.
+  instructionHotkey: z.string().trim().min(1).nullable().default("Ctrl+Alt+T"),
   /** P10-11 (§8.2): when the first-run guide was finished (or any ordinary save happened). */
   firstRunDoneAt: z.string().datetime({ offset: true }).optional(),
 });

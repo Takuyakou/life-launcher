@@ -2,13 +2,25 @@ import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { availableMonitors, primaryMonitor, type Monitor } from "@tauri-apps/api/window";
+import {
+  availableMonitors,
+  monitorFromPoint,
+  primaryMonitor,
+  type Monitor,
+} from "@tauri-apps/api/window";
+import {
+  anchoredDictionaryPosition,
+  resolveDictionaryWindowGeometry,
+  type DictionaryAnchor,
+} from "./dictionaryWindow";
 import { testProfileWebviewDataDir } from "./tauri";
 
 export const INSTRUCTION_WINDOW_LABEL = "life-launcher-instruction";
 export const INSTRUCTION_OPEN_EVENT = "instruction-open-requested";
 export const INSTRUCTION_READY_EVENT = "instruction-ready";
 export const INSTRUCTION_WINDOW_SHOW_EVENT = "instruction-window-show";
+/** v1.8.0 F5: sent to the viewer after a hidden viewer is shown, so its page fades in. */
+export const INSTRUCTION_SHOWN_EVENT = "instruction-shown";
 export const INSTRUCTION_RELOAD_TREE_EVENT = "instruction-reload-tree";
 /** V160-B4: sent between windows after a book remembers a new page. */
 export const INSTRUCTION_BOOK_STATE_CHANGED_EVENT = "instruction-book-state-changed";
@@ -16,6 +28,8 @@ export const INSTRUCTION_ALWAYS_ON_TOP_KEY = "life-launcher-instruction-always-o
 export const INSTRUCTION_LAST_OPENED_PATH_KEY = "life-launcher-instruction-last-opened-path";
 export const INSTRUCTION_SIDEBAR_COLLAPSED_KEY = "life-launcher-instruction-sidebar-collapsed";
 export const INSTRUCTION_SIDEBAR_WIDTH_KEY = "life-launcher-instruction-sidebar-width";
+/** v1.8.0 F5: the viewer's lock (like the dictionary's). Locked = a click outside does not hide it. */
+export const INSTRUCTION_FOCUS_LOCK_KEY = "life-launcher-instruction-focus-lock";
 
 const INITIAL_WIDTH = 960;
 const INITIAL_HEIGHT = 680;
@@ -23,6 +37,10 @@ const MIN_WIDTH = 720;
 const MIN_HEIGHT = 480;
 const SAFE_MARGIN = 16;
 const WINDOW_STATE_POSITION_AND_SIZE = 3;
+const TOGGLE_EVENT_DEDUPLICATION_MS = 250;
+
+let toggleInFlight: Promise<void> | null = null;
+let lastToggleRequestAt = 0;
 
 export type InstructionWindowSizePreset = "compact" | "standard" | "large" | "extraLarge";
 
@@ -42,6 +60,9 @@ export type InstructionOpenRequest = {
 
 export type InstructionWindowOpenOptions = InstructionOpenRequest & {
   focus: boolean;
+  /** v1.8.0 F5: where a hidden viewer comes out when the shortcut key shows it (its centre goes
+      here, as with the dictionary). A viewer already shown is not moved. */
+  anchor?: DictionaryAnchor | null;
 };
 
 export function readInstructionAlwaysOnTop(): boolean {
@@ -50,6 +71,23 @@ export function readInstructionAlwaysOnTop(): boolean {
 
 export function writeInstructionAlwaysOnTop(value: boolean) {
   window.localStorage.setItem(INSTRUCTION_ALWAYS_ON_TOP_KEY, String(value));
+}
+
+/** v1.8.0 F5: locked unless it was turned off (the viewer is read next to other work). */
+export function readInstructionFocusLock(): boolean {
+  try {
+    return window.localStorage.getItem(INSTRUCTION_FOCUS_LOCK_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function writeInstructionFocusLock(locked: boolean) {
+  try {
+    window.localStorage.setItem(INSTRUCTION_FOCUS_LOCK_KEY, String(locked));
+  } catch {
+    // The open viewer still keeps the state when storage is unavailable.
+  }
 }
 
 export function readLastInstructionPath(): string | null {
@@ -209,7 +247,41 @@ export async function cycleInstructionWindowSize(
   return preset;
 }
 
-async function placeInstructionWindowSafely(instructionWindow: WebviewWindow) {
+async function placeInstructionWindowSafely(
+  instructionWindow: WebviewWindow,
+  anchor: DictionaryAnchor | null = null,
+) {
+  // v1.8.0 F5: a viewer coming out by the shortcut key goes where the dictionary would (the mouse
+  // cursor, or the middle of the monitor in use), inside that monitor, keeping its size.
+  if (anchor) {
+    const [anchorMonitor, anchorPosition, anchorSize] = await Promise.all([
+      monitorFromPoint(anchor.x, anchor.y).catch(() => null),
+      instructionWindow.outerPosition().catch(() => null),
+      instructionWindow.outerSize().catch(() => null),
+    ]);
+    if (anchorMonitor && anchorPosition && anchorSize) {
+      const geometry = resolveDictionaryWindowGeometry(
+        anchoredDictionaryPosition(anchor, anchorSize),
+        anchorSize,
+        anchorMonitor,
+      );
+      if (
+        geometry.size.width !== anchorSize.width ||
+        geometry.size.height !== anchorSize.height
+      ) {
+        await instructionWindow.setSize(
+          new PhysicalSize(geometry.size.width, geometry.size.height),
+        );
+      }
+      if (geometry.position.x !== anchorPosition.x || geometry.position.y !== anchorPosition.y) {
+        await instructionWindow.setPosition(
+          new PhysicalPosition(geometry.position.x, geometry.position.y),
+        );
+      }
+      return;
+    }
+  }
+
   const monitors = await availableMonitors();
   const fallbackMonitor = (await primaryMonitor()) ?? monitors[0];
   if (!fallbackMonitor) return;
@@ -266,16 +338,28 @@ async function showInstructionWindow(
     await instructionWindow.show();
     await instructionWindow.unminimize();
     await instructionWindow.setFocus();
-    return;
+  } else {
+    if (alreadyVisible) return;
+    await instructionWindow.setFocusable(false);
+    try {
+      await instructionWindow.show();
+    } finally {
+      await instructionWindow.setFocusable(true);
+    }
   }
+  // v1.8.0 F5: a viewer that was hidden fades in (the page waits faded while hidden).
+  if (!alreadyVisible) {
+    await emitTo(INSTRUCTION_WINDOW_LABEL, INSTRUCTION_SHOWN_EVENT).catch(() => undefined);
+  }
+}
 
-  if (alreadyVisible) return;
-  await instructionWindow.setFocusable(false);
-  try {
-    await instructionWindow.show();
-  } finally {
-    await instructionWindow.setFocusable(true);
-  }
+/** v1.8.0 F5: the viewer is hidden, not destroyed (× / Ctrl+W / the shortcut key / a click outside
+    when unlocked), so the open document, its scroll and the tree stay for the next show. */
+export async function hideInstructionWindow(instructionWindow: WebviewWindow): Promise<void> {
+  await invoke("plugin:window-state|save_window_state", {
+    flags: WINDOW_STATE_POSITION_AND_SIZE,
+  }).catch(() => undefined);
+  await instructionWindow.hide();
 }
 
 function waitForWindowCreated(instructionWindow: WebviewWindow): Promise<void> {
@@ -337,11 +421,12 @@ function instructionUrl(path?: string): string {
 export async function openInstructionWindow({
   path,
   focus,
+  anchor = null,
 }: InstructionWindowOpenOptions): Promise<WebviewWindow> {
   const existing = await WebviewWindow.getByLabel(INSTRUCTION_WINDOW_LABEL);
   if (existing) {
     const alreadyVisible = await existing.isVisible();
-    await placeInstructionWindowSafely(existing);
+    await placeInstructionWindowSafely(existing, alreadyVisible ? null : anchor);
     await existing.setAlwaysOnTop(readInstructionAlwaysOnTop());
     if (path) {
       await emitTo(INSTRUCTION_WINDOW_LABEL, INSTRUCTION_OPEN_EVENT, { path });
@@ -371,7 +456,7 @@ export async function openInstructionWindow({
   try {
     await Promise.all([waitForWindowCreated(instructionWindow), readyWaiter.promise]);
     await restoreInstructionWindowBounds();
-    await placeInstructionWindowSafely(instructionWindow);
+    await placeInstructionWindowSafely(instructionWindow, anchor);
     await showInstructionWindow(instructionWindow, focus, false);
     return instructionWindow;
   } catch (error) {
@@ -404,4 +489,46 @@ export async function resetInstructionWindowPosition(): Promise<void> {
   await invoke("plugin:window-state|save_window_state", {
     flags: WINDOW_STATE_POSITION_AND_SIZE,
   });
+}
+
+/** v1.8.0 F5: the shortcut key, like the dictionary's. A viewer in front with the focus is hidden
+    (through its close request, so unsaved edits are asked about first); otherwise it comes forward
+    with the focus. A hidden viewer comes out at the anchor; a new one opens the last document. */
+async function toggleInstructionWindowInternal(): Promise<void> {
+  const existing = await WebviewWindow.getByLabel(INSTRUCTION_WINDOW_LABEL);
+  if (!existing) {
+    await openInstructionWindow({
+      path: readLastInstructionPath() ?? undefined,
+      focus: true,
+      anchor: await instructionShortcutAnchor(),
+    });
+    return;
+  }
+  const [visible, focused] = await Promise.all([existing.isVisible(), existing.isFocused()]);
+  if (visible && focused) {
+    await existing.close();
+    return;
+  }
+  await openInstructionWindow({
+    focus: true,
+    anchor: visible ? null : await instructionShortcutAnchor(),
+  });
+}
+
+/** The same anchor as the dictionary's (Rust decides it from the cursor and the window in use). */
+async function instructionShortcutAnchor(): Promise<DictionaryAnchor | null> {
+  return invoke<DictionaryAnchor | null>("dictionary_shortcut_anchor").catch(() => null);
+}
+
+export function toggleInstructionWindow(): Promise<void> {
+  if (toggleInFlight) return toggleInFlight;
+  const requestedAt = Date.now();
+  if (requestedAt - lastToggleRequestAt < TOGGLE_EVENT_DEDUPLICATION_MS) {
+    return Promise.resolve();
+  }
+  lastToggleRequestAt = requestedAt;
+  toggleInFlight = toggleInstructionWindowInternal().finally(() => {
+    toggleInFlight = null;
+  });
+  return toggleInFlight;
 }

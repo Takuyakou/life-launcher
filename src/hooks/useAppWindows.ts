@@ -25,7 +25,11 @@ import {
 import type { PersistResult } from "../app/saveQueue";
 import type { ConfirmDialogRequest } from "../components/ConfirmDialog";
 import { openDictionaryWindow, toggleDictionaryWindow } from "../dictionaryWindow";
-import { openInstructionWindow, readLastInstructionPath } from "../instructionWindow";
+import {
+  openInstructionWindow,
+  readLastInstructionPath,
+  toggleInstructionWindow,
+} from "../instructionWindow";
 import { focusDashboardWindow, takeLaunchRequest, type TestProfileInfo } from "../tauri";
 import type { AppConfig, MiniWindowPosition } from "../types";
 
@@ -286,6 +290,18 @@ export function useAppWindows({
     }
   }, [showToast]);
 
+  // v1.8.0 F5: the instruction shortcut key toggles the viewer, like the dictionary's.
+  const toggleInstructionsFromShortcut = useCallback(async () => {
+    try {
+      await toggleInstructionWindow();
+    } catch (error) {
+      showToast(
+        "error",
+        `手順書を開けません: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }, [showToast]);
+
   const openDictionaryManually = useCallback(async () => {
     try {
       await openDictionaryWindow();
@@ -325,7 +341,7 @@ export function useAppWindows({
         void toggleMiniMode();
       });
       const unlistenInstruction = await listen("instruction-shortcut-toggle", () => {
-        void openInstructionsManually();
+        if (mounted) void toggleInstructionsFromShortcut();
       });
 
       if (mounted) {
@@ -343,7 +359,12 @@ export function useAppWindows({
       mounted = false;
       cleanup.forEach((dispose) => dispose());
     };
-  }, [openInstructionsManually, toggleDictionaryFromShortcut, toggleMainFromShortcut, toggleMiniMode]);
+  }, [
+    toggleDictionaryFromShortcut,
+    toggleInstructionsFromShortcut,
+    toggleMainFromShortcut,
+    toggleMiniMode,
+  ]);
 
   // V165 PR 3.11: started from the dictionary's own taskbar button. A cold start keeps the main
   // window hidden (Rust) and leaves the request here; a running app gets it as an event.

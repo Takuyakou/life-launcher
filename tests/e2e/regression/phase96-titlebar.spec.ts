@@ -770,10 +770,18 @@ test.describe("P96-01 dialogs and the window controls", () => {
       ({ command }) => command === "plugin:window|close",
     );
     expect(closeCalls.length).toBe(1);
-    // 非dirty なので閉じる要求をそのまま受け入れて壊す
+    // 非dirty なので閉じる要求をそのまま受け入れて隠す(v1.8.0 F5: 壊さない)
     await page.evaluate(() => {
       (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.emit("tauri://close-requested");
     });
+    await expect
+      .poll(async () =>
+        (await qa(page)).filter(({ command }) => command === "plugin:window|hide").length,
+      )
+      .toBe(1);
+    expect(
+      (await qa(page)).filter(({ command }) => command === "plugin:window|destroy").length,
+    ).toBe(0);
     await expect
       .poll(() =>
         page.evaluate(

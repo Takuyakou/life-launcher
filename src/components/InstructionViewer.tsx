@@ -19,6 +19,10 @@ import {
   INSTRUCTION_ALWAYS_ON_TOP_KEY,
   INSTRUCTION_OPEN_EVENT,
   INSTRUCTION_READY_EVENT,
+  INSTRUCTION_SHOWN_EVENT,
+  hideInstructionWindow,
+  readInstructionFocusLock,
+  writeInstructionFocusLock,
   cycleInstructionWindowSize,
   type InstructionOpenRequest,
   readInstructionAlwaysOnTop,
@@ -145,7 +149,11 @@ export function InstructionViewer() {
   const pendingSidebarFocusRef = useRef<"open" | "close" | null>(null);
   const splitDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
   const dirtyRef = useRef(false);
-  const allowCloseRef = useRef(false);
+  // v1.8.0 F5: hiding is in progress (the hide itself takes the focus away).
+  const hidingRef = useRef(false);
+  // v1.8.0 F5: a native dialog of the viewer is open (the folder picker); its blur is not a click
+  // outside.
+  const nativeDialogRef = useRef(false);
   // P96-03: 一覧から → で本文へ移るとき、読み込み中で欄がまだ無ければ読み終わってから移る。
   const focusBodyAfterLoadRef = useRef(false);
   const externalCheckErrorRef = useRef<string | null>(null);
@@ -155,6 +163,19 @@ export function InstructionViewer() {
   const [selectedPath, setSelectedPath] = useState<string | null>(initialInstructionPath);
   const [loading, setLoading] = useState(Boolean(initialInstructionPath()));
   const [alwaysOnTop, setAlwaysOnTop] = useState(readInstructionAlwaysOnTop);
+  // v1.8.0 F5 (利用者 2026-12-10): the lock, like the dictionary's. Locked (the default) = a click
+  // outside does not hide the viewer.
+  const [focusLocked, setFocusLocked] = useState(readInstructionFocusLock);
+  const focusLockedRef = useRef(focusLocked);
+  // v1.8.0 F5: the open motion, like the dictionary's. "resting" = faded while hidden (after a hide,
+  // or when the page is first drawn in the still-hidden window); the next show turns it into
+  // "entering".
+  const [presence, setPresence] = useState<"shown" | "resting" | "entering">(() =>
+    typeof document !== "undefined" && document.visibilityState === "hidden" ? "resting" : "shown",
+  );
+  const enterFromRest = useCallback(() => {
+    setPresence((current) => (current === "resting" ? "entering" : current));
+  }, []);
   const [status, setStatus] = useState<ViewerStatus | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -322,20 +343,40 @@ export function InstructionViewer() {
     }
   }, [draft, editing, externalDocument, instruction]);
 
-  const closeInstructionWindow = useCallback(async () => {
-    allowCloseRef.current = true;
+  // v1.8.0 F5: × / Ctrl+W / the shortcut key / a click outside (unlocked) hide the viewer instead
+  // of destroying it, so the document, its scroll and the tree are there at the next show.
+  const hideViewer = useCallback(async () => {
+    if (hidingRef.current) return;
+    hidingRef.current = true;
     try {
       await releaseInstructionBooks().catch(() => undefined);
-      if (instructionWindow) await instructionWindow.destroy();
-      else window.close();
+      if (instructionWindow) {
+        await hideInstructionWindow(instructionWindow);
+        setPresence("resting");
+      } else {
+        window.close();
+      }
     } catch (error) {
-      allowCloseRef.current = false;
       setStatus({ tone: "error", message: String(error) });
+    } finally {
+      hidingRef.current = false;
     }
   }, [instructionWindow]);
 
+  const toggleFocusLock = useCallback(() => {
+    const next = !focusLockedRef.current;
+    focusLockedRef.current = next;
+    setFocusLocked(next);
+    writeInstructionFocusLock(next);
+  }, []);
+
   const chooseInstructionRootForViewer = useCallback(async () => {
-    return chooseInstructionRoot();
+    nativeDialogRef.current = true;
+    try {
+      return await chooseInstructionRoot();
+    } finally {
+      nativeDialogRef.current = false;
+    }
   }, []);
 
   useEffect(() => {
@@ -395,19 +436,70 @@ export function InstructionViewer() {
   useEffect(() => {
     if (!instructionWindow) return;
     const unlistenPromise = instructionWindow.onCloseRequested((event) => {
-      if (allowCloseRef.current) return;
       event.preventDefault();
       if (dirtyRef.current) {
-        setPendingTransition({ run: closeInstructionWindow });
+        setPendingTransition({ run: hideViewer });
         setPendingTransitionError(null);
         return;
       }
-      void closeInstructionWindow();
+      void hideViewer();
     });
     return () => {
       unlistenPromise.then((unlisten) => unlisten()).catch(() => undefined);
     };
-  }, [closeInstructionWindow, instructionWindow]);
+  }, [hideViewer, instructionWindow]);
+
+  // v1.8.0 F5: unlocked, a click outside (the viewer losing the focus) hides it. Not while there are
+  // unsaved edits, a dialog of the viewer or its folder picker is open, or the viewer is minimized.
+  // A viewer shown without the focus (the Next Step's start) only hides after it once had it.
+  useEffect(() => {
+    if (!instructionWindow) return;
+    let disposed = false;
+    const unlistenPromise = instructionWindow.onFocusChanged(({ payload: focused }) => {
+      if (focused) {
+        enterFromRest();
+        return;
+      }
+      if (focusLockedRef.current || hidingRef.current || nativeDialogRef.current) return;
+      if (dirtyRef.current) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      void (async () => {
+        if (await instructionWindow.isMinimized().catch(() => false)) return;
+        if (!(await instructionWindow.isVisible().catch(() => false))) return;
+        if (focusLockedRef.current) return;
+        await hideViewer();
+      })();
+    });
+    return () => {
+      disposed = true;
+      void unlistenPromise
+        .then((unlisten) => {
+          if (disposed) unlisten();
+        })
+        .catch(() => undefined);
+    };
+  }, [enterFromRest, hideViewer, instructionWindow]);
+
+  // v1.8.0 F5: a hidden viewer comes back in on the show (or, as a safety net, when the page turns
+  // visible), so it can never stay blank.
+  useEffect(() => {
+    if (!tauriRuntime) return;
+    let disposed = false;
+    const unlistenPromise = listen(INSTRUCTION_SHOWN_EVENT, () => enterFromRest());
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") enterFromRest();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      void unlistenPromise
+        .then((unlisten) => {
+          if (disposed) unlisten();
+        })
+        .catch(() => undefined);
+    };
+  }, [enterFromRest, tauriRuntime]);
 
   useEffect(() => {
     if (!instruction || !selectedPath || loading) return;
@@ -927,7 +1019,18 @@ export function InstructionViewer() {
   } as CSSProperties;
 
   return (
-    <main className={`instructionShell${resizingSidebar ? " instructionShell--resizing" : ""}`}>
+    <main
+      className={`instructionShell${resizingSidebar ? " instructionShell--resizing" : ""}`}
+      data-presence={presence}
+      onAnimationEnd={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          event.animationName === "instruction-window-enter"
+        ) {
+          setPresence("shown");
+        }
+      }}
+    >
       <header
         className="instructionHeader"
         data-tauri-drag-region=""
@@ -998,6 +1101,21 @@ export function InstructionViewer() {
               <UiIcon name="refresh" size={18} />
             </button>
           ) : null}
+          {/* v1.8.0 F5: the lock, next to the window buttons, as in the dictionary. */}
+          <button
+            aria-label={focusLocked ? "範囲外クリックで閉じる: オフ" : "範囲外クリックで閉じる: オン"}
+            aria-pressed={focusLocked}
+            className="instructionIconButton instructionLockButton"
+            onClick={toggleFocusLock}
+            {...tip(
+              focusLocked
+                ? "ロック中: 範囲外をクリックしても閉じません"
+                : "ロック解除中: 範囲外クリックで閉じます",
+            )}
+            type="button"
+          >
+            <UiIcon name={focusLocked ? "lock" : "unlock"} size={18} />
+          </button>
         </div>
         <WindowControls variant="instruction" closeShortcutDisabled={closeShortcutDisabled} />
       </header>

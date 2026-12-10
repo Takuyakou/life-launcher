@@ -27,7 +27,7 @@ const RUNTIME_FILES: [&str; 4] = [
     "notes.json",
     "config.schema.json",
 ];
-const LOCAL_STORAGE_KEYS: [&str; 10] = [
+const LOCAL_STORAGE_KEYS: [&str; 11] = [
     "life-launcher.sidebar-groups",
     "life-launcher.weekly-review-seen",
     "life-launcher-mini-position",
@@ -37,6 +37,7 @@ const LOCAL_STORAGE_KEYS: [&str; 10] = [
     "life-launcher-instruction-expanded-folders",
     "life-launcher-instruction-tree-order-v1",
     "life-launcher.dictionary-focus-lock",
+    "life-launcher-instruction-focus-lock",
     "life-launcher-today-builder-dismissed",
 ];
 const TIMER_GUARD_MESSAGE: &str = "実行中のタイマーを終了してからリセットしてください。";
