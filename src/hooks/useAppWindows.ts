@@ -138,6 +138,28 @@ export function useAppWindows({
     [configuredMiniPosition, testProfile?.webviewDataDir],
   );
 
+  // v1.8.0 F1 (利用者 2026-12-10): the main window comes back from the mini timer with the
+  // dictionary's motion instead of at once. "resting" = faded while hidden behind the mini timer
+  // (set only there, so a normal launch or the tray is unchanged); the show turns it "entering".
+  const [mainPresence, setMainPresence] = useState<"shown" | "resting" | "entering">("shown");
+  const enterMainFromRest = useCallback(() => {
+    setMainPresence((current) => (current === "resting" ? "entering" : current));
+  }, []);
+  const finishMainEnter = useCallback(() => setMainPresence("shown"), []);
+  // Safety net: however the main window is shown again (the tray, a second launch, the dictionary's
+  // taskbar button), a faded page comes back in and can never stay blank.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") enterMainFromRest();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", enterMainFromRest);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", enterMainFromRest);
+    };
+  }, [enterMainFromRest]);
+
   const openMiniMode = useCallback(async () => {
     if (expandedTimerOpen) return;
     if (!config?.settings.miniMode) {
@@ -162,9 +184,11 @@ export function useAppWindows({
       );
       stage = "メイン画面の非表示";
       await mainWindow.hide();
+      setMainPresence("resting");
       miniModeOpenRef.current = true;
     } catch (error) {
       miniModeOpenRef.current = false;
+      setMainPresence("shown");
       await miniWindow?.hide().catch(() => undefined);
       await focusDashboardWindow().catch(() => undefined);
       const message = error instanceof Error ? error.message : String(error);
@@ -209,8 +233,9 @@ export function useAppWindows({
 
   const returnToMain = useCallback(async () => {
     await focusDashboardWindow();
+    enterMainFromRest();
     await hideMiniWindow();
-  }, [hideMiniWindow]);
+  }, [enterMainFromRest, hideMiniWindow]);
 
   const toggleMainFromShortcut = useCallback(async () => {
     const mainWindow = getCurrentWindow();
@@ -382,7 +407,9 @@ export function useAppWindows({
   }, [openDictionaryManually]);
 
   return {
+    finishMainEnter,
     hideMiniWindow,
+    mainPresence,
     miniTransitioning,
     openDictionaryManually,
     openInstructionsManually,
