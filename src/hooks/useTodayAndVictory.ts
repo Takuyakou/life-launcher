@@ -7,6 +7,7 @@ import { timerRunsTodayItem } from "../timerSource";
 import { TODAY_ITEM_LIMIT } from "../constants";
 import { buildTodayCandidates, todayItemFromCandidate, wishlistSourceKey } from "../todayCandidates";
 import { mergeSavedNotesDate } from "../notesHistoryMerge";
+import { removeVictoryHistoryText, syncVictoryHistory } from "../victoryHistory";
 import type { AppConfig, InboxItem, NotesHistoryResponse, TodayItem } from "../types";
 import type { CompletionFeedback, NotesSaveStatus } from "../app/dashboardTypes";
 import type { SharedDeps } from "./sharedDeps";
@@ -28,6 +29,8 @@ export interface TodayAndVictoryDeps
   announceReorder: (label: string, position: number) => void;
   closeTodayPicker: () => void;
   commitServerConfig: (next: AppConfig) => void;
+  /** V170 X2: yesterday's unachieved victory condition, the first suggestion until it is removed. */
+  morningVictorySuggestion: string | null;
   notesHistory: NotesHistoryResponse | null;
   notesSaveTimersRef: MutableRefObject<Map<string, number>>;
   resetInProgressRef: MutableRefObject<boolean>;
@@ -35,6 +38,7 @@ export interface TodayAndVictoryDeps
   setBanner: Dispatch<SetStateAction<string | null>>;
   setCompletionFeedback: Dispatch<SetStateAction<CompletionFeedback | null>>;
   setNotesHistory: Dispatch<SetStateAction<NotesHistoryResponse | null>>;
+  setMorningVictorySuggestion: Dispatch<SetStateAction<string | null>>;
   setNotesSaveStatus: Dispatch<SetStateAction<NotesSaveStatus>>;
   setTodayPickerAddedWishes: Dispatch<SetStateAction<InboxItem[]>>;
   setTodayPickerDraftItems: Dispatch<SetStateAction<TodayItem[]>>;
@@ -85,6 +89,8 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     victorySaveRef,
     setBanner,
     commitServerConfig,
+    morningVictorySuggestion,
+    setMorningVictorySuggestion,
     resetInProgressRef,
     notesSaveTimersRef,
     writeGenerationRef,
@@ -113,7 +119,8 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
       text,
       done: text.trim() ? config.today.victory.done : false,
     };
-    return persistConfig({ ...config, today: { ...config.today, victory } }).then(
+    const victoryHistory = syncVictoryHistory(config.victoryHistory, config.today.date, victory);
+    return persistConfig({ ...config, today: { ...config.today, victory }, victoryHistory }).then(
       (result: PersistResult) => result === "ok",
     );
   };
@@ -149,6 +156,19 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     });
   };
 
+  // V170 X2: the × on a suggestion. Yesterday's unachieved condition is only remembered since
+  // launch, so it is forgotten here; the achieved ones leave config.victoryHistory.
+  const removeVictorySuggestion = (text: string) => {
+    if (text === morningVictorySuggestion) setMorningVictorySuggestion(null);
+    const current = configRef.current;
+    if (!current) return;
+    const victoryHistory = removeVictoryHistoryText(current.victoryHistory, text);
+    if (victoryHistory !== current.victoryHistory) {
+      void persistConfig({ ...current, victoryHistory });
+    }
+    window.requestAnimationFrame(() => victoryInputRef.current?.focus({ preventScroll: true }));
+  };
+
   const toggleVictoryDone = () => {
     const current = configRef.current;
     if (!current) return;
@@ -162,7 +182,8 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
       ...current.today.victory,
       done: !current.today.victory.done,
     };
-    void persistConfig({ ...current, today: { ...current.today, victory } }).then((result: PersistResult) => {
+    const victoryHistory = syncVictoryHistory(current.victoryHistory, current.today.date, victory);
+    void persistConfig({ ...current, today: { ...current.today, victory }, victoryHistory }).then((result: PersistResult) => {
       const saved = result === "ok";
       if (saved && victory.done) {
         showCompletionFeedback({
@@ -611,6 +632,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     enterVictoryEditing,
     leaveVictoryEditing,
     applyVictorySuggestion,
+    removeVictorySuggestion,
     toggleVictoryDone,
     handleVictoryKeyDown,
     sourceSnapshotForUndo,

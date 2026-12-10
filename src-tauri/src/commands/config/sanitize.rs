@@ -5,11 +5,13 @@ use crate::datetime;
 use crate::models::{
     default_backup_keep, default_day_start_hour, default_focus_hotkey, default_timer_minutes,
     short_timer_minutes, AppConfig, InboxItem, LauncherButton, OverlayFixedPageColors, OverlayPage,
-    Project, Settings, TodayVictory, CONFIG_VERSION, EXECUTION_TRIGGER_MAX_CHARS,
-    OVERLAY_PAGE_NAME_MAX_CHARS, TODAY_ITEM_LIMIT, WEEKLY_FOCUS_LIMIT,
+    Project, Settings, TodayVictory, VictoryHistoryEntry, CONFIG_VERSION,
+    EXECUTION_TRIGGER_MAX_CHARS, OVERLAY_PAGE_NAME_MAX_CHARS, TODAY_ITEM_LIMIT, WEEKLY_FOCUS_LIMIT,
 };
 
 const CONFIG_SCHEMA_REF: &str = "./config.schema.json";
+/// V170 X2: the same limit as `VICTORY_HISTORY_LIMIT` in `src/victoryHistory.ts`.
+const VICTORY_HISTORY_LIMIT: usize = 30;
 pub(super) const PROJECT_NORTH_STAR_MAX_CHARS: usize = 60;
 const NEXT_STEP_RESUME_NOTE_MAX_CHARS: usize = 80;
 const OVERLAY_ALL_PAGE_NAME: &str = "すべて";
@@ -193,8 +195,48 @@ pub(crate) fn sanitize_config(mut config: AppConfig) -> (AppConfig, bool, Vec<St
     trim_empty_inbox(&mut config.inbox, &mut changed);
     normalize_inbox_ids(&mut config.inbox, &mut changed);
     normalize_inbox_projects(&mut config.inbox, &config.projects, &mut changed);
+    normalize_victory_history(&mut config.victory_history, &mut changed, &mut warnings);
 
     (config, changed, warnings)
+}
+
+fn is_day_key(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 10
+        && bytes.iter().enumerate().all(|(index, byte)| {
+            if index == 4 || index == 7 {
+                *byte == b'-'
+            } else {
+                byte.is_ascii_digit()
+            }
+        })
+}
+
+/// V170 X2: the front end's schema needs a text and a `YYYY-MM-DD` day in every entry, so entries
+/// without them are dropped, and only the newest `VICTORY_HISTORY_LIMIT` are kept.
+fn normalize_victory_history(
+    history: &mut Vec<VictoryHistoryEntry>,
+    changed: &mut bool,
+    warnings: &mut Vec<String>,
+) {
+    for entry in history.iter_mut() {
+        let trimmed = entry.text.trim();
+        if trimmed.len() != entry.text.len() {
+            entry.text = trimmed.to_string();
+            *changed = true;
+        }
+    }
+    let before = history.len();
+    history.retain(|entry| !entry.text.is_empty() && is_day_key(&entry.date));
+    if history.len() != before {
+        *changed = true;
+        warnings.push("victoryHistory: removed entries without a text or a day".to_string());
+    }
+    if history.len() > VICTORY_HISTORY_LIMIT {
+        let extra = history.len() - VICTORY_HISTORY_LIMIT;
+        history.drain(..extra);
+        *changed = true;
+    }
 }
 
 pub(super) fn morning_victory_suggestion(config: &AppConfig) -> Option<String> {

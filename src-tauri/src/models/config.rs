@@ -31,6 +31,9 @@ pub struct AppConfig {
     pub inbox: Vec<InboxItem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub source_completions: Vec<SourceCompletion>,
+    // V170 X2: the victory conditions achieved on each day; the victory suggestions read it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub victory_history: Vec<VictoryHistoryEntry>,
     pub settings: Settings,
 }
 
@@ -266,6 +269,14 @@ pub struct SourceCompletion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_name_snapshot: Option<String>,
     pub completed_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VictoryHistoryEntry {
+    pub text: String,
+    /// The day it was achieved (`YYYY-MM-DD`, the same day key as `Today::date`).
+    pub date: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -522,6 +533,7 @@ pub fn initial_config() -> AppConfig {
         },
         inbox: Vec::new(),
         source_completions: Vec::new(),
+        victory_history: Vec::new(),
         settings: default_settings(),
     }
 }
@@ -665,6 +677,7 @@ pub fn sample_config() -> AppConfig {
             ],
         },
         source_completions: Vec::new(),
+        victory_history: Vec::new(),
         inbox: vec![InboxItem {
             id: None,
             text: "よく使うアプリのパスをconfig.jsonに足す".to_string(),

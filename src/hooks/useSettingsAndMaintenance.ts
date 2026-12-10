@@ -856,6 +856,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         },
         inbox: [],
         sourceCompletions: [],
+        victoryHistory: [],
       },
       false,
       { errorToastMessage: "タスクを初期化できませんでした" },

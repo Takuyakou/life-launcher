@@ -192,6 +192,12 @@ export const SourceCompletionSchema = z.object({
   completedAt: z.string().datetime({ offset: true }),
 });
 
+// V170 X2: the victory conditions achieved on each day (one per day); the suggestions read it.
+export const VictoryHistoryEntrySchema = z.object({
+  text: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
 export const MiniWindowPositionSchema = z.object({
   x: z.number().int(),
   y: z.number().int(),
@@ -243,6 +249,7 @@ export const AppConfigSchema = z
     }),
     inbox: z.array(InboxItemSchema),
     sourceCompletions: z.array(SourceCompletionSchema).default([]),
+    victoryHistory: z.array(VictoryHistoryEntrySchema).default([]),
     settings: SettingsSchema,
   })
   .superRefine((config, context) => {
@@ -277,6 +284,7 @@ export type UndoTodaySelectionInput = {
 };
 export type InboxItem = z.infer<typeof InboxItemSchema>;
 export type SourceCompletion = z.infer<typeof SourceCompletionSchema>;
+export type VictoryHistoryEntry = z.infer<typeof VictoryHistoryEntrySchema>;
 export type MiniWindowPosition = z.infer<typeof MiniWindowPositionSchema>;
 export type AppConfig = z.infer<typeof AppConfigSchema>;
 

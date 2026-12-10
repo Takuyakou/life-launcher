@@ -153,6 +153,14 @@ function createConfig(): AppConfig {
       ],
     },
     sourceCompletions: [],
+    // V170 X2: the victory suggestions are the conditions achieved in the last three days. These
+    // are the texts the suggestions showed before X2 (two Next Steps and the first wish), so the
+    // suggestion tests and the victory-suggestions baseline keep the same chips.
+    victoryHistory: [
+      { text: "あとで確認するサンプル", date: "2026-08-10" },
+      { text: "5分だけ体を動かす", date: "2026-08-11" },
+      { text: "資料を1ページ読む", date: "2026-08-12" },
+    ],
     inbox: [
       { id: "sample-later", text: "あとで確認するサンプル" },
       { id: "sample-weekend", text: "週末に試すアイデア", projectId: "sample-learning" },

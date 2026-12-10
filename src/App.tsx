@@ -118,6 +118,7 @@ import {
   timerMetrics,
 } from "./timerRuntime";
 import { localDayKey } from "./localDay";
+import { victorySuggestions as victorySuggestionsFor } from "./victoryHistory";
 import { useTopMenuLabelLevel } from "./topMenuLabels";
 import { useHoverSuppressionAfterResize } from "./hoverSuppression";
 import { installSettingsFieldEditing, navigateAppArrow } from "./keyboardNavigation";
@@ -139,7 +140,7 @@ import { MINI_TIMER_SNAPSHOT_EVENT, PROJECT_CARD_COMPACT_LIMIT, SOURCE_LIST_COMP
 import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogOpening, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniDoNowSnapshot, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
-import { buttonGroupName, buttonHasIconCacheSource, createStableId, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, normalizeTimerMinutes, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, uniqueSuggestions, writeCollapsedGroups } from "./app/helpers";
+import { buttonGroupName, buttonHasIconCacheSource, createStableId, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, normalizeTimerMinutes, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, writeCollapsedGroups } from "./app/helpers";
 import { inactiveMiniSnapshot, isDictionaryView, isInstructionView, isMiniModeView, timerActionText } from "./app/miniWindow";
 import { notifyTimerComplete } from "./app/dropTargets";
 import { useWishlistAndSources } from "./hooks/useWishlistAndSources";
@@ -1858,6 +1859,7 @@ function DashboardApp() {
     enterVictoryEditing,
     leaveVictoryEditing,
     applyVictorySuggestion,
+    removeVictorySuggestion,
     toggleVictoryDone,
     handleVictoryKeyDown,
     removeTodayItem,
@@ -1876,6 +1878,8 @@ function DashboardApp() {
     startNextTodayBatch,
   } = useTodayAndVictory({
     commitServerConfig,
+    morningVictorySuggestion,
+    setMorningVictorySuggestion,
     setBanner,
     todayPickerDraftItems,
     setTodayPickerDraftItems,
@@ -2711,13 +2715,10 @@ function DashboardApp() {
     config.today.items.length > 0 && todayCompletedCount === config.today.items.length;
   const victoryText = config.today.victory.text.trim();
   const victoryDone = Boolean(victoryText && config.today.victory.done);
-  const victorySuggestions = uniqueSuggestions(
-    [
-      morningVictorySuggestion,
-      ...config.projects.slice(0, 3).map((project) => project.nextStep?.text ?? ""),
-      config.inbox[0]?.text,
-    ],
-    5,
+  const victorySuggestions = victorySuggestionsFor(
+    config,
+    observedDayKey || config.today.date,
+    morningVictorySuggestion,
   );
   const rawTodayBuilderCandidates = buildTodayCandidates(config);
   announceReorderRef.current = announceReorder;
@@ -3285,6 +3286,7 @@ function DashboardApp() {
                     enterVictoryEditing,
                     handleVictoryKeyDown,
                     leaveVictoryEditing,
+                    removeVictorySuggestion,
                     toggleVictoryDone,
                     updateVictoryText,
                   }}

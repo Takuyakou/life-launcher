@@ -1815,6 +1815,88 @@ input[type="number"]::-webkit-inner-spin-button {
   outline: none;
 }
 
+/* V170 X2: a victory suggestion is one pill holding the chip and its ×. The pill takes the
+   chip's border so the × sits inside it; the × slides in on hover or focus. */
+.victorySuggestion {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color 120ms ease;
+}
+
+.victorySuggestion:hover,
+.victorySuggestion:focus-within {
+  border-color: rgba(244, 184, 63, 0.62);
+}
+
+.victorySuggestion > .suggestionChip {
+  min-width: 0;
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  transition: padding-right 140ms ease;
+}
+
+.victorySuggestion:hover > .suggestionChip,
+.victorySuggestion:focus-within > .suggestionChip {
+  padding-right: 3px;
+}
+
+.victorySuggestionRemove {
+  display: grid;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  max-width: 0;
+  margin-right: 0;
+  place-items: center;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    max-width 140ms ease,
+    margin-right 140ms ease,
+    opacity 140ms ease,
+    transform 140ms ease,
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.victorySuggestion:hover .victorySuggestionRemove,
+.victorySuggestion:focus-within .victorySuggestionRemove {
+  max-width: 18px;
+  margin-right: 4px;
+  opacity: 1;
+  transform: none;
+}
+
+.victorySuggestionRemove:hover,
+.victorySuggestionRemove:focus-visible {
+  background: var(--menu-danger-hover-bg);
+  color: var(--error);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .victorySuggestion,
+  .victorySuggestion > .suggestionChip,
+  .victorySuggestionRemove {
+    transition: none;
+  }
+}
+
 .victoryInput--done,
 .victoryTextButton--done {
   color: var(--muted);

@@ -2244,6 +2244,40 @@ fn morning_victory_suggestion_uses_previous_undone_victory() {
     assert_eq!(morning_victory_suggestion(&config), None);
 }
 
+#[test]
+fn victory_history_round_trips_and_drops_entries_without_a_text_or_a_day() {
+    let mut value = serde_json::to_value(sample_config()).expect("serialize sample config");
+    assert!(value.get("victoryHistory").is_none());
+    value["victoryHistory"] = serde_json::json!([
+        { "text": " first mixdown ", "date": "2026-12-08" },
+        { "text": "   ", "date": "2026-12-09" },
+        { "text": "chorus", "date": "12/09" },
+        { "text": "vocal take", "date": "2026-12-09" }
+    ]);
+    let config: AppConfig = serde_json::from_value(value).expect("victoryHistory deserializes");
+
+    let (config, changed, warnings) = sanitize_config(config);
+
+    assert!(changed);
+    assert!(warnings
+        .iter()
+        .any(|warning| warning.starts_with("victoryHistory:")));
+    let entries: Vec<(&str, &str)> = config
+        .victory_history
+        .iter()
+        .map(|entry| (entry.text.as_str(), entry.date.as_str()))
+        .collect();
+    assert_eq!(
+        entries,
+        vec![
+            ("first mixdown", "2026-12-08"),
+            ("vocal take", "2026-12-09")
+        ]
+    );
+    let saved = serde_json::to_value(&config).expect("serialize sanitized config");
+    assert_eq!(saved["victoryHistory"][1]["date"], "2026-12-09");
+}
+
 fn production_v2_config_value() -> Value {
     let mut value = serde_json::to_value(sample_config()).expect("serialize sample config");
     value["version"] = Value::from(2);

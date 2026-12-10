@@ -91,6 +91,10 @@ pub(crate) fn config_schema_json() -> &'static str {
       "type": "array",
       "items": { "$ref": "#/$defs/sourceCompletion" }
     },
+    "victoryHistory": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/victoryHistoryEntry" }
+    },
     "settings": { "$ref": "#/$defs/settings" }
   },
   "$defs": {
@@ -317,6 +321,15 @@ pub(crate) fn config_schema_json() -> &'static str {
         "projectId": { "type": "string", "minLength": 1 },
         "projectNameSnapshot": { "type": "string" },
         "completedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "victoryHistoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "date"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
       }
     },
     "settings": {
