@@ -68,9 +68,9 @@ fn window_capabilities_match_the_reviewed_least_privilege_contract() {
             source: include_str!("../capabilities/instruction.json"),
             identifier: "instruction-capability",
             window: "life-launcher-instruction",
+            // v1.8.0 F5: the viewer hides itself; it no longer destroys itself.
             permissions: &[
                 "core:default",
-                "core:window:allow-destroy",
                 "core:window:allow-close",
                 "core:window:allow-hide",
                 "core:window:allow-minimize",

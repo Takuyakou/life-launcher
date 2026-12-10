@@ -27,6 +27,9 @@ async function prepare(
   page.on("pageerror", (error) => errors.push(error.message));
   await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
   await page.setViewportSize(viewport);
+  // v1.8.0: the JS-driven motions (the tree rows, the tabs) follow the reduced-motion setting; the
+  // style below only stops the CSS ones. Without this a capture could catch a row half faded in.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await installTauriMock(page, fixture, windowLabel);
   await page.goto(route);
   await expect(page.locator("main, [role=main]").first()).toBeVisible();
@@ -37,9 +40,25 @@ async function prepare(
   return errors;
 }
 
+/** v1.8.0: waits until nothing on the page is still moving (CSS or Web Animations), then two
+    frames more, so a capture never catches a motion half-way. */
+async function settle(page: Page) {
+  await page.evaluate(async () => document.fonts.ready);
+  await page.waitForFunction(
+    () => document.getAnimations().every((animation) => animation.playState !== "running"),
+    undefined,
+    { polling: 100 },
+  );
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+}
+
 test("@manual capture public main dashboard", async ({ page }) => {
   const errors = await prepare(page, "/", "main", { width: 1366, height: 768 });
   await expect(page.getByText("最優先の一手を始める", { exact: true })).toBeVisible();
+  await settle(page);
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "main-dashboard.png") });
   expect(errors).toEqual([]);
 });
@@ -51,6 +70,7 @@ test("@manual capture public dictionary", async ({ page }) => {
   });
   await expect(page.locator(".dictionaryWindowShell")).toBeVisible();
   await expect(page.getByText("サンプルエディター", { exact: true })).toBeVisible();
+  await settle(page);
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "dictionary.png") });
   expect(errors).toEqual([]);
 });
@@ -65,6 +85,13 @@ test("@manual capture public instruction viewer", async ({ page }) => {
   const guide = page.locator('.instructionTreeRow[aria-level="2"]').filter({ hasText: "guide.md" });
   await guide.click();
   await expect(page.getByText("Markdown手順書", { exact: true })).toBeVisible();
+  // Every row of the opened folder is drawn (one capture missed the last one and faded two).
+  for (const name of ["guide.md", "notes.txt", "reference.html"]) {
+    await expect(
+      page.locator('.instructionTreeRow[aria-level="2"]').filter({ hasText: name }),
+    ).toBeVisible();
+  }
+  await settle(page);
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "instruction-viewer.png") });
   expect(errors).toEqual([]);
 });
@@ -106,8 +133,16 @@ test("@manual capture public weekly planning", async ({ page }) => {
     },
   );
   await page.getByRole("button", { name: "記録ビューを開く" }).click();
-  await page.getByRole("tab", { name: "今週を決める" }).click();
+  // The record view first settles on its own tab; choosing the week before that could be undone
+  // (one capture showed ふりかえり selected).
+  await expect(page.getByRole("tab", { name: "ふりかえり" })).toHaveAttribute("aria-selected", "true");
+  await settle(page);
+  const weekTab = page.getByRole("tab", { name: "今週を決める" });
+  await weekTab.click();
+  await expect(weekTab).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".weeklyPlanning")).toBeVisible();
+  await settle(page);
+  await expect(weekTab).toHaveAttribute("aria-selected", "true");
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "weekly-planning.png") });
   expect(errors).toEqual([]);
 });

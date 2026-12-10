@@ -5,7 +5,6 @@
   "windows": ["life-launcher-instruction"],
   "permissions": [
     "core:default",
-    "core:window:allow-destroy",
     "core:window:allow-close",
     "core:window:allow-hide",
     "core:window:allow-minimize",
