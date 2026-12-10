@@ -8,6 +8,7 @@ import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 import { tip } from "../tooltip/tooltip";
 import { NextStepOpenTogether, type NextStepOpenTogetherPicker } from "./NextStepOpenTogether";
+import { SectionCollapse } from "./SectionCollapse";
 
 // V163-A2: the Project edit dialog, moved out of App.tsx (same DOM, text and handlers).
 
@@ -177,7 +178,8 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
                 <UiIcon name="chevronDown" size={16} />
               </button>
             </h3>
-            {actionsOpen && (
+            {/* v1.8.0 F3: opens and closes with the sections' motion (SectionCollapse), not at once. */}
+            <SectionCollapse open={actionsOpen} dragActive={false}>
               <div className="projectActionsBody" id="project-actions-body">
                 <label className="fieldStack">
                   <span>次の一手</span>
@@ -229,7 +231,7 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
                   }}
                 />
               </div>
-            )}
+            </SectionCollapse>
           </section>
         )}
 

@@ -192,6 +192,13 @@
 .windowControls--unfocused .windowControlButton:hover,
 .windowControls--unfocused .windowControlButton:focus-visible {
   opacity: 1;
+  /* v1.8.0 F2 (利用者 2026-12-10): on hover the button is fully there at once, so the close button's
+     red comes in at the same speed as when the window is in front (before, 0.45 → 1 and the red
+     both took 120ms and felt slow). Leaving still fades back with the 120ms above. */
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    opacity 0s;
 }
 
 /* ダイアログの右上の × が窓のボタンの帯(窓の右端から 8px・幅 127px)と
@@ -223,7 +230,9 @@
    今の右余白(16〜64px の段階)を下限にする。 */
 @media (prefers-reduced-motion: reduce) {
   .windowControlsButtons,
-  .windowControlButton {
+  .windowControlButton,
+  .windowControls--unfocused .windowControlButton:hover,
+  .windowControls--unfocused .windowControlButton:focus-visible {
     transition-duration: 0s;
   }
 }

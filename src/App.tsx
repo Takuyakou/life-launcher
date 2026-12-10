@@ -1406,7 +1406,9 @@ function DashboardApp() {
   // global shortcut and launch request events) live in useAppWindows; the code is the one that
   // was here.
   const {
+    finishMainEnter,
     hideMiniWindow,
+    mainPresence,
     miniTransitioning,
     openDictionaryManually,
     openInstructionsManually,
@@ -3050,6 +3052,13 @@ function DashboardApp() {
           : "appShell appShell--dashboard"
       }
       data-main-display-size={config.settings.mainDisplaySize ?? "standard"}
+      data-presence={mainPresence}
+      onAnimationEnd={(event) => {
+        // v1.8.0 F1: the fade-in back from the mini timer has finished.
+        if (event.target === event.currentTarget && event.animationName === "main-window-enter") {
+          finishMainEnter();
+        }
+      }}
       onDragOver={handleDomDragOver}
       onDrop={handleDomDrop}
     >
