@@ -3,8 +3,8 @@ import { createPublicFixture, FIXTURE_NOW } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 
-// v1.6.6 (利用者 2026-12-07 22:57): up to 10 instruction folders (was 5). The 手順書 page of the
-// settings scrolls when the list is longer than the dialog.
+// v1.6.6 (利用者 2026-12-07 22:57): up to 10 instruction folders (was 5); v1.7.0 X4 (利用者
+// 2026-12-10): up to 50. The 手順書 page of the settings scrolls when the list is longer than the dialog.
 
 function folders(count: number): string[] {
   return Array.from(
@@ -28,16 +28,16 @@ async function openInstructionSettings(page: Page, count: number, size: { width:
   return settings;
 }
 
-test("ten folders are listed, the add button stops at ten, and the page scrolls to reach it", async ({ page }) => {
+test("fifty folders are listed, the add button stops at fifty, and the page scrolls to reach it", async ({ page }) => {
   const size = { width: 860, height: 560 };
-  const settings = await openInstructionSettings(page, 10, size);
+  const settings = await openInstructionSettings(page, 50, size);
   const section = settings.locator(".settingsSection:not(.settingsSection--hidden)");
-  await expect(section.getByText("手順書フォルダ（最大10件）")).toBeVisible();
-  await expect(section.locator(".instructionFolderSettingsRow")).toHaveCount(10);
+  await expect(section.getByText("手順書フォルダ（最大50件）")).toBeVisible();
+  await expect(section.locator(".instructionFolderSettingsRow")).toHaveCount(50);
   const add = section.getByRole("button", { name: "＋ フォルダを追加" });
   await expect(add).toBeDisabled();
   // A button that cannot be pressed says why (§4.5).
-  await expect(add).toHaveAttribute("data-tooltip", "手順書フォルダは最大10件です");
+  await expect(add).toHaveAttribute("data-tooltip", "手順書フォルダは最大50件です");
 
   // The dialog stays inside the window; the list scrolls inside the page instead.
   const dialogBox = (await settings.boundingBox())!;
@@ -57,14 +57,14 @@ test("ten folders are listed, the add button stops at ten, and the page scrolls 
   expect(addBox.y).toBeGreaterThanOrEqual(sectionBox.y);
   expect(addBox.y + addBox.height).toBeLessThanOrEqual(sectionBox.y + sectionBox.height);
   await expect(section.locator(".instructionFolderSettingsRow").last()).toContainText(
-    "Instructions10",
+    "Instructions50",
   );
 });
 
-test("nine folders still allow one more", async ({ page }) => {
-  const settings = await openInstructionSettings(page, 9, { width: 1280, height: 800 });
+test("forty-nine folders still allow one more", async ({ page }) => {
+  const settings = await openInstructionSettings(page, 49, { width: 1280, height: 800 });
   const section = settings.locator(".settingsSection:not(.settingsSection--hidden)");
-  await expect(section.locator(".instructionFolderSettingsRow")).toHaveCount(9);
+  await expect(section.locator(".instructionFolderSettingsRow")).toHaveCount(49);
   await expect(section.getByRole("button", { name: "＋ フォルダを追加" })).toBeEnabled();
   await expect(section.getByRole("button", { name: "＋ フォルダを追加" })).not.toHaveAttribute(
     "data-tooltip",

@@ -2,38 +2,19 @@ use super::*;
 
 #[test]
 fn normalizes_only_unique_local_drive_roots_up_to_limit() {
-    let roots = vec![
+    let mut roots = vec![
         " C:/Docs/ ".to_string(),
         "c:\\docs".to_string(),
         "\\\\server\\share".to_string(),
-        "X:\\One".to_string(),
-        "E:\\Two".to_string(),
-        "F:\\Three".to_string(),
-        "G:\\Four".to_string(),
-        "H:\\Five".to_string(),
-        "I:\\Six".to_string(),
-        "J:\\Seven".to_string(),
-        "K:\\Eight".to_string(),
-        "L:\\Nine".to_string(),
-        "M:\\Ignored".to_string(),
     ];
-    // v1.6.6: up to 10 (C:\Docs and nine more); the eleventh is dropped.
-    assert_eq!(
-        normalize_instruction_folder_settings(&roots),
-        vec![
-            "C:\\Docs",
-            "X:\\One",
-            "E:\\Two",
-            "F:\\Three",
-            "G:\\Four",
-            "H:\\Five",
-            "I:\\Six",
-            "J:\\Seven",
-            "K:\\Eight",
-            "L:\\Nine",
-        ]
-    );
-    assert_eq!(INSTRUCTION_FOLDER_LIMIT, 10);
+    roots.extend((1..=INSTRUCTION_FOLDER_LIMIT).map(|index| format!("X:\\Folder{index:02}")));
+    // v1.7.0 X4: up to 50 (C:\Docs and 49 more); the rest are dropped.
+    let normalized = normalize_instruction_folder_settings(&roots);
+    assert_eq!(INSTRUCTION_FOLDER_LIMIT, 50);
+    assert_eq!(normalized.len(), INSTRUCTION_FOLDER_LIMIT);
+    assert_eq!(normalized[0], "C:\\Docs");
+    assert_eq!(normalized[1], "X:\\Folder01");
+    assert_eq!(normalized[INSTRUCTION_FOLDER_LIMIT - 1], "X:\\Folder49");
 }
 
 #[cfg(windows)]
