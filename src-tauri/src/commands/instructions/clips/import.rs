@@ -108,7 +108,7 @@ pub(super) fn now_rfc3339() -> String {
         .unwrap_or_default()
 }
 
-fn unique_stamp() -> String {
+pub(super) fn unique_stamp() -> String {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -272,6 +272,21 @@ enum Committed {
     Duplicate,
 }
 
+/// `commit_item` for the other kinds of clip: `added`, `updated` or `duplicate`.
+pub(super) fn commit_clip(
+    path: &Path,
+    roots: &[String],
+    item: ClipItem,
+    replace: bool,
+    written: &[PathBuf],
+) -> Result<&'static str, String> {
+    Ok(match commit_item(path, roots, item, replace, written)? {
+        Committed::Added => "added",
+        Committed::Replaced => "updated",
+        Committed::Duplicate => "duplicate",
+    })
+}
+
 /// Puts a clip into clips.json under the lock. A new clip goes to the top; one taken again keeps
 /// its place and ♥, and its old files go to the recycle bin.
 fn commit_item(
@@ -321,14 +336,14 @@ fn commit_item(
     Ok(status)
 }
 
-fn remove_files(paths: &[PathBuf]) {
+pub(super) fn remove_files(paths: &[PathBuf]) {
     for path in paths {
         let _ = fs::remove_file(path);
     }
 }
 
 /// The collection's `media` folder, made again if it was removed. A link or junction is refused.
-fn media_dir(dir: &Path) -> Result<PathBuf, FetchError> {
+pub(super) fn media_dir(dir: &Path) -> Result<PathBuf, FetchError> {
     let media = dir.join(CLIPS_MEDIA_DIR);
     match fs::symlink_metadata(&media) {
         Ok(metadata) => {
@@ -458,7 +473,7 @@ fn save_item_media(
 
 /// One file into `media`. Ok(None) when it could not be read (the clip is kept without it);
 /// Err only when stopped.
-fn fetch_file(
+pub(super) fn fetch_file(
     fetcher: &Fetcher,
     url: &str,
     media_dir: &Path,

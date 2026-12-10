@@ -442,6 +442,25 @@ export type ClipImportResult = {
   collection: ClipCollection;
 };
 
+/** v1.8.0 C4: a web page Rust read for an article (its bytes in Base64). */
+export type ClipPageResult = {
+  status: "fetched" | "duplicate" | "failed" | "cancelled" | "unsupported";
+  id?: string;
+  message?: string;
+  page?: { url: string; contentType: string; charset?: string; html: string };
+  collection: ClipCollection;
+};
+
+/** v1.8.0 C4: what the viewer read from an article page (Rust checks and limits it). */
+export type ClipArticleDraft = {
+  title: string;
+  site: string;
+  publishedAt?: string;
+  excerpt: string;
+  paragraphs: string[];
+  imageUrl?: string;
+};
+
 /** v1.8.0 C2: the changes the viewer asks Rust to make to clips.json. */
 export type ClipEdit =
   | { type: "favorite"; id: string; value: boolean }

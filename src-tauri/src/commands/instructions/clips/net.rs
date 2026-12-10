@@ -55,11 +55,10 @@ pub struct Fetcher {
 }
 
 pub struct Fetched {
-    /// Where the answer finally came from, after the redirects (the articles read it; v1.8.0 C4).
-    #[allow(dead_code)]
     pub url: Url,
-    #[allow(dead_code)]
     pub content_type: String,
+    /// v1.8.0 C4: the `charset` of the Content-Type header, in lower case.
+    pub charset: Option<String>,
     pub bytes: Vec<u8>,
 }
 
@@ -91,11 +90,13 @@ impl Fetcher {
     pub fn get(&self, url: &str, max_bytes: u64, timeout: Duration) -> Result<Fetched, FetchError> {
         let (final_url, response) = self.send(url, Method::GET, timeout)?;
         let content_type = content_type(&response);
+        let charset = charset(&response);
         let mut bytes = Vec::new();
         self.read_into(response, max_bytes, &mut bytes)?;
         Ok(Fetched {
             url: final_url,
             content_type,
+            charset,
             bytes,
         })
     }
@@ -244,6 +245,27 @@ fn content_type(response: &Response) -> String {
         .unwrap_or_default()
         .trim()
         .to_ascii_lowercase()
+}
+
+fn charset(response: &Response) -> Option<String> {
+    response
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())?
+        .split(';')
+        .skip(1)
+        .find_map(|part| {
+            let (key, value) = part.split_once('=')?;
+            (key.trim().eq_ignore_ascii_case("charset"))
+                .then(|| value.trim().trim_matches('"').to_ascii_lowercase())
+        })
+        .filter(|value| {
+            !value.is_empty()
+                && value.len() <= 40
+                && value.chars().all(|character| {
+                    character.is_ascii_alphanumeric() || matches!(character, '-' | '_')
+                })
+        })
 }
 
 pub fn validate_url(value: &str) -> Result<Url, FetchError> {
@@ -455,6 +477,7 @@ mod tests {
             .expect("get through a redirect");
         assert_eq!(fetched.bytes, b"hello");
         assert_eq!(fetched.content_type, "text/plain");
+        assert_eq!(fetched.charset.as_deref(), Some("utf-8"));
         assert!(fetched.url.as_str().ends_with("/next"));
         assert_eq!(
             fetcher
