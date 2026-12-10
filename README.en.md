@@ -52,14 +52,17 @@ flowchart LR
 - **Timers and Measure.** Start a short or regular timer, or track elapsed time with Measure. Sessions of one minute or more are logged locally; adjust extensions on the spot or launch your next step right from the idle mini timer.
 - **First launch and Bulk Import.** Start from a blank workspace with a 5-minute step, or bulk-import JSON generated with ChatGPT or Claude after previewing and selecting items by project.
 
-### 2. Open your tools and instructions fast
+### 2. Open your tools, instructions, and clip collections fast
 
-| Quick Launcher / Dictionary (`Ctrl+K`) | Instruction Viewer |
+| Quick Launcher / Dictionary (`Ctrl+K`) | Instruction Viewer (`Ctrl+Alt+T`) |
 | --- | --- |
 | ![Searchable Dictionary](docs/screenshots/dictionary.png) | ![Instruction Viewer](docs/screenshots/instruction-viewer.png) |
 
+<img src="docs/screenshots/clips.png" alt="Clip collection: saved X posts and articles shown as cards" width="840" />
+
 - **Quick Launcher / Dictionary (`Ctrl+K`).** Launch apps, folders, files, and URLs from the sidebar or the Dictionary window. Pin the Dictionary to the Windows taskbar on its own, color-code tabs, and drag-and-drop items straight in.
-- **Instruction Viewer.** Read Markdown, plain text, HTML, and MHTML (`.mhtml` / `.mht`) in a dedicated window. Image ZIP archives open as books with two-page spreads, right-to-left reading, and automatic bookmarking.
+- **Instruction Viewer (`Ctrl+Alt+T`).** Read Markdown, plain text, HTML, and MHTML (`.mhtml` / `.mht`) in a dedicated window. Image ZIP archives open as books with two-page spreads, right-to-left reading, and automatic bookmarking. One key shows and hides it; closing it keeps the open instruction and scroll position. When unlocked, it also hides when you click elsewhere.
+- **Clip collections (`.clips`).** Save X posts (photos, videos, GIFs, quotes, and replies) and web articles locally inside your instruction folder, shown as cards. Favorite, reorder, search, and import many links at once. Copy clips as Markdown, or use “Copy for AI” to put them on the clipboard as a PDF that you can paste into an AI chat.
 - **In-app search (`Ctrl+F`).** Search across Next Steps, launcher buttons, and instructions (normalizing hiragana/katakana, full-width/half-width, and case). Press `Enter` for a short timer or `Shift+Enter` for a regular timer.
 
 ### 3. Review records and plan your week
@@ -75,13 +78,16 @@ flowchart LR
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl+K` / `Ctrl+F` | Open the Dictionary / Search within the app |
+| `Ctrl+Alt+Space` | Bring up Life Launcher |
+| `Ctrl+K` | Show / hide the Dictionary |
+| `Ctrl+Alt+T` | Show / hide the Instruction Viewer |
+| `Ctrl+F` | Search within the app (inside an open clip collection, search the collection) |
 | `Enter` / `F2` / `Delete` | Start the selected row (promote a wish to Next Step) / Edit / Delete (remove from Today's Three) |
 | `T` (with a menu open) | Add to Today's Three |
-| `Ctrl+Z` / `F1` / `Ctrl+W` | Undo / Open the guide / Close |
+| `Ctrl+Z` / `F1` / `Ctrl+W` | Undo / Open the guide / Close (the Dictionary and Instruction Viewer hide) |
 | `Menu key` / `Shift+F10` | Open the context menu |
 
-<sub>Assign global shortcuts in Settings to summon the app, toggle the mini timer, or open the Instruction Viewer.</sub>
+<sub>Global shortcuts (bring up, Dictionary, Instruction Viewer, mini timer) can be changed or cleared freely in Settings.</sub>
 
 ---
 
@@ -120,7 +126,8 @@ Get the latest build from [GitHub Releases](https://github.com/Takuyakou/life-la
 ## Privacy and Security
 
 - **Local storage, no account required.** Settings, session history, notes, backups, and the icon cache live on your PC (`%APPDATA%\life-launcher` or your chosen backup folder). No dedicated server, cloud sync, telemetry, analytics, or crash reporting.
-- **Minimal network use.** Direct requests occur only to fetch favicons for registered URLs, with Rust-enforced SSRF guards (blocking local/private addresses, rechecking redirects, timeouts, and size limits) and least-privilege Tauri capabilities split across all four windows.
+- **Minimal network use.** Direct requests occur only to fetch favicons for registered URLs and to import X posts or web articles into a clip collection. Nothing runs in the background, and no X sign-in or browser cookies are used. Both are bounded by Rust-enforced SSRF guards (blocking local/private addresses, rechecking redirects, timeouts, and size limits), with least-privilege Tauri capabilities split across all four windows.
+- **Clip collections stay local too.** Imported posts, articles, images, and videos are saved in a `name.clips` folder inside your registered instruction folder. The bookmarklet for collecting replies only copies the links on the page to the clipboard inside your own browser; the app never touches the browser. The PDF from “Copy for AI” is made on your PC and sent nowhere (you decide whether to paste it).
 - **JSON import safety.** Import JSON only from trusted sources. Review and deselect items before importing, or undo immediately from the toast notification.
 
 See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for details.
