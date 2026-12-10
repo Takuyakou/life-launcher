@@ -136,16 +136,6 @@
   padding: 0;
 }
 
-/* v1.8.0 C1: the body of a clip collection. */
-.clipCollection {
-  display: grid;
-  min-height: 100%;
-}
-
-.clipCollectionEmptyIcon {
-  color: #6fcf8f;
-}
-
 .instructionHtmlFrame {
   display: block;
   width: 100%;
@@ -2008,3 +1998,721 @@ input[type="number"]::-webkit-inner-spin-button {
   display: none;
 }
 
+/* v1.8.0 C1/C2: the body of a clip collection. The document pane does not pad it, so the top rows
+   can stay at the very top while the cards scroll. */
+.instructionDocument.instructionDocument--clips {
+  padding: 0;
+}
+
+.clipCollection {
+  --clip-column: 600px;
+  --clip-hover-line: #8ea6bf;
+  --clip-favorite: #ef6f9b;
+  --clip-link: #6cb4f0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100%;
+}
+
+.clipCollectionEmptyIcon {
+  color: #6fcf8f;
+}
+
+.clipToolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 14px 24px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--app-background);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.22);
+}
+
+.clipToolbarRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, var(--clip-column));
+  margin: 0 auto;
+}
+
+.clipFilter {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.clipFilterButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.clipFilterButton[aria-pressed="true"] {
+  border-color: #d8d1c3;
+  background: var(--surface-strong);
+  color: var(--text);
+}
+
+.clipFilterButton:hover,
+.clipSortButton:hover {
+  color: var(--text);
+}
+
+.clipFilterButton--favorite svg {
+  color: var(--clip-favorite);
+}
+
+.clipFilterButton--favorite svg path {
+  fill: currentColor;
+}
+
+.clipFilterCount {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.clipSearch {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.clipSearch:focus-within {
+  border-color: var(--muted);
+}
+
+.clipSearch--active,
+.clipSearch--active:focus-within {
+  border-color: var(--clip-hover-line);
+}
+
+.clipSearch input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.clipSearch input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clipSearchCount {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(142, 166, 191, 0.18);
+  color: var(--clip-hover-line);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.clipSortButton {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.clipSortCheck {
+  margin-left: 8px;
+  color: var(--muted);
+  vertical-align: -3px;
+}
+
+.clipList {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  width: min(100% - 48px, var(--clip-column));
+  margin: 0 auto;
+  padding: 16px 0 52px;
+}
+
+.clipCard {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: var(--surface-soft);
+  outline: none;
+}
+
+.clipCard:hover,
+.clipCard:focus-visible,
+.clipCard:focus-within {
+  border-color: var(--clip-hover-line);
+  background: #211f1b;
+}
+
+.clipCard--dragging {
+  opacity: 0.45;
+}
+
+.clipCard--drop-before::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: #6fcf8f;
+}
+
+.clipCard--drop-after::after {
+  content: "";
+  position: absolute;
+  bottom: -8px;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: #6fcf8f;
+}
+
+.clipCardMenu {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0;
+}
+
+.clipCard:hover .clipCardMenu,
+.clipCard:focus-within .clipCardMenu,
+.clipCardMenu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.clipCardMenu:hover,
+.clipCardMenu:focus-visible {
+  color: var(--text);
+}
+
+.clipPost {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.clipPost--quoted {
+  display: block;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+}
+
+.clipPostMain {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.clipAvatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.clipAvatar--small {
+  width: 20px;
+  height: 20px;
+}
+
+.clipAvatar--empty {
+  display: grid;
+  place-items: center;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.clipAvatar--small.clipAvatar--empty {
+  font-size: 10px;
+}
+
+.clipPostHeader {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding-right: 36px;
+  font-size: 13px;
+}
+
+.clipPost--quoted .clipPostHeader {
+  padding-right: 0;
+}
+
+.clipAuthorName {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipVerified {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: #1d9bf0;
+}
+
+.clipAuthorMeta {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipReplyTo {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipText {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.clipLink {
+  color: var(--clip-link);
+  text-decoration: none;
+}
+
+.clipLink:hover,
+.clipTextMore:hover {
+  text-decoration: underline;
+}
+
+.clipTextMore {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--clip-link);
+  font: inherit;
+  text-decoration: none;
+}
+
+.clipMediaGrid {
+  display: grid;
+  gap: 2px;
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+}
+
+.clipMediaGrid--2 {
+  grid-template-columns: 1fr 1fr;
+  aspect-ratio: 16 / 9;
+}
+
+.clipMediaGrid--3,
+.clipMediaGrid--4 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  aspect-ratio: 16 / 9;
+}
+
+.clipMediaGrid--3 > :first-child {
+  grid-row: span 2;
+}
+
+.clipMediaTile {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #0f0e0c;
+}
+
+.clipMediaTile img,
+.clipMediaTile .clipVideo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clipMediaGrid--1 .clipMediaTile img,
+.clipMediaGrid--1 .clipVideo {
+  height: auto;
+  max-height: 510px;
+  object-fit: contain;
+}
+
+button.clipMediaTile {
+  cursor: zoom-in;
+}
+
+.clipMediaTile--video {
+  overflow: hidden;
+}
+
+.clipMediaTile--missing {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipVideoMissing {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(15, 14, 12, 0.82);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.clipVideoMissing button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.clipGifBadge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.clipPoll {
+  display: grid;
+  gap: 6px;
+}
+
+.clipPollOption {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.clipPollBar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #2f3b47;
+}
+
+.clipPollOption--top .clipPollBar {
+  background: #3f5b78;
+}
+
+.clipPollOption--top .clipPollLabel {
+  font-weight: 700;
+}
+
+.clipPollLabel {
+  position: relative;
+}
+
+.clipPollPercent {
+  position: relative;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.clipPollMeta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipLinkCard {
+  display: grid;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.clipLinkCard img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.91 / 1;
+  object-fit: cover;
+}
+
+.clipLinkCardText {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+}
+
+.clipLinkCardDomain {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipLinkCardTitle {
+  font-size: 13px;
+}
+
+.clipArticle {
+  display: grid;
+  gap: 8px;
+}
+
+.clipCard > .clipArticle .clipArticleMeta,
+.clipCard > .clipArticle .clipArticleTitle {
+  padding-right: 36px;
+}
+
+.clipArticle--x {
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+}
+
+.clipArticleImage {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.clipArticleMeta,
+.clipArticleNote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipArticleTitle {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.45;
+}
+
+.clipArticleExcerpt,
+.clipArticleBody p {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.clipArticleBody {
+  display: grid;
+  gap: 12px;
+}
+
+.clipArticleToggle,
+.clipOpenSource {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.clipArticleToggle:hover,
+.clipOpenSource:hover {
+  color: var(--text);
+}
+
+.clipFailed {
+  display: grid;
+  gap: 6px;
+  padding-right: 36px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.clipFailedReason {
+  margin: 0;
+  color: var(--warn);
+}
+
+.clipCardFooter {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipFavorite {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipFavorite:hover {
+  color: var(--clip-favorite);
+}
+
+.clipFavorite[aria-pressed="true"] {
+  color: var(--clip-favorite);
+}
+
+.clipFavorite[aria-pressed="true"] svg path {
+  fill: currentColor;
+}
+
+.clipMetrics {
+  display: inline-flex;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.clipFooterSpacer {
+  flex: 1 1 auto;
+}
+
+.clipLightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 48px 64px;
+  background: rgba(8, 8, 7, 0.9);
+  outline: none;
+}
+
+.clipLightboxImage {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.clipLightboxNav {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(244, 240, 232, 0.24);
+  border-radius: 50%;
+  background: rgba(20, 19, 16, 0.8);
+  color: var(--text);
+}
+
+.clipLightboxNav--prev {
+  left: 12px;
+}
+
+.clipLightboxNav--next {
+  right: 12px;
+}
+
+.clipLightboxClose {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(244, 240, 232, 0.24);
+  border-radius: 50%;
+  background: rgba(20, 19, 16, 0.8);
+  color: var(--text);
+}
+
+.clipLightboxCount {
+  position: absolute;
+  bottom: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -1,5 +1,5 @@
 import { test, type Page } from "@playwright/test";
-import type { VisualQaFixture } from "./fixtures";
+import type { ClipCollectionFixture, VisualQaFixture } from "./fixtures";
 
 const TEST_PATHS = {
   config: "C:\\\\PublicDemo\\\\config.json",
@@ -407,17 +407,13 @@ export async function installTauriMock(
           );
           if (entry) entry.modifiedAt = modifiedAt;
         },
-        setClipCollectionModifiedAt: (path: string, modifiedAt: number, itemCount?: number) => {
+        setClipCollection: (path: string, patch: Partial<ClipCollectionFixture>) => {
           const collections = fixture.clipCollections ?? {};
           const key = Object.keys(collections).find(
             (item) => item.toLocaleLowerCase() === path.toLocaleLowerCase(),
           );
           if (!key) return;
-          collections[key] = {
-            ...collections[key],
-            modifiedAt,
-            ...(itemCount === undefined ? {} : { itemCount }),
-          };
+          collections[key] = { ...collections[key], ...clone(patch) };
         },
         setInstructionRootDelayed: (delayed: boolean) => {
           instructionRootDelayed = delayed;
@@ -1000,10 +996,11 @@ export async function installTauriMock(
                   readOnly: false,
                 };
                 entries.push(entry);
-                (fixture.clipCollections ??= {})[path] = { itemCount: 0, modifiedAt: 1 };
+                (fixture.clipCollections ??= {})[path] = { items: [], modifiedAt: 1 };
                 return clone(entry);
               }
-              case "read_clip_collection": {
+              case "read_clip_collection":
+              case "edit_clip_collection": {
                 const path = String(args.path ?? "");
                 const collections = fixture.clipCollections ?? {};
                 const key = Object.keys(collections).find(
@@ -1011,12 +1008,37 @@ export async function installTauriMock(
                 );
                 if (!key) throw new Error("instruction path is not a clip collection");
                 const stored = collections[key];
+                const items = stored.items ?? [];
+                if (command === "edit_clip_collection") {
+                  const edit = args.edit as {
+                    type: string;
+                    id?: string;
+                    value?: boolean;
+                    toIndex?: number;
+                  };
+                  const index = items.findIndex((item) => item.id === edit.id);
+                  if (edit.type === "autoImport") {
+                    stored.autoImport = Boolean(edit.value);
+                  } else if (index < 0) {
+                    throw new Error("the clip is no longer in the collection");
+                  } else if (edit.type === "favorite") {
+                    items[index] = { ...items[index], favorite: Boolean(edit.value) };
+                  } else if (edit.type === "move") {
+                    const [moved] = items.splice(index, 1);
+                    items.splice(Math.min(Number(edit.toIndex ?? 0), items.length), 0, moved);
+                  } else if (edit.type === "remove") {
+                    items.splice(index, 1);
+                  }
+                  stored.items = items;
+                  stored.modifiedAt = (stored.modifiedAt ?? 1) + 1;
+                }
                 return {
                   name: key.split(/[\\/]/).filter(Boolean).at(-1) ?? key,
                   path: key,
                   version: 1,
                   autoImport: stored.autoImport ?? false,
-                  itemCount: stored.itemCount ?? 0,
+                  items: clone(items),
+                  mediaBytes: 0,
                   modifiedAt: stored.modifiedAt ?? 1,
                 };
               }

@@ -1,0 +1,203 @@
+import type { ClipItem, ClipMedia, ClipPost } from "../../types";
+
+// v1.8.0 C2: the parts of the clip collection that use neither React nor the DOM.
+
+export type ClipSort = "custom" | "favoritesFirst" | "savedNewest" | "postedNewest" | "postedOldest";
+
+export const CLIP_SORTS: Array<{ id: ClipSort; label: string }> = [
+  { id: "custom", label: "自分の並び" },
+  { id: "favoritesFirst", label: "お気に入りを上に" },
+  { id: "savedNewest", label: "新しく保存した順" },
+  { id: "postedNewest", label: "投稿の新しい順" },
+  { id: "postedOldest", label: "投稿の古い順" },
+];
+
+export const CLIP_SORT_KEY = "life-launcher-clip-sort";
+
+export function readClipSort(): ClipSort {
+  try {
+    const stored = window.localStorage.getItem(CLIP_SORT_KEY);
+    return CLIP_SORTS.some((sort) => sort.id === stored) ? (stored as ClipSort) : "custom";
+  } catch {
+    return "custom";
+  }
+}
+
+export function writeClipSort(sort: ClipSort) {
+  try {
+    window.localStorage.setItem(CLIP_SORT_KEY, sort);
+  } catch {
+    // Remembering the order is a convenience only.
+  }
+}
+
+/** When the clip was posted or published; the save time when neither is known. */
+export function clipPostedAt(item: ClipItem): string {
+  return item.post?.createdAt ?? item.article?.publishedAt ?? item.savedAt;
+}
+
+function time(value: string): number {
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+/** The order of the list. Equal keys keep the collection's own order. */
+export function sortClips(items: ClipItem[], sort: ClipSort): ClipItem[] {
+  const indexed = items.map((item, index) => ({ item, index }));
+  const compare = (
+    key: (item: ClipItem) => number,
+    direction: 1 | -1,
+  ): ((left: (typeof indexed)[number], right: (typeof indexed)[number]) => number) => {
+    return (left, right) =>
+      (key(left.item) - key(right.item)) * direction || left.index - right.index;
+  };
+  switch (sort) {
+    case "favoritesFirst":
+      indexed.sort(compare((item) => (item.favorite ? 0 : 1), 1));
+      break;
+    case "savedNewest":
+      indexed.sort(compare((item) => time(item.savedAt), -1));
+      break;
+    case "postedNewest":
+      indexed.sort(compare((item) => time(clipPostedAt(item)), -1));
+      break;
+    case "postedOldest":
+      indexed.sort(compare((item) => time(clipPostedAt(item)), 1));
+      break;
+    default:
+      break;
+  }
+  return indexed.map((entry) => entry.item);
+}
+
+export function postText(post: ClipPost): string {
+  return post.segments.map((segment) => segment.text).join("");
+}
+
+/** Everything the search looks at, in lower case. */
+export function clipSearchText(item: ClipItem): string {
+  const parts: string[] = [item.url];
+  const addPost = (post: ClipPost | undefined) => {
+    if (!post) return;
+    parts.push(postText(post), post.author.name, `@${post.author.screenName}`);
+    if (post.replyTo) parts.push(`@${post.replyTo.screenName}`);
+    if (post.card) parts.push(post.card.title, post.card.description, post.card.domain);
+    if (post.xArticle) parts.push(post.xArticle.title, post.xArticle.preview);
+    if (post.poll) parts.push(...post.poll.options.map((option) => option.label));
+    addPost(post.quoted);
+  };
+  addPost(item.post);
+  if (item.article) {
+    parts.push(
+      item.article.title,
+      item.article.site,
+      item.article.excerpt,
+      ...item.article.paragraphs,
+    );
+  }
+  return parts.join("\n").toLocaleLowerCase();
+}
+
+export function filterClips(
+  items: ClipItem[],
+  options: { favoritesOnly: boolean; query: string },
+): ClipItem[] {
+  const words = options.query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter((item) => {
+    if (options.favoritesOnly && !item.favorite) return false;
+    if (words.length === 0) return true;
+    const text = clipSearchText(item);
+    return words.every((word) => text.includes(word));
+  });
+}
+
+/** `12月8日 21:14` this year, `2025年8月8日` before. */
+export function formatClipDate(value: string, now = new Date()): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  if (date.getFullYear() !== now.getFullYear()) {
+    return `${date.getFullYear()}年${month}月${day}日`;
+  }
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${month}月${day}日 ${hours}:${minutes}`;
+}
+
+/** `12/10` — the day a clip was saved. */
+export function formatSavedDay(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+export function formatCount(value: number): string {
+  return value.toLocaleString("ja-JP");
+}
+
+export function formatDuration(milliseconds: number): string {
+  const total = Math.max(0, Math.round(milliseconds / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+/** The photos of a post that open in the large view, in order. */
+export function clipPhotos(post: ClipPost | undefined): ClipMedia[] {
+  return (post?.media ?? []).filter((media) => media.kind === "photo" && media.file);
+}
+
+function postMarkdown(post: ClipPost, heading: string): string[] {
+  const lines = [`${heading} ${post.author.name} (@${post.author.screenName})`];
+  if (post.replyTo) lines.push(`返信先: @${post.replyTo.screenName}`);
+  const text = postText(post).trim();
+  if (text) lines.push("", text);
+  if (post.truncated) lines.push("", "(長文の途中まで。全文は元のポスト)");
+  if (post.poll) {
+    const total = post.poll.options.reduce((sum, option) => sum + option.votes, 0);
+    lines.push("", `投票${post.poll.closed ? "(締め切り)" : ""}:`);
+    for (const option of post.poll.options) {
+      const percent = total === 0 ? 0 : (option.votes * 100) / total;
+      lines.push(`- ${option.label} ${percent.toFixed(1)}% (${option.votes} 票)`);
+    }
+  }
+  if (post.card) lines.push("", `リンク: [${post.card.title || post.card.url}](${post.card.url})`);
+  if (post.xArticle) {
+    lines.push(
+      "",
+      `X の記事: [${post.xArticle.title}](${post.xArticle.url})`,
+      post.xArticle.preview,
+      "(記事の書き出しだけ。全文は元の記事)",
+    );
+  }
+  if (post.quoted) {
+    lines.push("", ...postMarkdown(post.quoted, "引用:").map((line) => `> ${line}`.trimEnd()));
+  }
+  return lines;
+}
+
+/** 「文だけコピー」: the clip as Markdown, with the link to the source. */
+export function clipMarkdown(item: ClipItem): string {
+  const lines: string[] = [];
+  if (item.kind === "post" && item.post) {
+    lines.push(...postMarkdown(item.post, "##"), "", `元のポスト: ${item.url}`);
+  } else if (item.kind === "article" && item.article) {
+    const article = item.article;
+    lines.push(`## ${article.title}`);
+    if (article.site) lines.push(article.site);
+    const body = article.paragraphs.length > 0 ? article.paragraphs : [article.excerpt];
+    for (const paragraph of body.filter(Boolean)) lines.push("", paragraph);
+    lines.push("", `元の記事: ${item.url}`);
+  } else {
+    lines.push(`## ${item.url}`, "", item.failure ?? "取り込めませんでした");
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/** The name the card is read by (for aria-label). */
+export function clipLabel(item: ClipItem): string {
+  if (item.post) return `${item.post.author.name}のポスト`;
+  if (item.article) return `記事「${item.article.title}」`;
+  return `リンク ${item.url}`;
+}

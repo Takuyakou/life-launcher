@@ -1,0 +1,575 @@
+import { useState } from "react";
+import type {
+  DragEvent as ReactDragEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+} from "react";
+import type { ClipItem, ClipMedia, ClipPost, ClipSegment } from "../../types";
+import { clipMediaUrl } from "../../tauri";
+import { tip } from "../../tooltip/tooltip";
+import { UiIcon } from "../UiIcon";
+import {
+  clipLabel,
+  formatClipDate,
+  formatCount,
+  formatDuration,
+  formatSavedDay,
+} from "./clipUtils";
+
+// v1.8.0 C2: one clip, drawn like the post on X (or as an article / a link that could not be read).
+
+export type ClipCardActions = {
+  onOpenUrl: (url: string) => void;
+  onToggleFavorite: (item: ClipItem) => void;
+  onOpenMenu: (item: ClipItem, x: number, y: number, opener: HTMLElement) => void;
+  onOpenPhotos: (photos: ClipMedia[], index: number) => void;
+  onMoveByKey: (item: ClipItem, delta: -1 | 1) => void;
+};
+
+type ClipCardProps = ClipCardActions & {
+  item: ClipItem;
+  collectionPath: string;
+  reducedMotion: boolean;
+  /** Only in 「自分の並び」 with nothing filtered. */
+  draggable: boolean;
+  dropMarker: "before" | "after" | null;
+  dragging: boolean;
+  onDragStart: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
+  onDragOver: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
+  onDrop: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
+  onDragEnd: () => void;
+};
+
+const FAILURE_TEXT = "取り込めませんでした(鍵付き・削除済み・年齢制限などの可能性)";
+
+function sourceLabel(item: ClipItem): string {
+  if (item.kind === "post") return "元のポストを開く";
+  if (item.kind === "article") return "元の記事を開く";
+  return "元のリンクを開く";
+}
+
+function VerifiedBadge() {
+  return (
+    <svg aria-label="認証済み" className="clipVerified" role="img" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" fill="currentColor" r="10" />
+      <path
+        d="m7.5 12.3 3 3 6-6.3"
+        fill="none"
+        stroke="#ffffff"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.2"
+      />
+    </svg>
+  );
+}
+
+function Avatar({
+  media,
+  name,
+  collectionPath,
+  small = false,
+}: {
+  media?: ClipMedia;
+  name: string;
+  collectionPath: string;
+  small?: boolean;
+}) {
+  const className = small ? "clipAvatar clipAvatar--small" : "clipAvatar";
+  if (media?.file) {
+    return (
+      <img alt="" className={className} src={clipMediaUrl(collectionPath, media.file)} />
+    );
+  }
+  return (
+    <span aria-hidden="true" className={`${className} clipAvatar--empty`}>
+      {name.slice(0, 1)}
+    </span>
+  );
+}
+
+function Segments({
+  segments,
+  onOpenUrl,
+}: {
+  segments: ClipSegment[];
+  onOpenUrl: (url: string) => void;
+}) {
+  return (
+    <>
+      {segments.map((segment, index) =>
+        segment.kind === "text" || !segment.url ? (
+          <span key={index}>{segment.text}</span>
+        ) : (
+          <a
+            className="clipLink"
+            href={segment.url}
+            key={index}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onOpenUrl(segment.url ?? "");
+            }}
+          >
+            {segment.text}
+          </a>
+        ),
+      )}
+    </>
+  );
+}
+
+function MediaGrid({
+  media,
+  collectionPath,
+  reducedMotion,
+  sourceUrl,
+  onOpenUrl,
+  onOpenPhotos,
+}: {
+  media: ClipMedia[];
+  collectionPath: string;
+  reducedMotion: boolean;
+  sourceUrl: string;
+  onOpenUrl: (url: string) => void;
+  onOpenPhotos: (photos: ClipMedia[], index: number) => void;
+}) {
+  if (media.length === 0) return null;
+  const photos = media.filter((entry) => entry.kind === "photo" && entry.file);
+  const count = Math.min(media.length, 4);
+  return (
+    <div className={`clipMediaGrid clipMediaGrid--${count}`}>
+      {media.slice(0, 4).map((entry, index) => {
+        const poster = entry.poster ? clipMediaUrl(collectionPath, entry.poster) : undefined;
+        if (entry.kind === "photo") {
+          if (!entry.file) {
+            return (
+              <div className="clipMediaTile clipMediaTile--missing" key={index}>
+                画像を保存していません
+              </div>
+            );
+          }
+          const photoIndex = photos.indexOf(entry);
+          return (
+            <button
+              aria-label={entry.alt ? `画像を大きく表示: ${entry.alt}` : "画像を大きく表示"}
+              className="clipMediaTile"
+              key={index}
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpenPhotos(photos, Math.max(0, photoIndex));
+              }}
+              type="button"
+            >
+              <img
+                alt={entry.alt ?? ""}
+                src={clipMediaUrl(collectionPath, entry.file)}
+                style={count === 1 && entry.width && entry.height
+                  ? { aspectRatio: `${entry.width} / ${entry.height}` }
+                  : undefined}
+              />
+            </button>
+          );
+        }
+        if (!entry.file) {
+          return (
+            <div className="clipMediaTile clipMediaTile--video" key={index}>
+              {poster ? <img alt="" src={poster} /> : null}
+              <div className="clipVideoMissing">
+                <span>動画は保存していません</span>
+                <button
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpenUrl(sourceUrl);
+                  }}
+                  type="button"
+                >
+                  元のポストで見る
+                </button>
+              </div>
+            </div>
+          );
+        }
+        const src = clipMediaUrl(collectionPath, entry.file);
+        const ratio =
+          entry.width && entry.height ? { aspectRatio: `${entry.width} / ${entry.height}` } : {};
+        return entry.kind === "gif" ? (
+          <div className="clipMediaTile clipMediaTile--video" key={index}>
+            <video
+              aria-label="GIF"
+              autoPlay={!reducedMotion}
+              className="clipVideo"
+              controls={reducedMotion}
+              loop
+              muted
+              playsInline
+              poster={poster}
+              src={src}
+              style={count === 1 ? ratio : undefined}
+            />
+            <span aria-hidden="true" className="clipGifBadge">
+              GIF
+            </span>
+          </div>
+        ) : (
+          <div className="clipMediaTile clipMediaTile--video" key={index}>
+            <video
+              aria-label={
+                entry.durationMs ? `動画 ${formatDuration(entry.durationMs)}` : "動画"
+              }
+              className="clipVideo"
+              controls
+              poster={poster}
+              preload="metadata"
+              src={src}
+              style={count === 1 ? ratio : undefined}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function PostBody({
+  post,
+  item,
+  collectionPath,
+  reducedMotion,
+  actions,
+  quoted = false,
+}: {
+  post: ClipPost;
+  item: ClipItem;
+  collectionPath: string;
+  reducedMotion: boolean;
+  actions: ClipCardActions;
+  quoted?: boolean;
+}) {
+  const sourceUrl = quoted
+    ? `https://x.com/${post.author.screenName}/status/${post.id}`
+    : item.url;
+  const totalVotes = post.poll?.options.reduce((sum, option) => sum + option.votes, 0) ?? 0;
+  const topVotes = Math.max(0, ...(post.poll?.options.map((option) => option.votes) ?? [0]));
+  return (
+    <div className={quoted ? "clipPost clipPost--quoted" : "clipPost"}>
+      {quoted ? null : (
+        <Avatar
+          collectionPath={collectionPath}
+          media={post.author.avatar}
+          name={post.author.name}
+        />
+      )}
+      <div className="clipPostMain">
+        <div className="clipPostHeader">
+          {quoted ? (
+            <Avatar
+              collectionPath={collectionPath}
+              media={post.author.avatar}
+              name={post.author.name}
+              small
+            />
+          ) : null}
+          <strong className="clipAuthorName">{post.author.name}</strong>
+          {post.author.verified ? <VerifiedBadge /> : null}
+          <span className="clipAuthorMeta">
+            @{post.author.screenName} · {formatClipDate(post.createdAt)}
+          </span>
+        </div>
+        {post.replyTo ? (
+          <div className="clipReplyTo">
+            返信先:
+            <a
+              className="clipLink"
+              href={`https://x.com/${post.replyTo.screenName}`}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                actions.onOpenUrl(`https://x.com/${post.replyTo?.screenName ?? ""}`);
+              }}
+            >
+              @{post.replyTo.screenName}
+            </a>
+          </div>
+        ) : null}
+        {post.segments.length > 0 ? (
+          <p className="clipText">
+            <Segments onOpenUrl={actions.onOpenUrl} segments={post.segments} />
+            {post.truncated ? (
+              <>
+                {" "}
+                <button
+                  className="clipTextMore"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    actions.onOpenUrl(sourceUrl);
+                  }}
+                  type="button"
+                >
+                  … 続きは元のポストで
+                </button>
+              </>
+            ) : null}
+          </p>
+        ) : null}
+        <MediaGrid
+          collectionPath={collectionPath}
+          media={post.media}
+          onOpenPhotos={actions.onOpenPhotos}
+          onOpenUrl={actions.onOpenUrl}
+          reducedMotion={reducedMotion}
+          sourceUrl={sourceUrl}
+        />
+        {post.poll ? (
+          <div className="clipPoll">
+            {post.poll.options.map((option, index) => {
+              const percent = totalVotes === 0 ? 0 : Math.round((option.votes * 100) / totalVotes);
+              return (
+                <div
+                  className={`clipPollOption${option.votes === topVotes && totalVotes > 0 ? " clipPollOption--top" : ""}`}
+                  key={index}
+                >
+                  <span className="clipPollBar" style={{ width: `${percent}%` }} />
+                  <span className="clipPollLabel">{option.label}</span>
+                  <span className="clipPollPercent">{percent}%</span>
+                </div>
+              );
+            })}
+            <div className="clipPollMeta">
+              {formatCount(totalVotes)} 票 ·{" "}
+              {post.poll.closed ? "締め切り" : "保存した時点の結果"}
+            </div>
+          </div>
+        ) : null}
+        {post.card ? (
+          <button
+            className="clipLinkCard"
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.onOpenUrl(post.card?.url ?? "");
+            }}
+            type="button"
+          >
+            {post.card.image?.file ? (
+              <img alt="" src={clipMediaUrl(collectionPath, post.card.image.file)} />
+            ) : null}
+            <span className="clipLinkCardText">
+              <span className="clipLinkCardDomain">{post.card.domain}</span>
+              <span className="clipLinkCardTitle">{post.card.title || post.card.url}</span>
+            </span>
+          </button>
+        ) : null}
+        {post.xArticle ? (
+          <div className="clipArticle clipArticle--x">
+            {post.xArticle.cover?.file ? (
+              <img
+                alt=""
+                className="clipArticleImage"
+                src={clipMediaUrl(collectionPath, post.xArticle.cover.file)}
+              />
+            ) : null}
+            <div className="clipArticleMeta">X の記事</div>
+            <div className="clipArticleTitle">{post.xArticle.title}</div>
+            <p className="clipArticleExcerpt">{post.xArticle.preview}</p>
+            <p className="clipArticleNote">記事は書き出しだけ保存しています。</p>
+            <button
+              className="clipArticleToggle"
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.onOpenUrl(post.xArticle?.url ?? sourceUrl);
+              }}
+              type="button"
+            >
+              <UiIcon name="external" size={16} />
+              元の記事を開く
+            </button>
+          </div>
+        ) : null}
+        {post.quoted ? (
+          <PostBody
+            actions={actions}
+            collectionPath={collectionPath}
+            item={item}
+            post={post.quoted}
+            quoted
+            reducedMotion={reducedMotion}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ArticleBody({
+  item,
+  collectionPath,
+}: {
+  item: ClipItem;
+  collectionPath: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const article = item.article;
+  if (!article) return null;
+  const published = article.publishedAt ? formatClipDate(article.publishedAt) : "";
+  return (
+    <div className="clipArticle">
+      {article.image?.file ? (
+        <img
+          alt=""
+          className="clipArticleImage"
+          src={clipMediaUrl(collectionPath, article.image.file)}
+        />
+      ) : null}
+      <div className="clipArticleMeta">
+        {[article.site, published].filter(Boolean).join(" · ")}
+      </div>
+      <div className="clipArticleTitle">{article.title}</div>
+      {expanded ? (
+        <div className="clipArticleBody">
+          {article.paragraphs.map((paragraph, index) => (
+            <p key={index}>{paragraph}</p>
+          ))}
+        </div>
+      ) : article.excerpt ? (
+        <p className="clipArticleExcerpt">{article.excerpt}</p>
+      ) : null}
+      {article.paragraphs.length > 0 ? (
+        <button
+          aria-expanded={expanded}
+          className="clipArticleToggle"
+          onClick={(event) => {
+            event.stopPropagation();
+            setExpanded((current) => !current);
+          }}
+          type="button"
+        >
+          {expanded ? "閉じる" : "全文を読む"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function ClipCard(props: ClipCardProps) {
+  const { item, collectionPath, reducedMotion } = props;
+  const actions: ClipCardActions = props;
+  const metrics = item.post?.metrics;
+  const savedDay = formatSavedDay(item.savedAt);
+  const openMenuFrom = (target: HTMLElement, x: number, y: number) =>
+    props.onOpenMenu(item, x, y, target);
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      props.onMoveByKey(item, event.key === "ArrowUp" ? -1 : 1);
+      return;
+    }
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      const rect = event.currentTarget.getBoundingClientRect();
+      openMenuFrom(event.currentTarget, rect.right - 220, rect.top + 40);
+    }
+  };
+
+  return (
+    <article
+      aria-label={clipLabel(item)}
+      className={`clipCard${props.dragging ? " clipCard--dragging" : ""}${props.dropMarker ? ` clipCard--drop-${props.dropMarker}` : ""}`}
+      data-clip-id={item.id}
+      draggable={props.draggable}
+      onContextMenu={(event: ReactMouseEvent<HTMLElement>) => {
+        if ((event.target as HTMLElement).closest("video")) return;
+        event.preventDefault();
+        openMenuFrom(event.currentTarget, event.clientX, event.clientY);
+      }}
+      onDragEnd={props.onDragEnd}
+      onDragOver={(event) => props.onDragOver(item, event)}
+      onDragStart={(event) => props.onDragStart(item, event)}
+      onDrop={(event) => props.onDrop(item, event)}
+      onKeyDown={onKeyDown}
+      tabIndex={0}
+    >
+      <button
+        aria-haspopup="menu"
+        aria-label={`${clipLabel(item)}の操作`}
+        className="clipCardMenu"
+        onClick={(event) => {
+          event.stopPropagation();
+          const rect = event.currentTarget.getBoundingClientRect();
+          openMenuFrom(event.currentTarget, rect.right - 220, rect.bottom + 4);
+        }}
+        {...tip("操作")}
+        type="button"
+      >
+        <span aria-hidden="true">…</span>
+      </button>
+      {item.kind === "post" && item.post ? (
+        <PostBody
+          actions={actions}
+          collectionPath={collectionPath}
+          item={item}
+          post={item.post}
+          reducedMotion={reducedMotion}
+        />
+      ) : item.kind === "article" && item.article ? (
+        <ArticleBody collectionPath={collectionPath} item={item} />
+      ) : (
+        <div className="clipFailed">
+          <p className="clipFailedReason">{item.failure ?? FAILURE_TEXT}</p>
+          <a
+            className="clipLink"
+            href={item.url}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              props.onOpenUrl(item.url);
+            }}
+          >
+            {item.url}
+          </a>
+        </div>
+      )}
+      <div className="clipCardFooter">
+        <button
+          aria-label={item.favorite ? "お気に入りから外す" : "お気に入りにする"}
+          aria-pressed={item.favorite}
+          className="clipFavorite"
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onToggleFavorite(item);
+          }}
+          type="button"
+        >
+          <UiIcon name="heart" size={16} />
+          {item.favorite ? <span>お気に入り</span> : null}
+        </button>
+        {metrics &&
+        (metrics.replies !== undefined ||
+          metrics.reposts !== undefined ||
+          metrics.likes !== undefined) ? (
+          <span className="clipMetrics" {...tip(`${savedDay} に保存した時点の数`)}>
+            {metrics.replies !== undefined ? <span>返信 {formatCount(metrics.replies)}</span> : null}
+            {metrics.reposts !== undefined ? (
+              <span>リポスト {formatCount(metrics.reposts)}</span>
+            ) : null}
+            {metrics.likes !== undefined ? <span>いいね {formatCount(metrics.likes)}</span> : null}
+          </span>
+        ) : null}
+        <span className="clipFooterSpacer" />
+        <button
+          className="clipOpenSource"
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onOpenUrl(item.url);
+          }}
+          type="button"
+        >
+          <UiIcon name="external" size={16} />
+          {sourceLabel(item)}
+        </button>
+      </div>
+    </article>
+  );
+}
+

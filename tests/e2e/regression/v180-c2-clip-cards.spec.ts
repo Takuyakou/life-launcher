@@ -1,0 +1,246 @@
+import { expect, test, type Page } from "@playwright/test";
+import { bookPagePng, createPublicFixture, FIXTURE_NOW } from "../support/fixtures";
+import { waitForBundledFonts } from "../support/bundledFonts";
+import { installTauriMock } from "../support/tauriMock";
+import { sampleClips } from "../support/clipFixtures";
+
+// v1.8.0 C2: the cards of a clip collection, their favorite, order, search, menu and large photos.
+
+const ROOT = "C:\\PublicDemo\\Instructions";
+const READING = `${ROOT}\\Reading.clips`;
+const PNG = Buffer.from(bookPagePng(48, 27, [70, 90, 120]), "base64");
+
+type QaWindow = Window & {
+  __LIFE_LAUNCHER_VISUAL_QA__: {
+    invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
+  };
+  __copied?: string[];
+};
+
+async function openCollection(page: Page, size = { width: 1180, height: 780 }) {
+  const fixture = createPublicFixture();
+  fixture.instructionExtraEntries = [
+    {
+      name: "Reading.clips",
+      path: READING,
+      kind: "file",
+      extension: "clips",
+      modifiedAt: 1,
+      readOnly: false,
+    },
+  ];
+  fixture.clipCollections = { [READING]: { items: sampleClips(), modifiedAt: 1 } };
+  await page.setViewportSize(size);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await page.route("http://asset.localhost/**", (route) =>
+    route.request().url().endsWith(".png")
+      ? route.fulfill({ status: 200, contentType: "image/png", body: PNG })
+      : route.fulfill({ status: 404, body: "" }),
+  );
+  await page.addInitScript(() => {
+    const target = window as unknown as { __copied: string[] };
+    target.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          target.__copied.push(text);
+        },
+      },
+    });
+  });
+  await installTauriMock(page, fixture, "life-launcher-instruction");
+  await page.goto(`/?view=instruction&path=${encodeURIComponent(READING)}`);
+  await waitForBundledFonts(page);
+  await expect(page.locator(".clipCard").first()).toBeVisible();
+}
+
+const card = (page: Page, id: string) => page.locator(`.clipCard[data-clip-id="${id}"]`);
+const cardIds = (page: Page) =>
+  page.locator(".clipCard").evaluateAll((cards) =>
+    cards.map((element) => element.getAttribute("data-clip-id")),
+  );
+const invokes = (page: Page, command: string) =>
+  page.evaluate(
+    (name) =>
+      (window as unknown as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls
+        .filter((call) => call.command === name)
+        .map((call) => call.args),
+    command,
+  );
+
+test("v1.8.0 C2 the cards draw a post, its photos, video, quote, poll, long text, articles and a failed link", async ({
+  page,
+}) => {
+  await openCollection(page);
+  expect(await cardIds(page)).toEqual(["x-101", "x-102", "x-103", "x-104", "web-a1", "x-105", "x-106"]);
+
+  const first = card(page, "x-101");
+  await expect(first.locator(".clipAuthorName")).toHaveText("音色研究メモ");
+  await expect(first.getByRole("img", { name: "認証済み" })).toBeVisible();
+  await expect(first.locator(".clipAuthorMeta")).toHaveText("@neiro_memo_demo · 8月12日 21:14");
+  await expect(first.locator(".clipReplyTo")).toContainText("@sekkei_tips_demo");
+  await expect(first.locator(".clipLink", { hasText: "#音作り" })).toBeVisible();
+  await expect(first.locator(".clipMediaGrid--4 button.clipMediaTile")).toHaveCount(4);
+  await expect(first.locator(".clipLinkCardTitle")).toHaveText("トーンバーはなぜ「鳴る」のか");
+  await expect(first.locator(".clipMetrics")).toHaveText("返信 12リポスト 48いいね 312");
+  await expect(first.locator(".clipFavorite")).toHaveAttribute("aria-pressed", "true");
+
+  const video = card(page, "x-102").locator("video");
+  await expect(video).toHaveAttribute("controls", "");
+  expect(await video.getAttribute("src")).toContain("x-102-1.mp4");
+
+  const quoted = card(page, "x-103").locator(".clipPost--quoted");
+  await expect(quoted).toContainText("左手のボイシング");
+  await expect(quoted.locator(".clipGifBadge")).toHaveText("GIF");
+  await expect(card(page, "x-103").locator(".clipPollOption--top")).toContainText("64%");
+
+  await expect(card(page, "x-104").getByRole("button", { name: "… 続きは元のポストで" })).toBeVisible();
+  await expect(card(page, "x-105").locator(".clipArticle--x")).toContainText("練習を続けるための小さな仕組み");
+  await expect(card(page, "x-106")).toContainText("取り込めませんでした(鍵付き・削除済み・年齢制限などの可能性)");
+
+  const article = card(page, "web-a1");
+  await expect(article.locator(".clipArticleTitle")).toHaveText("ベロシティの曲線を決める 3 つの目安");
+  await article.getByRole("button", { name: "全文を読む" }).click();
+  await expect(article.locator(".clipArticleBody p")).toHaveCount(3);
+  await article.getByRole("button", { name: "閉じる" }).click();
+  await expect(article.locator(".clipArticleBody")).toHaveCount(0);
+
+  await card(page, "x-104").getByRole("button", { name: "元のポストを開く" }).click();
+  await expect
+    .poll(async () => JSON.stringify(await invokes(page, "execute_actions")))
+    .toContain("https://x.com/sekkei_tips_demo/status/104");
+});
+
+test("v1.8.0 C2 the top rows stay while the cards scroll", async ({ page }) => {
+  await openCollection(page);
+  const toolbar = page.locator(".clipToolbar");
+  const before = await toolbar.boundingBox();
+  await page.locator(".instructionDocument--clips").evaluate((element) => {
+    element.scrollTop = 900;
+  });
+  await expect
+    .poll(async () => (await toolbar.boundingBox())?.y)
+    .toBe(before?.y);
+  expect(await page.locator(".instructionDocument--clips").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+});
+
+test("v1.8.0 C2 ♥ marks a favorite, and the favorite filter and search narrow the list", async ({
+  page,
+}) => {
+  await openCollection(page);
+  await card(page, "x-102").getByRole("button", { name: "お気に入りにする" }).click();
+  await expect(card(page, "x-102").locator(".clipFavorite")).toHaveAttribute("aria-pressed", "true");
+  expect(await invokes(page, "edit_clip_collection")).toEqual([
+    { path: READING, edit: { type: "favorite", id: "x-102", value: true } },
+  ]);
+
+  await page.getByRole("button", { name: /お気に入り/ }).first().click();
+  await expect(page.locator(".clipFilterButton--favorite .clipFilterCount")).toHaveText("2");
+  expect(await cardIds(page)).toEqual(["x-101", "x-102"]);
+  await page.getByRole("button", { name: /すべて/ }).click();
+  await expect(page.locator(".clipCard")).toHaveCount(7);
+
+  await page.locator(".clipCard").first().focus();
+  await page.keyboard.press("Control+f");
+  const search = page.getByRole("searchbox", { name: "クリップ集の中を検索" });
+  await expect(search).toBeFocused();
+  await search.fill("ボイシング");
+  await expect(page.locator(".clipSearchCount")).toHaveText("1 件");
+  expect(await cardIds(page)).toEqual(["x-103"]);
+  await search.fill("kenban_demo");
+  expect(await cardIds(page)).toEqual(["x-102", "x-103"]);
+  await search.fill("見つからない言葉");
+  await expect(page.locator(".clipList")).toContainText("見つかりません");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(page.locator(".clipCard")).toHaveCount(7);
+});
+
+test("v1.8.0 C2 the order menu sorts the cards and is remembered", async ({ page }) => {
+  await openCollection(page);
+  await page.getByRole("button", { name: "並び: 自分の並び" }).click();
+  await page.getByRole("menuitem", { name: "投稿の古い順" }).click();
+  expect(await cardIds(page)).toEqual(["x-105", "web-a1", "x-104", "x-103", "x-102", "x-101", "x-106"]);
+  await page.getByRole("button", { name: "並び: 投稿の古い順" }).click();
+  await page.getByRole("menuitem", { name: "お気に入りを上に" }).click();
+  expect((await cardIds(page))[0]).toBe("x-101");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "並び: お気に入りを上に" })).toBeVisible();
+});
+
+test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after asking", async ({
+  page,
+}) => {
+  await openCollection(page);
+  await card(page, "x-102").click({ button: "right", position: { x: 300, y: 20 } });
+  const menu = page.getByRole("menu", { name: "鍵盤れんしゅう帳のポストの操作" });
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "元のポストのリンクをコピー",
+    "文だけコピー",
+    "元のポストを開く",
+    "保存した場所を開く",
+    "お気に入りにする",
+    "上へ移動Alt+↑",
+    "下へ移動Alt+↓",
+    "このクリップ集から消す",
+  ]);
+  await menu.getByRole("menuitem", { name: "文だけコピー" }).click();
+  const copied = await page.evaluate(() => (window as unknown as QaWindow).__copied ?? []);
+  expect(copied[0]).toContain("## 鍵盤れんしゅう帳 (@kenban_demo)");
+  expect(copied[0]).toContain("元のポスト: https://x.com/kenban_demo/status/102");
+
+  await card(page, "x-102").focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect.poll(() => cardIds(page)).toEqual(["x-102", "x-101", "x-103", "x-104", "web-a1", "x-105", "x-106"]);
+  await expect(card(page, "x-102")).toBeFocused();
+
+  await card(page, "x-106").getByRole("button", { name: /の操作$/ }).click();
+  await page.getByRole("menuitem", { name: "このクリップ集から消す" }).click();
+  const dialog = page.getByRole("dialog", { name: "このクリップをクリップ集から消しますか？" });
+  await dialog.getByRole("button", { name: "消す" }).click();
+  await expect(card(page, "x-106")).toHaveCount(0);
+  expect(await invokes(page, "edit_clip_collection")).toContainEqual({
+    path: READING,
+    edit: { type: "remove", id: "x-106" },
+  });
+});
+
+test("v1.8.0 C2 a card is dragged to a new place only in 自分の並び", async ({ page }) => {
+  await openCollection(page);
+  // Send the drag events themselves. A mouse drag of a draggable element runs Windows' own drag
+  // loop, which holds the test's mouse input until the drop, so the moves never come back.
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  const source = card(page, "x-104");
+  await source.scrollIntoViewIfNeeded();
+  const target = card(page, "x-102");
+  await target.scrollIntoViewIfNeeded();
+  const to = (await target.boundingBox())!;
+  const over = { clientX: to.x + 200, clientY: to.y + to.height * 0.25, dataTransfer };
+  await source.dispatchEvent("dragstart", { clientX: to.x + 200, clientY: to.y, dataTransfer });
+  await target.dispatchEvent("dragover", over);
+  await expect(target).toHaveClass(/clipCard--drop-before/);
+  await target.dispatchEvent("drop", over);
+  await expect.poll(() => cardIds(page)).toEqual(["x-101", "x-104", "x-102", "x-103", "web-a1", "x-105", "x-106"]);
+  await page.getByRole("searchbox", { name: "クリップ集の中を検索" }).fill("demo");
+  await expect(card(page, "x-101")).toHaveAttribute("draggable", "false");
+});
+
+test("v1.8.0 C2 a photo opens large; arrows move and Escape closes", async ({ page }) => {
+  await openCollection(page);
+  const tiles = card(page, "x-101").locator("button.clipMediaTile");
+  await tiles.nth(1).click();
+  const lightbox = page.getByRole("dialog", { name: "画像" });
+  await expect(lightbox).toBeFocused();
+  await expect(lightbox.locator(".clipLightboxCount")).toHaveText("2 / 4");
+  await page.keyboard.press("ArrowRight");
+  await expect(lightbox.locator(".clipLightboxCount")).toHaveText("3 / 4");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(lightbox.locator(".clipLightboxCount")).toHaveText("4 / 4");
+  await page.keyboard.press("Escape");
+  await expect(lightbox).toHaveCount(0);
+  await expect(tiles.nth(1)).toBeFocused();
+});
