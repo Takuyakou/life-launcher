@@ -223,3 +223,10 @@ export function extractLinks(text: string): string[] {
 export function formatMegabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** v1.8.0 C4: an X post link goes to the X import; every other link is read as an article. */
+export function isXPostLink(link: string): boolean {
+  return /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:i\/web\/status|i\/status|[^/?#]+\/status(?:es)?)\/\d+/i.test(
+    link.trim(),
+  );
+}

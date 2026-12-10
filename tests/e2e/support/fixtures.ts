@@ -53,6 +53,16 @@ export type VisualQaFixture = {
   clipCollections?: Record<string, ClipCollectionFixture>;
   /** v1.8.0 C3: what import_clip does for a link (the item it adds, or that it fails). */
   clipImports?: Record<string, ClipImportFixture>;
+  /** v1.8.0 C4: the web pages fetch_clip_page returns (a link not here cannot be read). */
+  clipPages?: Record<string, ClipPageFixture>;
+};
+
+export type ClipPageFixture = {
+  html?: string;
+  /** Raw bytes in Base64 (for pages in another character set). */
+  htmlBase64?: string;
+  charset?: string;
+  finalUrl?: string;
 };
 
 export type ClipImportFixture = {

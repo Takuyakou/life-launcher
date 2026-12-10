@@ -10,7 +10,9 @@ import {
   AppConfigSchema,
   ClipCollection,
   ClipEdit,
+  ClipArticleDraft,
   ClipImportResult,
+  ClipPageResult,
   DropButtonDraft,
   DropResolveInput,
   InstructionBookOpenResult,
@@ -458,6 +460,25 @@ export async function importClip(
     replace: options.replace ?? false,
     allowLargeVideo: options.allowLargeVideo ?? false,
   });
+}
+
+/** v1.8.0 C4: read a web page for an article (the guarded fetch; nothing is kept yet). */
+export async function fetchClipPage(
+  path: string,
+  url: string,
+  replace = false,
+): Promise<ClipPageResult> {
+  return invoke<ClipPageResult>("fetch_clip_page", { path, url, replace });
+}
+
+/** v1.8.0 C4: keep what was read from the page (or, with null, the link only). */
+export async function saveClipArticle(
+  path: string,
+  url: string,
+  replace: boolean,
+  article: ClipArticleDraft | null,
+): Promise<ClipImportResult> {
+  return invoke<ClipImportResult>("save_clip_article", { path, url, replace, article });
 }
 
 /** v1.8.0 C3: save the videos a clip was kept without (over 100MB). */

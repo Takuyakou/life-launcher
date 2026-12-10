@@ -11,8 +11,10 @@ import type {
 import {
   cancelClipImport,
   editClipCollection,
+  fetchClipPage,
   importClip,
   openInstructionFolder,
+  saveClipArticle,
   saveClipVideos,
 } from "../../tauri";
 import { tip } from "../../tooltip/tooltip";
@@ -22,6 +24,7 @@ import { ExitPresence } from "../ExitPresence";
 import { UiIcon } from "../UiIcon";
 import { ClipCard } from "./ClipCard";
 import { ClipLightbox } from "./ClipLightbox";
+import { decodePage, readArticle } from "./readArticle";
 import {
   CLIP_SORTS,
   clipLabel,
@@ -29,6 +32,7 @@ import {
   extractLinks,
   filterClips,
   formatMegabytes,
+  isXPostLink,
   readClipSort,
   sortClips,
   writeClipSort,
@@ -137,7 +141,11 @@ export function ClipCollectionView({
         onStatus("すでに保存しています");
         break;
       case "failed":
-        onStatus("取り込めませんでした(鍵付き・削除済み・年齢制限などの可能性)", "error");
+        onStatus(
+          result.collection.items.find((item) => item.id === result.id)?.failure ??
+            "取り込めませんでした",
+          "error",
+        );
         break;
       case "cancelled":
         onStatus("取り込みを止めました");
@@ -157,11 +165,35 @@ export function ClipCollectionView({
     }
   };
 
+  /** v1.8.0 C4: a web article: Rust reads the page, the viewer reads the article out of it. */
+  const importArticle = async (url: string, retry: boolean): Promise<ClipImportResult> => {
+    const page = await fetchClipPage(collection.path, url, retry);
+    if (page.status !== "fetched" || !page.page) {
+      return {
+        status: page.status === "fetched" ? "failed" : page.status,
+        id: page.id,
+        message: page.message,
+        collection: page.collection,
+      };
+    }
+    const source = page.page;
+    const draft = (() => {
+      try {
+        return readArticle(decodePage(source), source.url);
+      } catch {
+        return null;
+      }
+    })();
+    return saveClipArticle(collection.path, url, retry, draft);
+  };
+
   const runImport = async (url: string, retry = false): Promise<ClipImportResult | null> => {
     setImporting(true);
     onStatus(retry ? "取り込み直しています…" : "取り込んでいます…");
     try {
-      const result = await importClip(collection.path, url, { replace: retry });
+      const result = isXPostLink(url)
+        ? await importClip(collection.path, url, { replace: retry })
+        : await importArticle(url, retry);
       applyImport(result, retry);
       return result;
     } catch (error) {

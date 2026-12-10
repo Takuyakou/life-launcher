@@ -11,10 +11,12 @@ mod import;
 mod markdown;
 mod model;
 mod net;
+mod web;
 mod x;
 
 pub use import::*;
 pub use model::*;
+pub use web::*;
 
 const CLIPS_JSON: &str = "clips.json";
 const CLIPS_MARKDOWN: &str = "clips.md";

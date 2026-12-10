@@ -118,7 +118,7 @@ test("v1.8.0 C3 Enter takes the link; a saved one is shown instead of taken twic
   await expect(page.locator('.clipCard[data-clip-id="x-201"]')).toHaveClass(/clipCard--flash/);
 });
 
-test("v1.8.0 C3 no link, several links and other sites keep the field and say why", async ({
+test("v1.8.0 C3 no link and several links keep the field and say why", async ({
   page,
 }) => {
   await openCollection(page);
@@ -133,10 +133,6 @@ test("v1.8.0 C3 no link, several links and other sites keep the field and say wh
   await field(page).fill(`${NEW_LINK}\n${LOCKED_LINK}`);
   await field(page).press("Enter");
   await expect(status(page)).toHaveText("リンクは 1 件ずつ貼ってください");
-  await field(page).fill("https://example.com/page");
-  await field(page).press("Enter");
-  await expect(status(page)).toHaveText("X のポストのリンクを貼ってください");
-  await expect(field(page)).toHaveValue("https://example.com/page");
 });
 
 test("v1.8.0 C3 a post that cannot be read stays as a link card", async ({ page }) => {

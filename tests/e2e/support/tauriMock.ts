@@ -1103,6 +1103,125 @@ export async function installTauriMock(
               }
               case "cancel_clip_import":
                 return null;
+              case "fetch_clip_page":
+              case "save_clip_article": {
+                const path = String(args.path ?? "");
+                const collections = fixture.clipCollections ?? {};
+                const key = Object.keys(collections).find(
+                  (item) => item.toLocaleLowerCase() === path.toLocaleLowerCase(),
+                );
+                if (!key) throw new Error("instruction path is not a clip collection");
+                const stored = collections[key];
+                const items = (stored.items ??= []);
+                const url = String(args.url ?? "");
+                const canonical = url.replace(/#.*$/, "").replace(/[?&]utm_[^&]*/g, "");
+                let hash = 0xcbf29ce484222325n;
+                for (const byte of new TextEncoder().encode(canonical)) {
+                  hash ^= BigInt(byte);
+                  hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+                }
+                const id = `web-${hash.toString(16).padStart(16, "0")}`;
+                const collection = () => ({
+                  name: key.split(/[\\/]/).filter(Boolean).at(-1) ?? key,
+                  path: key,
+                  version: 1,
+                  autoImport: stored.autoImport ?? false,
+                  items: clone(items),
+                  mediaBytes: 0,
+                  modifiedAt: stored.modifiedAt ?? 1,
+                });
+                const put = (item: Record<string, unknown>) => {
+                  const index = items.findIndex((entry) => entry.id === id);
+                  if (index >= 0) {
+                    items[index] = { ...(item as never), favorite: items[index].favorite };
+                  } else {
+                    items.unshift(item as never);
+                  }
+                  stored.modifiedAt = (stored.modifiedAt ?? 1) + 1;
+                  return index >= 0;
+                };
+                const failure = {
+                  id,
+                  kind: "link",
+                  url: canonical,
+                  savedAt: "2026-08-13T00:30:00Z",
+                  favorite: false,
+                  failure: "取り込めませんでした(ログインが必要・削除済み・記事ではないページなどの可能性)",
+                };
+                if (command === "fetch_clip_page") {
+                  if (!args.replace && items.some((entry) => entry.id === id)) {
+                    return { status: "duplicate", id, collection: collection() };
+                  }
+                  const page = fixture.clipPages?.[url];
+                  if (!page) {
+                    put(failure);
+                    return { status: "failed", id, message: "the server answered 404", collection: collection() };
+                  }
+                  const html =
+                    page.htmlBase64 ??
+                    btoa(
+                      Array.from(new TextEncoder().encode(page.html ?? ""), (byte) =>
+                        String.fromCharCode(byte),
+                      ).join(""),
+                    );
+                  return {
+                    status: "fetched",
+                    id,
+                    page: {
+                      url: page.finalUrl ?? url,
+                      contentType: "text/html",
+                      ...(page.charset ? { charset: page.charset } : {}),
+                      html,
+                    },
+                    collection: collection(),
+                  };
+                }
+                const article = args.article as
+                  | {
+                      title: string;
+                      site: string;
+                      publishedAt?: string;
+                      excerpt: string;
+                      paragraphs: string[];
+                      imageUrl?: string;
+                    }
+                  | null;
+                if (!article) {
+                  put(failure);
+                  return { status: "failed", id, collection: collection() };
+                }
+                const replaced = put({
+                  id,
+                  kind: "article",
+                  url: canonical,
+                  savedAt: "2026-08-13T00:30:00Z",
+                  favorite: false,
+                  article: {
+                    title: article.title,
+                    site: article.site || new URL(canonical).host,
+                    ...(article.publishedAt ? { publishedAt: article.publishedAt } : {}),
+                    excerpt: article.excerpt || article.paragraphs[0] || "",
+                    paragraphs: article.paragraphs,
+                    ...(article.imageUrl
+                      ? {
+                          image: {
+                            kind: "photo",
+                            file: `${id}-1.png`,
+                            width: 0,
+                            height: 0,
+                            bytes: 100,
+                            remoteUrl: article.imageUrl,
+                          },
+                        }
+                      : {}),
+                  },
+                });
+                return {
+                  status: replaced ? "updated" : "added",
+                  id,
+                  collection: collection(),
+                };
+              }
               case "open_instruction_book": {
                 const path = String(args.path ?? "");
                 const book = fixture.instructionBookPages?.[path];
