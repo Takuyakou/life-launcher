@@ -77,6 +77,26 @@ function settingsFieldKey(event: KeyboardEvent) {
   }
 }
 
+// V170 X3: the element that last had the focus inside each dialog. A click on an empty spot puts
+// the focus on the dialog itself; the next arrow key goes back there instead of to the first
+// button (the close ×) or nowhere.
+const lastFocusInDialog = new WeakMap<HTMLElement, HTMLElement>();
+
+function rememberDialogFocus(event: FocusEvent) {
+  const element = event.target;
+  if (!(element instanceof HTMLElement)) return;
+  const dialog = element.closest<HTMLElement>('[role="dialog"][aria-modal="true"]');
+  if (dialog && dialog !== element) lastFocusInDialog.set(dialog, element);
+}
+
+function focusBackInDialog(surface: HTMLElement, event: KeyboardEvent) {
+  const items = available(surface);
+  const last = lastFocusInDialog.get(surface);
+  if (last && items.includes(last)) return focus(last, event);
+  const section = surface.querySelector(".settingsSection:not(.settingsSection--hidden)");
+  return focus((section ? available(section)[0] : undefined) ?? items[0], event);
+}
+
 export function installSettingsFieldEditing(): () => void {
   const target = (event: Event) => (event.target instanceof HTMLInputElement ? event.target : null);
   // Typing or clicking a field edits it too; beforeinput still sees the value from before the change.
@@ -91,7 +111,9 @@ export function installSettingsFieldEditing(): () => void {
   document.addEventListener("beforeinput", onEdit, true);
   document.addEventListener("pointerdown", onEdit, true);
   document.addEventListener("focusout", onFocusOut, true);
+  document.addEventListener("focusin", rememberDialogFocus, true);
   return () => {
+    document.removeEventListener("focusin", rememberDialogFocus, true);
     document.removeEventListener("keydown", settingsFieldKey);
     document.removeEventListener("beforeinput", onEdit, true);
     document.removeEventListener("pointerdown", onEdit, true);
@@ -129,6 +151,10 @@ export function navigateAppArrow(event: KeyboardEvent, captureActive: boolean): 
     if (!surface.contains(current)) {
       const first = surface.querySelector<HTMLElement>('.settingsTabs [role="tab"]') ?? available(surface)[0];
       focus(first, event);
+      return;
+    }
+    if (current === surface) {
+      focusBackInDialog(surface, event);
       return;
     }
     // A number field or radio would otherwise change its value or caret on an arrow key.

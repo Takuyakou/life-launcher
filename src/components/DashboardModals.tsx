@@ -720,6 +720,18 @@ export function DashboardModals(props: Props) {
                 isDirtyRef={projectEditIsDirtyRef}
                 requestProjectDeletion={requestProjectDeletion}
                 onSave={saveProjectEdit}
+                nextStepData={{
+                  buttonsById,
+                  instructionChoices,
+                  instructionChoicesError,
+                  instructionChoicesLoading,
+                  missingButtonIds,
+                  missingInstructionProjectIds,
+                  overlayPages,
+                  projectSelectableButtons,
+                  refreshInstructionChoices,
+                  renderButtonIcon,
+                }}
               />
             )}
           </ExitPresence>

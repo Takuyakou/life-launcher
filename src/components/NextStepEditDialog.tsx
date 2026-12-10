@@ -1,5 +1,4 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
-import { AnimatePresence } from "motion/react";
 import type { AppConfig, LauncherButton, OverlayPage } from "../types";
 import type {
   InstructionChoice,
@@ -11,14 +10,13 @@ import type {
 import { EXECUTION_TRIGGER_MAX_CHARS } from "../constants";
 import { probeRender } from "../app/renderProbe";
 import { useDialogDraft, type DialogDraftLink } from "../app/useDialogDraft";
-import { InstructionPicker } from "../InstructionPicker";
-import { StartEnvironmentPicker } from "../StartEnvironmentPicker";
 import { unfinishedTodayUsesSource } from "../sourceEdit";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SlidingFace } from "./SlidingFace";
 import { TimerMinutesStepper } from "./TimerMinutesStepper";
 import { UiIcon } from "./UiIcon";
-import { ExitPresence, type ExitPresenceAttributes } from "./ExitPresence";
+import type { ExitPresenceAttributes } from "./ExitPresence";
+import { NextStepOpenTogether } from "./NextStepOpenTogether";
 import { tip } from "../tooltip/tooltip";
 
 // V163-A4: the Next Step edit dialog (and the Project edit dialog it opens from inside),
@@ -108,11 +106,6 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
       const nextStepProject = config.projects.find(
         (project) => project.id === nextStepEditDraft.projectId,
       );
-      const nextStepInstructionLabel = nextStepEditDraft.instructionPath
-        ? (instructionChoices.find(
-            (choice) => choice.path === nextStepEditDraft.instructionPath,
-          )?.label ?? "現在の設定")
-        : "";
       const wishlistMode = nextStepEditDraft.decisionMode === "wishlist";
       // An item that is not in a project yet is offered first; it moves to this project on save.
       const unassignedPromoted = nextStepEditDraft.promotedWishlistId
@@ -593,209 +586,35 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
               </>
             )}
 
-            <section className="nextStepOpenTogether">
-              {editingExisting ? (
-                <span className="nextStepEditSectionLabel">始めると一緒に開く</span>
-              ) : (
-                <h3 className="formSectionHeading">始めると一緒に開く</h3>
+            <NextStepOpenTogether
+              buttonsById={buttonsById}
+              heading={editingExisting ? "label" : "h3"}
+              instructionChoices={instructionChoices}
+              instructionChoicesError={instructionChoicesError}
+              instructionChoicesLoading={instructionChoicesLoading}
+              instructionPathMissing={Boolean(
+                editingExisting &&
+                  nextStepProject &&
+                  missingInstructionProjectIds.has(nextStepProject.id) &&
+                  nextStepEditDraft.instructionPath ===
+                    (nextStepProject.nextStep?.instructionPath ?? ""),
               )}
-              <div className="nextStepOpenChips">
-                {nextStepEditDraft.buttonIds.map((buttonId) => {
-                  const button = buttonsById.get(buttonId);
-                  const label = button?.label ?? "登録が見つかりません";
-                  const buttonMissing = Boolean(button && missingButtonIds.has(button.id));
-                  return (
-                    <span
-                      className={
-                        buttonMissing
-                          ? "nextStepOpenChip nextStepOpenChip--missing"
-                          : "nextStepOpenChip"
-                      }
-                      key={`button:${buttonId}`}
-                    >
-                      {button ? (
-                        renderButtonIcon(button, "nextStepOpenChipIcon")
-                      ) : (
-                        <span aria-hidden="true" className="nextStepOpenChipIcon">
-                          ?
-                        </span>
-                      )}
-                      <span className="nextStepOpenChipLabel" {...tip(label, { overflow: true })}>
-                        {label}
-                      </span>
-                      {buttonMissing && (
-                        <span className="uiPill nextStepOpenChipMissing">見つかりません</span>
-                      )}
-                      <button
-                        aria-label={`${label}を外す`}
-                        className="nextStepOpenChipRemove"
-                        onClick={() =>
-                          setNextStepEditDraft({
-                            ...nextStepEditDraft,
-                            buttonIds: nextStepEditDraft.buttonIds.filter(
-                              (candidate) => candidate !== buttonId,
-                            ),
-                          })
-                        }
-                        type="button"
-                      >
-                        <UiIcon name="close" size={12} />
-                      </button>
-                    </span>
-                  );
-                })}
-                {nextStepEditDraft.instructionPath ? (
-                  (() => {
-                    const instructionMissing = Boolean(
-                      editingExisting &&
-                        nextStepProject &&
-                        missingInstructionProjectIds.has(nextStepProject.id) &&
-                        nextStepEditDraft.instructionPath ===
-                          (nextStepProject.nextStep?.instructionPath ?? ""),
-                    );
-                    return (
-                      <span
-                        className={
-                          instructionMissing
-                            ? "nextStepOpenChip nextStepOpenChip--missing"
-                            : "nextStepOpenChip"
-                        }
-                      >
-                        <UiIcon name="fileText" size={16} />
-                        <span className="nextStepOpenChipLabel" {...tip(nextStepInstructionLabel, { overflow: true })}>
-                          {nextStepInstructionLabel}
-                        </span>
-                        {instructionMissing && (
-                          <span className="uiPill nextStepOpenChipMissing">見つかりません</span>
-                        )}
-                        <button
-                          aria-label={`${nextStepInstructionLabel}を外す`}
-                          className="nextStepOpenChipRemove"
-                          onClick={() =>
-                            setNextStepEditDraft({
-                              ...nextStepEditDraft,
-                              instructionPath: "",
-                              instructionOpenOnStart: false,
-                            })
-                          }
-                          type="button"
-                        >
-                          <UiIcon name="close" size={12} />
-                        </button>
-                      </span>
-                    );
-                  })()
-                ) : null}
-                <button
-                  aria-expanded={nextStepOpenMenuOpen}
-                  className="nextStepOpenChipAdd"
-                  onClick={() => setNextStepOpenMenuOpen((current) => !current)}
-                  type="button"
-                >
-                  ＋ ボタン・手順書を足す
-                </button>
-              </div>
-              <AnimatePresence initial={false}>
-                {nextStepOpenMenuOpen && (
-                  <ExitPresence key="next-step-open-menu">
-                    {(_exiting, exitProps) => (
-                      <div
-                        aria-label="足す物"
-                        className="nextStepOpenMenu"
-                        role="menu"
-                        {...exitProps}
-                      >
-                        <button
-                          onClick={() => {
-                            setNextStepOpenMenuOpen(false);
-                            setNextStepOpenPicker("buttons");
-                          }}
-                          role="menuitem"
-                          type="button"
-                        >
-                          ボタンを選ぶ
-                        </button>
-                        <button
-                          onClick={() => {
-                            setNextStepOpenMenuOpen(false);
-                            setNextStepOpenPicker("instructions");
-                          }}
-                          role="menuitem"
-                          type="button"
-                        >
-                          手順書を選ぶ
-                        </button>
-                      </div>
-                    )}
-                  </ExitPresence>
-                )}
-              </AnimatePresence>
-              <label className="projectWeeklyFocusToggle projectInstructionStartToggle">
-                <input
-                  checked={nextStepEditDraft.instructionOpenOnStart}
-                  disabled={!nextStepEditDraft.instructionPath}
-                  onChange={(event) =>
-                    setNextStepEditDraft({
-                      ...nextStepEditDraft,
-                      instructionOpenOnStart: event.target.checked,
-                    })
-                  }
-                  type="checkbox"
-                />
-                <span>開始時に手順書を開く</span>
-              </label>
-              <StartEnvironmentPicker
-                buttons={projectSelectableButtons}
-                chrome="chips"
-                onChange={(buttonIds) =>
-                  setNextStepEditDraft({ ...nextStepEditDraft, buttonIds })
-                }
-                onOpenChange={(open) => {
-                  setNextStepOpenPicker(open ? "buttons" : null);
-                  if (!open) {
-                    window.requestAnimationFrame(() =>
-                      document
-                        .querySelector<HTMLButtonElement>(".nextStepOpenChipAdd")
-                        ?.focus(),
-                    );
-                  }
-                }}
-                open={nextStepOpenPicker === "buttons"}
-                overlayPages={overlayPages}
-                renderIcon={renderButtonIcon}
-                selectedIds={nextStepEditDraft.buttonIds}
-              />
-              <InstructionPicker
-                choices={instructionChoices}
-                chrome="chips"
-                error={instructionChoicesError}
-                loading={instructionChoicesLoading}
-                onChange={(instructionPath) =>
-                  setNextStepEditDraft({
-                    ...nextStepEditDraft,
-                    instructionPath,
-                    instructionOpenOnStart: instructionPath
-                      ? nextStepEditDraft.instructionPath
-                        ? nextStepEditDraft.instructionOpenOnStart
-                        : true
-                      : false,
-                  })
-                }
-                onOpenChange={(open) => {
-                  setNextStepOpenPicker(open ? "instructions" : null);
-                  if (!open) {
-                    window.requestAnimationFrame(() =>
-                      document
-                        .querySelector<HTMLButtonElement>(".nextStepOpenChipAdd")
-                        ?.focus(),
-                    );
-                  }
-                }}
-                onRetry={() => void refreshInstructionChoices()}
-                open={nextStepOpenPicker === "instructions"}
-                selectedPath={nextStepEditDraft.instructionPath}
-              />
-            </section>
+              menuOpen={nextStepOpenMenuOpen}
+              missingButtonIds={missingButtonIds}
+              onChange={(next) => setNextStepEditDraft({ ...nextStepEditDraft, ...next })}
+              overlayPages={overlayPages}
+              picker={nextStepOpenPicker}
+              projectSelectableButtons={projectSelectableButtons}
+              refreshInstructionChoices={refreshInstructionChoices}
+              renderButtonIcon={renderButtonIcon}
+              setMenuOpen={setNextStepOpenMenuOpen}
+              setPicker={setNextStepOpenPicker}
+              value={{
+                buttonIds: nextStepEditDraft.buttonIds,
+                instructionPath: nextStepEditDraft.instructionPath,
+                instructionOpenOnStart: nextStepEditDraft.instructionOpenOnStart,
+              }}
+            />
 
             <label className="projectWeeklyFocusToggle projectInstructionStartToggle">
               <input

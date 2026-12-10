@@ -164,6 +164,7 @@
 | `inboxList`             | `06-completion-records.css` |
 | `projectColor`          | `04-settings.css`           |
 | `projectDanger`         | `04-settings.css`           |
+| `projectActions`        | `04-settings.css`           |
 | `projectDrag`           | `04-settings.css`           |
 | `sourceProject`         | `05-main-today.css`         |
 | `legacyNext`            | `06-completion-records.css` |

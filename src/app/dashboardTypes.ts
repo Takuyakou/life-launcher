@@ -133,6 +133,14 @@ export type ButtonEditDraft = {
   actions: ActionDraft[];
 };
 
+/** V170 X3: the part of the Next Step the Project edit dialog's 「行動」 edits. */
+export type ProjectEditNextStep = {
+  text: string;
+  buttonIds: string[];
+  instructionPath: string;
+  instructionOpenOnStart: boolean;
+};
+
 export type ProjectEditDraft = {
   id: string;
   name: string;
@@ -140,6 +148,11 @@ export type ProjectEditDraft = {
   weeklyFocus: boolean;
   colorId: ProjectColorId;
   isNew: boolean;
+  /**
+   * V170 X3: null when 「行動」 is not shown: adding a Project, or a Project whose old execution
+   * settings still wait for the choice in the Next Step editor.
+   */
+  nextStep: ProjectEditNextStep | null;
 };
 
 export type LegacyNextStepChoice = "inherit" | "discard" | null;
