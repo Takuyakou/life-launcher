@@ -1,6 +1,6 @@
 [package]
 name = "life-launcher"
-version = "1.6.7"
+version = "1.7.0"
 description = "Life Launcher desktop dashboard"
 authors = ["Takuyakou"]
 edition = "2021"
