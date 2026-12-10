@@ -1,0 +1,73 @@
+import { describe, expect, test } from "vitest";
+import {
+  clipMarkdown,
+  clipSearchText,
+  filterClips,
+  formatClipDate,
+  formatDuration,
+  sortClips,
+} from "../../src/components/clips/clipUtils";
+import { sampleClips } from "../e2e/support/clipFixtures";
+
+// v1.8.0 C2: the clip collection's order, search, dates and copied text.
+
+const ids = (items: Array<{ id: string }>) => items.map((item) => item.id);
+
+describe("clip order and search", () => {
+  test("the orders keep the collection's own order for equal keys", () => {
+    const items = sampleClips();
+    expect(ids(sortClips(items, "custom"))).toEqual(ids(items));
+    expect(ids(sortClips(items, "favoritesFirst"))[0]).toBe("x-101");
+    expect(ids(sortClips(items, "savedNewest"))).toEqual(ids(items));
+    expect(ids(sortClips(items, "postedOldest"))).toEqual([
+      "x-105",
+      "web-a1",
+      "x-104",
+      "x-103",
+      "x-102",
+      "x-101",
+      "x-106",
+    ]);
+    expect(ids(sortClips(items, "postedNewest"))[0]).toBe("x-106");
+  });
+
+  test("the search looks at text, names, quotes, cards and articles, every word", () => {
+    const items = sampleClips();
+    expect(ids(filterClips(items, { favoritesOnly: false, query: "ボイシング" }))).toEqual(["x-103"]);
+    expect(ids(filterClips(items, { favoritesOnly: false, query: "@kenban_demo" }))).toEqual([
+      "x-102",
+      "x-103",
+    ]);
+    expect(ids(filterClips(items, { favoritesOnly: false, query: "鳴る" }))).toEqual(["x-101"]);
+    expect(ids(filterClips(items, { favoritesOnly: false, query: "芯 最弱" }))).toEqual(["web-a1"]);
+    expect(ids(filterClips(items, { favoritesOnly: true, query: "" }))).toEqual(["x-101"]);
+    expect(clipSearchText(items[5])).toContain("練習を続けるための小さな仕組み");
+  });
+});
+
+describe("clip text", () => {
+  test("dates show the time this year and the year before", () => {
+    // Local times, so the answer does not depend on the machine's time zone.
+    const now = new Date(2026, 7, 13, 9, 30);
+    expect(formatClipDate(new Date(2026, 7, 12, 21, 14).toISOString(), now)).toBe("8月12日 21:14");
+    expect(formatClipDate(new Date(2025, 7, 9, 3, 21).toISOString(), now)).toBe("2025年8月9日");
+    expect(formatClipDate("broken", now)).toBe("");
+    expect(formatDuration(42_000)).toBe("0:42");
+    expect(formatDuration(125_400)).toBe("2:05");
+  });
+
+  test("「文だけコピー」 writes the post, quote, poll and the source link as Markdown", () => {
+    const [first, , third, fourth, article, , failed] = sampleClips();
+    const one = clipMarkdown(first);
+    expect(one).toContain("## 音色研究メモ (@neiro_memo_demo)");
+    expect(one).toContain("返信先: @sekkei_tips_demo");
+    expect(one).toContain("リンク: [トーンバーはなぜ「鳴る」のか](https://sound-notes.example/tine)");
+    expect(one.trimEnd().endsWith("元のポスト: https://x.com/neiro_memo_demo/status/101")).toBe(true);
+    const quote = clipMarkdown(third);
+    expect(quote).toContain("> 引用: 鍵盤れんしゅう帳 (@kenban_demo)");
+    expect(quote).toContain("- 毎日 5 分 64.0% (64 票)");
+    expect(clipMarkdown(fourth)).toContain("(長文の途中まで。全文は元のポスト)");
+    expect(clipMarkdown(article)).toContain("一つ目は、最弱の音でも芯が残ること。");
+    expect(clipMarkdown(failed)).toContain("取り込めませんでした");
+  });
+});

@@ -103,15 +103,3 @@ pub struct InstructionReferenceUpdateResponse {
     pub project_names: Vec<String>,
     pub changed: bool,
 }
-
-/// v1.8.0 C1: what the viewer needs to show a clip collection. `modified_at` is clips.json's.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipCollectionResponse {
-    pub name: String,
-    pub path: String,
-    pub version: u32,
-    pub auto_import: bool,
-    pub item_count: usize,
-    pub modified_at: u64,
-}

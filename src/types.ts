@@ -369,9 +369,73 @@ export type ClipCollection = {
   path: string;
   version: number;
   autoImport: boolean;
-  itemCount: number;
+  items: ClipItem[];
+  /** v1.8.0 C2: the saved images and videos together, from clips.json. */
+  mediaBytes: number;
   modifiedAt: number;
 };
+
+/** v1.8.0 C2: one clip. The same shape is in src-tauri/src/commands/instructions/clips/model.rs. */
+export type ClipItem = {
+  id: string;
+  kind: "post" | "article" | "link";
+  url: string;
+  savedAt: string;
+  favorite: boolean;
+  post?: ClipPost;
+  article?: ClipArticle;
+  failure?: string;
+};
+
+export type ClipPost = {
+  id: string;
+  createdAt: string;
+  author: { name: string; screenName: string; verified: boolean; avatar?: ClipMedia };
+  segments: ClipSegment[];
+  truncated: boolean;
+  media: ClipMedia[];
+  metrics: { likes?: number; replies?: number; reposts?: number };
+  quoted?: ClipPost;
+  replyTo?: { id: string; screenName: string };
+  poll?: { options: Array<{ label: string; votes: number }>; endsAt?: string; closed: boolean };
+  card?: { url: string; title: string; description: string; domain: string; image?: ClipMedia };
+  xArticle?: { url: string; title: string; preview: string; cover?: ClipMedia };
+};
+
+export type ClipSegment = {
+  kind: "text" | "link" | "hashtag" | "mention";
+  text: string;
+  url?: string;
+};
+
+export type ClipMedia = {
+  kind: "photo" | "video" | "gif";
+  file?: string;
+  poster?: string;
+  width: number;
+  height: number;
+  bytes: number;
+  remoteUrl: string;
+  remoteBytes?: number;
+  alt?: string;
+  durationMs?: number;
+};
+
+export type ClipArticle = {
+  title: string;
+  site: string;
+  publishedAt?: string;
+  excerpt: string;
+  image?: ClipMedia;
+  paragraphs: string[];
+};
+
+/** v1.8.0 C2: the changes the viewer asks Rust to make to clips.json. */
+export type ClipEdit =
+  | { type: "favorite"; id: string; value: boolean }
+  | { type: "move"; id: string; toIndex: number }
+  | { type: "remove"; id: string }
+  | { type: "autoImport"; value: boolean };
 
 export type InstructionFileInfo = {
   name: string;

@@ -23,6 +23,7 @@ export type UiIconName =
   | "fileWeb"
   | "folder"
   | "grid"
+  | "heart"
   | "help"
   | "lock"
   | "maximize"
@@ -109,6 +110,9 @@ export function UiIcon({ name, size = 18, className, ...props }: UiIconProps) {
         <rect {...common} height="14" rx="1.5" width="12.5" x="4" y="6.5" />
         <path {...common} d="M8 6.5v6l2-1.5 2 1.5v-6M7 16h6.5M7 18.5h4" />
       </>
+    ) : name === "heart" ? (
+      // v1.8.0 C2: a clip's favorite (filled by CSS when it is on).
+      <path {...common} d="M12 19.5s-7.5-4.6-7.5-10.1A4.1 4.1 0 0 1 12 7a4.1 4.1 0 0 1 7.5 2.4c0 5.5-7.5 10.1-7.5 10.1Z" />
     ) : name === "fileImages" ? (
       <>
         <path {...common} d="M8.5 3.5h9.5a1.5 1.5 0 0 1 1.5 1.5v11.5" />

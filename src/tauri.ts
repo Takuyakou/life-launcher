@@ -9,6 +9,7 @@ import {
   AppConfig,
   AppConfigSchema,
   ClipCollection,
+  ClipEdit,
   DropButtonDraft,
   DropResolveInput,
   InstructionBookOpenResult,
@@ -437,6 +438,16 @@ export async function createClipCollection(
 
 export async function readClipCollection(path: string): Promise<ClipCollection> {
   return invoke<ClipCollection>("read_clip_collection", { path });
+}
+
+/** v1.8.0 C2: one change to clips.json (favorite, order, removal, the auto switch). */
+export async function editClipCollection(path: string, edit: ClipEdit): Promise<ClipCollection> {
+  return invoke<ClipCollection>("edit_clip_collection", { path, edit });
+}
+
+/** v1.8.0 C2: the asset URL of a file in a collection's media folder. */
+export function clipMediaUrl(collectionPath: string, file: string): string {
+  return convertFileSrc(`${collectionPath}\\media\\${file}`);
 }
 
 export async function renameInstructionFile(

@@ -4,22 +4,58 @@
 //! as one item and never opens it.
 
 use super::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
+
+mod markdown;
+mod model;
+
+pub use model::*;
 
 const CLIPS_JSON: &str = "clips.json";
 const CLIPS_MARKDOWN: &str = "clips.md";
 const CLIPS_MEDIA_DIR: &str = "media";
 
-/// The parts of clips.json that this build reads. The items are kept as they are; the card model
-/// comes with the import.
-#[derive(Debug, Deserialize)]
+/// v1.8.0 C2: one writer at a time for every collection (the edits read clips.json again inside).
+static CLIP_WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+/// clips.json.
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ClipCollectionFile {
     pub(super) version: u32,
     #[serde(default)]
     pub(super) auto_import: bool,
     #[serde(default)]
-    pub(super) items: Vec<Value>,
+    pub(super) items: Vec<ClipItem>,
+}
+
+/// What the viewer gets: the collection, its media size and clips.json's time (for the external
+/// check).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipCollectionResponse {
+    pub name: String,
+    pub path: String,
+    pub version: u32,
+    pub auto_import: bool,
+    pub items: Vec<ClipItem>,
+    pub media_bytes: u64,
+    pub modified_at: u64,
+}
+
+/// v1.8.0 C2: the changes the viewer asks for. Each is applied to clips.json as it is on disk.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ClipEdit {
+    Favorite { id: String, value: bool },
+    Move { id: String, to_index: usize },
+    Remove { id: String },
+    AutoImport { value: bool },
 }
 
 pub(super) fn has_clip_collection_extension(path: &Path) -> bool {
@@ -118,21 +154,135 @@ pub(super) fn initial_clips_json() -> String {
 }
 
 pub(super) fn initial_clips_markdown(title: &str) -> String {
-    format!(
-        "<!-- Life Launcher のクリップ集の書き出しです。正は同じフォルダの clips.json で、保存のたびにこのファイルを作り直します(ここを直しても、次の保存で上書きされます)。 -->\n\n# {title}\n\nクリップはまだありません。\n"
-    )
+    markdown::render_clips_markdown(title, &[])
+}
+
+/// The collection's name without `.clips` (the heading of clips.md).
+fn collection_title(dir: &Path) -> String {
+    let name = dir
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let suffix_len = CLIP_COLLECTION_EXTENSION.len() + 1;
+    if name.len() > suffix_len && has_clip_collection_extension(Path::new(&name)) {
+        name[..name.len() - suffix_len].to_string()
+    } else {
+        name
+    }
 }
 
 #[tauri::command]
-pub fn read_clip_collection(path: String) -> Result<ClipCollectionResponse, String> {
+pub fn read_clip_collection(
+    app: AppHandle,
+    path: String,
+) -> Result<ClipCollectionResponse, String> {
     let roots = read_configured_root_strings()?;
-    read_clip_collection_for_roots(Path::new(&path), &roots)
+    let loaded = load_clip_collection(Path::new(&path), &roots)?;
+    // The saved images and videos are read through the asset protocol, like an HTML
+    // instruction's pictures.
+    app.asset_protocol_scope()
+        .allow_directory(&loaded.root, true)
+        .map_err(|error| format!("failed to allow clip media: {error}"))?;
+    loaded.into_response()
 }
 
+// Read without the asset scope (the command adds it); only the tests read a collection this way.
+#[cfg(test)]
 pub(super) fn read_clip_collection_for_roots(
     path: &Path,
     roots: &[String],
 ) -> Result<ClipCollectionResponse, String> {
+    load_clip_collection(path, roots)?.into_response()
+}
+
+#[tauri::command]
+pub fn edit_clip_collection(
+    path: String,
+    edit: ClipEdit,
+) -> Result<ClipCollectionResponse, String> {
+    let roots = read_configured_root_strings()?;
+    edit_clip_collection_for_roots(Path::new(&path), edit, &roots)
+}
+
+pub(super) fn edit_clip_collection_for_roots(
+    path: &Path,
+    edit: ClipEdit,
+    roots: &[String],
+) -> Result<ClipCollectionResponse, String> {
+    let _guard = CLIP_WRITE_LOCK
+        .lock()
+        .map_err(|_| "failed to lock clip collection writes".to_string())?;
+    let mut loaded = load_clip_collection(path, roots)?;
+    let removed = apply_clip_edit(&mut loaded.file, edit)?;
+    save_clip_collection(&loaded.dir, &loaded.file)?;
+    if let Some(item) = removed {
+        recycle_clip_media(&loaded.dir, &item);
+    }
+    load_clip_collection(path, roots)?.into_response()
+}
+
+/// Applies one edit; returns the clip that was taken out (its media go to the recycle bin).
+pub(super) fn apply_clip_edit(
+    file: &mut ClipCollectionFile,
+    edit: ClipEdit,
+) -> Result<Option<ClipItem>, String> {
+    let index_of = |items: &[ClipItem], id: &str| {
+        items
+            .iter()
+            .position(|item| item.id == id)
+            .ok_or_else(|| "the clip is no longer in the collection".to_string())
+    };
+    match edit {
+        ClipEdit::Favorite { id, value } => {
+            let index = index_of(&file.items, &id)?;
+            file.items[index].favorite = value;
+            Ok(None)
+        }
+        ClipEdit::Move { id, to_index } => {
+            let index = index_of(&file.items, &id)?;
+            let item = file.items.remove(index);
+            let to_index = to_index.min(file.items.len());
+            file.items.insert(to_index, item);
+            Ok(None)
+        }
+        ClipEdit::Remove { id } => {
+            let index = index_of(&file.items, &id)?;
+            Ok(Some(file.items.remove(index)))
+        }
+        ClipEdit::AutoImport { value } => {
+            file.auto_import = value;
+            Ok(None)
+        }
+    }
+}
+
+/// A collection read from disk: its folder, its registered root and clips.json.
+pub(super) struct LoadedClipCollection {
+    pub(super) root: PathBuf,
+    pub(super) dir: PathBuf,
+    pub(super) file: ClipCollectionFile,
+    pub(super) modified_at: u64,
+}
+
+impl LoadedClipCollection {
+    pub(super) fn into_response(self) -> Result<ClipCollectionResponse, String> {
+        let media_bytes = self.file.items.iter().map(ClipItem::media_bytes).sum();
+        Ok(ClipCollectionResponse {
+            name: file_name_text(&self.dir)?,
+            path: path_for_response(&self.dir),
+            version: self.file.version,
+            auto_import: self.file.auto_import,
+            items: self.file.items,
+            media_bytes,
+            modified_at: self.modified_at,
+        })
+    }
+}
+
+pub(super) fn load_clip_collection(
+    path: &Path,
+    roots: &[String],
+) -> Result<LoadedClipCollection, String> {
     let target = validate_existing_target(path, roots)?;
     if !is_clip_collection_dir(&target.path, &target.metadata) {
         return Err("instruction path is not a clip collection".to_string());
@@ -167,15 +317,68 @@ pub(super) fn read_clip_collection_for_roots(
     if bytes.len() as u64 > CLIP_COLLECTION_JSON_MAX_BYTES {
         return Err("clips.json exceeds the 64 MiB limit".to_string());
     }
-    let collection = parse_clip_collection(&bytes)?;
-    Ok(ClipCollectionResponse {
-        name: file_name_text(&target.path)?,
-        path: path_for_response(&target.path),
-        version: collection.version,
-        auto_import: collection.auto_import,
-        item_count: collection.items.len(),
+    let file = parse_clip_collection(&bytes)?;
+    Ok(LoadedClipCollection {
+        root: target.root,
+        dir: target.path,
+        file,
         modified_at: modified_at_millis(&json.metadata)?,
     })
+}
+
+/// Writes clips.json, then clips.md, each through a temporary file in the folder.
+pub(super) fn save_clip_collection(dir: &Path, file: &ClipCollectionFile) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(file)
+        .map_err(|error| format!("failed to write clips.json: {error}"))?;
+    if json.len() as u64 > CLIP_COLLECTION_JSON_MAX_BYTES {
+        return Err("clips.json would exceed the 64 MiB limit".to_string());
+    }
+    write_file_atomically(&dir.join(CLIPS_JSON), format!("{json}\n").as_bytes())?;
+    let markdown = markdown::render_clips_markdown(&collection_title(dir), &file.items);
+    write_file_atomically(&dir.join(CLIPS_MARKDOWN), markdown.as_bytes())
+}
+
+fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("{} has no parent folder", path.display()))?;
+    let temp_path = unique_temp_path(parent);
+    let result = (|| {
+        let mut temp = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+            .map_err(|error| format!("failed to create a temporary file: {error}"))?;
+        temp.write_all(bytes)
+            .and_then(|_| temp.flush())
+            .and_then(|_| temp.sync_all())
+            .map_err(|error| format!("failed to write a temporary file: {error}"))?;
+        drop(temp);
+        if path.exists() {
+            replace_file_atomically(path, &temp_path)
+        } else {
+            fs::rename(&temp_path, path)
+                .map_err(|error| format!("failed to write {}: {error}", path.display()))
+        }
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    result
+}
+
+/// The removed clip's saved files go to the recycle bin. A file that cannot be moved stays (it is
+/// no longer counted, and nothing points at it).
+fn recycle_clip_media(dir: &Path, item: &ClipItem) {
+    for name in item.media_files() {
+        if !is_safe_media_name(&name) {
+            continue;
+        }
+        let path = dir.join(CLIPS_MEDIA_DIR).join(&name);
+        if path.is_file() {
+            let _ = recycle_path(path);
+        }
+    }
 }
 
 pub(super) fn parse_clip_collection(bytes: &[u8]) -> Result<ClipCollectionFile, String> {
@@ -261,14 +464,28 @@ mod tests {
         fs::remove_dir_all(root).expect("remove temp dir");
     }
 
+    fn link_item(id: &str) -> ClipItem {
+        ClipItem {
+            id: id.to_string(),
+            kind: ClipKind::Link,
+            url: format!("https://example.com/{id}"),
+            saved_at: "2026-12-10T00:00:00Z".to_string(),
+            favorite: false,
+            post: None,
+            article: None,
+            failure: Some("取り込めませんでした".to_string()),
+        }
+    }
+
     #[test]
     fn reads_the_collection_json_and_refuses_newer_or_broken_files() {
         let parsed = parse_clip_collection(
-            b"\xEF\xBB\xBF{\"version\":1,\"autoImport\":true,\"items\":[{},{}]}",
+            b"\xEF\xBB\xBF{\"version\":1,\"autoImport\":true,\"items\":[{\"id\":\"web-1\",\"kind\":\"link\",\"url\":\"https://example.com/\",\"savedAt\":\"2026-12-10T00:00:00Z\"}]}",
         )
         .expect("parse with BOM");
         assert!(parsed.auto_import);
-        assert_eq!(parsed.items.len(), 2);
+        assert_eq!(parsed.items.len(), 1);
+        assert!(!parsed.items[0].favorite);
         let defaults = parse_clip_collection(b"{\"version\":1}").expect("parse defaults");
         assert!(!defaults.auto_import);
         assert!(defaults.items.is_empty());
@@ -278,7 +495,88 @@ mod tests {
         assert!(parse_clip_collection(b"{\"version\":0,\"items\":[]}").is_err());
         assert!(parse_clip_collection(b"{\"items\":[]}").is_err());
         assert!(parse_clip_collection(b"{\"version\":1,\"items\":{}}").is_err());
+        assert!(parse_clip_collection(b"{\"version\":1,\"items\":[{\"id\":\"a\"}]}").is_err());
         assert!(parse_clip_collection(b"not json").is_err());
+    }
+
+    #[test]
+    fn edits_favorite_move_remove_and_the_auto_switch() {
+        let mut file = ClipCollectionFile {
+            version: 1,
+            auto_import: false,
+            items: vec![link_item("a"), link_item("b"), link_item("c")],
+        };
+        let ids = |file: &ClipCollectionFile| {
+            file.items
+                .iter()
+                .map(|item| item.id.clone())
+                .collect::<Vec<_>>()
+        };
+        apply_clip_edit(
+            &mut file,
+            ClipEdit::Favorite {
+                id: "b".into(),
+                value: true,
+            },
+        )
+        .unwrap();
+        assert!(file.items[1].favorite);
+        apply_clip_edit(
+            &mut file,
+            ClipEdit::Move {
+                id: "c".into(),
+                to_index: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(ids(&file), ["c", "a", "b"]);
+        apply_clip_edit(
+            &mut file,
+            ClipEdit::Move {
+                id: "c".into(),
+                to_index: 99,
+            },
+        )
+        .unwrap();
+        assert_eq!(ids(&file), ["a", "b", "c"]);
+        let removed = apply_clip_edit(&mut file, ClipEdit::Remove { id: "a".into() }).unwrap();
+        assert_eq!(removed.map(|item| item.id), Some("a".to_string()));
+        assert_eq!(ids(&file), ["b", "c"]);
+        apply_clip_edit(&mut file, ClipEdit::AutoImport { value: true }).unwrap();
+        assert!(file.auto_import);
+        assert!(apply_clip_edit(&mut file, ClipEdit::Remove { id: "zz".into() }).is_err());
+
+        let edit: ClipEdit =
+            serde_json::from_str("{\"type\":\"move\",\"id\":\"b\",\"toIndex\":1}").unwrap();
+        assert!(matches!(edit, ClipEdit::Move { to_index: 1, .. }));
+    }
+
+    #[test]
+    fn saving_writes_json_and_markdown_again() {
+        let root = temp_dir("save");
+        let destination = root.join("Reading.clips");
+        write_new_clip_collection(&destination, "Reading").expect("create collection");
+        let file = ClipCollectionFile {
+            version: 1,
+            auto_import: true,
+            items: vec![link_item("x-1")],
+        };
+        save_clip_collection(&destination, &file).expect("save");
+        let parsed =
+            parse_clip_collection(&fs::read(destination.join(CLIPS_JSON)).unwrap()).unwrap();
+        assert!(parsed.auto_import);
+        assert_eq!(parsed.items, file.items);
+        let markdown = fs::read_to_string(destination.join(CLIPS_MARKDOWN)).unwrap();
+        assert!(markdown.contains("# Reading\n"));
+        assert!(markdown.contains("## https://example.com/x-1"));
+        let leftovers: Vec<_> = fs::read_dir(&destination)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "no temporary file is left");
+        assert_eq!(collection_title(&destination), "Reading");
+        fs::remove_dir_all(root).expect("remove temp dir");
     }
 
     #[test]
@@ -321,7 +619,15 @@ mod tests {
         assert_eq!(read.name, "Reading.clips");
         assert_eq!(read.version, CLIP_COLLECTION_VERSION);
         assert!(!read.auto_import);
-        assert_eq!(read.item_count, 0);
+        assert!(read.items.is_empty());
+        assert_eq!(read.media_bytes, 0);
+        let edited = edit_clip_collection_for_roots(
+            Path::new(&entry.path),
+            ClipEdit::AutoImport { value: true },
+            &roots,
+        )
+        .expect("edit collection");
+        assert!(edited.auto_import);
 
         assert!(read_clip_collection_for_roots(&root, &roots).is_err());
         assert!(create_clip_collection_for_roots(&root, "bad:name", &roots).is_err());

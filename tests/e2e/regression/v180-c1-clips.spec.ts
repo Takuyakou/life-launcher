@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createPublicFixture, FIXTURE_NOW, type VisualQaFixture } from "../support/fixtures";
 import { waitForBundledFonts } from "../support/bundledFonts";
 import { installTauriMock } from "../support/tauriMock";
+import { sampleClips } from "../support/clipFixtures";
 
 // v1.8.0 C1: a clip collection (`名前.clips`) lives in the instruction tree as one green item,
 // opens in the viewer and is made from the tree's menu.
@@ -12,7 +13,7 @@ const READING = `${ROOT}\\Reading.clips`;
 type QaWindow = Window & {
   __LIFE_LAUNCHER_VISUAL_QA__: {
     invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
-    setClipCollectionModifiedAt: (path: string, modifiedAt: number, itemCount?: number) => void;
+    setClipCollection: (path: string, patch: { modifiedAt?: number; items?: unknown[] }) => void;
   };
 };
 
@@ -28,7 +29,7 @@ function clipsFixture(): VisualQaFixture {
       readOnly: false,
     },
   ];
-  fixture.clipCollections = { [READING]: { itemCount: 0, modifiedAt: 1 } };
+  fixture.clipCollections = { [READING]: { items: [], modifiedAt: 1 } };
   return fixture;
 }
 
@@ -140,18 +141,17 @@ test("v1.8.0 C1 a collection changed outside is offered again, like the other re
   await openViewer(page, READING);
   await expect(page.locator(".clipCollection")).toContainText("クリップはまだありません");
   await page.evaluate(
-    (path) =>
-      (window as unknown as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.setClipCollectionModifiedAt(
-        path,
-        2,
-        3,
-      ),
-    READING,
+    ([path, items]) =>
+      (window as unknown as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.setClipCollection(path, {
+        modifiedAt: 2,
+        items,
+      }),
+    [READING, sampleClips().slice(0, 3)] as const,
   );
   await page.clock.runFor(3_000);
   const banner = page.locator(".instructionExternalBanner");
   await expect(banner).toContainText("外部で更新されています");
   await banner.getByRole("button", { name: "再読み込み" }).click();
   await expect(banner).toHaveCount(0);
-  await expect(page.locator(".clipCollection")).toContainText("3 件のクリップ");
+  await expect(page.locator(".clipCard")).toHaveCount(3);
 });

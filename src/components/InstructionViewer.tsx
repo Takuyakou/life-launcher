@@ -434,7 +434,8 @@ export function InstructionViewer() {
 
   useEffect(() => {
     const content = contentRef.current;
-    if (!content || !instruction) return;
+    // v1.8.0 C2: a clip collection's fields are the app's own, not a document's check boxes.
+    if (!content || !instruction || instruction.clipCollection) return;
     content.querySelectorAll("input").forEach((input) => {
       input.setAttribute("disabled", "");
       input.setAttribute("tabindex", "-1");
@@ -974,6 +975,8 @@ export function InstructionViewer() {
    */
   const handleDocumentKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    // v1.8.0 C2: inside a clip collection the keys belong to the card or field that has them.
+    if (clipCollection && event.target !== event.currentTarget) return;
     const htmlWindow = isRichDocument ? htmlFrameRef.current?.contentWindow : null;
     const content = contentRef.current;
     if (!htmlWindow && !content) return;
@@ -1335,14 +1338,28 @@ export function InstructionViewer() {
             ) : instruction ? (
               <div
                 aria-label="手順書本文"
-                className={`instructionDocument app-scrollbar${isRichDocument ? " instructionDocument--html" : ""}`}
+                className={`instructionDocument app-scrollbar${isRichDocument ? " instructionDocument--html" : ""}${clipCollection ? " instructionDocument--clips" : ""}`}
                 onClick={(event) => void openExternalLink(event)}
                 onKeyDown={handleDocumentKeyDown}
                 ref={contentRef}
                 tabIndex={0}
               >
                 {clipCollection ? (
-                  <ClipCollectionView collection={clipCollection} />
+                  <ClipCollectionView
+                    collection={clipCollection}
+                    onCollectionChange={(collection) => {
+                      // Our own save: the new clips.json time is not an outside change.
+                      setInstruction((current) =>
+                        current && current.path === collection.path
+                          ? { ...current, modifiedAt: collection.modifiedAt, clipCollection: collection }
+                          : current,
+                      );
+                      setExternalDocument(null);
+                    }}
+                    onOpenUrl={(url) => void openExternalHref(url)}
+                    onStatus={(message, tone = "neutral") => setStatus({ tone, message })}
+                    reducedMotion={reducedMotion}
+                  />
                 ) : isMhtmlInstruction && mhtmlState.status === "error" ? (
                   <div className="instructionEmptyState instructionEmptyState--error" role="alert">
                     <strong>

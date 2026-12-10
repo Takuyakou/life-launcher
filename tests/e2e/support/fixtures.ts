@@ -1,6 +1,7 @@
 import { crc32, deflateSync } from "node:zlib";
 import type {
   AppConfig,
+  ClipItem,
   InstructionBookState,
   InstructionEntry,
   RecentSessionEntry,
@@ -54,7 +55,7 @@ export type VisualQaFixture = {
 
 export type ClipCollectionFixture = {
   autoImport?: boolean;
-  itemCount?: number;
+  items?: ClipItem[];
   modifiedAt?: number;
 };
 
