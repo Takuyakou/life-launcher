@@ -213,7 +213,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe rel
 powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe <EXE のパス> -CopyCurrentData
 ```
 
-`LIFE_LAUNCHER_TEST_PROFILE` に絶対パスを指定して `npm.cmd run tauri -- dev` することでも同じ切り替えができます（省略時は `release-candidate/native-check/profiles/<日時>` を使用）。
+`LIFE_LAUNCHER_TEST_PROFILE` に絶対パスを指定して `npm.cmd run tauri -- dev` することでも同じ切り替えができます（スクリプトで `-Profile` を省いた時は `release-candidate/native-check/profiles/<日時>`。リポジトリがユーザーのフォルダの中にある時は、そこは使えないため `<システムのドライブ>\LifeLauncher-test-profiles\<日時>`）。
 
 ### 同梱アセット・ライブラリ
 - フォント: [Inter](https://github.com/rsms/inter) / [Noto Sans JP](https://github.com/notofonts/noto-cjk)（`@fontsource-variable/inter`, `@fontsource-variable/noto-sans-jp`・いずれも SIL Open Font License 1.1）

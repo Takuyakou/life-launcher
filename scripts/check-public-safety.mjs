@@ -75,6 +75,15 @@ function extension(path) {
   return index < 0 ? "" : name.slice(index).toLowerCase();
 }
 
+function decodeUtf16(bytes) {
+  if (bytes[0] === 0xff) return new TextDecoder("utf-16le").decode(bytes.subarray(2));
+  // Big endian: swap each pair, then read it as little endian.
+  const body = bytes.subarray(2);
+  const swapped = Buffer.from(body.subarray(0, body.length - (body.length % 2)));
+  swapped.swap16();
+  return new TextDecoder("utf-16le").decode(swapped);
+}
+
 function walk(directory) {
   const files = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -155,8 +164,16 @@ function gitFileList() {
       const rel = slash(path);
       const directories = rel.split("/").slice(0, -1);
       // Build output folders are made at the top; a tracked file in a deeper folder of the same
-      // name (docs/target/...) is still scanned.
-      if (directories.length > 0 && skippedDirectories.has(directories[0])) continue;
+      // name (docs/target/...) is still scanned. v1.8.0 E4 (敵対的レビュー H-19): a file that Git
+      // tracks is scanned wherever it is (one added with `git add -f` under release-candidate/
+      // would be published).
+      if (
+        directories.length > 0 &&
+        skippedDirectories.has(directories[0]) &&
+        !trackedPaths.has(rel.toLowerCase())
+      ) {
+        continue;
+      }
       const absolute = resolve(ROOT, rel);
       try {
         // A file that was deleted but is still in the index has nothing to scan.
@@ -216,16 +233,21 @@ for (const { absolute, rel } of files) {
   // A file with another or no extension (.gitignore, .nsh, LICENSE, ...) is read as text too,
   // unless its first 8000 bytes hold a zero byte (images, fonts, ...).
   const bytes = readFileSync(absolute);
-  if (!textExtensions.has(ext) && bytes.subarray(0, 8000).includes(0)) continue;
+  // v1.8.0 E4 (敵対的レビュー H-19): a UTF-16 text (with its byte order mark) is read as text; its
+  // zero bytes no longer make it look like a picture and skip the check.
+  const utf16 =
+    bytes.length >= 2 &&
+    ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff));
+  if (!utf16 && !textExtensions.has(ext) && bytes.subarray(0, 8000).includes(0)) continue;
 
-  let body = bytes.toString("utf8");
+  let body = utf16 ? decodeUtf16(bytes) : bytes.toString("utf8");
   for (const fragment of allowedUserPathFragments.get(rel) ?? []) {
     // A sample is also allowed as it is written inside a JSON, TS or Rust string ("\\").
     body = body.replaceAll(fragment, "[GENERIC_PATH_TEST]");
     body = body.replaceAll(fragment.replaceAll("\\", "\\\\"), "[GENERIC_PATH_TEST]");
   }
   const checks = [
-    [/C:\\{1,2}Users\\{1,2}/i, "Windows user profile path"],
+    [/C:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)/i, "Windows user profile path"],
     [/[\/]Users[\/]/, "macOS user profile path"],
     [/[\/]home[\/]/, "Linux user profile path"],
     [/(?:^|[^A-Za-z0-9])[D]:\\/im, "absolute D drive path"],

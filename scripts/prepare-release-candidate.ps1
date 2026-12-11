@@ -43,7 +43,7 @@ if ($LASTEXITCODE -ne 0) {
   throw "Public safety check failed (or the private word list is missing); nothing was packaged"
 }
 
-if (Test-Path $CandidateRoot) {
+if (Test-Path -LiteralPath $CandidateRoot) {
   Remove-Item -LiteralPath $CandidateRoot -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $CandidateRoot | Out-Null
@@ -62,7 +62,7 @@ if (-not $?) {
   throw "Standalone packaging failed"
 }
 
-if (-not (Test-Path $ReleaseNotesSource)) {
+if (-not (Test-Path -LiteralPath $ReleaseNotesSource)) {
   throw "Release notes not found: $ReleaseNotesSource"
 }
 Copy-Item -LiteralPath $ReleaseNotesSource -Destination (Join-Path $CandidateRoot "release-notes.md") -Force
@@ -70,7 +70,7 @@ Copy-Item -LiteralPath $ReleaseNotesSource -Destination (Join-Path $CandidateRoo
 $ArtifactNames = @($InstallerName, $StandaloneName, $PortableName)
 foreach ($name in $ArtifactNames) {
   $path = Join-Path $CandidateRoot $name
-  if (-not (Test-Path $path)) {
+  if (-not (Test-Path -LiteralPath $path)) {
     throw "Release artifact not found: $path"
   }
 }

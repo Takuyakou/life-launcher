@@ -11,7 +11,7 @@
 
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { createReadStream, existsSync, rmSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { extname, join, normalize, resolve, sep } from "node:path";
 
@@ -68,6 +68,9 @@ const CONTENT_TYPES = {
   ".woff2": "font/woff2",
 };
 
+const APP_CSP = JSON.parse(readFileSync(join(repoRoot, "src-tauri", "tauri.conf.json"), "utf8"))
+  .app.security.csp;
+
 async function startServer() {
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -85,6 +88,8 @@ async function startServer() {
     response.writeHead(200, {
       "cache-control": "no-store",
       "content-type": CONTENT_TYPES[extname(filePath)] ?? "application/octet-stream",
+      // v1.8.0 E4 (敵対的レビュー M-1): the same CSP as the app, so a test sees what it refuses.
+      "content-security-policy": APP_CSP,
     });
     createReadStream(filePath).pipe(response);
   });

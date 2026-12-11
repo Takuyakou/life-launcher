@@ -340,80 +340,86 @@ test("the assembled HTML limit reports a too-large MHTML", async ({ page }) => {
   await expect(alert).toContainText("このMHTMLファイルは大きすぎるため表示できません");
 });
 
-test("CSS url rewriting stops before building the whole string", async ({ page }) => {
-  await page.goto("/");
-  await page.addScriptTag({ content: await getAssembleMhtmlScript() });
-  const result = await page.evaluate(async () => {
-    const { assembleMhtml } = (
-      window as unknown as {
-        __qaAssembleMhtml: { assembleMhtml: typeof AssembleMhtmlFn };
-      }
-    ).__qaAssembleMhtml;
-    const originalReplace = String.prototype.replace;
-    let urlReplacements = 0;
-    Object.defineProperty(String.prototype, "replace", {
-      configurable: true,
-      writable: true,
-      value: function (
-        this: string,
-        search: string | RegExp,
-        replacement: string | ((...args: string[]) => string),
-      ) {
-        if (
-          typeof replacement === "function" &&
-          search instanceof RegExp &&
-          search.source.includes("url")
-        ) {
-          const wrapped = (...args: string[]) => {
-            urlReplacements += 1;
-            return replacement(...args);
-          };
-          return originalReplace.call(this, search, wrapped);
+// v1.8.0 E4: the test server sends the app's CSP now; this test puts its own script into the
+// page, which that CSP (rightly) refuses.
+test.describe("with the test's own script", () => {
+  test.use({ bypassCSP: true });
+
+  test("CSS url rewriting stops before building the whole string", async ({ page }) => {
+    await page.goto("/");
+    await page.addScriptTag({ content: await getAssembleMhtmlScript() });
+    const result = await page.evaluate(async () => {
+      const { assembleMhtml } = (
+        window as unknown as {
+          __qaAssembleMhtml: { assembleMhtml: typeof AssembleMhtmlFn };
         }
-        return originalReplace.call(this, search, replacement);
-      },
-    });
-    try {
-      const references = Array.from(
-        { length: 500 },
-        () => "background-image:url(cid:big);",
-      ).join("");
-      const parsed = {
-        html: `<html><head><style>${references}</style></head><body></body></html>`,
-        baseUrl: null,
-        resources: [
-          {
-            kind: "image" as const,
-            mime: "image/png",
-            contentId: "big",
-            location: null,
-            base64: "A".repeat(100_000),
-          },
-        ],
-      };
-      let code: string | null = null;
-      try {
-        assembleMhtml(parsed, {
-          maxPartCount: 1_000,
-          maxDepth: 3,
-          maxDecodedBytes: 64 * 1024 * 1024,
-          maxAssembledBytes: 150_000,
-          timeoutMs: 10_000,
-        });
-      } catch (error) {
-        code = (error as { code?: string }).code ?? String(error);
-      }
-      return { code, urlReplacements };
-    } finally {
+      ).__qaAssembleMhtml;
+      const originalReplace = String.prototype.replace;
+      let urlReplacements = 0;
       Object.defineProperty(String.prototype, "replace", {
         configurable: true,
         writable: true,
-        value: originalReplace,
+        value: function (
+          this: string,
+          search: string | RegExp,
+          replacement: string | ((...args: string[]) => string),
+        ) {
+          if (
+            typeof replacement === "function" &&
+            search instanceof RegExp &&
+            search.source.includes("url")
+          ) {
+            const wrapped = (...args: string[]) => {
+              urlReplacements += 1;
+              return replacement(...args);
+            };
+            return originalReplace.call(this, search, wrapped);
+          }
+          return originalReplace.call(this, search, replacement);
+        },
       });
-    }
+      try {
+        const references = Array.from(
+          { length: 500 },
+          () => "background-image:url(cid:big);",
+        ).join("");
+        const parsed = {
+          html: `<html><head><style>${references}</style></head><body></body></html>`,
+          baseUrl: null,
+          resources: [
+            {
+              kind: "image" as const,
+              mime: "image/png",
+              contentId: "big",
+              location: null,
+              base64: "A".repeat(100_000),
+            },
+          ],
+        };
+        let code: string | null = null;
+        try {
+          assembleMhtml(parsed, {
+            maxPartCount: 1_000,
+            maxDepth: 3,
+            maxDecodedBytes: 64 * 1024 * 1024,
+            maxAssembledBytes: 150_000,
+            timeoutMs: 10_000,
+          });
+        } catch (error) {
+          code = (error as { code?: string }).code ?? String(error);
+        }
+        return { code, urlReplacements };
+      } finally {
+        Object.defineProperty(String.prototype, "replace", {
+          configurable: true,
+          writable: true,
+          value: originalReplace,
+        });
+      }
+    });
+    expect(result.code).toBe("too-large");
+    expect(result.urlReplacements).toBeLessThan(500);
   });
-  expect(result.code).toBe("too-large");
-  expect(result.urlReplacements).toBeLessThan(500);
 });
 
 test("the 20 MiB file limit reports the limit", async ({ page }) => {

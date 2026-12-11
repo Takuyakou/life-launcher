@@ -7,10 +7,17 @@ export const secretChecks = [
   [/xox[baprs]-[A-Za-z0-9_-]{16,}/i, "token-like value"],
   [/Authorization\s*:\s*(?:token|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/i, "Authorization credential"],
   [/--(?:password|token|api-key)(?:=|\s+)(?:"[^"]+"|'[^']+'|[^\s"']+)/i, "command-line credential"],
-  [/Bearer\s+[A-Za-z0-9._~-]{16,}/i, "Bearer credential"],
+  // v1.8.0 E4 (敵対的レビュー M-11): Base64 tokens (`+`, `/`, `=`) too.
+  [/Bearer\s+[A-Za-z0-9._~+/=-]{16,}/i, "Bearer credential"],
   [/AIza[A-Za-z0-9_-]{30,}/, "Google API key"],
   [/AKIA[0-9A-Z]{16}/, "AWS access key"],
   [/(?:api[_-]?key|password|client[_-]?secret)\s*[:=]\s*["'][^"']{8,}["']/i, "credential assignment"],
+  // v1.8.0 E4 (M-11): written without quotes (`.env` style, YAML). A plain word of letters and
+  // digits only, 20 or more long, so names in code (`password: passwordInput.value`) are not it.
+  [
+    /(?:^|[\s{,;])(?:api[_-]?key|password|client[_-]?secret|access[_-]?token)\s*[:=][ \t]*(?=[A-Za-z0-9+/_-]*\d)[A-Za-z0-9+/_-]{20,}\s*$/im,
+    "credential assignment",
+  ],
   [/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/, "private key"],
 ];
 
