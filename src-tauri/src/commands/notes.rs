@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -134,40 +134,17 @@ fn read_notes_file(path: &PathBuf) -> Result<BTreeMap<String, NotesDay>, String>
     serde_json::from_str(&raw).map_err(|error| format!("notes.json is not valid JSON: {error}"))
 }
 
-fn write_notes_file(path: &PathBuf, notes: &BTreeMap<String, NotesDay>) -> Result<(), String> {
+fn write_notes_file(path: &Path, notes: &BTreeMap<String, NotesDay>) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|error| format!("failed to create {}: {error}", parent.display()))?;
     }
 
-    let temp_path = path.with_extension("json.tmp");
+    // v1.8.0 E1 (H-10): the config's way of writing (a new file, flushed, put in place in one
+    // step); a failed rename no longer removes the old notes first.
     let json = serde_json::to_string_pretty(notes)
         .map_err(|error| format!("failed to serialize notes: {error}"))?;
-    fs::write(&temp_path, json)
-        .map_err(|error| format!("failed to write {}: {error}", temp_path.display()))?;
-
-    match fs::rename(&temp_path, path) {
-        Ok(_) => Ok(()),
-        Err(first_error) => {
-            if path.exists() {
-                fs::remove_file(path)
-                    .map_err(|error| format!("failed to replace {}: {error}", path.display()))?;
-                fs::rename(&temp_path, path).map_err(|error| {
-                    format!(
-                        "failed to rename {} to {} after replace attempt ({first_error}): {error}",
-                        temp_path.display(),
-                        path.display()
-                    )
-                })
-            } else {
-                Err(format!(
-                    "failed to rename {} to {}: {first_error}",
-                    temp_path.display(),
-                    path.display()
-                ))
-            }
-        }
-    }
+    crate::commands::config::atomic_write_bytes(path, json.as_bytes())
 }
 
 fn sanitize_note_items(items: &[String]) -> Vec<String> {

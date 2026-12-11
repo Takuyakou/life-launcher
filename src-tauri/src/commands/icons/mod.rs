@@ -4,7 +4,7 @@ use std::fs;
 #[cfg(windows)]
 use std::io::Read;
 #[cfg(windows)]
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
+use std::net::{SocketAddr, ToSocketAddrs};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};

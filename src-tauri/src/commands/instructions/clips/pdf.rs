@@ -495,7 +495,8 @@ fn png_image(data: &[u8]) -> Option<PdfImage> {
     let (color, colors) = match color_type {
         0 => ("/DeviceGray".to_string(), 1),
         2 => ("/DeviceRGB".to_string(), 3),
-        3 if !palette.is_empty() => {
+        // v1.8.0 E1 (M-5): a palette is 1 to 256 colours of 3 bytes; any other length is not drawn.
+        3 if !palette.is_empty() && palette.len().is_multiple_of(3) && palette.len() <= 768 => {
             let hex: String = palette.iter().map(|byte| format!("{byte:02X}")).collect();
             (
                 format!("[/Indexed /DeviceRGB {} <{hex}>]", palette.len() / 3 - 1),
@@ -898,10 +899,11 @@ fn is_closing(character: char) -> bool {
 
 /// `2026-12-09T13:31:33Z` → `2026-12-09 13:31 UTC`.
 fn display_time(value: &str) -> String {
-    if value.len() >= 16 && value.as_bytes().get(10) == Some(&b'T') {
-        format!("{} {} UTC", &value[..10], &value[11..16])
-    } else {
-        value.to_string()
+    // v1.8.0 E1 (H-3): `get` and not `[..]`, so a time with other letters in it (from a page or
+    // a hand-edited clips.json) cannot cut a character in two and stop the program.
+    match (value.get(..10), value.get(10..11), value.get(11..16)) {
+        (Some(date), Some("T"), Some(time)) => format!("{date} {time} UTC"),
+        _ => value.to_string(),
     }
 }
 
@@ -1453,6 +1455,46 @@ mod tests {
         let mut rgba = png.clone();
         rgba[25] = 6;
         assert!(png_image(&rgba).is_none(), "transparency is not kept");
+    }
+
+    #[test]
+    fn a_palette_png_needs_whole_colours_in_its_palette() {
+        // v1.8.0 E1 (M-5): a palette of 1 or 2 bytes made `len / 3 - 1` go below zero.
+        let png = |palette: &[u8]| -> Vec<u8> {
+            [
+                &b"\x89PNG\r\n\x1a\n"[..],
+                &[0, 0, 0, 13],
+                b"IHDR",
+                &[0, 0, 0, 1, 0, 0, 0, 1, 8, 3, 0, 0, 0],
+                &[0, 0, 0, 0],
+                &(palette.len() as u32).to_be_bytes(),
+                b"PLTE",
+                palette,
+                &[0, 0, 0, 0],
+                &[0, 0, 0, 2],
+                b"IDAT",
+                &[0x08, 0xD7],
+                &[0, 0, 0, 0],
+                &[0, 0, 0, 0],
+                b"IEND",
+                &[0, 0, 0, 0],
+            ]
+            .concat()
+        };
+        assert!(png_image(&png(&[1])).is_none());
+        assert!(png_image(&png(&[1, 2])).is_none());
+        assert!(png_image(&png(&[1, 2, 3, 4])).is_none());
+        let image = png_image(&png(&[0xFF, 0, 0])).expect("one colour");
+        assert!(image
+            .dictionary
+            .contains("[/Indexed /DeviceRGB 0 <FF0000>]"));
+    }
+
+    #[test]
+    fn a_time_with_other_letters_is_left_as_it_is() {
+        // v1.8.0 E1 (H-3): this cut a character in two and stopped the program.
+        assert_eq!(display_time("2026-12-09T12:3あ"), "2026-12-09T12:3あ");
+        assert_eq!(display_time("2026-12-09T13:31:33Z"), "2026-12-09 13:31 UTC");
     }
 
     #[test]

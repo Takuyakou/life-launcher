@@ -89,8 +89,7 @@ fn execute_one(app: &AppHandle, action: &Action) -> Result<String, String> {
             .map(|_| "opened url".to_string())
             .map_err(|error| error.to_string()),
         Action::OpenFolder { path } => {
-            let expanded = expand_env_path(path);
-            ensure_exists(&expanded)?;
+            let expanded = folder_to_open(path)?;
             app.opener()
                 .open_path(expanded, None::<&str>)
                 .map(|_| "opened folder".to_string())
@@ -115,6 +114,15 @@ fn execute_one(app: &AppHandle, action: &Action) -> Result<String, String> {
     }
 }
 
+/// v1.8.0 E1 (C-2): "open a folder" opens a folder; a program that lives there is not started.
+fn folder_to_open(path: &str) -> Result<String, String> {
+    let expanded = expand_env_path(path);
+    ensure_exists(&expanded)?;
+    if !Path::new(&expanded).is_dir() {
+        return Err(format!("path is not a folder: {expanded}"));
+    }
+    Ok(expanded)
+}
 fn spawn_path(path: &str, args: &[String]) -> Result<(), String> {
     let expanded = expand_env_path(path);
     ensure_exists(&expanded)?;
@@ -134,20 +142,22 @@ fn spawn_script(path: &str, args: &[String]) -> Result<(), String> {
         .unwrap_or_default()
         .to_ascii_lowercase();
 
+    // v1.8.0 E1 (C-1):
+    // - A batch file is started as itself: Rust runs it through cmd.exe with its own quoting, which
+    //   keeps `&`, `^`, `%` and the like in its path and arguments from being read as commands
+    //   (passing the path to `cmd.exe /C` did not quote a path without spaces).
+    // - PowerShell is the one in the Windows folder, not whatever `powershell.exe` is found first.
+    // - `-ExecutionPolicy Bypass` stays: the user registered this script to run it, and the
+    //   default policy would refuse every script.
     let mut command = match extension.as_str() {
         "ps1" => {
-            let mut command = Command::new("powershell.exe");
+            let mut command = Command::new(windows_powershell());
             command
                 .arg("-NoProfile")
                 .arg("-ExecutionPolicy")
                 .arg("Bypass")
                 .arg("-File")
                 .arg(&expanded);
-            command
-        }
-        "bat" | "cmd" => {
-            let mut command = Command::new("cmd.exe");
-            command.arg("/C").arg(&expanded);
             command
         }
         _ => Command::new(&expanded),
@@ -158,6 +168,19 @@ fn spawn_script(path: &str, args: &[String]) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
+}
+
+/// `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` (or the plain name when the
+/// Windows folder is not known).
+fn windows_powershell() -> std::path::PathBuf {
+    match std::env::var_os("SystemRoot").filter(|root| !root.is_empty()) {
+        Some(root) => std::path::PathBuf::from(root)
+            .join("System32")
+            .join("WindowsPowerShell")
+            .join("v1.0")
+            .join("powershell.exe"),
+        None => std::path::PathBuf::from("powershell.exe"),
+    }
 }
 
 fn ensure_exists(path: &str) -> Result<(), String> {

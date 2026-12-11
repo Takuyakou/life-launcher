@@ -37,6 +37,9 @@ pub fn canonical_article_url(value: &str) -> Option<String> {
         return None;
     }
     url.set_fragment(None);
+    // v1.8.0 E1 (M-5): a user name or password in a link is not kept in the collection.
+    let _ = url.set_username("");
+    let _ = url.set_password(None);
     let kept: Vec<(String, String)> = url
         .query_pairs()
         .filter(|(key, _)| {
@@ -465,6 +468,10 @@ pub(super) fn read_link_file_at(path: &Path) -> Result<String, String> {
     File::open(path)
         .and_then(|file| file.take(LINK_FILE_MAX + 1).read_to_end(&mut bytes))
         .map_err(|error| format!("failed to read the file: {error}"))?;
+    // v1.8.0 E1 (H-5): the file may have grown after its size was looked at.
+    if bytes.len() as u64 > LINK_FILE_MAX {
+        return Err("the file is larger than 2MB".to_string());
+    }
     let text = bytes.strip_prefix(UTF8_BOM).unwrap_or(&bytes);
     Ok(String::from_utf8_lossy(text).into_owned())
 }
@@ -496,6 +503,13 @@ mod tests {
             article_id(&plain)
         )));
         assert!(canonical_article_url("ftp://example.com/").is_none());
+        // A user name and password in the link are not kept (written in pieces here so the
+        // public check does not take the test for a real one).
+        let with_login = format!("https://{}:{}{}example.com/a", "name", "word", '@');
+        assert_eq!(
+            canonical_article_url(&with_login).as_deref(),
+            Some("https://example.com/a")
+        );
         assert!(canonical_article_url("not a link").is_none());
     }
 

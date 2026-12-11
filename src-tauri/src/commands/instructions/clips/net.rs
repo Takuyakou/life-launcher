@@ -9,7 +9,9 @@ use reqwest::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION, USER_AGENT};
 use reqwest::{redirect::Policy, Method, Url};
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
+use std::net::{SocketAddr, ToSocketAddrs};
+
+pub use crate::net_guard::is_public_ip;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -281,8 +283,16 @@ pub fn validate_url(value: &str) -> Result<Url, FetchError> {
             "links with a user name or password are not read".to_string(),
         ));
     }
-    if url.host_str().is_none() {
+    let Some(host) = url.host_str().map(str::to_string) else {
         return Err(FetchError::Other("the link has no host".to_string()));
+    };
+    // v1.8.0 E1 (H-2): `example.com.` is the same site, but the request would look the name up
+    // again instead of using the checked address; the link is read without the final dot.
+    if url.domain().is_some() && host.ends_with('.') {
+        let trimmed = host.trim_end_matches('.');
+        if trimmed.is_empty() || url.set_host(Some(trimmed)).is_err() {
+            return Err(FetchError::Other("the link has no host".to_string()));
+        }
     }
     url.set_fragment(None);
     Ok(url)
@@ -294,8 +304,12 @@ fn resolve_public(url: &Url, allow_private: bool) -> Result<(String, SocketAddr)
         .ok_or_else(|| FetchError::Other("the link has no host".to_string()))?
         .trim_start_matches('[')
         .trim_end_matches(']')
-        .trim_end_matches('.')
         .to_ascii_lowercase();
+    // The request is pinned to the address checked here by its host name; a name that differs
+    // from the one in the link (a final dot) would not be pinned (v1.8.0 E1, H-2).
+    if host.ends_with('.') {
+        return Err(FetchError::Other("the link has no usable host".to_string()));
+    }
     if !allow_private
         && (host == "localhost"
             || host.ends_with(".localhost")
@@ -327,61 +341,6 @@ fn resolve_public(url: &Url, allow_private: bool) -> Result<(String, SocketAddr)
         ));
     }
     Ok((host, endpoints[0]))
-}
-
-pub fn is_public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(ip) => is_public_ipv4(ip),
-        IpAddr::V6(ip) => is_public_ipv6(ip),
-    }
-}
-
-fn is_public_ipv4(ip: Ipv4Addr) -> bool {
-    let [a, b, c, _] = ip.octets();
-    !(a == 0
-        || a == 10
-        || a == 127
-        || a >= 224
-        || (a == 100 && (64..=127).contains(&b))
-        || (a == 169 && b == 254)
-        || (a == 172 && (16..=31).contains(&b))
-        || (a == 192 && b == 0 && c == 0)
-        || (a == 192 && b == 168)
-        || (a == 198 && (b == 18 || b == 19))
-        || ip.is_broadcast()
-        || ip.is_documentation()
-        || ip.is_link_local()
-        || ip.is_loopback()
-        || ip.is_multicast()
-        || ip.is_private()
-        || ip.is_unspecified())
-}
-
-fn is_public_ipv6(ip: Ipv6Addr) -> bool {
-    if let Some(mapped) = ip.to_ipv4_mapped() {
-        return is_public_ipv4(mapped);
-    }
-    let segments = ip.segments();
-    // IPv4-compatible (::a.b.c.d) and NAT64 (64:ff9b::/96) carry an IPv4 address too.
-    if segments[..6] == [0, 0, 0, 0, 0, 0] || segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
-        let v4 = Ipv4Addr::new(
-            (segments[6] >> 8) as u8,
-            segments[6] as u8,
-            (segments[7] >> 8) as u8,
-            segments[7] as u8,
-        );
-        if segments[..6] == [0, 0, 0, 0, 0, 0] && (ip.is_loopback() || ip.is_unspecified()) {
-            return false;
-        }
-        return is_public_ipv4(v4);
-    }
-    !(ip.is_loopback()
-        || ip.is_multicast()
-        || ip.is_unspecified()
-        || (segments[0] & 0xfe00) == 0xfc00
-        || (segments[0] & 0xffc0) == 0xfe80
-        || (segments[0] & 0xffc0) == 0xfec0
-        || (segments[0] == 0x2001 && segments[1] == 0x0db8))
 }
 
 #[cfg(test)]
@@ -460,6 +419,17 @@ mod tests {
                 "{url}"
             );
         }
+    }
+
+    #[test]
+    fn a_final_dot_in_the_host_is_dropped_so_the_request_stays_pinned() {
+        // v1.8.0 E1 (H-2).
+        let url = validate_url("https://example.com./a?b=1#c").unwrap();
+        assert_eq!(url.host_str(), Some("example.com"));
+        assert_eq!(url.as_str(), "https://example.com/a?b=1");
+        assert!(validate_url("https://./").is_err());
+        let dotted = Url::parse("https://example.com./").unwrap();
+        assert!(resolve_public(&dotted, false).is_err());
     }
 
     #[test]

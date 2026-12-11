@@ -6,6 +6,7 @@ mod dictionary_launch;
 mod display_awake;
 mod launch_targets;
 mod models;
+mod net_guard;
 mod startup;
 mod state;
 #[cfg(windows)]
