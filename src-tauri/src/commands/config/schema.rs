@@ -95,6 +95,11 @@ pub(crate) fn config_schema_json() -> &'static str {
       "type": "array",
       "items": { "$ref": "#/$defs/victoryHistoryEntry" }
     },
+    "launchTargetIds": {
+      "type": "object",
+      "description": "Written by the app: the identity of each path the buttons open, so a renamed or moved folder, file or app is found again. Path → identity.",
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{16}-[0-9a-f]{32}$" }
+    },
     "settings": { "$ref": "#/$defs/settings" }
   },
   "$defs": {

@@ -251,6 +251,9 @@ export const AppConfigSchema = z
     inbox: z.array(InboxItemSchema),
     sourceCompletions: z.array(SourceCompletionSchema).default([]),
     victoryHistory: z.array(VictoryHistoryEntrySchema).default([]),
+    // v1.8.0 D6: written by the app — the identity of each path the buttons open (path → id), so
+    // a renamed or moved folder, file or app is found again (src/launchTargets.ts).
+    launchTargetIds: z.record(z.string(), z.string()).optional(),
     settings: SettingsSchema,
   })
   .superRefine((config, context) => {
@@ -309,6 +312,19 @@ export type ActionResult = {
   actionType: LauncherAction["type"];
   ok: boolean;
   message: string;
+  /** v1.8.0 D6: the path in the config, when the action was opened where it is now instead. */
+  relocatedFrom?: string;
+  /** v1.8.0 D6: where it is now. */
+  relocatedPath?: string;
+  /** v1.8.0 D6: its identity. */
+  fileId?: string;
+};
+
+/** v1.8.0 D6: what became of one path a button opens (src-tauri/src/launch_targets.rs). */
+export type LaunchTarget = {
+  path: string;
+  fileId?: string | null;
+  relocatedPath?: string | null;
 };
 
 export type DropResolveInput =

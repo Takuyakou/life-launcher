@@ -6,6 +6,7 @@ export function setDisplayAwake(leaseId: string, active: boolean): Promise<void>
 }
 import {
   ActionResult,
+  LaunchTarget,
   AppConfig,
   AppConfigSchema,
   ClipCollection,
@@ -118,9 +119,7 @@ export async function undoTodaySelection(
   };
 }
 
-export async function saveConfigAndNotifyDashboard(
-  config: AppConfig,
-): Promise<SaveConfigResponse> {
+export async function saveConfigAndNotifyDashboard(config: AppConfig): Promise<SaveConfigResponse> {
   const response = await saveConfig(config);
   await emitTo("main", "config-changed").catch(() => undefined);
   return response;
@@ -139,8 +138,35 @@ export async function notifyMainButtonIconsRefreshed(buttonIds: string[]): Promi
   await emitTo("main", BUTTON_ICONS_REFRESHED_EVENT, buttonIds).catch(() => undefined);
 }
 
-export async function executeActions(actions: LauncherAction[]): Promise<ActionResult[]> {
-  return invoke<ActionResult[]>("execute_actions", { actions });
+/** v1.8.0 D6: `targetIds` (the config's `launchTargetIds`) lets a moved path be opened where it
+    is now; the results then say where (see src/launchTargets.ts). */
+export async function executeActions(
+  actions: LauncherAction[],
+  targetIds?: Record<string, string>,
+): Promise<ActionResult[]> {
+  return invoke<ActionResult[]>(
+    "execute_actions",
+    targetIds ? { actions, targetIds } : { actions },
+  );
+}
+
+/** v1.8.0 D6: where each path is now, with its identity. */
+export async function inspectLaunchTargets(
+  paths: string[],
+  targetIds: Record<string, string> | undefined,
+): Promise<LaunchTarget[]> {
+  const response = await invoke<LaunchTarget[] | null>("inspect_launch_targets", {
+    paths,
+    targetIds: targetIds ?? null,
+  });
+  return Array.isArray(response) ? response : [];
+}
+
+/** v1.8.0 D6: the dictionary opened moved paths; the main window writes them back. */
+export const LAUNCH_TARGETS_RELOCATED_EVENT = "launch-targets-relocated";
+
+export async function notifyMainLaunchTargetsRelocated(targets: LaunchTarget[]): Promise<void> {
+  await emitTo("main", LAUNCH_TARGETS_RELOCATED_EVENT, targets).catch(() => undefined);
 }
 
 export async function reapplyDashboardSettings(): Promise<void> {
@@ -333,10 +359,9 @@ function instructionDirectoryPath(path: string): string {
 }
 
 export async function readInstruction(path: string): Promise<InstructionDocument> {
-  const document = await invoke<Omit<InstructionDocument, "assetBaseUrl">>(
-    "read_instruction",
-    { path },
-  );
+  const document = await invoke<Omit<InstructionDocument, "assetBaseUrl">>("read_instruction", {
+    path,
+  });
   return {
     ...document,
     assetBaseUrl: instructionAssetBaseUrl(document.path),
@@ -526,9 +551,7 @@ export async function renameInstructionFolder(
   return invoke<InstructionPathChange>("rename_instruction_folder", { path, newName });
 }
 
-export async function moveInstructionToRecycleBin(
-  path: string,
-): Promise<InstructionRecycleResult> {
+export async function moveInstructionToRecycleBin(path: string): Promise<InstructionRecycleResult> {
   return invoke<InstructionRecycleResult>("move_instruction_to_recycle_bin", { path });
 }
 

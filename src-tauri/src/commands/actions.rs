@@ -1,27 +1,83 @@
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
 
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::launch_targets;
 use crate::models::{Action, ActionResult, ShellSpecialItem};
 
+/// v1.8.0 D6: `target_ids` is the config's `launchTargetIds` (path → identity). A path that is not
+/// where it was is looked for (by its identity, else by its name) and opened where it is now; the
+/// result tells the new path so the screen writes it back.
 #[tauri::command]
-pub fn execute_actions(app: AppHandle, actions: Vec<Action>) -> Result<Vec<ActionResult>, String> {
+pub fn execute_actions(
+    app: AppHandle,
+    actions: Vec<Action>,
+    target_ids: Option<HashMap<String, String>>,
+) -> Result<Vec<ActionResult>, String> {
+    let ids = target_ids.unwrap_or_default();
     let mut results = Vec::with_capacity(actions.len());
 
     for (index, action) in actions.iter().enumerate() {
         let action_type = action_type(action).to_string();
-        let result = execute_one(&app, action);
+        let (action, moved) = relocate_action(action, &ids);
+        let result = execute_one(&app, &action);
+        let ok = result.is_ok();
         results.push(ActionResult {
             index,
             action_type,
-            ok: result.is_ok(),
+            ok,
             message: result.unwrap_or_else(|error| error),
+            relocated_from: moved
+                .as_ref()
+                .filter(|_| ok)
+                .map(|target| target.path.clone()),
+            relocated_path: moved
+                .as_ref()
+                .filter(|_| ok)
+                .and_then(|target| target.relocated_path.clone()),
+            file_id: moved.filter(|_| ok).and_then(|target| target.file_id),
         });
     }
 
     Ok(results)
+}
+
+/// v1.8.0 D6: the same action with its path where the file is now, when it moved.
+fn relocate_action(
+    action: &Action,
+    ids: &HashMap<String, String>,
+) -> (Action, Option<launch_targets::LaunchTarget>) {
+    let path = match action {
+        Action::OpenApp { path, .. }
+        | Action::OpenFolder { path }
+        | Action::OpenFile { path }
+        | Action::RunScript { path, .. } => path,
+        Action::OpenUrl { .. } | Action::OpenShellSpecial { .. } => return (action.clone(), None),
+    };
+    if Path::new(&expand_env_path(path)).exists() {
+        return (action.clone(), None);
+    }
+    let target = launch_targets::locate(path, ids.get(path).map(String::as_str));
+    let Some(found) = target.relocated_path.clone() else {
+        return (action.clone(), None);
+    };
+    let moved = match action {
+        Action::OpenApp { args, .. } => Action::OpenApp {
+            path: found,
+            args: args.clone(),
+        },
+        Action::OpenFolder { .. } => Action::OpenFolder { path: found },
+        Action::OpenFile { .. } => Action::OpenFile { path: found },
+        Action::RunScript { args, .. } => Action::RunScript {
+            path: found,
+            args: args.clone(),
+        },
+        other => other.clone(),
+    };
+    (moved, Some(target))
 }
 
 fn execute_one(app: &AppHandle, action: &Action) -> Result<String, String> {

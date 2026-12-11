@@ -65,6 +65,15 @@ export async function installTauriMock(
       workArea: { x: number; y: number; width: number; height: number };
       outer: { x: number; y: number; width: number; height: number };
     };
+    /**
+     * v1.8.0 D6: where Rust finds paths. Each key is a path as the config has it; `fileId` is its
+     * identity, `relocatedPath` where it is now (a renamed or moved path). `inspect_launch_targets`
+     * answers from this (a path not listed: no identity, not moved), and `execute_actions` opens
+     * a moved path where it is now and says so in its result.
+     */
+    launchTargets?: Record<string, { fileId?: string; relocatedPath?: string }>;
+    /** v1.8.0 D6: the check after a config change finds nothing; only the launch finds the paths. */
+    launchTargetsFoundOnLaunchOnly?: boolean;
   } = {},
 ): Promise<void> {
   recordQaNetwork(page);
@@ -1400,17 +1409,39 @@ export async function installTauriMock(
                   return new Promise((resolve) => pendingInstructionRootChoices.push(resolve));
                 }
                 return instructionRootChoices.shift() ?? null;
+              case "inspect_launch_targets": {
+                const known = options.launchTargetsFoundOnLaunchOnly
+                  ? {}
+                  : (options.launchTargets ?? {});
+                return (args.paths as string[]).map((path) => ({
+                  path,
+                  fileId: known[path]?.fileId ?? null,
+                  relocatedPath: known[path]?.relocatedPath ?? null,
+                }));
+              }
               case "execute_actions": {
-                const actions = args.actions as Array<{ type: string }>;
+                const actions = args.actions as Array<{ type: string; payload?: { path?: string } }>;
+                const known = options.launchTargets ?? {};
                 const results = (ok: boolean) =>
-                  actions.map((action, index) => ({
-                    index,
-                    actionType: action.type,
-                    ok,
-                    message: ok
-                      ? "Public demo mock: action not executed"
-                      : "Public demo mock: action failed",
-                  }));
+                  actions.map((action, index) => {
+                    const path = action.payload?.path;
+                    const moved = path ? known[path] : undefined;
+                    return {
+                      index,
+                      actionType: action.type,
+                      ok,
+                      message: ok
+                        ? "Public demo mock: action not executed"
+                        : "Public demo mock: action failed",
+                      ...(ok && path && moved?.relocatedPath
+                        ? {
+                            relocatedFrom: path,
+                            relocatedPath: moved.relocatedPath,
+                            ...(moved.fileId ? { fileId: moved.fileId } : {}),
+                          }
+                        : {}),
+                    };
+                  });
                 if (executeMode === "failure") return results(false);
                 if (executeMode === "delayed") {
                   return new Promise((resolve) => {

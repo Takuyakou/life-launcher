@@ -34,6 +34,10 @@ pub struct AppConfig {
     // V170 X2: the victory conditions achieved on each day; the victory suggestions read it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub victory_history: Vec<VictoryHistoryEntry>,
+    // v1.8.0 D6: the identity (volume serial and file ID) of each path the buttons open, so a
+    // renamed or moved folder, file or app is found again. Path (as the buttons have it) → identity.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub launch_target_ids: std::collections::BTreeMap<String, String>,
     pub settings: Settings,
 }
 
@@ -540,6 +544,7 @@ pub fn initial_config() -> AppConfig {
         inbox: Vec::new(),
         source_completions: Vec::new(),
         victory_history: Vec::new(),
+        launch_target_ids: std::collections::BTreeMap::new(),
         settings: default_settings(),
     }
 }
@@ -684,6 +689,7 @@ pub fn sample_config() -> AppConfig {
         },
         source_completions: Vec::new(),
         victory_history: Vec::new(),
+        launch_target_ids: std::collections::BTreeMap::new(),
         inbox: vec![InboxItem {
             id: None,
             text: "よく使うアプリのパスをconfig.jsonに足す".to_string(),
