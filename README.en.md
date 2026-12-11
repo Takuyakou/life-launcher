@@ -60,9 +60,9 @@ flowchart LR
 
 <img src="docs/screenshots/clips.png" alt="Clip collection: saved X posts and articles shown as cards" width="840" />
 
-- **Quick Launcher / Dictionary (`Ctrl+K`).** Launch apps, folders, files, and URLs from the sidebar or the Dictionary window. Pin the Dictionary to the Windows taskbar on its own, color-code tabs, and drag-and-drop items straight in.
+- **Quick Launcher / Dictionary (`Ctrl+K`).** Launch apps, folders, files, and URLs from the sidebar or the Dictionary window. If a registered folder, file, or app is renamed or moved, it is found again and opened, and the button is updated to the new place. Pin the Dictionary to the Windows taskbar on its own, show and hide it instantly with one key, open several items in a row without closing it (`Ctrl+Click` / `Ctrl+Enter`), color-code tabs, duplicate pages, and drag-and-drop items straight in.
 - **Instruction Viewer (`Ctrl+Alt+T`).** Read Markdown, plain text, HTML, and MHTML (`.mhtml` / `.mht`) in a dedicated window. Image ZIP archives open as books with two-page spreads, right-to-left reading, and automatic bookmarking. One key shows and hides it; closing it keeps the open instruction and scroll position. When unlocked, it also hides when you click elsewhere.
-- **Clip collections (`.clips`).** Save X posts (photos, videos, GIFs, quotes, and replies) and web articles locally inside your instruction folder, shown as cards. Favorite, reorder, search, and import many links at once. Copy clips as Markdown, or use “Copy for AI” to put them on the clipboard as a PDF that you can paste into an AI chat.
+- **Clip collections (`.clips`).** Save X posts (photos, videos, GIFs, quotes, and replies) and web articles (the article text, without ads or related links) locally inside your instruction folder, shown as cards. Favorite, reorder, search, and import many links at once. Copy clips as Markdown, or use “Copy for AI” to put them on the clipboard as a PDF that you can paste into an AI chat.
 - **In-app search (`Ctrl+F`).** Search across Next Steps, launcher buttons, and instructions (normalizing hiragana/katakana, full-width/half-width, and case). Press `Enter` for a short timer or `Shift+Enter` for a regular timer.
 
 ### 3. Review records and plan your week
@@ -80,6 +80,7 @@ flowchart LR
 | --- | --- |
 | `Ctrl+Alt+Space` | Bring up Life Launcher |
 | `Ctrl+K` | Show / hide the Dictionary |
+| `Ctrl+Click` / `Ctrl+Enter` (Dictionary) | Open an item without closing the Dictionary |
 | `Ctrl+Alt+T` | Show / hide the Instruction Viewer |
 | `Ctrl+F` | Search within the app (inside an open clip collection, search the collection) |
 | `Enter` / `F2` / `Delete` | Start the selected row (promote a wish to Next Step) / Edit / Delete (remove from Today's Three) |
@@ -106,7 +107,7 @@ Try the core Life Launcher workflow in your browser without installing anything.
 
 ## Download
 
-Get the latest build from [GitHub Releases](https://github.com/Takuyakou/life-launcher/releases/latest). For version history, see [GitHub Releases](https://github.com/Takuyakou/life-launcher/releases) and the [CHANGELOG](CHANGELOG.md).
+Get the latest build from [GitHub Releases](https://github.com/Takuyakou/life-launcher/releases/latest). For version history, see the [CHANGELOG](https://github.com/Takuyakou/life-launcher/blob/main/CHANGELOG.md).
 
 | Format | Filename | Suggested use |
 | --- | --- | --- |
@@ -126,7 +127,7 @@ Get the latest build from [GitHub Releases](https://github.com/Takuyakou/life-la
 ## Privacy and Security
 
 - **Local storage, no account required.** Settings, session history, notes, backups, and the icon cache live on your PC (`%APPDATA%\life-launcher` or your chosen backup folder). No dedicated server, cloud sync, telemetry, analytics, or crash reporting.
-- **Minimal network use.** Direct requests occur only to fetch favicons for registered URLs and to import X posts or web articles into a clip collection. Nothing runs in the background, and no X sign-in or browser cookies are used. Both are bounded by Rust-enforced SSRF guards (blocking local/private addresses, rechecking redirects, timeouts, and size limits), with least-privilege Tauri capabilities split across all four windows.
+- **Minimal network use.** Direct requests occur only to fetch favicons for registered URLs and to import X posts or web articles into a clip collection. Nothing runs in the background, and no X sign-in or browser cookies are used. Both are bounded by Rust-enforced SSRF guards (blocking local/private addresses and pinning the connection to the checked IP, rechecking redirects, timeouts, and size limits), with least-privilege Tauri capabilities split across all four windows.
 - **Clip collections stay local too.** Imported posts, articles, images, and videos are saved in a `name.clips` folder inside your registered instruction folder. The bookmarklet for collecting replies only copies the links on the page to the clipboard inside your own browser; the app never touches the browser. The PDF from “Copy for AI” is made on your PC and sent nowhere (you decide whether to paste it).
 - **JSON import safety.** Import JSON only from trusted sources. Review and deselect items before importing, or undo immediately from the toast notification.
 
@@ -165,9 +166,9 @@ Your settings, session history, and window positions carry over.
 
 ### Design
 
-- **Least privilege per window.** Tauri 2 capabilities are split across all four windows (main, dictionary, instructions, mini), with Rust-verified favicon SSRF and size/timeout guards.
-- **Safe saves and migrations.** Config writes go through a serialized queue, validation, and atomic temp-file replacement; migrations always back up first and never overwrite on failure.
-- **Three-layer CI quality gates.** Every PR runs the public-safety scan (secrets, local paths, external personal word list), zero-warning ESLint, production build, Vitest unit tests, deterministic Playwright tests (fixed clock + 27 baselines; CORE on every change, FULL before release), Rust `fmt` / `clippy -D warnings` / `cargo test`, and `npm audit`.
+- **Least privilege per window.** Tauri 2 capabilities are split across all four windows (main, dictionary, instructions, mini), and favicon fetching and clip imports share one Rust-verified SSRF guard (IP checks after DNS resolution with the connection pinned to that IP, redirect rechecks, size/time limits).
+- **Safe saves and migrations.** The config, the session log, and the notes are validated and saved by atomic temp-file replacement (config writes through a serialized queue); migrations always back up first and never overwrite on failure.
+- **Three-layer CI quality gates.** Every PR runs the public-safety scan (secrets, local paths, external personal word list), zero-warning ESLint, production build, Vitest unit tests, deterministic Playwright tests (fixed clock + 27 baselines; CORE on every change, FULL before release), Rust `fmt` / `clippy -D warnings` / `cargo test` / `cargo audit`, and `npm audit`.
 - **Responsive by design.** Per-second timer ticks are isolated from dashboard re-renders, book-style instructions prefetch in the background, views are code-split, and `prefers-reduced-motion` is respected.
 
 </details>
