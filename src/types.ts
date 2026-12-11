@@ -494,6 +494,9 @@ export type ClipEdit =
 /** v1.8.0 C6: 「AI に渡す形でコピー」: the PDFs made, and whether they are on the clipboard. */
 export type ClipPdfResult = {
   files: string[];
+  /** v1.8.0 G2: the videos handed over with the PDFs (only when asked), and their size. */
+  videos?: string[];
+  videoBytes?: number;
   onClipboard: boolean;
   message?: string;
 };

@@ -358,3 +358,24 @@ export function clipScrollHost(list: HTMLElement | null): HTMLElement | null {
 export function clipToolbarHeight(list: HTMLElement | null): number {
   return list?.parentElement?.querySelector<HTMLElement>(".clipToolbar")?.offsetHeight ?? 0;
 }
+
+/** v1.8.0 G2: the clips `ids`, each followed by its replies in the collection (all the levels,
+    oldest first, as they hang under it), each clip once. */
+export function idsWithReplies(items: ClipItem[], ids: string[]): string[] {
+  const { replies } = buildReplyTree(items);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string, depth: number) => {
+    if (seen.has(id) || depth > 20) return;
+    seen.add(id);
+    out.push(id);
+    for (const child of replies.get(id) ?? []) visit(child.id, depth + 1);
+  };
+  for (const id of ids) visit(id, 0);
+  return out;
+}
+
+/** v1.8.0 G2: whether any of these clips has a saved video or GIF (its own or its quote's). */
+export function anySavedVideo(items: ClipItem[]): boolean {
+  return items.some((item) => savedVideos(item).count > 0);
+}

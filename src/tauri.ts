@@ -518,9 +518,17 @@ export async function readLinkFile(path: string): Promise<string> {
   return invoke<string>("read_link_file", { path });
 }
 
-/** v1.8.0 C6: the clips `ids` as PDFs on the clipboard (as files, ready to paste into an AI chat). */
-export async function copyClipsForAi(path: string, ids: string[]): Promise<ClipPdfResult> {
-  return invoke<ClipPdfResult>("copy_clips_for_ai", { path, ids });
+/** v1.8.0 C6: the clips `ids` as PDFs on the clipboard (as files, ready to paste into an AI chat).
+    v1.8.0 G2: `withVideos` puts their saved videos on the clipboard too. */
+export async function copyClipsForAi(
+  path: string,
+  ids: string[],
+  withVideos = false,
+): Promise<ClipPdfResult> {
+  return invoke<ClipPdfResult>(
+    "copy_clips_for_ai",
+    withVideos ? { path, ids, withVideos: true } : { path, ids },
+  );
 }
 
 /** v1.8.0 C6: a PDF of 「AI に渡す形でコピー」 selected in Explorer. */

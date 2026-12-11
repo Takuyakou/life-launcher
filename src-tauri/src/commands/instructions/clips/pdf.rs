@@ -22,6 +22,9 @@ const TITLE_SIZE: f32 = 16.0;
 const LINE_GAP: f32 = 1.55;
 const IMAGE_MAX_WIDTH: f32 = 380.0;
 const IMAGE_MAX_HEIGHT: f32 = 240.0;
+/// v1.8.0 G2: how far a reply is set in under its post, and at most how deep.
+const REPLY_INDENT: f32 = 18.0;
+const REPLY_DEPTH_MAX: usize = 4;
 /// A PDF holds at most this much picture data; more clips go into the next PDF.
 pub const PDF_IMAGE_BYTES_MAX: u64 = 40 * 1024 * 1024;
 
@@ -560,6 +563,9 @@ struct Writer<'a> {
     used: BTreeSet<u16>,
     to_unicode: BTreeMap<u16, char>,
     images: Vec<PdfImage>,
+    /// v1.8.0 G2: the saved videos handed over next to the PDF (the file in `media` → the name
+    /// it is handed over by).
+    handed_videos: BTreeMap<String, String>,
 }
 
 impl<'a> Writer<'a> {
@@ -571,6 +577,7 @@ impl<'a> Writer<'a> {
             used: BTreeSet::new(),
             to_unicode: BTreeMap::new(),
             images: Vec::new(),
+            handed_videos: BTreeMap::new(),
         };
         writer.new_page();
         writer
@@ -711,6 +718,7 @@ impl<'a> Writer<'a> {
             _ => media.poster.as_ref(),
         };
         let loaded = picture.and_then(|name| load_media_image(media_dir, name));
+        let loaded_picture = loaded.is_some();
         match loaded {
             Some(image) => self.image(image, indent),
             None => {
@@ -725,18 +733,35 @@ impl<'a> Writer<'a> {
             }
         }
         if media.kind != ClipMediaKind::Photo {
+            // v1.8.0 G2: what the reader (an AI) can use: the kind and length, whether the picture
+            // above is its first frame, and the name of the file handed over with the PDF. The
+            // place in `media` means nothing to it, so it is not written.
             let label = if media.kind == ClipMediaKind::Gif {
                 "GIF"
             } else {
                 "動画"
             };
-            let place = media
-                .file
-                .as_ref()
-                .map(|file| format!("media/{file}"))
-                .unwrap_or_else(|| media.remote_url.clone());
+            let length = media
+                .duration_ms
+                .filter(|ms| *ms > 0)
+                .map(|ms| format!(" {}", video_length(ms)))
+                .unwrap_or_default();
+            let mut parts = vec![format!("{label}{length}")];
+            if loaded_picture {
+                parts.push("上の画像は最初のコマ".to_string());
+            }
+            match &media.file {
+                Some(file) => {
+                    if let Some(handed) = self.handed_videos.get(file) {
+                        parts.push(format!(
+                            "{label}のファイルは「{handed}」として一緒に渡しています"
+                        ));
+                    }
+                }
+                None => parts.push(format!("{label}は保存していません: {}", media.remote_url)),
+            }
             self.text(
-                &format!("({label}: {place})"),
+                &format!("({})", parts.join("。")),
                 SMALL_SIZE,
                 Tone::Muted,
                 indent,
@@ -835,27 +860,28 @@ impl<'a> Writer<'a> {
         }
     }
 
-    fn item(&mut self, item: &ClipItem, media_dir: &Path) {
+    /// One clip. v1.8.0 G2: a reply to a clip above it in the same PDF is set in, under it.
+    fn item(&mut self, item: &ClipItem, media_dir: &Path, indent: f32) {
         match (item.kind, &item.post, &item.article) {
             (ClipKind::Post, Some(post), _) => {
-                self.post(post, media_dir, 0.0, false);
+                self.post(post, media_dir, indent, false);
                 self.gap(2.0);
                 self.text(
                     &format!("元のポスト: {}", item.url),
                     SMALL_SIZE,
                     Tone::Link,
-                    0.0,
+                    indent,
                 );
             }
             (ClipKind::Article, _, Some(article)) => {
-                self.text(&article.title, HEADING_SIZE, Tone::Text, 0.0);
+                self.text(&article.title, HEADING_SIZE, Tone::Text, indent);
                 let mut meta = vec![article.site.clone()];
                 if let Some(published) = &article.published_at {
                     meta.push(display_time(published));
                 }
-                self.text(&meta.join(" · "), SMALL_SIZE, Tone::Muted, 0.0);
+                self.text(&meta.join(" · "), SMALL_SIZE, Tone::Muted, indent);
                 if let Some(image) = &article.image {
-                    self.media(image, media_dir, 0.0);
+                    self.media(image, media_dir, indent);
                 }
                 let body: Vec<&String> = if article.paragraphs.is_empty() {
                     vec![&article.excerpt]
@@ -864,14 +890,14 @@ impl<'a> Writer<'a> {
                 };
                 for paragraph in body {
                     self.gap(3.0);
-                    self.text(paragraph, BODY_SIZE, Tone::Text, 0.0);
+                    self.text(paragraph, BODY_SIZE, Tone::Text, indent);
                 }
                 self.gap(2.0);
                 self.text(
                     &format!("元の記事: {}", item.url),
                     SMALL_SIZE,
                     Tone::Link,
-                    0.0,
+                    indent,
                 );
             }
             _ => {
@@ -880,12 +906,12 @@ impl<'a> Writer<'a> {
                     item.failure.as_deref().unwrap_or("取り込めませんでした"),
                     SMALL_SIZE,
                     Tone::Muted,
-                    0.0,
+                    indent,
                 );
             }
         }
         if item.favorite {
-            self.text("お気に入り", SMALL_SIZE, Tone::Muted, 0.0);
+            self.text("お気に入り", SMALL_SIZE, Tone::Muted, indent);
         }
         self.rule();
     }
@@ -907,6 +933,17 @@ fn display_time(value: &str) -> String {
     }
 }
 
+/// v1.8.0 G2: a video's length, `0:42` or `1:02:03`.
+fn video_length(ms: u64) -> String {
+    let seconds = (ms + 500) / 1000;
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
+    }
+}
+
 fn utf16_hex(character: char) -> String {
     let mut units = [0u16; 2];
     character
@@ -923,13 +960,26 @@ pub fn render_pdf(
     subtitle: &str,
     items: &[&ClipItem],
     media_dir: &Path,
+    handed_videos: &BTreeMap<String, String>,
 ) -> Vec<u8> {
     let mut writer = Writer::new(font);
+    writer.handed_videos = handed_videos.clone();
     writer.text(title, TITLE_SIZE, Tone::Text, 0.0);
     writer.text(subtitle, SMALL_SIZE, Tone::Muted, 0.0);
     writer.rule();
+    // v1.8.0 G2: how deep each clip is under the ones above it in this PDF (its replies).
+    let mut depth_of_post: BTreeMap<&str, usize> = BTreeMap::new();
     for item in items {
-        writer.item(item, media_dir);
+        let depth = item
+            .post
+            .as_ref()
+            .and_then(|post| post.reply_to.as_ref())
+            .and_then(|reply| depth_of_post.get(reply.id.as_str()))
+            .map_or(0, |depth| (depth + 1).min(REPLY_DEPTH_MAX));
+        if let Some(post) = &item.post {
+            depth_of_post.insert(post.id.as_str(), depth);
+        }
+        writer.item(item, media_dir, depth as f32 * REPLY_INDENT);
     }
 
     let mut objects: Vec<Vec<u8>> = Vec::new();
@@ -1073,6 +1123,9 @@ pub fn group_for_pdfs<'a>(items: &[&'a ClipItem]) -> Vec<Vec<&'a ClipItem>> {
 #[serde(rename_all = "camelCase")]
 pub struct ClipPdfResponse {
     pub files: Vec<String>,
+    /// v1.8.0 G2: the videos handed over with the PDFs (only when asked), and their size.
+    pub videos: Vec<String>,
+    pub video_bytes: u64,
     pub on_clipboard: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -1134,14 +1187,59 @@ fn clip_title(item: &ClipItem) -> String {
     "リンク".to_string()
 }
 
-/// Writes the PDFs of the clips `ids` (in that order) into a new folder under `root`.
+/// v1.8.0 G2: what one 「AI に渡す形でコピー」 wrote: the PDFs, and the saved videos handed over
+/// with them (when asked).
+#[derive(Debug, Default)]
+pub(super) struct WrittenClips {
+    pub pdfs: Vec<PathBuf>,
+    pub videos: Vec<PathBuf>,
+    pub video_bytes: u64,
+}
+
+/// v1.8.0 G2: the saved videos and GIFs of the clips (and of the posts they quote), in order:
+/// each one's file in `media`.
+fn saved_videos<'a>(items: &[&'a ClipItem]) -> Vec<&'a ClipMedia> {
+    fn visit<'a>(post: &'a ClipPost, out: &mut Vec<&'a ClipMedia>) {
+        for media in &post.media {
+            if media.kind != ClipMediaKind::Photo && media.file.is_some() {
+                out.push(media);
+            }
+        }
+        if let Some(quoted) = &post.quoted {
+            visit(quoted, out);
+        }
+    }
+    let mut out = Vec::new();
+    for item in items {
+        if let Some(post) = &item.post {
+            visit(post, &mut out);
+        }
+    }
+    out
+}
+
+/// v1.8.0 G2: a saved video next to the PDF, under the name the PDF gives it. A hard link when
+/// the two places are on one drive (no copy of a large file), else a copy. The video in the
+/// collection is never moved or changed.
+fn hand_over_video(from: &Path, to: &Path) -> Result<u64, String> {
+    if fs::hard_link(from, to).is_err() {
+        fs::copy(from, to).map_err(|error| format!("failed to hand over a video: {error}"))?;
+    }
+    fs::metadata(to)
+        .map(|metadata| metadata.len())
+        .map_err(|error| format!("failed to hand over a video: {error}"))
+}
+
+/// Writes the PDFs of the clips `ids` (in that order) into a new folder under `root`, and with
+/// `with_videos` puts their saved videos next to them (v1.8.0 G2).
 pub(super) fn write_clip_pdfs(
     collection: &Path,
     ids: &[String],
     roots: &[String],
     font: &TrueTypeFont,
     root: &Path,
-) -> Result<Vec<PathBuf>, String> {
+    with_videos: bool,
+) -> Result<WrittenClips, String> {
     let loaded = super::load_clip_collection(collection, roots)?;
     // In the order asked for (the order the viewer shows), each clip once.
     let by_id: BTreeMap<&str, &ClipItem> = loaded
@@ -1171,7 +1269,6 @@ pub(super) fn write_clip_pdfs(
     let folder = root.join(super::import::unique_stamp());
     fs::create_dir_all(&folder)
         .map_err(|error| format!("failed to make the PDF folder: {error}"))?;
-    let groups = group_for_pdfs(&items);
     let base = if items.len() == 1 {
         format!(
             "{} - {}",
@@ -1181,7 +1278,38 @@ pub(super) fn write_clip_pdfs(
     } else {
         format!("{} - {}件", file_name_part(&collection_name), items.len())
     };
-    let mut files = Vec::new();
+    let mut written = WrittenClips::default();
+    // v1.8.0 G2: the videos first, so each PDF can name the file its video is handed over by.
+    let mut handed_videos = BTreeMap::new();
+    if with_videos {
+        for (index, media) in saved_videos(&items).into_iter().enumerate() {
+            let Some(file) = media.file.as_deref() else {
+                continue;
+            };
+            if handed_videos.contains_key(file) || !super::model::is_safe_media_name(file) {
+                continue;
+            }
+            let extension = Path::new(file)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .filter(|extension| extension.chars().all(|c| c.is_ascii_alphanumeric()))
+                .unwrap_or("mp4");
+            let label = if media.kind == ClipMediaKind::Gif {
+                "GIF"
+            } else {
+                "動画"
+            };
+            let name = format!("{base} - {label} {}.{extension}", index + 1);
+            let to = folder.join(&name);
+            // A video that is no longer there is left out (the PDF then names no file for it).
+            if let Ok(bytes) = hand_over_video(&media_dir.join(file), &to) {
+                written.video_bytes += bytes;
+                written.videos.push(to);
+                handed_videos.insert(file.to_string(), name);
+            }
+        }
+    }
+    let groups = group_for_pdfs(&items);
     for (index, group) in groups.iter().enumerate() {
         let file_name = if groups.len() == 1 {
             format!("{base}.pdf")
@@ -1201,30 +1329,62 @@ pub(super) fn write_clip_pdfs(
                 groups.len()
             )
         };
-        let pdf = render_pdf(font, &collection_name, &subtitle, group, &media_dir);
+        let pdf = render_pdf(
+            font,
+            &collection_name,
+            &subtitle,
+            group,
+            &media_dir,
+            &handed_videos,
+        );
         let path = folder.join(file_name);
         fs::write(&path, pdf).map_err(|error| format!("failed to write the PDF: {error}"))?;
-        files.push(path);
+        written.pdfs.push(path);
     }
-    Ok(files)
+    Ok(written)
 }
 
-/// 「AI に渡す形でコピー」: the clips as PDFs, put on the clipboard as files.
+/// 「AI に渡す形でコピー」: the clips as PDFs, put on the clipboard as files. v1.8.0 G2: with
+/// `with_videos`, their saved videos go on the clipboard too, after the PDFs.
 #[tauri::command]
-pub async fn copy_clips_for_ai(path: String, ids: Vec<String>) -> Result<ClipPdfResponse, String> {
+pub async fn copy_clips_for_ai(
+    path: String,
+    ids: Vec<String>,
+    with_videos: Option<bool>,
+) -> Result<ClipPdfResponse, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let roots = super::read_configured_root_strings()?;
         let font = system_font()?;
-        let files = write_clip_pdfs(Path::new(&path), &ids, &roots, &font, &pdf_root())?;
-        let (on_clipboard, message) = match put_files_on_clipboard(&files) {
+        let written = write_clip_pdfs(
+            Path::new(&path),
+            &ids,
+            &roots,
+            &font,
+            &pdf_root(),
+            with_videos.unwrap_or(false),
+        )?;
+        let all: Vec<PathBuf> = written
+            .pdfs
+            .iter()
+            .chain(written.videos.iter())
+            .cloned()
+            .collect();
+        let (on_clipboard, message) = match put_files_on_clipboard(&all) {
             Ok(()) => (true, None),
             Err(error) => (false, Some(error)),
         };
         Ok(ClipPdfResponse {
-            files: files
+            files: written
+                .pdfs
                 .iter()
                 .map(|file| super::path_for_response(file))
                 .collect(),
+            videos: written
+                .videos
+                .iter()
+                .map(|file| super::path_for_response(file))
+                .collect(),
+            video_bytes: written.video_bytes,
             on_clipboard,
             message,
         })
@@ -1355,6 +1515,58 @@ mod tests {
         .expect("item")
     }
 
+    /// v1.8.0 G2: a post with a saved video, an unsaved one, a photo and a quote with a GIF.
+    fn video_item(id: &str, post_id: &str, reply_to: Option<&str>) -> ClipItem {
+        let reply = reply_to
+            .map(|parent| format!(r#","replyTo":{{"id":"{parent}","screenName":"a"}}"#))
+            .unwrap_or_default();
+        serde_json::from_str(&format!(
+            r#"{{"id":"{id}","kind":"post","url":"https://x.com/a/status/{post_id}","savedAt":"2026-12-10T00:00:00Z",
+            "post":{{"id":"{post_id}","createdAt":"2026-12-09T13:31:33Z","author":{{"name":"a","screenName":"a"}}{reply},
+            "segments":[],"media":[
+              {{"kind":"photo","file":"{id}-p.jpg","bytes":1,"remoteUrl":"x"}},
+              {{"kind":"video","file":"{id}-1.mp4","poster":"{id}-1p.png","bytes":5,"remoteUrl":"x","durationMs":42400}},
+              {{"kind":"video","bytes":0,"remoteUrl":"https://video.example/v.mp4"}}],
+            "quoted":{{"id":"9","createdAt":"2026-12-09T13:31:33Z","author":{{"name":"b","screenName":"b"}},"segments":[],
+              "media":[{{"kind":"gif","file":"{id}-q.mp4","bytes":3,"remoteUrl":"x"}}]}}}}}}"#
+        ))
+        .expect("item")
+    }
+
+    #[test]
+    fn the_saved_videos_of_clips_and_their_quotes_are_found_in_order() {
+        let first = video_item("x-1", "1", None);
+        let reply = video_item("x-2", "2", Some("1"));
+        let found: Vec<&str> = saved_videos(&[&first, &reply])
+            .into_iter()
+            .filter_map(|media| media.file.as_deref())
+            .collect();
+        assert_eq!(found, ["x-1-1.mp4", "x-1-q.mp4", "x-2-1.mp4", "x-2-q.mp4"]);
+        assert_eq!(video_length(42_400), "0:42");
+        assert_eq!(video_length(62_000), "1:02");
+        assert_eq!(video_length(3_723_000), "1:02:03");
+    }
+
+    #[test]
+    fn a_video_is_handed_over_without_touching_the_saved_one() {
+        let root =
+            std::env::temp_dir().join(format!("life-launcher-hand-over-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let saved = root.join("x-1-1.mp4");
+        fs::write(&saved, b"video bytes").unwrap();
+        let handed = root.join("Reading - 動画 1.mp4");
+        assert_eq!(hand_over_video(&saved, &handed).unwrap(), 11);
+        assert_eq!(fs::read(&handed).unwrap(), b"video bytes");
+        fs::remove_file(&handed).unwrap();
+        assert_eq!(
+            fs::read(&saved).unwrap(),
+            b"video bytes",
+            "the saved video stays"
+        );
+        assert!(hand_over_video(&root.join("missing.mp4"), &handed).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn clips_are_split_when_their_pictures_pass_the_limit() {
         let big = sample_item("a", PDF_IMAGE_BYTES_MAX - 10);
@@ -1414,6 +1626,7 @@ mod tests {
             "1 件",
             &[&item],
             Path::new("missing-media"),
+            &BTreeMap::new(),
         );
         assert!(pdf.starts_with(b"%PDF-1.7"));
         assert!(pdf.ends_with(b"%%EOF\n"));

@@ -77,7 +77,7 @@ test("v1.8.0 C6 a card's menu puts the clip on the clipboard as a PDF and shows 
 }) => {
   await openCollection(page);
   const menu = await cardMenu(page, "x-101");
-  await menu.getByRole("menuitem", { name: "AI に渡す形でコピー" }).click();
+  await menu.getByRole("menuitem", { name: "AI に渡す形でコピー", exact: true }).click();
   await expect(notice(page)).toContainText(
     "PDF を 1 個コピーしました。AI のチャット欄で Ctrl+V を押すと渡せます",
   );
@@ -97,7 +97,7 @@ test("v1.8.0 C6 when the clipboard refuses, the PDF's place opens; a failure is 
   await openCollection(page, (fixture) => {
     fixture.clipPdf = "clipboard";
   });
-  await (await cardMenu(page, "x-102")).getByRole("menuitem", { name: "AI に渡す形でコピー" }).click();
+  await (await cardMenu(page, "x-102")).getByRole("menuitem", { name: "AI に渡す形でコピー", exact: true }).click();
   await expect(notice(page)).toContainText("クリップボードに入れられなかったので、PDF の場所を開きました");
   await expect.poll(async () => (await invokes(page, "reveal_clip_pdf")).length).toBe(1);
 });
@@ -106,7 +106,7 @@ test("v1.8.0 C6 a PDF that cannot be made is said in the status line", async ({ 
   await openCollection(page, (fixture) => {
     fixture.clipPdf = "error";
   });
-  await (await cardMenu(page, "x-101")).getByRole("menuitem", { name: "AI に渡す形でコピー" }).click();
+  await (await cardMenu(page, "x-101")).getByRole("menuitem", { name: "AI に渡す形でコピー", exact: true }).click();
   await expect(status(page)).toContainText("PDF を作れません");
   await expect(notice(page)).toHaveCount(0);
 });
@@ -121,11 +121,12 @@ test("v1.8.0 C6 the 「…」 menu copies what is shown, in its order, as PDF or
   let menu = await moreMenu(page);
   await expect(menu.getByRole("menuitem")).toHaveText([
     `表示中の ${all.length} 件を AI に渡す形でコピー`,
+    `表示中の ${all.length} 件を AI に渡す形でコピー(動画も)`,
     `表示中の ${all.length} 件のテキストだけコピー`,
     "保存した場所を開く",
     "返信をまとめて取り込む(ブックマーク)",
   ]);
-  await menu.getByRole("menuitem", { name: `表示中の ${all.length} 件を AI に渡す形でコピー` }).click();
+  await menu.getByRole("menuitem", { name: `表示中の ${all.length} 件を AI に渡す形でコピー`, exact: true }).click();
   await expect(notice(page)).toContainText("PDF を 2 個コピーしました");
   await expect(notice(page)).toContainText("(画像が多いので分けました)");
   const [call] = await invokes(page, "copy_clips_for_ai");

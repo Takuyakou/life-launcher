@@ -51,6 +51,8 @@ import {
   extractLinks,
   filterClips,
   formatMegabytes,
+  idsWithReplies,
+  anySavedVideo,
   isXPostLink,
   readClipSort,
   savedVideos,
@@ -72,7 +74,14 @@ type ClipCollectionViewProps = {
 type MenuState = { item: ClipItem; x: number; y: number; opener: HTMLElement };
 
 /** v1.8.0 C6: 「AI に渡す形でコピー」, while the PDF is made and its result after. */
-type PdfState = { running: boolean; count: number; result?: ClipPdfResult };
+type PdfState = {
+  running: boolean;
+  count: number;
+  /** v1.8.0 G2: the replies that went in with the clips asked for. */
+  replies: number;
+  withVideos: boolean;
+  result?: ClipPdfResult;
+};
 
 /** v1.8.0 C5: a bulk import, while it runs and its result after. */
 type BulkState = {
@@ -87,6 +96,9 @@ type BulkState = {
 };
 
 const BULK_INTERVAL_MS = 1000;
+/** v1.8.0 G2: what 「(動画も)」 is for. */
+const VIDEO_COPY_TIP =
+  "保存した動画のファイルも一緒にクリップボードに入れます。動画を受け取れる AI(Gemini など)向け。受け取れない AI には「AI に渡す形でコピー」を";
 const LINK_FILE_MAX_BYTES = 2 * 1024 * 1024;
 
 /** v1.8.0 C5: the links still to take, kept so a closed viewer can go on next time. */
@@ -609,13 +621,17 @@ export function ClipCollectionView({
     }
   };
 
-  /** v1.8.0 C6: the clips as PDFs on the clipboard, to paste into an AI chat. */
-  const copyForAi = async (ids: string[]) => {
+  /** v1.8.0 C6: the clips as PDFs on the clipboard, to paste into an AI chat. v1.8.0 G2 (利用者
+      2026-12-11): each clip's replies in the collection go in under it, and 「(動画も)」 puts the
+      saved videos on the clipboard too, for an AI that takes videos. */
+  const copyForAi = async (ids: string[], withVideos = false) => {
     if (ids.length === 0 || pdf?.running) return;
-    setPdf({ running: true, count: ids.length });
+    const all = idsWithReplies(items, ids);
+    const state = { count: all.length, replies: all.length - new Set(ids).size, withVideos };
+    setPdf({ running: true, ...state });
     try {
-      const result = await copyClipsForAi(collection.path, ids);
-      setPdf({ running: false, count: ids.length, result });
+      const result = await copyClipsForAi(collection.path, all, withVideos);
+      setPdf({ running: false, ...state, result });
       if (!result.onClipboard && result.files[0]) void revealPdf(result.files[0]);
     } catch (error) {
       setPdf(null);
@@ -957,15 +973,22 @@ export function ClipCollectionView({
         {pdf ? (
           <div className="clipBulk" role="status">
             {pdf.running ? (
-              <span>PDF を作っています({pdf.count} 件)…</span>
+              <span>
+                {pdf.withVideos ? "PDF と動画を用意しています" : "PDF を作っています"}({pdf.count} 件)…
+              </span>
             ) : (
               <div className="clipBulkResult">
                 <div className="clipBulkSummary">
                   <span>
                     {pdf.result?.onClipboard
-                      ? `PDF を ${pdf.result.files.length} 個コピーしました。AI のチャット欄で Ctrl+V を押すと渡せます`
+                      ? `PDF を ${pdf.result.files.length} 個${
+                          pdf.result.videos?.length
+                            ? `と動画を ${pdf.result.videos.length} 本(${formatMegabytes(pdf.result.videoBytes ?? 0)})`
+                            : ""
+                        }コピーしました。AI のチャット欄で Ctrl+V を押すと渡せます`
                       : "クリップボードに入れられなかったので、PDF の場所を開きました。チャット欄へドラッグしてください"}
                     {pdf.result && pdf.result.files.length > 1 ? "(画像が多いので分けました)" : ""}
+                    {pdf.result && pdf.replies > 0 ? `(返信 ${pdf.replies} 件も入れました)` : ""}
                   </span>
                   {pdf.result?.files[0] ? (
                     <button
@@ -1145,6 +1168,22 @@ export function ClipCollectionView({
                 >
                   AI に渡す形でコピー
                 </ContextMenuItem>
+                {anySavedVideo(
+                  idsWithReplies(items, [menuItem.id]).flatMap(
+                    (id) => items.find((entry) => entry.id === id) ?? [],
+                  ),
+                ) ? (
+                  <ContextMenuItem
+                    disabled={pdf?.running}
+                    onClick={() => {
+                      setMenu(null);
+                      void copyForAi([menuItem.id], true);
+                    }}
+                    {...tip(VIDEO_COPY_TIP)}
+                  >
+                    AI に渡す形でコピー(動画も)
+                  </ContextMenuItem>
+                ) : null}
                 <ContextMenuItem
                   className="contextMenuSeparatorBefore"
                   onClick={() => {
@@ -1249,6 +1288,26 @@ export function ClipCollectionView({
                 >
                   表示中の {visible.length} 件を AI に渡す形でコピー
                 </ContextMenuItem>
+                {anySavedVideo(
+                  idsWithReplies(
+                    items,
+                    visible.map((item) => item.id),
+                  ).flatMap((id) => items.find((entry) => entry.id === id) ?? []),
+                ) ? (
+                  <ContextMenuItem
+                    disabled={visible.length === 0 || pdf?.running}
+                    onClick={() => {
+                      setMoreMenu(null);
+                      void copyForAi(
+                        visible.map((item) => item.id),
+                        true,
+                      );
+                    }}
+                    {...tip(VIDEO_COPY_TIP)}
+                  >
+                    表示中の {visible.length} 件を AI に渡す形でコピー(動画も)
+                  </ContextMenuItem>
+                ) : null}
                 <ContextMenuItem
                   disabled={visible.length === 0}
                   onClick={() => {
