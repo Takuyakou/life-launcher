@@ -103,13 +103,20 @@ export function useSessionLogs(deps: SessionLogsDeps) {
         note: manualSessionDraft.note,
       });
       setSessionSummary(summary);
-      await refreshSessions();
-      await refreshTodayActivity();
-      if (activeView === "records") {
-        await refreshRecords();
-      }
+      // v1.8.0 E3 (敵対的レビュー H-18): the record is saved now. The dialog closes even when the
+      // lists below cannot be read again (it stayed open, and 追加 again recorded it twice).
       setManualSessionDraft(null);
-      showToast("ok", "実行記録を追加しました");
+      try {
+        await refreshSessions();
+        await refreshTodayActivity();
+        if (activeView === "records") {
+          await refreshRecords();
+        }
+        showToast("ok", "実行記録を追加しました");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        showToast("warn", `実行記録を追加しましたが、表示を更新できません: ${message}`);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `実行記録を追加できません: ${message}`);

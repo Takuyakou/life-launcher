@@ -65,6 +65,15 @@ export class ConfigSaveQueue {
     return this.persist(nextConfig);
   }
 
+  /**
+   * v1.8.0 E3 (敵対的レビュー H-17): reading the config again from the disk waits behind the
+   * writes queued before it, so a reload never puts an older file over a newer change that is
+   * still being saved (and a write queued after it starts from what was read).
+   */
+  reload<T>(task: () => Promise<T>): Promise<T> {
+    return this.queue.enqueue(task);
+  }
+
   persist(
     nextConfig: AppConfig,
     applySettingsAfterSave = false,

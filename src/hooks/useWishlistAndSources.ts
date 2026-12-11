@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { DialogDraftLink } from "../app/useDialogDraft";
 import type { ConfirmDialogRequest } from "../components/ConfirmDialog";
-import type { AppConfig, SourceCompletion } from "../types";
+import type { AppConfig, InboxItem, SourceCompletion } from "../types";
 import type {
   ActiveTimer,
   ContextMenuState,
@@ -252,6 +252,14 @@ export function useWishlistAndSources({
     );
   }
 
+  // v1.8.0 E3 (敵対的レビュー H-18): an item without an id (from an old file) is found by its
+  // place and its text, not as "the first item without an id".
+  const findSameInboxItem = (inbox: InboxItem[], item: InboxItem, index: number) => {
+    if (item.id) return inbox.findIndex((candidate) => candidate.id === item.id);
+    const atPlace = inbox[index];
+    return atPlace && !atPlace.id && atPlace.text === item.text ? index : -1;
+  };
+
   const completeInboxItem = (index: number) => {
     if (!config) return;
     const item = config.inbox[index];
@@ -279,7 +287,7 @@ export function useWishlistAndSources({
       onConfirm: async () => {
         // The config may have been saved by something else while the dialog was open.
         const latest = configRef.current;
-        const latestIndex = latest?.inbox.findIndex((candidate) => candidate.id === item.id) ?? -1;
+        const latestIndex = latest ? findSameInboxItem(latest.inbox, item, index) : -1;
         const latestItem = latest?.inbox[latestIndex];
         if (!latest || !latestItem) {
           showToast("warn", ITEM_CHANGED_MESSAGE);
@@ -331,7 +339,7 @@ export function useWishlistAndSources({
       tone: "danger",
       onConfirm: async () => {
         const latest = configRef.current;
-        const latestIndex = latest?.inbox.findIndex((candidate) => candidate.id === item.id) ?? -1;
+        const latestIndex = latest ? findSameInboxItem(latest.inbox, item, index) : -1;
         const latestItem = latest?.inbox[latestIndex];
         if (!latest || !latestItem) {
           showToast("warn", ITEM_CHANGED_MESSAGE);

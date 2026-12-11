@@ -47,6 +47,8 @@ export type ToastOptions = {
 };
 
 export type ToastTimerState = {
+  /** v1.8.0 E3 (敵対的レビュー M-8): a failure stays until its × is pressed, hovered or not. */
+  sticky?: boolean;
   dismissTimer: number | null;
   removeTimer: number | null;
   remainingMs: number;

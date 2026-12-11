@@ -41,6 +41,8 @@ export type AppWindowsDeps = {
   activeTimerRef: MutableRefObject<ActiveTimer | null>;
   buildMiniSnapshot: (timer: ActiveTimer | null, nowValue: number) => MiniTimerSnapshot;
   config: AppConfig | null;
+  /** v1.8.0 E3 (H-17): the config as it is now, for writes made after waiting on something. */
+  configRef: MutableRefObject<AppConfig | null>;
   expandedTimerOpen: boolean;
   persistConfig: (nextConfig: AppConfig) => Promise<PersistResult>;
   requestConfirmation: (request: ConfirmDialogRequest) => void;
@@ -52,6 +54,7 @@ export function useAppWindows({
   activeTimerRef,
   buildMiniSnapshot,
   config,
+  configRef,
   expandedTimerOpen,
   persistConfig,
   requestConfirmation,
@@ -211,17 +214,20 @@ export function useAppWindows({
     miniWindowRef.current = existing;
 
     const currentPosition = await existing.outerPosition().catch(() => null);
-    if (config && isFiniteMiniPosition(currentPosition)) {
+    // v1.8.0 E3 (敵対的レビュー H-17): the config as it is after the wait, not as it was when this
+    // function was made (a save in between would be undone).
+    const latest = configRef.current;
+    if (latest && isFiniteMiniPosition(currentPosition)) {
       const nextPosition = {
         x: Math.round(currentPosition.x),
         y: Math.round(currentPosition.y),
       };
       writeMiniPosition(nextPosition.x, nextPosition.y);
-      if (!sameMiniPosition(config.settings.miniWindowPosition, nextPosition)) {
+      if (!sameMiniPosition(latest.settings.miniWindowPosition, nextPosition)) {
         await persistConfig({
-          ...config,
+          ...latest,
           settings: {
-            ...config.settings,
+            ...latest.settings,
             miniWindowPosition: nextPosition,
           },
         });
@@ -229,7 +235,7 @@ export function useAppWindows({
     }
 
     await existing.hide();
-  }, [config, persistConfig]);
+  }, [configRef, persistConfig]);
 
   const returnToMain = useCallback(async () => {
     await focusDashboardWindow();

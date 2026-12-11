@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction } from "react";
 import type { DialogDraftLink } from "../app/useDialogDraft";
 import { createStableId, toThreeNoteDraft, todayBatchComplete, todayEntries, todayTimerSourceId } from "../app/helpers";
@@ -365,15 +366,34 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     notesSaveTimersRef.current.set(key, window.setTimeout(run, 500));
   };
 
+  // v1.8.0 E3 (敵対的レビュー H-17): how many times each date was typed in, so the answer of an
+  // older save does not put that date back to what it held then.
+  const historyNoteRevisionRef = useRef(new Map<string, number>());
+  const bumpHistoryNoteRevision = (date: string) => {
+    const next = (historyNoteRevisionRef.current.get(date) ?? 0) + 1;
+    historyNoteRevisionRef.current.set(date, next);
+    return next;
+  };
+  const isNewestHistoryNoteRevision = (date: string, revision: number) =>
+    (historyNoteRevisionRef.current.get(date) ?? 0) === revision;
+
   const flushHistoryNotesSave = (date: string) => {
     if (!notesHistory) return;
     const items = notesHistory.entries.find((entry) => entry.date === date)?.items ?? [];
+    const revision = historyNoteRevisionRef.current.get(date) ?? 0;
     scheduleNotesSave(
       `history-${date}`,
       async () => {
         try {
           const response = await saveNotesForDate({ date, items });
-          setNotesHistory((current) => mergeSavedNotesDate(current, response, date));
+          setNotesHistory((current) =>
+            mergeSavedNotesDate(
+              current,
+              response,
+              date,
+              isNewestHistoryNoteRevision(date, revision),
+            ),
+          );
           setNotesSaveStatus("saved");
         } catch (error) {
           setNotesSaveStatus("error");
@@ -396,6 +416,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
       return { ...entry, items: nextItems };
     });
     setNotesHistory({ ...notesHistory, entries: nextEntries });
+    const revision = bumpHistoryNoteRevision(date);
 
     scheduleNotesSave(`history-${date}`, async () => {
       try {
@@ -403,7 +424,9 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
           date,
           items: nextEntries.find((entry) => entry.date === date)?.items ?? [],
         });
-        setNotesHistory((current) => mergeSavedNotesDate(current, response, date));
+        setNotesHistory((current) =>
+          mergeSavedNotesDate(current, response, date, isNewestHistoryNoteRevision(date, revision)),
+        );
         setNotesSaveStatus("saved");
       } catch (error) {
         setNotesSaveStatus("error");

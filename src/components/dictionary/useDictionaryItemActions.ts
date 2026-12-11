@@ -736,7 +736,9 @@ export function useDictionaryItemActions({
   });
   return {
     addButtonToSidebar,
-    blocking: Boolean(pageDraft || confirmation),
+    // v1.8.0 E3 (敵対的レビュー H-18): the item's edit dialog keeps the dictionary up too (a file
+    // picker taking the focus no longer hides the window with the edit in it).
+    blocking: Boolean(pageDraft || confirmation || buttonDraft),
     buttonDraft,
     buttonMenu,
     canMoveButton,

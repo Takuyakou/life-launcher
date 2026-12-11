@@ -340,7 +340,10 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
     // V151-S7: while the planned-time prompt waits, the timer is already stopped at its end.
     if (!timer || timer.expiredAtMs != null) return;
     const current = Date.now();
-    const pausedDelta = timer.pausedStartedAtMs ? current - timer.pausedStartedAtMs : 0;
+    // v1.8.0 E3 (敵対的レビュー M-9): a clock set back during the pause adds no negative pause.
+    const pausedDelta = timer.pausedStartedAtMs
+      ? Math.max(0, current - timer.pausedStartedAtMs)
+      : 0;
     const nextTimer: ActiveTimer = timer.paused
       ? {
           ...timer,

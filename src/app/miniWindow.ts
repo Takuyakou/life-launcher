@@ -123,27 +123,51 @@ export async function resolveSafeMiniPosition(
   return monitor ? bottomRightMiniPosition(monitor) : { x: 16, y: 16 };
 }
 
-export function waitForMiniWindowCreated(miniWindow: WebviewWindow): Promise<void> {
+// v1.8.0 E3 (敵対的レビュー M-9): the wait ends after a while, and whichever event did not come
+// is no longer listened for (each wait used to leave one listener behind).
+export function waitForMiniWindowCreated(
+  miniWindow: WebviewWindow,
+  timeoutMs = 10_000,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;
+    const unlisteners: Array<() => void> = [];
+    const keep = (unlisten: unknown) => {
+      if (typeof unlisten !== "function") return;
+      if (settled) (unlisten as () => void)();
+      else unlisteners.push(unlisten as () => void);
+    };
+    const settle = () => {
+      settled = true;
+      window.clearTimeout(timeoutId);
+      unlisteners.splice(0).forEach((unlisten) => unlisten());
+    };
     const resolveOnce = () => {
       if (settled) return;
-      settled = true;
+      settle();
       resolve();
     };
     const rejectOnce = (message: string) => {
       if (settled) return;
-      settled = true;
+      settle();
       reject(new Error(message));
     };
+    const timeoutId = window.setTimeout(
+      () => rejectOnce("ミニウィンドウの作成がタイムアウトしました"),
+      timeoutMs,
+    );
 
-    void miniWindow.once("tauri://created", resolveOnce).catch((error) => {
-      rejectOnce(error instanceof Error ? error.message : String(error));
-    });
+    void miniWindow
+      .once("tauri://created", resolveOnce)
+      .then(keep)
+      .catch((error) => {
+        rejectOnce(error instanceof Error ? error.message : String(error));
+      });
     void miniWindow
       .once<unknown>("tauri://error", (event) => {
         rejectOnce(event.payload ? String(event.payload) : "ミニウィンドウの作成に失敗しました");
       })
+      .then(keep)
       .catch((error) => {
         rejectOnce(error instanceof Error ? error.message : String(error));
       });

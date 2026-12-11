@@ -240,7 +240,9 @@ function findBoundaryLine(
   return null;
 }
 
-function splitMultipart(bytes: Uint8Array, boundary: string): Uint8Array[] {
+// v1.8.0 E3 (敵対的レビュー H-18): the parts are counted while they are cut, so a file of
+// countless tiny parts stops at the limit instead of first filling a list with all of them.
+function splitMultipart(bytes: Uint8Array, boundary: string, maxParts: number): Uint8Array[] {
   const marker = encodeAscii(`--${boundary}`);
   const first = findBoundaryLine(bytes, marker, 0);
   if (!first) throw invalid("MHTMLの境界が見つかりません");
@@ -258,6 +260,9 @@ function splitMultipart(bytes: Uint8Array, boundary: string): Uint8Array[] {
       end -= 1;
     }
     parts.push(bytes.subarray(start, end));
+    if (parts.length > maxParts) {
+      throw new MhtmlError("too-many-parts", "MHTMLの部分が多すぎます");
+    }
     if (next.closing) return parts;
     start = next.after;
   }
@@ -360,7 +365,7 @@ function parsePart(bytes: Uint8Array, depth: number, state: ParseState): void {
     }
     const boundary = contentType.parameters.boundary;
     if (!boundary) throw invalid("MHTMLの入れ子の境界が見つかりません");
-    for (const child of splitMultipart(body, boundary)) {
+    for (const child of splitMultipart(body, boundary, state.limits.maxPartCount)) {
       parsePart(child, depth + 1, state);
     }
     return;
@@ -446,7 +451,7 @@ export function parseMhtml(bytes: Uint8Array, limits: MhtmlLimits): MhtmlParseRe
     leaves: [],
   };
   const body = bytes.subarray(split.bodyStart);
-  for (const part of splitMultipart(body, boundary)) {
+  for (const part of splitMultipart(body, boundary, limits.maxPartCount)) {
     parsePart(part, 1, state);
   }
 

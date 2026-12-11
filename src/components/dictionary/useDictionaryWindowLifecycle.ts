@@ -133,6 +133,11 @@ export function useDictionaryWindowLifecycle() {
     keepOpenRef.current = "idle";
     await hideDictionaryWindow();
   }, [dictionaryWindow, focusLayer, focusedPageKey, selectedButtonId, selectedPageKey]);
+  // v1.8.0 E3 (敵対的レビュー H-18): the window's listeners are put up once per window and call
+  // the newest hide through this. Before, every change of the selection put them up again (and
+  // told the main window "ready" again), with a gap in which a close or a focus change was lost.
+  const hideWindowRef = useRef(hideWindow);
+  hideWindowRef.current = hideWindow;
 
   const protectFocusForClick = useCallback(() => {
     if (focusProtectionTimerRef.current !== null) {
@@ -226,7 +231,7 @@ export function useDictionaryWindowLifecycle() {
     let disposed = false;
     const unlistenPromise = dictionaryWindow.onCloseRequested((event) => {
       event.preventDefault();
-      void hideWindow();
+      void hideWindowRef.current();
     });
     void announceDictionaryReady();
 
@@ -238,7 +243,7 @@ export function useDictionaryWindowLifecycle() {
         })
         .catch(() => undefined);
     };
-  }, [dictionaryWindow, hideWindow]);
+  }, [dictionaryWindow]);
 
   useEffect(() => {
     const endKeepOpen = () => {
@@ -276,7 +281,7 @@ export function useDictionaryWindowLifecycle() {
         return;
       }
       if (!focusLockedRef.current) {
-        void hideWindow();
+        void hideWindowRef.current();
       }
     });
     return () => {
@@ -290,7 +295,7 @@ export function useDictionaryWindowLifecycle() {
         })
         .catch(() => undefined);
     };
-  }, [dictionaryWindow, hideWindow]);
+  }, [dictionaryWindow]);
 
   useEffect(() => {
     let reloadTimer: number | null = null;
@@ -360,32 +365,40 @@ export function useDictionaryWindowLifecycle() {
     const targets = config.buttons.filter(buttonHasIconCacheSource);
     setIconsReloading(true);
     setIconReloadNote(null);
-    const results = await Promise.all(
-      targets.map(async (button) => {
-        try {
-          await deleteButtonIconCache(button.id);
-          return { button, source: await ensureButtonIconCache(button) };
-        } catch {
-          return { button, source: null };
+    // v1.8.0 E3 (敵対的レビュー M-10): the ↻ button comes back even when a step below fails.
+    try {
+      const results = await Promise.all(
+        targets.map(async (button) => {
+          try {
+            await deleteButtonIconCache(button.id);
+            return { button, source: await ensureButtonIconCache(button) };
+          } catch {
+            return { button, source: null };
+          }
+        }),
+      );
+      iconVersionRef.current += 1;
+      const version = iconVersionRef.current;
+      setButtonIconSources((current) => {
+        const next = { ...current };
+        for (const { button, source } of results) {
+          if (button.showInOverlay === false) continue;
+          iconKeysRef.current.set(button.id, iconSourceKey(button));
+          if (source) next[button.id] = freshIconSource(source, version);
+          else delete next[button.id];
         }
-      }),
-    );
-    iconVersionRef.current += 1;
-    const version = iconVersionRef.current;
-    setButtonIconSources((current) => {
-      const next = { ...current };
-      for (const { button, source } of results) {
-        if (button.showInOverlay === false) continue;
-        iconKeysRef.current.set(button.id, iconSourceKey(button));
-        if (source) next[button.id] = freshIconSource(source, version);
-        else delete next[button.id];
-      }
-      return next;
-    });
-    await notifyMainButtonIconsRefreshed(targets.map((button) => button.id));
-    const failed = results.filter((result) => !result.source).length;
-    setIconReloadNote(failed > 0 ? `${failed}件のアイコンは読み込めませんでした` : null);
-    setIconsReloading(false);
+        return next;
+      });
+      await notifyMainButtonIconsRefreshed(targets.map((button) => button.id));
+      const failed = results.filter((result) => !result.source).length;
+      setIconReloadNote(failed > 0 ? `${failed}件のアイコンは読み込めませんでした` : null);
+    } catch (error) {
+      setIconReloadNote(
+        `アイコンを読み込み直せませんでした: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      setIconsReloading(false);
+    }
   }, [config, iconsReloading]);
 
   return {

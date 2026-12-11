@@ -9,6 +9,7 @@ import {
   loadConfig,
   loadShortcutRegistrationStatus,
   prepareSoftwareReset,
+  notifyDictionaryConfigChanged,
   reapplyDashboardSettings,
   restoreBackup,
   resumeDashboardShortcuts,
@@ -78,6 +79,8 @@ export type SettingsMaintenanceDeps = {
       options?: { errorToastMessage?: string },
     ) => Promise<PersistResult>;
     refreshRecords: () => Promise<void>;
+    /** v1.8.0 E3: reads the config again from the disk (after a failed restore). */
+    refreshConfig: () => Promise<void>;
     refreshSessions: () => Promise<void>;
     refreshTodayActivity: () => Promise<void>;
     requestConfirmation: (request: ConfirmDialogRequest) => void;
@@ -161,6 +164,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   const {
     commitServerConfig,
     persistConfig,
+    refreshConfig,
     refreshRecords,
     refreshSessions,
     refreshTodayActivity,
@@ -954,11 +958,14 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       }
 
       const previousConfig = config;
+      // v1.8.0 E3 (敵対的レビュー H-17): the settings go onto the config as it is now (a save made
+      // while the settings were open, or while the autostart call above waited, is kept).
+      const latest = configRef.current ?? config;
       const weeklyFocusIds = new Set(settingsDraft.weeklyFocusProjectIds);
       const saved = await persistConfig(
         {
-          ...config,
-          projects: config.projects.map((project) => {
+          ...latest,
+          projects: latest.projects.map((project) => {
             if (weeklyFocusIds.has(project.id)) {
               return { ...project, weeklyFocus: true };
             }
@@ -968,7 +975,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
             return nextProject;
           }),
           settings: {
-            ...config.settings,
+            ...latest.settings,
             mainDisplaySize: settingsDraft.mainDisplaySize,
             defaultTimerMinutes,
             shortTimerMinutes,
@@ -1001,7 +1008,25 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         // V165 PR 2.7: the write itself succeeded but applying it failed, so the previous settings
         // go back through the same queue. The queue itself refuses once a newer save is queued
         // behind this one ("stale"), so a later save is never overwritten by the old settings.
-        const restored = await rollbackSettingsSave(previousConfig);
+        // v1.8.0 E3 (H-17): only the settings (and the weekly focus marks the settings set) go
+        // back; the rest stays as it is now.
+        const now = configRef.current ?? previousConfig;
+        const previousFocus = new Map(
+          previousConfig.projects.map((project) => [project.id, project.weeklyFocus]),
+        );
+        const restored = await rollbackSettingsSave({
+          ...now,
+          settings: previousConfig.settings,
+          projects: now.projects.map((project) => {
+            if (!previousFocus.has(project.id)) return project;
+            const focus = previousFocus.get(project.id);
+            if (focus === project.weeklyFocus) return project;
+            const nextProject = { ...project };
+            if (focus === undefined) delete nextProject.weeklyFocus;
+            else nextProject.weeklyFocus = focus;
+            return nextProject;
+          }),
+        });
         if (restored === "stale") return;
         if (restored !== "ok") {
           showToast("error", "以前の設定へ戻せません: 保存に失敗しました");
@@ -1069,6 +1094,12 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   const confirmBackupRestore = async (zipPath: string) => {
     let shortcutsSuspended = false;
     let response: Awaited<ReturnType<typeof restoreBackup>>;
+    // v1.8.0 E3 (敵対的レビュー H-17): before the restore starts (not after it), the saves still
+    // waiting (the notes' 0.5 second save and the queue) are made stale, so none of them can land
+    // on top of the restored files while the restore runs.
+    writeGenerationRef.current += 1;
+    notesSaveTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    notesSaveTimersRef.current.clear();
     try {
       await suspendDashboardShortcuts();
       shortcutsSuspended = true;
@@ -1079,14 +1110,11 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       }
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `復元できません: ${message}`);
+      // The waiting saves were dropped: show the files as they are.
+      void refreshConfig();
       return false;
     }
 
-    // 戻した後に、保存の列で待っていた古い保存(ノートの 0.5 秒後の保存など)が上書きしないように、
-    // 書き込みの世代を進め、ノートの保存待ちも取り消す。
-    writeGenerationRef.current += 1;
-    notesSaveTimersRef.current.forEach((timer) => window.clearTimeout(timer));
-    notesSaveTimersRef.current.clear();
     configSaveBlockedRef.current = response.saveBlocked;
     setConfigSaveBlocked(response.saveBlocked);
     iconRefreshGenerationRef.current += 1;
@@ -1097,6 +1125,8 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setBanner(response.error ?? null);
     setActiveTimer(null);
     setCompletionPrompt(null);
+    // v1.8.0 E3 (H-17): the dictionary window reads the restored config too.
+    void notifyDictionaryConfigChanged().catch(() => undefined);
 
     let settingsWarning: string | null = null;
     try {

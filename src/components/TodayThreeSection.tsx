@@ -318,6 +318,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                   });
                 }}
                 onPointerCancel={cancelTodayPointerDrag}
+                onLostPointerCapture={cancelTodayPointerDrag}
                 onPointerDown={(event) => startTodayPointerDrag(event, index)}
                 onPointerMove={updateTodayPointerDrag}
                 onPointerUp={finishTodayPointerDrag}
