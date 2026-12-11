@@ -118,7 +118,7 @@ pub fn reveal_launcher_item(
 
     #[cfg(windows)]
     dispatch_explorer(&target, |args| {
-        let mut command = std::process::Command::new("explorer.exe");
+        let mut command = std::process::Command::new(crate::system_exe::explorer());
         command.args(args).creation_flags(CREATE_NO_WINDOW.0);
         command.spawn().map(|_| ())
     })?;

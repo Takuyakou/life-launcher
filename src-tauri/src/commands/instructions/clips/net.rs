@@ -12,7 +12,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, ToSocketAddrs};
 
 pub use crate::net_guard::is_public_ip;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -124,7 +124,9 @@ impl Fetcher {
     ) -> Result<(u64, String), FetchError> {
         let (_, response) = self.send(url, Method::GET, timeout)?;
         let content_type = content_type(&response);
-        let temp = destination.with_extension("part");
+        // v1.8.0 E2 (敵対的レビュー M-5): a temporary name of its own, so two downloads of
+        // files with the same stem (a picture and a video) never write into one `.part`.
+        let temp = unique_part_path(destination);
         let result = (|| {
             let mut file = File::create(&temp).map_err(|error| {
                 FetchError::Other(format!("failed to create a media file: {error}"))
@@ -234,6 +236,19 @@ impl Fetcher {
         }
         Err(FetchError::Other("too many redirects".to_string()))
     }
+}
+
+fn unique_part_path(destination: &Path) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let name = destination
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    destination.with_file_name(format!(
+        "{name}.{}-{}.part",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ))
 }
 
 fn content_type(response: &Response) -> String {
@@ -482,7 +497,17 @@ mod tests {
             .expect("download");
         assert_eq!((written, kind.as_str()), (11, "image/png"));
         assert_eq!(fs::read(&destination).unwrap(), b"media-bytes");
-        assert!(!dir.join("a.part").exists());
+        // No temporary file is left beside it.
+        let leftovers = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".part"))
+            .count();
+        assert_eq!(leftovers, 0);
+        assert_ne!(
+            unique_part_path(&destination),
+            unique_part_path(&destination)
+        );
 
         // A fetch from before a 「止める」 (an older number) stops; the others go on.
         let current = CANCEL_GENERATION.load(Ordering::SeqCst);

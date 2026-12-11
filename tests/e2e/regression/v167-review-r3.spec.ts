@@ -202,7 +202,10 @@ test("R3-8 a failed save puts the OS auto-start back and shows no success toast"
       const autostart = await page.evaluate(() =>
         (window as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls
           .filter((call) => call.command.includes("autostart"))
-          .map((call) => call.command),
+          // v1.8.0 E2 (H-13): the screen calls set_autostart with { enabled } now.
+          .map((call) =>
+            call.args.enabled === false ? `${call.command}:disable` : call.command,
+          ),
       );
       return autostart.at(-1) ?? "";
     })

@@ -22,7 +22,8 @@ use zip::{CompressionMethod, ZipArchive};
 
 use super::config::{atomic_write_bytes, config_dir_path};
 use super::instructions::{
-    configured_instruction_roots, path_is_within, validate_instruction_book_path,
+    configured_instruction_roots, open_instruction_book_file, path_is_within,
+    validate_instruction_book_path,
 };
 use crate::datetime;
 
@@ -264,8 +265,9 @@ pub(crate) fn open_book_for_roots(
     path: &Path,
     roots: &[String],
 ) -> Result<(PathBuf, InstructionBookOpenResponse), String> {
-    let canonical = validate_instruction_book_path(path, roots)?;
-    let metadata = fs::metadata(&canonical)
+    let (canonical, file) = open_instruction_book_file(path, roots)?;
+    let metadata = file
+        .metadata()
         .map_err(|error| format!("failed to read {}: {error}", canonical.display()))?;
     if !zip_size_allowed(metadata.len()) {
         return Err("大きすぎて開けません(4GB まで)".to_string());
@@ -291,8 +293,6 @@ pub(crate) fn open_book_for_roots(
         }
     }
 
-    let file = File::open(&canonical)
-        .map_err(|error| format!("failed to open {}: {error}", canonical.display()))?;
     let mut archive = ZipArchive::new(file)
         .map_err(|error| format!("failed to read the ZIP central directory: {error}"))?;
     let total_entries = archive.len();
@@ -409,15 +409,26 @@ fn read_page_for_roots(path: &Path, index: usize, roots: &[String]) -> Result<Ve
     if file.size() > MAX_PAGE_BYTES {
         return Err("このページは大きすぎるため表示しません(64MB まで)".to_string());
     }
-    let declared = file.size().min(MAX_PAGE_BYTES) as usize;
+    let declared_size = file.size();
+    let compressed_size = file.compressed_size();
+    let declared = declared_size.min(MAX_PAGE_BYTES) as usize;
     let mut bytes = Vec::with_capacity(declared.saturating_add(1));
     bytes.push(0);
+    // v1.8.0 E2 (敵対的レビュー M-6): never more than the entry says it holds (+1 to notice), so
+    // a page that says it is small cannot unpack into a large one past the checks above.
     file.by_ref()
-        .take(MAX_PAGE_BYTES + 1)
+        .take(declared_size.min(MAX_PAGE_BYTES) + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| format!("failed to decompress ZIP page: {error}"))?;
-    if bytes.len().saturating_sub(1) as u64 > MAX_PAGE_BYTES {
+    let unpacked = bytes.len().saturating_sub(1) as u64;
+    if unpacked > MAX_PAGE_BYTES {
         return Err("このページは大きすぎるため表示しません(64MB まで)".to_string());
+    }
+    if unpacked > declared_size
+        || (unpacked >= RATIO_MIN_BYTES
+            && unpacked > compressed_size.saturating_mul(MAX_COMPRESSION_RATIO))
+    {
+        return Err("このページは壊れているため表示しません".to_string());
     }
     let page_type = detect_page_type(&bytes[1..])
         .ok_or_else(|| "このページは画像ではないため表示しません".to_string())?;
@@ -530,10 +541,22 @@ fn sanitize_state(mut state: InstructionBookState) -> InstructionBookState {
     state
 }
 
+/// v1.8.0 E2 (敵対的レビュー M-6): Windows paths do not care about letter case, so a book's state
+/// is found under its path whatever the case it was saved or asked with.
+fn same_state_key(left: &str, right: &str) -> bool {
+    normalize_state_path(left).to_lowercase() == normalize_state_path(right).to_lowercase()
+}
+
 fn load_state_in_dir(dir: &Path, path_key: &str) -> InstructionBookState {
     let (file, _) = read_state_file(dir);
     file.books
         .get(path_key)
+        .or_else(|| {
+            file.books
+                .iter()
+                .find(|(key, _)| same_state_key(key, path_key))
+                .map(|(_, state)| state)
+        })
         .cloned()
         .map(sanitize_state)
         .unwrap_or_default()
@@ -551,6 +574,7 @@ fn save_state_in_dir(
     state = sanitize_state(state);
     state.updated_at = Some(updated_at.to_string());
     let (mut file, broken) = read_state_file(dir);
+    file.books.retain(|key, _| !same_state_key(key, path_key));
     file.books.insert(path_key.to_string(), state.clone());
     if file.books.len() > MAX_BOOKS {
         let mut keys = file

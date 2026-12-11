@@ -352,6 +352,30 @@ fn book_state_defaults_save_load_and_rename() {
     assert!(!loaded.cover_single);
     assert_eq!(loaded.last_page, 34);
     assert_eq!(loaded.zoom_percent, 200);
+    // v1.8.0 E2 (敵対的レビュー M-6): the same book whatever the letter case.
+    assert_eq!(load_state_in_dir(&dir, "c:\\books\\A.ZIP").last_page, 34);
+    save_state_in_dir(
+        &dir,
+        "c:\\books\\A.ZIP",
+        InstructionBookState {
+            last_page: 35,
+            ..loaded.clone()
+        },
+        "2026-11-21T02:01:00.000Z",
+    )
+    .expect("save state");
+    assert_eq!(load_state_in_dir(&dir, "C:\\Books\\a.zip").last_page, 35);
+    assert_eq!(read_state_file(&dir).0.books.len(), 1);
+    save_state_in_dir(
+        &dir,
+        "C:\\Books\\a.zip",
+        InstructionBookState {
+            last_page: 34,
+            ..loaded.clone()
+        },
+        "2026-11-21T02:02:00.000Z",
+    )
+    .expect("save state");
 
     rename_state_in_dir(&dir, "C:\\Books\\a.zip", Some("C:\\Books\\b.zip"));
     assert_eq!(load_state_in_dir(&dir, "C:\\Books\\b.zip").last_page, 34);

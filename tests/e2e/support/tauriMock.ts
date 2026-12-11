@@ -459,6 +459,11 @@ export async function installTauriMock(
           doNowCandidates = candidates;
         },
         emit: (event: string, payload: unknown = null) => {
+          // v1.8.0 E2 (M-3): like Rust, a launch request is kept until the page takes it, and the
+          // event only says that one is waiting.
+          if (event === "launch-request" && typeof payload === "string") {
+            pendingLaunchRequest = payload;
+          }
           dispatchEvent(event, payload);
         },
       };

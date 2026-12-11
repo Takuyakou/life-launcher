@@ -675,7 +675,7 @@ pub fn restore_backup(
 
 #[cfg(windows)]
 fn powershell_dialog_output(script: &str) -> std::io::Result<std::process::Output> {
-    let mut command = std::process::Command::new("powershell.exe");
+    let mut command = std::process::Command::new(crate::system_exe::powershell());
     command
         .args(["-NoProfile", "-STA", "-Command", script])
         .creation_flags(CREATE_NO_WINDOW);

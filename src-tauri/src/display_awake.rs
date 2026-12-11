@@ -21,9 +21,19 @@ struct Worker {
     handle: JoinHandle<()>,
 }
 
+/// v1.8.0 E2 (敵対的レビュー M-3): after the app has stopped the worker on exit, a late request
+/// (a window still sending its pulse) does not start a new one.
+#[derive(Default)]
+enum Slot {
+    #[default]
+    Idle,
+    Running(Worker),
+    ShutDown,
+}
+
 #[derive(Default)]
 pub struct DisplayAwakeState {
-    worker: Mutex<Option<Worker>>,
+    worker: Mutex<Slot>,
 }
 
 impl DisplayAwakeState {
@@ -33,9 +43,10 @@ impl DisplayAwakeState {
                 .worker
                 .lock()
                 .map_err(|_| "failed to lock display-awake worker".to_string())?;
-            match worker.as_ref() {
-                Some(worker) => worker.sender.clone(),
-                None => {
+            match &*worker {
+                Slot::Running(worker) => worker.sender.clone(),
+                Slot::ShutDown => return Err("the app is closing".to_string()),
+                Slot::Idle => {
                     let (sender, receiver) = mpsc::channel();
                     let handle = thread::Builder::new()
                         .name("life-launcher-display-awake".to_string())
@@ -43,10 +54,9 @@ impl DisplayAwakeState {
                         .map_err(|error| {
                             format!("failed to start display-awake worker: {error}")
                         })?;
-                    worker
-                        .get_or_insert(Worker { sender, handle })
-                        .sender
-                        .clone()
+                    let cloned = sender.clone();
+                    *worker = Slot::Running(Worker { sender, handle });
+                    cloned
                 }
             }
         };
@@ -65,7 +75,7 @@ impl DisplayAwakeState {
 
     pub fn shutdown(&self) {
         if let Ok(mut worker) = self.worker.lock() {
-            if let Some(worker) = worker.take() {
+            if let Slot::Running(worker) = std::mem::replace(&mut *worker, Slot::ShutDown) {
                 let _ = worker.sender.send(Message::Shutdown);
                 let _ = worker.handle.join();
             }
@@ -191,6 +201,15 @@ pub fn set_display_awake(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_worker_starts_again_after_the_app_stopped_it() {
+        // v1.8.0 E2 (敵対的レビュー M-3).
+        let state = DisplayAwakeState::default();
+        state.shutdown();
+        assert!(state.set("late".to_string(), true).is_err());
+        assert!(matches!(*state.worker.lock().unwrap(), Slot::ShutDown));
+    }
 
     #[test]
     fn leases_acquire_once_and_release_only_after_the_last_close() {

@@ -85,6 +85,16 @@ fn project_colors_accept_the_twelve_known_ids_and_repair_unknown_ones() {
 fn generated_config_schema_is_valid_json_with_project_fields() {
     let schema: serde_json::Value =
         serde_json::from_str(config_schema_json()).expect("config schema must be valid JSON");
+    // v1.8.0 E2 (敵対的レビュー M-4): what the app writes is in the schema too.
+    assert_eq!(
+        schema["$defs"]["todayItem"]["properties"]["expandTimerOnStart"]["type"],
+        "boolean"
+    );
+    assert!(schema["$defs"]["action"]["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|variant| variant["properties"]["type"]["const"] == "open_shell_special"));
     let colors = schema["$defs"]["project"]["properties"]["colorId"]["enum"]
         .as_array()
         .expect("project color enum");
@@ -2568,4 +2578,92 @@ fn extend_timer_minutes_is_clamped_when_normalized() {
         normalize_settings(&mut settings, &mut changed);
         assert_eq!(settings.extend_timer_minutes, expected, "stored {stored:?}");
     }
+}
+
+#[test]
+fn a_zip_whose_entries_point_at_the_same_bytes_again_and_again_is_refused() {
+    // v1.8.0 E2 (H-11): stored entries can hold no more than the file; four entries reading the
+    // first one's 1000 bytes would read 4000 from a smaller file.
+    let root = std::env::temp_dir().join(format!(
+        "life-launcher-e2-zip-{}",
+        datetime::timestamp_nanos(datetime::now_local())
+    ));
+    fs::create_dir_all(&root).expect("create root");
+    let path = root.join("crafted.zip");
+    let big = vec![b'x'; 1000];
+    write_zip(
+        &path,
+        &[
+            ZipEntry {
+                name: CONFIG_FILE_NAME.to_string(),
+                data: big.clone(),
+            },
+            ZipEntry {
+                name: "sessions.jsonl".to_string(),
+                data: b"a".to_vec(),
+            },
+            ZipEntry {
+                name: "notes.json".to_string(),
+                data: b"b".to_vec(),
+            },
+        ],
+    )
+    .expect("write zip");
+    let mut bytes = fs::read(&path).expect("read zip");
+    assert!(read_zip(&bytes).is_ok(), "the zip as written is fine");
+    let central: Vec<usize> = bytes
+        .windows(4)
+        .enumerate()
+        .filter(|(_, window)| *window == [0x50, 0x4b, 0x01, 0x02])
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(central.len(), 3);
+    let first = central[0];
+    let (crc, size, local) = (
+        bytes[first + 16..first + 20].to_vec(),
+        bytes[first + 20..first + 28].to_vec(),
+        bytes[first + 42..first + 46].to_vec(),
+    );
+    for &entry in &central[1..] {
+        bytes[entry + 16..entry + 20].copy_from_slice(&crc);
+        bytes[entry + 20..entry + 28].copy_from_slice(&size);
+        bytes[entry + 42..entry + 46].copy_from_slice(&local);
+    }
+    assert!(bytes.len() < 3000);
+    let Err(error) = read_zip(&bytes) else {
+        panic!("the crafted zip is refused");
+    };
+    assert!(error.contains("larger than the file"), "{error}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_backup_whose_config_the_app_cannot_use_leaves_the_data_alone() {
+    let _guard = ENV_LOCK.lock().expect("env lock");
+    // v1.8.0 E2 (H-11): checked before anything is replaced.
+    let root = std::env::temp_dir().join(format!(
+        "life-launcher-e2-restore-{}",
+        datetime::timestamp_nanos(datetime::now_local())
+    ));
+    let previous_appdata = std::env::var_os("APPDATA");
+    std::env::set_var("APPDATA", &root);
+    fs::create_dir_all(&root).expect("create root");
+    let path = config_path().expect("config path");
+    write_config(&path, &sample_config()).expect("write current config");
+    let before = fs::read(&path).expect("read current config");
+
+    let backup_path = root.join("unusable.zip");
+    write_zip(
+        &backup_path,
+        &[ZipEntry {
+            name: CONFIG_FILE_NAME.to_string(),
+            data: br#"{"version":3,"buttons":"not a list"}"#.to_vec(),
+        }],
+    )
+    .expect("write zip");
+    let error = restore_backup_from_path(&backup_path).expect_err("refused");
+    assert!(error.contains("cannot be used"), "{error}");
+    assert_eq!(fs::read(&path).expect("read config again"), before);
+
+    restore_test_appdata(previous_appdata, &root);
 }

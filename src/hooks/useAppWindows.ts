@@ -393,13 +393,17 @@ export function useAppWindows({
 
   // V165 PR 3.11: started from the dictionary's own taskbar button. A cold start keeps the main
   // window hidden (Rust) and leaves the request here; a running app gets it as an event.
+  // v1.8.0 E2 (敵対的レビュー M-3): Rust keeps every request until it is taken, and the event only
+  // says that one is waiting, so a request made while this page was still starting is not lost
+  // and is not handled twice.
   useEffect(() => {
     let disposed = false;
     const handle = (request: unknown) => {
       if (!disposed && request === DICTIONARY_LAUNCH_REQUEST) void openDictionaryManually();
     };
-    const unlisten = listen<string>(LAUNCH_REQUEST_EVENT, (event) => handle(event.payload));
-    void takeLaunchRequest().then(handle);
+    const take = () => void takeLaunchRequest().then(handle);
+    const unlisten = listen<string>(LAUNCH_REQUEST_EVENT, take);
+    take();
     return () => {
       disposed = true;
       void unlisten.then((dispose) => dispose()).catch(() => undefined);

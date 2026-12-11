@@ -310,6 +310,28 @@ pub(crate) fn validate_instruction_book_path(
     Ok(target.path)
 }
 
+/// v1.8.0 E2 (敵対的レビュー M-6): the ZIP opened for reading, checked to be the very file that
+/// was checked to be inside a registered folder (nothing put in its place between the check and
+/// the opening). The file is opened the ordinary way, so it can still be replaced while a book is
+/// open.
+pub(crate) fn open_instruction_book_file(
+    path: &Path,
+    roots: &[String],
+) -> Result<(PathBuf, File), String> {
+    let canonical = validate_instruction_book_path(path, roots)?;
+    let file = File::open(&canonical)
+        .map_err(|error| format!("failed to open {}: {error}", canonical.display()))?;
+    let checked = validate_instruction_file(&canonical, roots)?;
+    let same = checked
+        .file
+        .as_ref()
+        .is_some_and(|checked| crate::launch_targets::same_open_file(checked, &file));
+    if !same || checked.path != canonical {
+        return Err("the ZIP changed while it was being opened".to_string());
+    }
+    Ok((canonical, file))
+}
+
 pub(super) fn read_instruction_for_roots(
     path: &Path,
     roots: &[String],
@@ -526,7 +548,7 @@ pub(crate) fn rename_instruction_for_roots(
 
     validate_existing_target(&target.path, roots)?;
     crate::commands::instruction_books::evict_books_under_path(&target.path);
-    fs::rename(&target.path, &destination).map_err(|error| {
+    rename_without_replacing(&target.path, &destination).map_err(|error| {
         format!(
             "failed to rename {} to {}: {error}",
             target.path.display(),
@@ -538,6 +560,35 @@ pub(crate) fn rename_instruction_for_roots(
         old_path: path_for_response(&target.path),
         new_path: path_for_response(&new_path),
     })
+}
+
+/// v1.8.0 E2 (敵対的レビュー M-6): a rename that never writes over a file that appeared under the
+/// new name after the check above (Windows' plain rename replaces it). A rename that only
+/// changes letter case is the same file and still goes through.
+#[cfg(windows)]
+fn rename_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
+
+    unsafe {
+        MoveFileExW(
+            &HSTRING::from(from.as_os_str()),
+            &HSTRING::from(to.as_os_str()),
+            MOVE_FILE_FLAGS(0),
+        )
+    }
+    .map_err(|error| std::io::Error::from_raw_os_error(error.code().0 & 0xffff))
+}
+
+#[cfg(not(windows))]
+fn rename_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
+    if to.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "the new name is taken",
+        ));
+    }
+    fs::rename(from, to)
 }
 
 pub(super) fn entry_from_metadata(
@@ -659,4 +710,35 @@ pub(super) fn replace_file_atomically(
 ) -> Result<(), String> {
     fs::rename(replacement, destination)
         .map_err(|error| format!("failed to atomically replace instruction file: {error}"))
+}
+
+#[cfg(test)]
+mod rename_tests {
+    use super::rename_without_replacing;
+
+    #[test]
+    fn a_rename_never_writes_over_another_file_but_may_change_letter_case() {
+        // v1.8.0 E2 (敵対的レビュー M-6).
+        let root = std::env::temp_dir().join(format!(
+            "life-launcher-e2-rename-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let from = root.join("guide.md");
+        let taken = root.join("other.md");
+        std::fs::write(&from, b"guide").unwrap();
+        std::fs::write(&taken, b"other").unwrap();
+        assert!(rename_without_replacing(&from, &taken).is_err());
+        assert_eq!(std::fs::read(&taken).unwrap(), b"other");
+        assert_eq!(std::fs::read(&from).unwrap(), b"guide");
+
+        let renamed = root.join("Guide.md");
+        rename_without_replacing(&from, &renamed).unwrap();
+        assert_eq!(std::fs::read(&renamed).unwrap(), b"guide");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

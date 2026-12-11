@@ -57,6 +57,15 @@ fn validates_windows_instruction_names() {
     ] {
         assert!(validate_instruction_name(invalid).is_err(), "{invalid}");
     }
+    // v1.8.0 E2 (敵対的レビュー M-6).
+    for invalid in ["COM¹", "lpt³.txt", "CONIN$", "conout$.log"] {
+        assert!(validate_instruction_name(invalid).is_err(), "{invalid}");
+    }
+    assert!(validate_instruction_name("Console notes").is_ok());
+    assert!(normalize_local_drive_path_text(r"C:\PublicDemo\guide.html:hidden").is_none());
+    assert!(normalize_local_drive_path_text(r"C:\PublicDemo\NUL").is_none());
+    assert!(normalize_local_drive_path_text(r"C:\PublicDemo\com1.txt").is_none());
+    assert!(normalize_local_drive_path_text(r"C:\PublicDemo\Connect\guide.html").is_some());
     assert!(validate_instruction_name("Guide v2").is_ok());
     assert!(validate_instruction_name(&"a".repeat(INSTRUCTION_NAME_MAX_CHARS)).is_ok());
     assert!(validate_instruction_name(&"a".repeat(INSTRUCTION_NAME_MAX_CHARS + 1)).is_err());

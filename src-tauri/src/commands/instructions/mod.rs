@@ -215,18 +215,35 @@ fn validate_instruction_name(name: &str) -> Result<(), String> {
     }) {
         return Err("instruction name contains a forbidden Windows character".to_string());
     }
-    let reserved_stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
-    let reserved = matches!(reserved_stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || reserved_stem.strip_prefix("COM").is_some_and(|number| {
-            matches!(number, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
-        })
-        || reserved_stem.strip_prefix("LPT").is_some_and(|number| {
-            matches!(number, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
-        });
-    if reserved {
+    if is_reserved_device_name(name) {
         return Err("instruction name is reserved by Windows".to_string());
     }
     Ok(())
+}
+
+/// A name Windows keeps for a device (`CON`, `NUL`, `COM1`, `LPT¹`, `CONIN$` …), with or without
+/// an extension (`nul.txt` is the device too). v1.8.0 E2 (敵対的レビュー M-6): the superscript
+/// numbers and `CONIN$` / `CONOUT$` are included, and any part of a path is checked with it.
+fn is_reserved_device_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or(name)
+        .trim_end_matches(' ')
+        .to_uppercase();
+    let numbered = |prefix: &str| {
+        stem.strip_prefix(prefix).is_some_and(|number| {
+            matches!(
+                number,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    };
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || numbered("COM")
+        || numbered("LPT")
 }
 
 fn normalize_extension(extension: &str) -> Result<String, String> {
@@ -371,6 +388,17 @@ fn normalize_local_drive_path_text(path: &str) -> Option<String> {
     }
     while normalized.len() > 3 && normalized.ends_with('\\') {
         normalized.pop();
+    }
+    // v1.8.0 E2 (敵対的レビュー M-6): no `:` after the drive (an NTFS stream, `file.txt:hidden`),
+    // and no part of the path named like a device (`…\NUL`).
+    if normalized[2..].contains(':') {
+        return None;
+    }
+    if normalized[3..]
+        .split('\\')
+        .any(|part| !part.is_empty() && is_reserved_device_name(part))
+    {
+        return None;
     }
     let path = Path::new(&normalized);
     if path
