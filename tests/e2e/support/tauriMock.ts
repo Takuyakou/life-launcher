@@ -1103,6 +1103,11 @@ export async function installTauriMock(
               }
               case "reveal_clip_pdf":
                 return null;
+              // v1.8.0 G3: a copy for an AI is there until it is removed.
+              case "clip_ai_copy_exists":
+                return true;
+              case "remove_clip_ai_copy":
+                return null;
               case "import_clip":
               case "save_clip_videos": {
                 const path = String(args.path ?? "");

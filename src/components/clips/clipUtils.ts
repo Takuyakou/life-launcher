@@ -1,4 +1,4 @@
-import type { ClipItem, ClipMedia, ClipPost } from "../../types";
+import type { ClipItem, ClipMedia, ClipPdfResult, ClipPost } from "../../types";
 
 // v1.8.0 C2: the parts of the clip collection that use neither React nor the DOM.
 
@@ -378,4 +378,73 @@ export function idsWithReplies(items: ClipItem[], ids: string[]): string[] {
 /** v1.8.0 G2: whether any of these clips has a saved video or GIF (its own or its quote's). */
 export function anySavedVideo(items: ClipItem[]): boolean {
   return items.some((item) => savedVideos(item).count > 0);
+}
+
+// v1.8.0 G3: the copies for an AI, remembered per clip (the PDF each clip went into last), so the
+// clip's menu can open or remove it later. Only paths in the app's temporary folder; Rust checks
+// each one before it opens or removes it.
+const AI_COPIES_KEY = "life-launcher-clip-ai-copies";
+const AI_COPIES_MAX = 400;
+
+function aiCopyKey(collectionPath: string, id: string): string {
+  return `${collectionPath.toLowerCase()}\n${id}`;
+}
+
+function readAiCopies(): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(AI_COPIES_KEY) ?? "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function writeAiCopies(copies: Record<string, string>) {
+  try {
+    const entries = Object.entries(copies);
+    window.localStorage.setItem(
+      AI_COPIES_KEY,
+      JSON.stringify(Object.fromEntries(entries.slice(Math.max(0, entries.length - AI_COPIES_MAX)))),
+    );
+  } catch {
+    // Not kept: the menu then has nothing to open, which is all.
+  }
+}
+
+export function rememberAiCopy(collectionPath: string, ids: string[], file: string) {
+  const copies = readAiCopies();
+  for (const id of ids) {
+    const key = aiCopyKey(collectionPath, id);
+    delete copies[key];
+    copies[key] = file;
+  }
+  writeAiCopies(copies);
+}
+
+export function recalledAiCopy(collectionPath: string, id: string): string | null {
+  return readAiCopies()[aiCopyKey(collectionPath, id)] ?? null;
+}
+
+/** Every clip that went into the copy of `file` forgets it. */
+export function forgetAiCopy(file: string) {
+  const copies = readAiCopies();
+  for (const [key, value] of Object.entries(copies)) {
+    if (value === file) delete copies[key];
+  }
+  writeAiCopies(copies);
+}
+
+/** v1.8.0 G3: the toast after 「AI に渡す形でコピー」. */
+export function aiCopyDoneText(result: ClipPdfResult, replies: number): string {
+  const parts = [`PDF ${result.files.length} 個`];
+  if (result.videos?.length) {
+    parts.push(`動画 ${result.videos.length} 本 ${formatMegabytes(result.videoBytes ?? 0)}`);
+  }
+  if (replies > 0) parts.push(`返信 ${replies} 件を含む`);
+  return `AI に渡す形でコピーしました(${parts.join("・")})。チャット欄で Ctrl+V`;
 }

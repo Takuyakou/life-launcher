@@ -73,7 +73,9 @@ async function openCollection(page: Page) {
 }
 
 const field = (page: Page) => page.getByRole("textbox", { name: "ポストや記事のリンク" });
-const status = (page: Page) => page.locator(".instructionStatus");
+// v1.8.0 G3: a result is the app's toast (the newest one); only a running step is in the
+// viewer's status line.
+const status = (page: Page) => page.locator(".toastStack .toast strong").last();
 const cardIds = (page: Page) =>
   page.locator(".clipCard").evaluateAll((cards) =>
     cards.map((element) => element.getAttribute("data-clip-id")),

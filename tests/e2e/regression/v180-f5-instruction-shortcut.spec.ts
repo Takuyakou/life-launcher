@@ -85,9 +85,18 @@ test("v1.8.0 F5 the lock sits next to the window buttons and is off by default",
   await expect(lock).toHaveAttribute("aria-pressed", "false");
   await expect(lock).toHaveAccessibleName("範囲外クリックで閉じる: オン");
 
-  // The last of the header's buttons, right before the window buttons.
-  const lastAction = page.locator(".instructionHeaderActions > button").last();
-  await expect(lastAction).toHaveAccessibleName("範囲外クリックで閉じる: オン");
+  // v1.8.0 G3 (利用者 2026-12-11): 再読み込み・保存した場所を開く・手前・ロック・サイズ, then the
+  // window buttons.
+  const names = await page
+    .locator(".instructionHeaderActions > button")
+    .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
+  expect(names.slice(-5)).toEqual([
+    "手順書を再読み込み",
+    expect.stringMatching(/で開く$|保存した場所を開く/),
+    expect.stringMatching(/常に手前/),
+    "範囲外クリックで閉じる: オン",
+    "ビューアーのサイズを切り替える",
+  ]);
   const lockBox = await lock.boundingBox();
   const minimizeBox = await page.getByRole("button", { name: "最小化", exact: true }).boundingBox();
   expect(lockBox && minimizeBox && lockBox.x + lockBox.width <= minimizeBox.x).toBe(true);

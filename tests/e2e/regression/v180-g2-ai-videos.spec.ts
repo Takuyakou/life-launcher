@@ -53,7 +53,8 @@ async function openCollection(page: Page, change?: (fixture: VisualQaFixture) =>
 }
 
 const card = (page: Page, id: string) => page.locator(`.clipCard[data-clip-id="${id}"]`);
-const notice = (page: Page) => page.locator(".clipBulk");
+// v1.8.0 G3: the result is the app's toast.
+const status = (page: Page) => page.locator(".toastStack .toast strong").last();
 const invokes = (page: Page, command: string) =>
   page.evaluate(
     (name) =>
@@ -79,9 +80,9 @@ test("v1.8.0 G2 a clip goes to the AI with its replies under it", async ({ page 
   const menu = await cardMenu(page, "x-102");
   await expect(menu.getByRole("menuitem", { name: "AI に渡す形でコピー(動画も)" })).toBeVisible();
   await menu.getByRole("menuitem", { name: "AI に渡す形でコピー", exact: true }).click();
-  await expect(notice(page)).toContainText("PDF を 1 個コピーしました");
-  await expect(notice(page)).toContainText("(返信 1 件も入れました)");
-  await expect(notice(page)).not.toContainText("動画を");
+  await expect(status(page)).toHaveText(
+    "AI に渡す形でコピーしました(PDF 1 個・返信 1 件を含む)。チャット欄で Ctrl+V",
+  );
   expect(await invokes(page, "copy_clips_for_ai")).toEqual([
     { path: READING, ids: ["x-102", "x-104"] },
   ]);
@@ -95,11 +96,12 @@ test("v1.8.0 G2 「(動画も)」 hands the saved videos over too, and is only t
   const withVideos = menu.getByRole("menuitem", { name: "AI に渡す形でコピー(動画も)" });
   await expect(withVideos).toHaveAttribute("data-tooltip", /動画を受け取れる AI/);
   await withVideos.click();
-  await expect(notice(page)).toContainText("PDF を 1 個と動画を 1 本(6.5 MB)コピーしました");
+  await expect(status(page)).toHaveText(
+    "AI に渡す形でコピーしました(PDF 1 個・動画 1 本 6.5 MB・返信 1 件を含む)。チャット欄で Ctrl+V",
+  );
   expect(await invokes(page, "copy_clips_for_ai")).toEqual([
     { path: READING, ids: ["x-102", "x-104"], withVideos: true },
   ]);
-  await notice(page).getByRole("button", { name: "結果を閉じる" }).click();
 
   // A clip without a saved video (or replies with one) has no 「(動画も)」.
   const plain = await cardMenu(page, "x-105");

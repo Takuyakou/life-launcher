@@ -531,6 +531,17 @@ export async function copyClipsForAi(
   );
 }
 
+/** v1.8.0 G3: whether a PDF of 「AI に渡す形でコピー」 is still there (in the app's PDF folder). */
+export async function clipAiCopyExists(path: string): Promise<boolean> {
+  return invoke<boolean>("clip_ai_copy_exists", { path });
+}
+
+/** v1.8.0 G3: removes a copy for an AI: the folder of that PDF (its PDFs and videos). The clips
+    themselves are not touched. */
+export async function removeClipAiCopy(path: string): Promise<void> {
+  return invoke<void>("remove_clip_ai_copy", { path });
+}
+
 /** v1.8.0 C6: a PDF of 「AI に渡す形でコピー」 selected in Explorer. */
 export async function revealClipPdf(path: string): Promise<void> {
   return invoke<void>("reveal_clip_pdf", { path });

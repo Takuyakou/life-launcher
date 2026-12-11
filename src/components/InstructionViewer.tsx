@@ -57,6 +57,8 @@ import { isClipCollectionName } from "./instructions/instructionTreeUtils";
 import { ClipCollectionView } from "./clips/ClipCollectionView";
 import { formatStorage } from "./clips/clipUtils";
 import { InstructionUnsavedDialog } from "./InstructionUnsavedDialog";
+import { ToastStack } from "./ToastStack";
+import { useToasts } from "../hooks/useToasts";
 import { useHoverSuppressionAfterResize } from "../hoverSuppression";
 import { tip } from "../tooltip/tooltip";
 
@@ -198,6 +200,17 @@ export function InstructionViewer() {
     setPresence((current) => (current === "resting" ? "entering" : current));
   }, []);
   const [status, setStatus] = useState<ViewerStatus | null>(null);
+  // v1.8.0 G3 (利用者 2026-12-11「アプリ共通のトーストをサっと流せばいい」): the clip collection's and
+  // the tree's results are the app's toasts; only a running step stays in the status line.
+  const { toasts, showToast, dismissToast, pauseToast, runToastAction } = useToasts();
+  const showClipStatus = (message: string, tone: "neutral" | "error" = "neutral") => {
+    if (tone !== "error" && message.endsWith("…")) {
+      setStatus({ tone: "neutral", message });
+      return;
+    }
+    setStatus(null);
+    showToast(tone === "error" ? "error" : "ok", message);
+  };
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   // v1.8.0 E3 (敵対的レビュー M-8): what is in the editor now, for a save that ends after more was
@@ -1130,6 +1143,19 @@ export function InstructionViewer() {
               <UiIcon name="edit" size={18} />
             </button>
           ) : null}
+          {/* v1.8.0 G3 (利用者 2026-12-11): 再読み込み・保存した場所を開く・手前・ロック・サイズの順. */}
+          {selectedPath ? (
+            <button
+              aria-label="手順書を再読み込み"
+              className="instructionIconButton"
+              disabled={loading}
+              onClick={() => requestTransition(() => loadDocument(selectedPath))}
+              {...tip("再読み込み")}
+              type="button"
+            >
+              <UiIcon name="refresh" size={18} />
+            </button>
+          ) : null}
           {selectedPath ? (
             <button
               aria-label={externalOpenLabel}
@@ -1151,28 +1177,7 @@ export function InstructionViewer() {
           >
             <UiIcon name="pin" size={18} />
           </button>
-          <button
-            aria-label="ビューアーのサイズを切り替える"
-            className="instructionIconButton"
-            onClick={() => void cycleViewerSize()}
-            {...tip("ビューアーのサイズを切り替える")}
-            type="button"
-          >
-            <UiIcon name="maximize" size={18} />
-          </button>
-          {selectedPath ? (
-            <button
-              aria-label="手順書を再読み込み"
-              className="instructionIconButton"
-              disabled={loading}
-              onClick={() => requestTransition(() => loadDocument(selectedPath))}
-              {...tip("再読み込み")}
-              type="button"
-            >
-              <UiIcon name="refresh" size={18} />
-            </button>
-          ) : null}
-          {/* v1.8.0 F5: the lock, next to the window buttons, as in the dictionary. */}
+          {/* v1.8.0 F5: the lock, as in the dictionary. */}
           <button
             aria-label={focusLocked ? "範囲外クリックで閉じる: オフ" : "範囲外クリックで閉じる: オン"}
             aria-pressed={focusLocked}
@@ -1186,6 +1191,15 @@ export function InstructionViewer() {
             type="button"
           >
             <UiIcon name={focusLocked ? "lock" : "unlock"} size={18} />
+          </button>
+          <button
+            aria-label="ビューアーのサイズを切り替える"
+            className="instructionIconButton"
+            onClick={() => void cycleViewerSize()}
+            {...tip("ビューアーのサイズを切り替える")}
+            type="button"
+          >
+            <UiIcon name="maximize" size={18} />
           </button>
         </div>
         <WindowControls variant="instruction" closeShortcutDisabled={closeShortcutDisabled} />
@@ -1261,6 +1275,7 @@ export function InstructionViewer() {
             onChooseInstructionRoot={chooseInstructionRootForViewer}
             onEditFile={requestEditDocument}
             onEnterDocument={focusDocumentBody}
+            onNotice={(message) => showToast("ok", message)}
             onPathChanged={handlePathChanged}
             onPathRemoved={handlePathRemoved}
             onSelectFile={requestDocument}
@@ -1379,7 +1394,7 @@ export function InstructionViewer() {
                       nativeDialogRef.current = open;
                     }}
                     onOpenUrl={(url) => void openExternalHref(url)}
-                    onStatus={(message, tone = "neutral") => setStatus({ tone, message })}
+                    onStatus={showClipStatus}
                     reducedMotion={reducedMotion}
                   />
                 ) : isMhtmlInstruction && mhtmlState.status === "error" ? (
@@ -1438,6 +1453,13 @@ export function InstructionViewer() {
         onSave={() => void runPendingTransition(true)}
         open={Boolean(pendingTransition)}
         saving={saving}
+      />
+
+      <ToastStack
+        onAction={(id) => void runToastAction(id)}
+        onDismiss={dismissToast}
+        onPause={pauseToast}
+        toasts={toasts}
       />
     </main>
   );
