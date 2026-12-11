@@ -213,6 +213,8 @@ fn search(dir: &Path, segments: &[String], found: &mut Vec<PathBuf>) {
     }
 }
 
+pub(crate) use platform::same_open_file;
+
 #[cfg(windows)]
 mod platform {
     use std::fs::OpenOptions;
@@ -254,6 +256,17 @@ mod platform {
         }
         .ok()?;
         Some(info)
+    }
+
+    /// v1.8.0 E2 (敵対的レビュー M-6): whether two open files are the same file on disk.
+    pub fn same_open_file(left: &std::fs::File, right: &std::fs::File) -> bool {
+        match (id_info(left), id_info(right)) {
+            (Some(left), Some(right)) => {
+                left.VolumeSerialNumber == right.VolumeSerialNumber
+                    && left.FileId.Identifier == right.FileId.Identifier
+            }
+            _ => false,
+        }
     }
 
     /// `<volume serial, 16 hex>-<file id, 32 hex>`.
@@ -405,7 +418,15 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
+    use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
+
+    pub fn same_open_file(left: &std::fs::File, right: &std::fs::File) -> bool {
+        match (left.metadata(), right.metadata()) {
+            (Ok(left), Ok(right)) => left.dev() == right.dev() && left.ino() == right.ino(),
+            _ => false,
+        }
+    }
 
     pub fn file_identity(_path: &Path) -> Option<String> {
         None
@@ -419,6 +440,19 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_handles_of_one_file_are_the_same_file() {
+        // v1.8.0 E2 (敵対的レビュー M-6): what the ZIP book uses to see the checked file is opened.
+        let scratch = Scratch::new("same-file");
+        let first = scratch.0.join("a.zip");
+        let second = scratch.0.join("b.zip");
+        std::fs::write(&first, b"one").unwrap();
+        std::fs::write(&second, b"two").unwrap();
+        let open = |path: &PathBuf| std::fs::File::open(path).unwrap();
+        assert!(same_open_file(&open(&first), &open(&first)));
+        assert!(!same_open_file(&open(&first), &open(&second)));
+    }
 
     struct Scratch(PathBuf);
 

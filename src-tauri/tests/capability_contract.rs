@@ -31,8 +31,6 @@ fn window_capabilities_match_the_reviewed_least_privilege_contract() {
             identifier: "main-capability",
             window: "main",
             permissions: &[
-                "autostart:allow-disable",
-                "autostart:allow-enable",
                 "core:default",
                 "core:webview:allow-create-webview-window",
                 "core:window:allow-close",

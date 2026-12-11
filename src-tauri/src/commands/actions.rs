@@ -151,7 +151,7 @@ fn spawn_script(path: &str, args: &[String]) -> Result<(), String> {
     //   default policy would refuse every script.
     let mut command = match extension.as_str() {
         "ps1" => {
-            let mut command = Command::new(windows_powershell());
+            let mut command = Command::new(crate::system_exe::powershell());
             command
                 .arg("-NoProfile")
                 .arg("-ExecutionPolicy")
@@ -168,19 +168,6 @@ fn spawn_script(path: &str, args: &[String]) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
-}
-
-/// `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` (or the plain name when the
-/// Windows folder is not known).
-fn windows_powershell() -> std::path::PathBuf {
-    match std::env::var_os("SystemRoot").filter(|root| !root.is_empty()) {
-        Some(root) => std::path::PathBuf::from(root)
-            .join("System32")
-            .join("WindowsPowerShell")
-            .join("v1.0")
-            .join("powershell.exe"),
-        None => std::path::PathBuf::from("powershell.exe"),
-    }
 }
 
 fn ensure_exists(path: &str) -> Result<(), String> {

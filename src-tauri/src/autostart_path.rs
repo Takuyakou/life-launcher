@@ -23,9 +23,24 @@ pub fn registered_exe_from_command(command: &str) -> Option<PathBuf> {
         let path = rest[..end].trim();
         return (!path.is_empty()).then(|| PathBuf::from(path));
     }
-    let end = command.to_ascii_lowercase().find(".exe")? + ".exe".len();
+    let end = exe_end(command)?;
     let path = command[..end].trim();
     (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
+/// Where the exe's path ends in an unquoted command: the first `.exe` that ends the command or is
+/// followed by a space. v1.8.0 E2 (敵対的レビュー H-13): a `.exe` inside a folder's name
+/// (`…\tools.exe.d\…`) is not taken for the end any more.
+fn exe_end(command: &str) -> Option<usize> {
+    let lower = command.to_ascii_lowercase();
+    lower.match_indices(".exe").find_map(|(index, _)| {
+        let end = index + ".exe".len();
+        command[end..]
+            .chars()
+            .next()
+            .is_none_or(char::is_whitespace)
+            .then_some(end)
+    })
 }
 
 /// Windows のパスとして比べる形(大文字小文字と `/` `\` の違いを無視する)。
@@ -108,33 +123,118 @@ pub fn registered_command(_app_name: &str) -> Option<String> {
     None
 }
 
+/// v1.8.0 E2 (H-13): the same command with the exe's path in quotes. The autostart part writes
+/// the path without them, and Windows then reads a path with spaces (`…\Life Launcher\…`) as
+/// several tries, the first of which (`…\Life.exe`) could be another program. `None` when it is
+/// already quoted or has no `.exe` in it.
+pub fn quoted_command(command: &str) -> Option<String> {
+    let trimmed = command.trim();
+    if trimmed.starts_with('"') {
+        return None;
+    }
+    let end = exe_end(trimmed)?;
+    let (exe, rest) = trimmed.split_at(end);
+    Some(format!("\"{}\"{rest}", exe.trim()))
+}
+
+/// v1.8.0 E2 (H-13): puts the quotes into the Run value, when they are missing.
+#[cfg(windows)]
+pub fn quote_registered_command(app_name: &str) -> Result<(), String> {
+    use windows::core::{w, HSTRING};
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+
+    let Some(command) = registered_command(app_name) else {
+        return Ok(());
+    };
+    let Some(quoted) = quoted_command(&command) else {
+        return Ok(());
+    };
+    let data: Vec<u16> = quoted.encode_utf16().chain(std::iter::once(0)).collect();
+    let status = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run"),
+            &HSTRING::from(app_name),
+            REG_SZ.0,
+            Some(data.as_ptr().cast()),
+            (data.len() * std::mem::size_of::<u16>()) as u32,
+        )
+    };
+    if status == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(format!("failed to quote the autostart entry: {status:?}"))
+    }
+}
+
+#[cfg(not(windows))]
+pub fn quote_registered_command(_app_name: &str) -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{registered_exe_from_command, should_reregister};
+    use super::{quoted_command, registered_exe_from_command, should_reregister};
+
+    #[test]
+    fn the_exe_of_the_autostart_entry_is_put_in_quotes() {
+        // v1.8.0 E2 (H-13).
+        assert_eq!(
+            quoted_command(r"C:\PublicDemo\Programs\Life Launcher\life-launcher.exe").as_deref(),
+            Some(r#""C:\PublicDemo\Programs\Life Launcher\life-launcher.exe""#)
+        );
+        assert_eq!(
+            quoted_command(r"C:\PublicDemo\Apps\Life Launcher\Life-Launcher.EXE --autostart")
+                .as_deref(),
+            Some(r#""C:\PublicDemo\Apps\Life Launcher\Life-Launcher.EXE" --autostart"#)
+        );
+        assert_eq!(quoted_command(r#""C:\PublicDemo\Apps\a.exe""#), None);
+        assert_eq!(quoted_command("no program here"), None);
+        // What is written is still read back as the same exe.
+        let quoted = quoted_command(r"C:\PublicDemo\Apps\Life Launcher\a.exe -x").unwrap();
+        assert_eq!(
+            registered_exe_from_command(&quoted),
+            Some(std::path::PathBuf::from(
+                r"C:\PublicDemo\Apps\Life Launcher\a.exe"
+            ))
+        );
+    }
     use std::path::{Path, PathBuf};
 
     #[test]
     fn reads_the_exe_from_what_the_autostart_part_writes() {
         assert_eq!(
             registered_exe_from_command(
-                r"C:\Apps\Life Launcher\Life-Launcher-v1.6.4-windows-x64.exe "
+                r"C:\PublicDemo\Apps\Life Launcher\Life-Launcher-v1.6.4-windows-x64.exe "
             ),
             Some(PathBuf::from(
-                r"C:\Apps\Life Launcher\Life-Launcher-v1.6.4-windows-x64.exe"
+                r"C:\PublicDemo\Apps\Life Launcher\Life-Launcher-v1.6.4-windows-x64.exe"
             ))
         );
         assert_eq!(
-            registered_exe_from_command(r#""C:\Apps\Life Launcher\life-launcher.EXE" --flag"#),
-            Some(PathBuf::from(r"C:\Apps\Life Launcher\life-launcher.EXE"))
+            registered_exe_from_command(
+                r#""C:\PublicDemo\Apps\Life Launcher\life-launcher.EXE" --flag"#
+            ),
+            Some(PathBuf::from(
+                r"C:\PublicDemo\Apps\Life Launcher\life-launcher.EXE"
+            ))
         );
         assert_eq!(registered_exe_from_command(""), None);
         assert_eq!(registered_exe_from_command("no program here"), None);
+        // v1.8.0 E2 (H-13): a `.exe` in a folder's name is not the end of the exe's path.
+        assert_eq!(
+            registered_exe_from_command(r"C:\PublicDemo\tools.exe.d\Life Launcher\app.exe --x"),
+            Some(PathBuf::from(
+                r"C:\PublicDemo\tools.exe.d\Life Launcher\app.exe"
+            ))
+        );
     }
 
     #[test]
     fn an_old_exe_in_the_same_folder_moves_to_the_new_name() {
-        let old = Path::new(r"C:\Apps\LL\Life-Launcher-v1.6.4-windows-x64.exe");
-        let new = Path::new(r"C:\Apps\LL\Life-Launcher-windows-x64.exe");
+        let old = Path::new(r"C:\PublicDemo\Apps\LL\Life-Launcher-v1.6.4-windows-x64.exe");
+        let new = Path::new(r"C:\PublicDemo\Apps\LL\Life-Launcher-windows-x64.exe");
         assert!(should_reregister(old, new, true));
         assert!(should_reregister(old, new, false));
     }
@@ -142,7 +242,7 @@ mod tests {
     #[test]
     fn a_missing_exe_anywhere_moves_to_the_running_one() {
         let gone = Path::new(r"E:\Old\Life-Launcher-v1.6.3-windows-x64.exe");
-        let new = Path::new(r"C:\Apps\LL\Life-Launcher-windows-x64.exe");
+        let new = Path::new(r"C:\PublicDemo\Apps\LL\Life-Launcher-windows-x64.exe");
         assert!(should_reregister(gone, new, false));
     }
 
@@ -155,7 +255,7 @@ mod tests {
 
     #[test]
     fn the_same_exe_is_not_written_again() {
-        let path = Path::new(r"C:\Apps\LL\Life-Launcher-windows-x64.exe");
+        let path = Path::new(r"C:\PublicDemo\Apps\LL\Life-Launcher-windows-x64.exe");
         let same = Path::new("c:/apps/ll/LIFE-LAUNCHER-WINDOWS-X64.EXE");
         assert!(!should_reregister(path, same, true));
     }

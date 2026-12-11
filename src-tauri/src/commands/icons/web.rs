@@ -65,6 +65,9 @@ pub(super) fn fetch_favicon_with_policy(
             if bytes.len() < 4 {
                 return Err("favicon response is empty".to_string());
             }
+            if !is_known_image(&bytes) {
+                return Err("favicon response is not a known image format".to_string());
+            }
             decode_favicon_bytes(&bytes, output)
         })();
 
@@ -305,6 +308,20 @@ pub(super) fn extract_icon_urls(page_url: &Url, html: &str) -> Vec<Url> {
     urls
 }
 
+/// v1.8.0 E2 (敵対的レビュー H-14): the bytes are handed to the image decoder only when they begin
+/// like an image it reads (ICO/CUR, PNG, GIF, JPEG, BMP, WebP), whatever the server called them.
+#[cfg(any(windows, test))]
+pub(super) fn is_known_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0, 0, 1, 0])
+        || bytes.starts_with(&[0, 0, 2, 0])
+        || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || bytes.starts_with(&[0xff, 0xd8, 0xff])
+        || bytes.starts_with(b"BM")
+        || (bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP")
+}
+
 #[cfg(windows)]
 pub(super) fn decode_favicon_bytes(bytes: &[u8], output: &Path) -> Result<(), String> {
     let nonce = SystemTime::now()
@@ -360,9 +377,11 @@ if ($bytes[0] -eq 0 -and $bytes[1] -eq 0 -and $bytes[2] -eq 1 -and $bytes[3] -eq
 }
 "#;
 
-    let command_output = powershell_icon_command(script, source.as_os_str(), output)
-        .output()
-        .map_err(|error| format!("failed to decode favicon: {error}"))?;
+    let command_output = crate::system_exe::output_with_timeout(
+        &mut powershell_icon_command(script, source.as_os_str(), output),
+        super::ICON_HELPER_TIMEOUT,
+    )
+    .map_err(|error| format!("failed to decode favicon: {error}"))?;
     if command_output.status.success() {
         Ok(())
     } else {
@@ -384,6 +403,21 @@ pub(super) fn fetch_favicon(_source_url: &str, _output: &Path) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_bytes_that_begin_like_an_image_are_decoded() {
+        assert!(is_known_image(&[0, 0, 1, 0, 1, 0]));
+        assert!(is_known_image(b"\x89PNG\r\n\x1a\nrest"));
+        assert!(is_known_image(b"GIF89a..."));
+        assert!(is_known_image(&[0xff, 0xd8, 0xff, 0xe0]));
+        assert!(is_known_image(b"BM\0\0"));
+        assert!(is_known_image(b"RIFF\0\0\0\0WEBPVP8 "));
+        assert!(!is_known_image(b"<html><body>not an icon</body></html>"));
+        assert!(!is_known_image(
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
+        ));
+        assert!(!is_known_image(b"RIFF\0\0\0\0WAVE"));
+    }
 
     #[cfg(windows)]
     fn one_pixel_bmp() -> Vec<u8> {

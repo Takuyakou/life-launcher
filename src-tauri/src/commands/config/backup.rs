@@ -21,6 +21,10 @@ use crate::models::AppConfig;
 
 pub(super) const ICON_CACHE_DIR_NAME: &str = "icons";
 const ICON_BACKUP_PREFIX: &str = "icons/";
+/// v1.8.0 E2 (H-11): the largest backup ZIP read for a restore.
+const BACKUP_ZIP_MAX_BYTES: u64 = 512 * 1024 * 1024;
+/// v1.8.0 E2 (H-11): the most entries a backup ZIP may have (4 data files and the icons).
+const BACKUP_ZIP_MAX_ENTRIES: usize = 10_000;
 pub(super) const BACKUP_KEEP_COUNT: usize = 5;
 pub(super) const DAILY_BACKUP_PREFIX: &str = "lifelauncher-backup-";
 pub(super) const DAILY_BACKUP_SUFFIX: &str = ".zip";
@@ -311,6 +315,13 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
         return Err(format!("backup path is not a file: {}", zip_path.display()));
     }
 
+    // v1.8.0 E2 (H-11): a backup is read whole, so its size is looked at first.
+    let size = fs::metadata(zip_path)
+        .map_err(|error| format!("failed to inspect {}: {error}", zip_path.display()))?
+        .len();
+    if size > BACKUP_ZIP_MAX_BYTES {
+        return Err("backup ZIP is too large".to_string());
+    }
     let zip_bytes = fs::read(zip_path)
         .map_err(|error| format!("failed to read {}: {error}", zip_path.display()))?;
     let entries = read_zip(&zip_bytes)?;
@@ -322,8 +333,12 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
         .iter()
         .find(|entry| entry.name == CONFIG_FILE_NAME)
         .ok_or_else(|| "backup ZIP does not contain config.json".to_string())?;
-    serde_json::from_slice::<Value>(&config_entry.data)
+    let config_value = serde_json::from_slice::<Value>(&config_entry.data)
         .map_err(|error| format!("backup config.json is not valid JSON: {error}"))?;
+    // v1.8.0 E2 (H-11): the config is read the way the app reads it before anything is replaced,
+    // so a backup the app could not use is refused while the current data is still in place.
+    super::decode_config_for_v3(&config_value)
+        .map_err(|error| format!("backup config.json cannot be used: {error}"))?;
     for entry in entries
         .iter()
         .filter(|entry| icon_backup_file_name(&entry.name).is_some())
@@ -386,36 +401,82 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
         }
     }
 
-    for name in RUNTIME_BACKUP_FILES {
-        let restored = entries
+    let restored = (|| -> Result<(), String> {
+        for name in RUNTIME_BACKUP_FILES {
+            let restored = entries
+                .iter()
+                .find(|entry| entry.name == name)
+                .map(|entry| entry.data.as_slice())
+                .unwrap_or_default();
+            atomic_write_bytes(&data_dir.join(name), restored)?;
+        }
+        let restored_icons = entries
             .iter()
-            .find(|entry| entry.name == name)
-            .map(|entry| entry.data.as_slice())
-            .unwrap_or_default();
-        atomic_write_bytes(&data_dir.join(name), restored)?;
-    }
-    let restored_icons = entries
-        .iter()
-        .filter_map(|entry| icon_backup_file_name(&entry.name).map(|name| (name, &entry.data)))
-        .collect::<Vec<_>>();
-    if !restored_icons.is_empty() {
-        if current_icons_dir.exists() {
-            fs::remove_dir_all(&current_icons_dir).map_err(|error| {
-                format!(
-                    "failed to replace icon cache {}: {error}",
-                    current_icons_dir.display()
-                )
+            .filter_map(|entry| icon_backup_file_name(&entry.name).map(|name| (name, &entry.data)))
+            .collect::<Vec<_>>();
+        if !restored_icons.is_empty() {
+            if current_icons_dir.exists() {
+                fs::remove_dir_all(&current_icons_dir).map_err(|error| {
+                    format!(
+                        "failed to replace icon cache {}: {error}",
+                        current_icons_dir.display()
+                    )
+                })?;
+            }
+            fs::create_dir_all(&current_icons_dir).map_err(|error| {
+                format!("failed to create {}: {error}", current_icons_dir.display())
             })?;
+            for (file_name, data) in restored_icons {
+                atomic_write_bytes(&current_icons_dir.join(file_name), data)?;
+            }
         }
-        fs::create_dir_all(&current_icons_dir).map_err(|error| {
-            format!("failed to create {}: {error}", current_icons_dir.display())
-        })?;
-        for (file_name, data) in restored_icons {
-            atomic_write_bytes(&current_icons_dir.join(file_name), data)?;
-        }
+        Ok(())
+    })();
+    if let Err(error) = restored {
+        // v1.8.0 E2 (H-11): a restore that stops half way puts back what was there (the copies
+        // made just above), so the data is never part old and part new.
+        let put_back = put_back_pre_restore(&data_dir, &pre_restore_dir);
+        return Err(match put_back {
+            Ok(()) => format!("{error} (the data from before the restore was put back)"),
+            Err(back_error) => format!(
+                "{error}; putting back the data from before the restore also failed: {back_error} (it is kept in {})",
+                pre_restore_dir.display()
+            ),
+        });
     }
 
     Ok(pre_restore_dir)
+}
+
+/// The data files and icons copied aside before a restore, put back in place.
+fn put_back_pre_restore(data_dir: &Path, pre_restore_dir: &Path) -> Result<(), String> {
+    for name in RUNTIME_BACKUP_FILES {
+        let saved = pre_restore_dir.join(name);
+        let current = data_dir.join(name);
+        if saved.is_file() {
+            let bytes = fs::read(&saved)
+                .map_err(|error| format!("failed to read {}: {error}", saved.display()))?;
+            atomic_write_bytes(&current, &bytes)?;
+        } else if current.exists() {
+            fs::remove_file(&current)
+                .map_err(|error| format!("failed to remove {}: {error}", current.display()))?;
+        }
+    }
+    let saved_icons = pre_restore_dir.join(ICON_CACHE_DIR_NAME);
+    if saved_icons.is_dir() {
+        let icons = data_dir.join(ICON_CACHE_DIR_NAME);
+        fs::create_dir_all(&icons)
+            .map_err(|error| format!("failed to create {}: {error}", icons.display()))?;
+        for entry in fs::read_dir(&saved_icons)
+            .map_err(|error| format!("failed to read {}: {error}", saved_icons.display()))?
+            .filter_map(Result::ok)
+        {
+            let bytes = fs::read(entry.path())
+                .map_err(|error| format!("failed to read {}: {error}", entry.path().display()))?;
+            atomic_write_bytes(&icons.join(entry.file_name()), &bytes)?;
+        }
+    }
+    Ok(())
 }
 
 /// 日ごとのバックアップの名前(`lifelauncher-backup-` + 数字 8 けた + `.zip`)か。
@@ -574,6 +635,12 @@ pub(crate) fn read_zip(bytes: &[u8]) -> Result<Vec<ZipEntry>, String> {
         return Err("backup ZIP central directory is outside file".to_string());
     }
 
+    // v1.8.0 E2 (H-11): stored entries cannot hold more than the file does; entries that point at
+    // the same bytes again and again (to fill the memory) are refused.
+    if entry_count > BACKUP_ZIP_MAX_ENTRIES {
+        return Err("backup ZIP has too many entries".to_string());
+    }
+    let mut total_data = 0usize;
     let mut entries = Vec::new();
     let mut entry_names = HashSet::new();
     let mut offset = central_offset;
@@ -618,6 +685,10 @@ pub(crate) fn read_zip(bytes: &[u8]) -> Result<Vec<ZipEntry>, String> {
             return Err(format!("backup ZIP contains duplicate entry: {name}"));
         }
 
+        total_data = total_data
+            .checked_add(compressed_size)
+            .filter(|total| *total <= bytes.len())
+            .ok_or_else(|| "backup ZIP entries are larger than the file".to_string())?;
         let data = read_zip_entry_data(bytes, local_offset, compressed_size)?;
         if crc32(&data) != crc {
             return Err(format!("backup ZIP entry checksum mismatch: {name}"));

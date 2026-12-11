@@ -82,7 +82,7 @@ pub fn reveal_instruction_in_explorer(path: String) -> Result<String, String> {
 
     #[cfg(windows)]
     {
-        std::process::Command::new("explorer.exe")
+        std::process::Command::new(crate::system_exe::explorer())
             .arg(&response_path)
             .spawn()
             .map_err(|error| format!("failed to open instruction folder: {error}"))?;

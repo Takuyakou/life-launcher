@@ -169,6 +169,12 @@ export async function notifyMainLaunchTargetsRelocated(targets: LaunchTarget[]):
   await emitTo("main", LAUNCH_TARGETS_RELOCATED_EVENT, targets).catch(() => undefined);
 }
 
+/** v1.8.0 E2 (H-13): autostart on or off, through Rust (which quotes the exe's path and never
+    touches the entry from the test start). */
+export async function setAutostart(enabled: boolean): Promise<void> {
+  await invoke("set_autostart", { enabled });
+}
+
 export async function reapplyDashboardSettings(): Promise<void> {
   await invoke("reapply_dashboard_settings");
 }

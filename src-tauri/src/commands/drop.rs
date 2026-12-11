@@ -289,7 +289,7 @@ fn resolve_path_drop(raw: &str) -> Result<DropButtonDraft, String> {
 }
 
 fn powershell_shortcut_command(script: &str, path: &Path) -> Command {
-    let mut command = Command::new("powershell.exe");
+    let mut command = Command::new(crate::system_exe::powershell());
     command
         .arg("-NoProfile")
         .arg("-ExecutionPolicy")

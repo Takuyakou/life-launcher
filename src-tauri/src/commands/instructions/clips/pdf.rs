@@ -1242,7 +1242,7 @@ pub fn reveal_clip_pdf(path: String) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         // Explorer reads its own command line: `/select,"C:\…\a b.pdf"` (a path has no `"`), and
         // does not take the `\\?\` form that canonicalize gives.
-        std::process::Command::new("explorer.exe")
+        std::process::Command::new(crate::system_exe::explorer())
             .raw_arg(format!("/select,\"{}\"", super::path_for_response(&file)))
             .spawn()
             .map_err(|error| format!("failed to open the PDF folder: {error}"))?;

@@ -9,6 +9,7 @@ mod models;
 mod net_guard;
 mod startup;
 mod state;
+mod system_exe;
 #[cfg(windows)]
 mod win32_com;
 
@@ -60,7 +61,7 @@ use dictionary_launch::{
 use display_awake::{set_display_awake, DisplayAwakeState};
 use startup::{
     apply_dashboard_settings_at_startup, focus_dashboard_window, focus_main_window,
-    reapply_dashboard_settings, resume_dashboard_shortcuts, shortcut_action,
+    reapply_dashboard_settings, resume_dashboard_shortcuts, set_autostart, shortcut_action,
     shortcut_registration_status, start_config_watcher, suspend_dashboard_shortcuts,
 };
 use state::{AppState, RegisteredShortcutAction};
@@ -158,6 +159,11 @@ pub fn run() {
             builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
                 // V165 PR 3.11: 辞書だけのボタンから起動された時は、メインの窓は出さずに辞書を開く。
                 if let Some(request) = launch_request_from_args(&args) {
+                    // v1.8.0 E2 (敵対的レビュー M-3): kept until the page takes it, so a request
+                    // made while the page is still starting (no listener yet) is not lost.
+                    if let Ok(mut pending) = app.state::<LaunchRequestState>().0.lock() {
+                        *pending = Some(request);
+                    }
                     let _ = app.emit_to("main", LAUNCH_REQUEST_EVENT, request);
                 } else {
                     focus_main_window(app);
@@ -218,7 +224,11 @@ pub fn run() {
                 }
             }
 
-            recover_interrupted_software_reset(app.handle())?;
+            if let Err(error) = recover_interrupted_software_reset(app.handle()) {
+                // v1.8.0 E2 (H-13): start anyway and say so on the screen.
+                eprintln!("failed to recover an interrupted software reset: {error}");
+                commands::reset::note_failed_software_reset_recovery(&error);
+            }
             repair_dictionary_shortcut_icon();
             let mut window_state = tauri_plugin_window_state::Builder::default()
                 .with_state_flags(window_state_flags(dictionary_launch))
@@ -413,6 +423,7 @@ pub fn run() {
             record_session,
             record_manual_session,
             reapply_dashboard_settings,
+            set_autostart,
             shortcut_registration_status,
             suspend_dashboard_shortcuts,
             resume_dashboard_shortcuts,

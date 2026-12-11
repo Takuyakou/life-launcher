@@ -194,6 +194,36 @@ fn reset_creates_canonical_fresh_state_and_preserves_external_data() {
 }
 
 #[test]
+fn a_broken_config_can_still_be_reset_without_a_backup() {
+    // v1.8.0 E2 (敵対的レビュー M-4): its bytes stay in the reset's own copy.
+    let fixture = Fixture::new("broken-config");
+    let broken = b"{ not json".to_vec();
+    fs::write(fixture.paths.data_dir.join("config.json"), &broken).unwrap();
+    let platform = TestPlatform(AtomicBool::new(true));
+    software_reset_at_paths(&fixture.paths, &platform, &fixture.input(), &NoFailures).unwrap();
+    let marker = read_marker(&fixture.paths.marker).unwrap();
+    assert_eq!(
+        fs::read(snapshot_path(&marker).join("files").join("config.json")).unwrap(),
+        broken
+    );
+    assert_eq!(
+        serde_json::to_value(read_current_config(&fixture.paths).unwrap()).unwrap(),
+        serde_json::to_value(initial_config()).unwrap()
+    );
+
+    // A reset that should make a backup first still needs the settings.
+    let fixture = Fixture::new("broken-config-backup");
+    fs::write(fixture.paths.data_dir.join("config.json"), &broken).unwrap();
+    let mut input = fixture.input();
+    input.create_user_backup = true;
+    assert!(software_reset_at_paths(&fixture.paths, &platform, &input, &NoFailures).is_err());
+    assert_eq!(
+        fs::read(fixture.paths.data_dir.join("config.json")).unwrap(),
+        broken
+    );
+}
+
+#[test]
 fn failure_at_every_mutating_boundary_restores_exact_bytes() {
     for point in [
         "stage",

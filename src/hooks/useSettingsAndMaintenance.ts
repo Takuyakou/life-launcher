@@ -4,10 +4,6 @@ import { settingsDraftHasChanges } from "../app/settingsDraftChanges";
 import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  disable as disableAutostart,
-  enable as enableAutostart,
-} from "@tauri-apps/plugin-autostart";
-import {
   chooseInstructionRoot,
   createSoftwareResetBackup,
   loadConfig,
@@ -23,6 +19,7 @@ import {
   updateInstructionReferences,
   type ShortcutRegistrationStatus,
   type TestProfileInfo,
+  setAutostart,
 } from "../tauri";
 import { DEFAULT_EXTEND_TIMER_MINUTES } from "../constants";
 import {
@@ -953,11 +950,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     try {
       // テスト用の起動では、普段のアプリの自動起動の登録を書き換えない。
       if (autoStartChanged) {
-        if (settingsDraft.autoStart) {
-          await enableAutostart();
-        } else {
-          await disableAutostart();
-        }
+        await setAutostart(settingsDraft.autoStart);
       }
 
       const previousConfig = config;
@@ -1000,7 +993,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       );
       if (saved !== "ok" && autoStartChanged) {
         // 保存できなかった(前の設定へ戻した時を含む)ので、OS の自動起動も前の値へ戻す。
-        await (config.settings.autoStart ? enableAutostart() : disableAutostart()).catch(
+        await setAutostart(config.settings.autoStart).catch(
           () => undefined,
         );
       }

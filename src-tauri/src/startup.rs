@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::str::FromStr;
 use std::sync::mpsc;
 use std::time::Instant;
@@ -158,8 +159,14 @@ pub fn start_config_watcher(app: AppHandle) -> Result<(), String> {
         .lock()
         .map_err(|_| "failed to lock config watcher state".to_string())? = Some(watcher);
     std::thread::spawn(move || {
-        for event in rx.into_iter().flatten() {
-            let relevant = event.paths.iter().any(|event_path| event_path == &path);
+        while let Ok(event) = rx.recv() {
+            let Ok(event) = event else {
+                continue;
+            };
+            let relevant = event
+                .paths
+                .iter()
+                .any(|event_path| is_config_file_event(event_path, &path));
             let changed = matches!(
                 event.kind,
                 EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
@@ -167,6 +174,10 @@ pub fn start_config_watcher(app: AppHandle) -> Result<(), String> {
             if !relevant || !changed {
                 continue;
             }
+            // v1.8.0 E2 (敵対的レビュー M-3): one save is several events (write, rename); wait a
+            // moment and take the rest, so the settings are applied once.
+            std::thread::sleep(CONFIG_RELOAD_SETTLE);
+            while rx.try_recv().is_ok() {}
 
             if app.state::<AppState>().software_reset_in_progress() {
                 continue;
@@ -195,6 +206,20 @@ pub fn start_config_watcher(app: AppHandle) -> Result<(), String> {
     });
 
     Ok(())
+}
+
+const CONFIG_RELOAD_SETTLE: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// v1.8.0 E2 (敵対的レビュー M-3): Windows file names do not care about letter case, and the
+/// watcher may report the path in another case or form (`Config.json`, `\\?\C:\…`). Only the
+/// config's own folder is watched (not the folders below it), so its file name is enough.
+fn is_config_file_event(event_path: &Path, config_path: &Path) -> bool {
+    match (event_path.file_name(), config_path.file_name()) {
+        (Some(left), Some(right)) => left
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&right.to_string_lossy()),
+        _ => false,
+    }
 }
 
 pub fn shortcut_action(app: &AppHandle, shortcut: &Shortcut) -> Option<RegisteredShortcutAction> {
@@ -334,6 +359,31 @@ fn should_register_shortcuts(test_profile: bool) -> bool {
     !test_profile
 }
 
+/// v1.8.0 E2 (H-13): the screen turns autostart on and off through this command, not through the
+/// autostart plugin itself: the test start never touches the real entry (the plugin's commands
+/// are no longer allowed to the screen), and the entry is written with the exe in quotes.
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
+    if crate::app_paths::is_test_profile() {
+        return Err("テスト用の起動では自動起動を変えません".to_string());
+    }
+    #[cfg(desktop)]
+    {
+        let manager = app.autolaunch();
+        if enabled {
+            manager.enable().map_err(|error| error.to_string())?;
+            crate::autostart_path::quote_registered_command(&app.package_info().name)?;
+        } else if manager.is_enabled().unwrap_or(false) {
+            manager.disable().map_err(|error| error.to_string())?;
+        }
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, enabled);
+    }
+    Ok(())
+}
+
 fn sync_autostart(app: &AppHandle, enabled: bool) {
     if !should_sync_autostart(crate::app_paths::is_test_profile()) {
         return;
@@ -365,6 +415,13 @@ fn sync_autostart(app: &AppHandle, enabled: bool) {
                 eprintln!("failed to disable autoStart: {error}");
             }
         }
+        if enabled {
+            if let Err(error) =
+                crate::autostart_path::quote_registered_command(&app.package_info().name)
+            {
+                eprintln!("{error}");
+            }
+        }
     }
 
     #[cfg(not(desktop))]
@@ -375,10 +432,31 @@ fn sync_autostart(app: &AppHandle, enabled: bool) {
 
 #[cfg(test)]
 mod test_profile_tests {
-    use super::{plan_shortcuts, should_register_shortcuts, should_sync_autostart};
+    use super::{
+        is_config_file_event, plan_shortcuts, should_register_shortcuts, should_sync_autostart,
+    };
     use crate::state::RegisteredShortcutAction;
+    use std::path::Path;
 
     /// 起動の時(best_effort)は、誤りの 1 つだけが飛ばされて残りが残る。保存の時は Err。
+    #[test]
+    fn the_config_file_is_found_whatever_the_letter_case() {
+        // v1.8.0 E2 (敵対的レビュー M-3).
+        let config = Path::new("data").join("config.json");
+        assert!(is_config_file_event(
+            &Path::new("DATA").join("Config.JSON"),
+            &config
+        ));
+        assert!(!is_config_file_event(
+            &Path::new("data").join("config.json.tmp"),
+            &config
+        ));
+        assert!(!is_config_file_event(
+            &Path::new("data").join("notes.json"),
+            &config
+        ));
+    }
+
     #[test]
     fn startup_skips_a_bad_shortcut_but_a_save_rejects_it() {
         let requested = [

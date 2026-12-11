@@ -3,10 +3,6 @@ import { emit, listen } from "@tauri-apps/api/event";
 import {
   getCurrentWindow,
 } from "@tauri-apps/api/window";
-import {
-  disable as disableAutostart,
-  enable as enableAutostart,
-} from "@tauri-apps/plugin-autostart";
 import type {
   KeyboardEvent,
 } from "react";
@@ -65,6 +61,7 @@ import {
   loadInstructionBookState,
   type ShortcutRegistrationStatus,
   type TestProfileInfo,
+  setAutostart,
 } from "./tauri";
 import {
   AppConfig,
@@ -1202,8 +1199,11 @@ function DashboardApp() {
       try {
         const recovery = await getSoftwareResetRecoveryForBoot();
         if (active && recovery) {
-          restoreSoftwareResetStorage(recovery.localStorageSnapshot);
-          setCollapsedGroups(readCollapsedGroups());
+          // v1.8.0 E2 (H-13): a failed recovery's note carries no snapshot; nothing is put back.
+          if (Object.keys(recovery.localStorageSnapshot ?? {}).length > 0) {
+            restoreSoftwareResetStorage(recovery.localStorageSnapshot);
+            setCollapsedGroups(readCollapsedGroups());
+          }
           await acknowledgeSoftwareResetRecovery();
           showToast("warn", recovery.message);
         }
@@ -2435,11 +2435,7 @@ function DashboardApp() {
     try {
       // テスト用の起動では、普段のアプリの自動起動の登録を書き換えない。
       if (!testProfile?.testProfile) {
-        if (nextAutoStart) {
-          await enableAutostart();
-        } else {
-          await disableAutostart();
-        }
+        await setAutostart(nextAutoStart);
       }
       const saved = await persistConfig({
         ...config,
@@ -2448,7 +2444,7 @@ function DashboardApp() {
       if (saved !== "ok") {
         // 保存できなかった(失敗の知らせは保存の側が出している)ので、OS の自動起動を元に戻す。
         if (!testProfile?.testProfile) {
-          await (config.settings.autoStart ? enableAutostart() : disableAutostart()).catch(
+          await setAutostart(config.settings.autoStart).catch(
             () => undefined,
           );
         }

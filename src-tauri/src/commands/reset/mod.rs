@@ -284,6 +284,20 @@ pub fn create_software_reset_backup(
     })
 }
 
+/// Clears the "reset in progress" mark when dropped, unless the reset finished (`keep`).
+struct ResetFlagGuard<'a> {
+    state: &'a AppState,
+    keep: bool,
+}
+
+impl Drop for ResetFlagGuard<'_> {
+    fn drop(&mut self) {
+        if !self.keep {
+            self.state.cancel_software_reset();
+        }
+    }
+}
+
 #[tauri::command]
 pub fn software_reset(
     app: AppHandle,
@@ -295,6 +309,12 @@ pub fn software_reset(
     }
     validate_local_storage_input(&input)?;
     let guard = state.begin_software_reset()?;
+    // v1.8.0 E2 (敵対的レビュー M-3): if the reset stops part way (an error or a panic), the app is
+    // not left refusing every write until it is restarted.
+    let reset_flag = ResetFlagGuard {
+        state: &state,
+        keep: false,
+    };
     let platform = TauriResetPlatform { app: &app };
     let result = (|| {
         let _config_guard = state
@@ -305,7 +325,7 @@ pub fn software_reset(
         software_reset_at_paths(&paths, &platform, &input, &NoFailures)
     })();
     if let Err(error) = result {
-        state.cancel_software_reset();
+        drop(reset_flag);
         drop(guard);
         let _ = app.emit(
             "software-reset-rollback-local-storage",
@@ -315,6 +335,10 @@ pub fn software_reset(
         );
         return Err(error);
     }
+    // Done: writes stay refused until the restart.
+    let mut reset_flag = reset_flag;
+    reset_flag.keep = true;
+    drop(reset_flag);
     drop(guard);
     if let Err(error) = suspend_dashboard_shortcuts(app.clone()) {
         eprintln!("failed to release shortcuts before restart: {error}");
@@ -378,6 +402,25 @@ pub fn recover_interrupted_software_reset(app: &AppHandle) -> Result<(), String>
     remove_if_exists(&paths.marker)
 }
 
+/// v1.8.0 E2 (H-13): a recovery that fails at the start no longer stops the app from starting
+/// (it did, at every start, while the marker stayed). The app starts; the screen shows this
+/// message once; the marker and the snapshot stay, so a reset is still refused until it is
+/// recovered.
+pub fn note_failed_software_reset_recovery(error: &str) {
+    let Ok(dir) = config_dir_path() else {
+        return;
+    };
+    let _ = append_json_record(
+        &dir.join(RESET_RECOVERY_FILE),
+        &SoftwareResetRecovery {
+            message: format!(
+                "中断されたソフトウェアリセットを元に戻せませんでした({error})。リセットの前の状態は、データのフォルダの backups に残っています。"
+            ),
+            local_storage_snapshot: BTreeMap::new(),
+        },
+    );
+}
+
 fn software_reset_at_paths(
     paths: &ResetPaths,
     platform: &dyn ResetPlatform,
@@ -387,12 +430,21 @@ fn software_reset_at_paths(
     if paths.marker.exists() {
         return Err("unfinished software reset requires recovery".to_string());
     }
-    let current_config = read_current_config(paths)?;
-    validate_backup_folder_outside_reset_targets(paths, &current_config)?;
-    fs::create_dir_all(&paths.backups_dir)
-        .map_err(|error| format!("failed to create backup directory: {error}"))?;
-    if input.create_user_backup {
-        create_forced_user_backup(&current_config)?;
+    // v1.8.0 E2 (敵対的レビュー M-4): a broken config.json no longer blocks a reset made without a
+    // backup; its bytes are still kept as they are in the reset's own copy (`pre-reset-…`).
+    // A backup needs the settings (where to put it), so that one still needs a readable config.
+    match read_current_config(paths) {
+        Ok(current_config) => {
+            validate_backup_folder_outside_reset_targets(paths, &current_config)?;
+            fs::create_dir_all(&paths.backups_dir)
+                .map_err(|error| format!("failed to create backup directory: {error}"))?;
+            if input.create_user_backup {
+                create_forced_user_backup(&current_config)?;
+            }
+        }
+        Err(error) if input.create_user_backup => return Err(error),
+        Err(_) => fs::create_dir_all(&paths.backups_dir)
+            .map_err(|error| format!("failed to create backup directory: {error}"))?,
     }
 
     failures.check("snapshot")?;
@@ -420,12 +472,15 @@ fn software_reset_at_paths(
         if paths.window_state.exists() {
             return Err("window-state file still exists after removal".to_string());
         }
-        marker.phase = ResetPhase::CommittedAwaitingRestartValidation;
-        write_marker(paths, &marker)?;
         failures.check("commit:plugin")?;
         if !platform.remove_window_state_plugin() {
             return Err("window-state plugin removal failed".to_string());
         }
+        // v1.8.0 E2 (敵対的レビュー H-13): the reset counts as done only after its last step. Written
+        // before it, a failed step whose rollback also failed left a marker that the next start
+        // took for a finished reset.
+        marker.phase = ResetPhase::CommittedAwaitingRestartValidation;
+        write_marker(paths, &marker)?;
         Ok(())
     })();
     if let Err(error) = result {

@@ -89,11 +89,10 @@ impl AppPaths {
         test_profile: Option<OsString>,
         env: impl Fn(&str) -> Option<OsString>,
     ) -> Result<Self, String> {
-        let roaming = env("APPDATA")
-            .map(PathBuf::from)
-            .ok_or_else(|| "%APPDATA% is not available".to_string())?;
-        let local = env("LOCALAPPDATA").map(PathBuf::from);
-        let user_profile = env("USERPROFILE").map(PathBuf::from);
+        let roaming =
+            absolute_dir(env("APPDATA")).ok_or_else(|| "%APPDATA% is not available".to_string())?;
+        let local = absolute_dir(env("LOCALAPPDATA"));
+        let user_profile = absolute_dir(env("USERPROFILE"));
         let normal = NormalPaths {
             data_dir: roaming.join(CONFIG_DIR_NAME),
             window_state_dir: roaming.join(APP_IDENTIFIER),
@@ -198,8 +197,22 @@ fn strip_verbatim(path: PathBuf) -> PathBuf {
     }
 }
 
+/// v1.8.0 E2 (敵対的レビュー M-2): a folder named by an environment variable is used only when it
+/// is a whole (absolute) path. An empty or relative value (`APPDATA=` or `APPDATA=data`) would
+/// put the data next to wherever the app was started from.
+fn absolute_dir(value: Option<OsString>) -> Option<PathBuf> {
+    value
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
 /// `child` が `parent` と同じか、その中にあるか（Windows なので大文字小文字を区別しない）。
+/// v1.8.0 E2 (M-2): an empty `parent` holds nothing (before, every path was "within" it).
 fn is_same_or_within(child: &Path, parent: &Path) -> bool {
+    if parent.as_os_str().is_empty() {
+        return false;
+    }
     let child = normalize(child);
     let parent = normalize(parent);
     let child: Vec<_> = child
@@ -305,8 +318,7 @@ pub fn data_dir() -> Result<PathBuf, String> {
     if let Some(paths) = current() {
         return Ok(paths.data_dir().to_path_buf());
     }
-    let app_data = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
+    let app_data = absolute_dir(std::env::var_os("APPDATA"))
         .ok_or_else(|| "%APPDATA% is not available".to_string())?;
     Ok(app_data.join(CONFIG_DIR_NAME))
 }
@@ -476,6 +488,19 @@ mod tests {
         let system = std::env::var_os("SystemDrive").unwrap_or_else(|| OsString::from("C:"));
         let drive_root = PathBuf::from(format!("{}\\", system.to_string_lossy()));
         assert!(AppPaths::resolve(Some(drive_root.as_os_str()), normal).is_err());
+    }
+
+    #[test]
+    fn an_empty_or_relative_appdata_is_not_used() {
+        // v1.8.0 E2 (敵対的レビュー M-2).
+        for value in ["", "data", r".\data"] {
+            let result = AppPaths::bootstrap_with(None, |name| {
+                (name == "APPDATA").then(|| OsString::from(value))
+            });
+            assert!(result.is_err(), "APPDATA={value:?} was used");
+        }
+        assert!(!is_same_or_within(Path::new("anything"), Path::new("")));
+        assert_eq!(absolute_dir(Some(OsString::from("relative"))), None);
     }
 
     #[test]

@@ -291,7 +291,8 @@ pub(crate) fn config_schema_json() -> &'static str {
         },
         "instructionOpenOnStart": { "type": "boolean" },
         "defaultTimerMinutes": { "type": "integer", "minimum": 1, "maximum": 240 },
-        "shortTimerMinutes": { "type": "integer", "minimum": 1, "maximum": 240 }
+        "shortTimerMinutes": { "type": "integer", "minimum": 1, "maximum": 240 },
+        "expandTimerOnStart": { "type": "boolean" }
       }
     },
     "inboxItem": {
@@ -450,6 +451,20 @@ pub(crate) fn config_schema_json() -> &'static str {
           "properties": {
             "type": { "const": "run_script" },
             "payload": { "$ref": "#/$defs/pathArgsPayload" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "open_shell_special" },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["item"],
+              "properties": { "item": { "enum": ["recycle_bin"] } }
+            }
           }
         }
       ]

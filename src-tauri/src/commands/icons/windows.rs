@@ -11,9 +11,13 @@ pub(super) const ICON_SOURCE_ENV: &str = "LIFE_LAUNCHER_ICON_SOURCE";
 #[cfg(windows)]
 pub(super) const ICON_OUTPUT_ENV: &str = "LIFE_LAUNCHER_ICON_OUTPUT";
 
+/// v1.8.0 E2 (敵対的レビュー H-14): how long an icon's PowerShell may run before it is stopped.
+#[cfg(windows)]
+pub(super) const ICON_HELPER_TIMEOUT: Duration = Duration::from_secs(20);
+
 #[cfg(windows)]
 pub(super) fn powershell_icon_command(script: &str, source: &OsStr, output: &Path) -> Command {
-    let mut command = Command::new("powershell.exe");
+    let mut command = Command::new(crate::system_exe::powershell());
     command
         .arg("-NoProfile")
         .arg("-ExecutionPolicy")
@@ -88,7 +92,7 @@ finally {
 }
 "#;
 
-    let mut command = Command::new("powershell.exe");
+    let mut command = Command::new(crate::system_exe::powershell());
     command
         .arg("-NoProfile")
         .arg("-ExecutionPolicy")
@@ -97,8 +101,7 @@ finally {
         .arg(script)
         .env(ICON_OUTPUT_ENV, output);
     command.creation_flags(CREATE_NO_WINDOW);
-    let result = command
-        .output()
+    let result = crate::system_exe::output_with_timeout(&mut command, super::ICON_HELPER_TIMEOUT)
         .map_err(|error| format!("failed to extract recycle bin icon: {error}"))?;
     if !result.status.success() {
         let message = String::from_utf8_lossy(&result.stderr).trim().to_string();
@@ -185,9 +188,11 @@ try {
 }
 "#;
 
-    let output = powershell_icon_command(script, source.as_os_str(), output)
-        .output()
-        .map_err(|error| format!("failed to extract shell icon: {error}"))?;
+    let output = crate::system_exe::output_with_timeout(
+        &mut powershell_icon_command(script, source.as_os_str(), output),
+        super::ICON_HELPER_TIMEOUT,
+    )
+    .map_err(|error| format!("failed to extract shell icon: {error}"))?;
 
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr).trim().to_string();

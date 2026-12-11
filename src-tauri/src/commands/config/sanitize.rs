@@ -236,14 +236,27 @@ pub(crate) fn sanitize_config(mut config: AppConfig) -> (AppConfig, bool, Vec<St
 
 fn is_day_key(value: &str) -> bool {
     let bytes = value.as_bytes();
-    bytes.len() == 10
+    let shaped = bytes.len() == 10
         && bytes.iter().enumerate().all(|(index, byte)| {
             if index == 4 || index == 7 {
                 *byte == b'-'
             } else {
                 byte.is_ascii_digit()
             }
-        })
+        });
+    // v1.8.0 E2 (敵対的レビュー M-4): and a day that is on the calendar (not 2026-02-30).
+    shaped
+        && match (
+            value[0..4].parse::<i32>(),
+            value[5..7].parse::<u8>(),
+            value[8..10].parse::<u8>(),
+        ) {
+            (Ok(year), Ok(month), Ok(day)) => time::Month::try_from(month)
+                .ok()
+                .and_then(|month| time::Date::from_calendar_date(year, month, day).ok())
+                .is_some(),
+            _ => false,
+        }
 }
 
 /// V170 X2: the front end's schema needs a text and a `YYYY-MM-DD` day in every entry, so entries
@@ -1090,5 +1103,22 @@ mod launch_target_id_tests {
         let mut unchanged = false;
         normalize_launch_target_ids(&mut ids, &mut unchanged);
         assert!(!unchanged);
+    }
+}
+
+#[cfg(test)]
+mod day_key_tests {
+    use super::is_day_key;
+
+    #[test]
+    fn only_days_on_the_calendar_are_day_keys() {
+        // v1.8.0 E2 (敵対的レビュー M-4).
+        assert!(is_day_key("2026-12-11"));
+        assert!(is_day_key("2028-02-29"));
+        assert!(!is_day_key("2026-02-29"));
+        assert!(!is_day_key("2026-02-30"));
+        assert!(!is_day_key("2026-13-01"));
+        assert!(!is_day_key("2026-00-10"));
+        assert!(!is_day_key("2026-1-011"));
     }
 }

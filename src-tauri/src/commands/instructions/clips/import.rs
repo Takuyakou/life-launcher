@@ -495,13 +495,45 @@ pub(super) fn fetch_file(
     }
     let destination = media_dir.join(name);
     match fetcher.download(url, &destination, max_bytes, timeout) {
-        Ok((bytes, _)) => {
+        Ok((bytes, content_type)) => {
+            // v1.8.0 E2 (敵対的レビュー M-5): a page or a script that came back instead of the
+            // picture or the video is not kept as one.
+            if !is_media_response(&content_type, &destination) {
+                let _ = fs::remove_file(&destination);
+                return Ok(None);
+            }
             written.push(destination);
             Ok(Some(bytes))
         }
         Err(FetchError::Cancelled) => Err(FetchError::Cancelled),
         Err(_) => Ok(None),
     }
+}
+
+/// A saved media file is kept when the server called it a picture, a video or plain bytes (not
+/// an SVG, which can carry a script), and it does not begin like a page (`<`).
+pub(super) fn is_media_response(content_type: &str, saved: &Path) -> bool {
+    let kind = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let named_media = (kind.starts_with("image/") && !kind.starts_with("image/svg"))
+        || kind.starts_with("video/")
+        || kind == "application/octet-stream"
+        || kind == "binary/octet-stream";
+    if !named_media {
+        return false;
+    }
+    let mut head = [0u8; 64];
+    let read = fs::File::open(saved)
+        .and_then(|mut file| std::io::Read::read(&mut file, &mut head))
+        .unwrap_or(0);
+    head[..read]
+        .iter()
+        .find(|byte| !byte.is_ascii_whitespace())
+        .is_none_or(|first| *first != b'<')
 }
 
 pub(super) fn save_clip_videos_for_roots(
@@ -523,7 +555,9 @@ pub(super) fn save_clip_videos_for_roots(
     let media_dir = media_dir(&dir).map_err(|error| error.to_string())?;
     let stamp = unique_stamp();
     let mut written = Vec::new();
-    let mut saved_any = false;
+    // v1.8.0 E2 (敵対的レビュー M-5): what was saved, by its place among the clip's media, so it is
+    // put into the clip as it is when the saving ends (not over changes made meanwhile).
+    let mut saved: Vec<(usize, String, String, u64)> = Vec::new();
     if let Some(post) = item.post.as_mut() {
         let mut all = Vec::new();
         collect_media(post, &mut all);
@@ -543,9 +577,7 @@ pub(super) fn save_clip_videos_for_roots(
                 &mut written,
             ) {
                 Ok(Some(bytes)) => {
-                    media.file = Some(name);
-                    media.bytes += bytes;
-                    saved_any = true;
+                    saved.push((index, url, name, bytes));
                 }
                 Ok(None) => {}
                 Err(_) => {
@@ -561,7 +593,7 @@ pub(super) fn save_clip_videos_for_roots(
             }
         }
     }
-    if !saved_any {
+    if saved.is_empty() {
         return Ok(response(
             "failed",
             Some(id.to_string()),
@@ -579,8 +611,33 @@ pub(super) fn save_clip_videos_for_roots(
             remove_files(&written);
             return Err("the clip is no longer in the collection".to_string());
         };
-        item.favorite = fresh.file.items[index].favorite;
-        fresh.file.items[index] = item;
+        let mut placed = 0;
+        if let Some(post) = fresh.file.items[index].post.as_mut() {
+            let mut all = Vec::new();
+            collect_media(post, &mut all);
+            for (slot, url, name, bytes) in &saved {
+                // Only into the same video, still without a file (another save may have won).
+                if let Some(media) = all.get_mut(*slot) {
+                    if is_video(media) && media.file.is_none() && media.remote_url == *url {
+                        media.file = Some(name.clone());
+                        media.bytes += bytes;
+                        placed += 1;
+                        continue;
+                    }
+                }
+                let _ = fs::remove_file(media_dir.join(name));
+            }
+        }
+        if placed == 0 {
+            remove_files(&written);
+            return Ok(response(
+                "failed",
+                Some(id.to_string()),
+                Some("動画を保存できませんでした".to_string()),
+                None,
+                fresh.into_response()?,
+            ));
+        }
         if let Err(error) = save_clip_collection(&fresh.dir, &fresh.file) {
             remove_files(&written);
             return Err(error);
@@ -598,6 +655,28 @@ pub(super) fn save_clip_videos_for_roots(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_that_came_back_instead_of_the_media_is_not_kept() {
+        // v1.8.0 E2 (敵対的レビュー M-5).
+        let dir = std::env::temp_dir().join(format!(
+            "life-launcher-media-kind-{}-{}",
+            std::process::id(),
+            unique_stamp()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let picture = dir.join("a.jpg");
+        fs::write(&picture, [0xff, 0xd8, 0xff, 0xe0]).unwrap();
+        let page = dir.join("b.jpg");
+        fs::write(&page, b"  <!doctype html><title>login</title>").unwrap();
+        assert!(is_media_response("image/jpeg", &picture));
+        assert!(is_media_response("video/mp4; codecs=avc1", &picture));
+        assert!(is_media_response("application/octet-stream", &picture));
+        assert!(!is_media_response("text/html; charset=utf-8", &picture));
+        assert!(!is_media_response("image/svg+xml", &picture));
+        assert!(!is_media_response("image/jpeg", &page));
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn stamps_and_links_are_safe_for_file_names() {
