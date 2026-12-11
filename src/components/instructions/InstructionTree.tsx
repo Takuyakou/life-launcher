@@ -70,6 +70,9 @@ type InstructionTreeProps = {
 };
 
 /** v1.8.0 C6: the icon of a tree menu item (gray, or the tree's color for what it makes). */
+/** v1.8.0 G1: how long a notice of something not seen on the screen stays. */
+const PASSING_NOTICE_MS = 6000;
+
 function MenuIcon({ name, tone }: { name: UiIconName; tone?: "folder" | "markdown" | "clips" }) {
   return (
     <UiIcon
@@ -139,6 +142,21 @@ export function InstructionTree({
   const [projectLinkSubmitting, setProjectLinkSubmitting] = useState(false);
   const [projectLinkError, setProjectLinkError] = useState<string | null>(null);
   const [operationStatus, setOperationStatus] = useState<string | null>(null);
+  // v1.8.0 G1 (利用者 2026-12-11「見て分かるので不要」「消えない」): what can be seen on the screen
+  // (made, renamed, read, opened, removed) is not told at all; what cannot be seen (copied, linked
+  // to a project) is told and goes away by itself. Errors stay until they are closed.
+  const passingNoticeRef = useRef<string | null>(null);
+  const showPassingNotice = (text: string) => {
+    passingNoticeRef.current = text;
+    setOperationStatus(text);
+  };
+  useEffect(() => {
+    if (!operationStatus || operationStatus !== passingNoticeRef.current) return;
+    const timer = window.setTimeout(() => {
+      setOperationStatus((current) => (current === operationStatus ? null : current));
+    }, PASSING_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [operationStatus]);
   // v1.8.0 C5: how to keep the replies bookmarklet in the browser.
   const [bookmarkletOpen, setBookmarkletOpen] = useState(false);
   const contextMenuOpenerRef = useRef<HTMLElement | null>(null);
@@ -359,11 +377,6 @@ export function InstructionTree({
       await refreshTree();
       await setFolderExpanded(selected.path, true);
       setActivePath(selected.path);
-      setOperationStatus(
-        alreadyRegistered
-          ? `${selected.name}は読み込み済みです`
-          : `${selected.name}を読み込みました`,
-      );
     } catch (error) {
       setOperationStatus(
         `手順書フォルダを読み込めません: ${error instanceof Error ? error.message : String(error)}`,
@@ -421,7 +434,6 @@ export function InstructionTree({
         try {
           await setFolderExpanded(operationParent, true);
           await loadDirectory(operationParent, true);
-          setOperationStatus(`${entry.name}を作成しました`);
         } catch (error) {
           setOperationStatus(
             `${entry.name}は作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
@@ -437,7 +449,6 @@ export function InstructionTree({
         try {
           await setFolderExpanded(operationParent, true);
           await loadDirectory(operationParent, true);
-          setOperationStatus(`クリップ集「${name}」を作成しました`);
         } catch (error) {
           setOperationStatus(
             `クリップ集「${name}」は作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
@@ -453,7 +464,6 @@ export function InstructionTree({
           await setFolderExpanded(operationParent, true);
           await loadDirectory(operationParent, true);
           await setFolderExpanded(entry.path, true);
-          setOperationStatus(`${entry.name}フォルダを作成しました`);
         } catch (error) {
           setOperationStatus(
             `${entry.name}フォルダは作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
@@ -489,7 +499,6 @@ export function InstructionTree({
         onPathChanged(change.oldPath, change.newPath);
         await refreshTree();
         setActivePath(change.newPath);
-        setOperationStatus(`${name}へ名前を変更しました`);
       }
       setOperationDialog(null);
       return true;
@@ -536,7 +545,6 @@ export function InstructionTree({
     replaceExpandedPaths(target.path, null);
     onPathRemoved(target.path);
     await refreshTree();
-    setOperationStatus(`${target.name}の登録を解除しました`);
     return true;
   };
 
@@ -598,7 +606,7 @@ export function InstructionTree({
         ),
       });
       setProjectLinkDialog(null);
-      setOperationStatus(`${projectLinkDialog.name}を「${project.name}」の次の一手に紐づけました`);
+      showPassingNotice(`${projectLinkDialog.name}を「${project.name}」の次の一手に紐づけました`);
     } catch (error) {
       setProjectLinkError(
         `手順書を紐づけられません: ${error instanceof Error ? error.message : String(error)}`,
@@ -646,9 +654,6 @@ export function InstructionTree({
         });
       } else if (action === "external" && target.kind === "file") {
         await openInstructionInDefaultEditor(target.path);
-        setOperationStatus(
-          isHtmlLikeInstruction(target.name) ? "ブラウザで開きました" : "既定のアプリで開きました",
-        );
       } else if (action === "explorer" && target.kind !== "blank") {
         // A clip collection is a folder: Explorer opens it (clips.md and media are inside).
         if (target.kind === "file" && !isClipCollectionName(target.name)) {
@@ -1002,7 +1007,7 @@ export function InstructionTree({
                   type="button"
                 >
                   <MenuIcon name="bolt" />
-                  返信をまとめて取り込む仕掛け
+                  返信をまとめて取り込む(ブックマーク)
                 </button>
               ) : null}
               <button
@@ -1160,13 +1165,13 @@ export function InstructionTree({
 
       <ConfirmDialog
         cancelLabel="閉じる"
-        confirmLabel="仕掛けをコピー"
+        confirmLabel="ブックマーク用にコピー"
         message={BOOKMARKLET_HELP}
         onCancel={() => setBookmarkletOpen(false)}
         onConfirm={async () => {
           if (!navigator.clipboard?.writeText) throw new Error("clipboard API is not available");
           await navigator.clipboard.writeText(repliesBookmarkletUrl());
-          setOperationStatus(BOOKMARKLET_COPIED);
+          showPassingNotice(BOOKMARKLET_COPIED);
           return true;
         }}
         open={bookmarkletOpen}

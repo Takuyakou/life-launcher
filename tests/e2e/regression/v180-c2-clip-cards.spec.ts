@@ -96,7 +96,7 @@ test("v1.8.0 C2 the cards draw a post, its photos, video, quote, poll, long text
   await expect(quoted.locator(".clipGifBadge")).toHaveText("GIF");
   await expect(card(page, "x-103").locator(".clipPollOption--top")).toContainText("64%");
 
-  await expect(card(page, "x-104").getByRole("button", { name: "… 続きは元のポストで" })).toBeVisible();
+  await expect(card(page, "x-104").getByRole("button", { name: "続きは元のポストで" })).toBeVisible();
   await expect(card(page, "x-105").locator(".clipArticle--x")).toContainText("練習を続けるための小さな仕組み");
   await expect(card(page, "x-106")).toContainText("取り込めませんでした(鍵付き・削除済み・年齢制限などの可能性)");
 
@@ -164,10 +164,10 @@ test("v1.8.0 C2 the order menu sorts the cards and is remembered", async ({ page
   await page.getByRole("menuitem", { name: "投稿の古い順" }).click();
   expect(await cardIds(page)).toEqual(["x-105", "web-a1", "x-104", "x-103", "x-102", "x-101", "x-106"]);
   await page.getByRole("button", { name: "並び: 投稿の古い順" }).click();
-  await page.getByRole("menuitem", { name: "お気に入りを上に" }).click();
+  await page.getByRole("menuitem", { name: "お気に入り順" }).click();
   expect((await cardIds(page))[0]).toBe("x-101");
   await page.reload();
-  await expect(page.getByRole("button", { name: "並び: お気に入りを上に" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "並び: お気に入り順" })).toBeVisible();
 });
 
 test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after asking", async ({
@@ -178,7 +178,7 @@ test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after as
   const menu = page.getByRole("menu", { name: "鍵盤れんしゅう帳のポストの操作" });
   await expect(menu.getByRole("menuitem")).toHaveText([
     "元のポストのリンクをコピー",
-    "文だけコピー",
+    "テキストだけコピー",
     "AI に渡す形でコピー",
     "元のポストを開く",
     "保存した場所を開く",
@@ -186,10 +186,10 @@ test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after as
     "上へ移動Alt+↑",
     "下へ移動Alt+↓",
     "もう一度取り込む",
-    "動画を消して最初のコマだけ残す",
+    "動画を消して静止画だけ残す",
     "このクリップ集から消す",
   ]);
-  await menu.getByRole("menuitem", { name: "文だけコピー" }).click();
+  await menu.getByRole("menuitem", { name: "テキストだけコピー" }).click();
   const copied = await page.evaluate(() => (window as unknown as QaWindow).__copied ?? []);
   expect(copied[0]).toContain("## 鍵盤れんしゅう帳 (@kenban_demo)");
   expect(copied[0]).toContain("元のポスト: https://x.com/kenban_demo/status/102");
@@ -212,25 +212,27 @@ test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after as
 
 test("v1.8.0 C2 a card is dragged to a new place only in 自分の並び", async ({ page }) => {
   await openCollection(page);
-  // Send the drag events themselves. A mouse drag of a draggable element runs Windows' own drag
-  // loop, which holds the test's mouse input until the drop, so the moves never come back.
-  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  // v1.8.0 G1: by its handle, with the mouse (the HTML drag does not run in the app's window on
+  // Windows, so the cards follow the pointer instead).
   const source = card(page, "x-104");
-  await source.scrollIntoViewIfNeeded();
   const target = card(page, "x-102");
   await target.scrollIntoViewIfNeeded();
-  await source.dispatchEvent("dragstart", { clientX: 0, clientY: 0, dataTransfer });
-  // Measured after the drag started: the card can move once it is the one being dragged.
-  const over = async () => {
-    const box = (await target.boundingBox())!;
-    return { clientX: box.x + 200, clientY: box.y + 8, dataTransfer };
-  };
-  await target.dispatchEvent("dragover", await over());
+  await source.scrollIntoViewIfNeeded();
+  await source.hover();
+  const grip = source.locator(".clipCardGrip");
+  await expect(grip).toBeVisible();
+  const from = (await grip.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await target.scrollIntoViewIfNeeded();
+  const to = (await target.boundingBox())!;
+  await page.mouse.move(to.x + 200, to.y + 8, { steps: 6 });
   await expect(target).toHaveClass(/clipCard--drop-before/);
-  await target.dispatchEvent("drop", await over());
+  await expect(source).toHaveClass(/clipCard--dragging/);
+  await page.mouse.up();
   await expect.poll(() => cardIds(page)).toEqual(["x-101", "x-104", "x-102", "x-103", "web-a1", "x-105", "x-106"]);
   await page.getByRole("searchbox", { name: "クリップ集の中を検索" }).fill("demo");
-  await expect(card(page, "x-101")).toHaveAttribute("draggable", "false");
+  await expect(card(page, "x-101").locator(".clipCardGrip")).toHaveCount(0);
 });
 
 test("v1.8.0 C2 a photo opens large; arrows move and Escape closes", async ({ page }) => {

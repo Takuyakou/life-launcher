@@ -11,6 +11,8 @@ export const MINI_DONOW_SNAPSHOT_EVENT = "mini-do-now-snapshot";
 /** V165 PR 3.11: the app was started from the dictionary's own taskbar button (`--dictionary`). */
 export const LAUNCH_REQUEST_EVENT = "launch-request";
 export const DICTIONARY_LAUNCH_REQUEST = "dictionary";
+/** v1.8.0 G1: started from the instruction viewer's own (pinned) taskbar button. */
+export const INSTRUCTIONS_LAUNCH_REQUEST = "instructions";
 export const MINI_RETURN_EVENT = "mini-return-requested";
 export const MINI_READY_EVENT = "mini-ready";
 export const MINI_POSITION_STORAGE_KEY = "life-launcher-mini-position";

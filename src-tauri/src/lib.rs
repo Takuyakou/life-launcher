@@ -55,8 +55,9 @@ use commands::sessions::{
 use dictionary_launch::{
     clear_dictionary_taskbar_button, create_dictionary_shortcut, dictionary_shortcut_anchor,
     dictionary_shortcut_status, launch_request_from_args, prepare_dictionary_taskbar_button,
-    repair_dictionary_shortcut_icon, set_dictionary_window_motion, show_dictionary_taskbar_button,
-    take_launch_request, LaunchRequestState, LAUNCH_REQUEST_EVENT,
+    prepare_instruction_taskbar_button, repair_dictionary_shortcut_icon,
+    set_dictionary_window_motion, show_dictionary_taskbar_button, take_launch_request,
+    LaunchRequestState, LAUNCH_REQUEST_EVENT,
 };
 use display_awake::{set_display_awake, DisplayAwakeState};
 use startup::{
@@ -157,7 +158,8 @@ pub fn run() {
         // テスト用の起動は、普段のアプリと別に起動できるようにする（1つしか起動しない仕組みを付けない）。
         if !test_profile {
             builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-                // V165 PR 3.11: 辞書だけのボタンから起動された時は、メインの窓は出さずに辞書を開く。
+                // V165 PR 3.11: 辞書だけのボタンから起動された時は、メインの窓は出さずに辞書を開く
+                // (v1.8.0 G1: 手順書だけのボタンの時は手順書ビューアー)。
                 if let Some(request) = launch_request_from_args(&args) {
                     // v1.8.0 E2 (敵対的レビュー M-3): kept until the page takes it, so a request
                     // made while the page is still starting (no listener yet) is not lost.
@@ -177,6 +179,7 @@ pub fn run() {
     }
 
     // V165 PR 3.11: `--dictionary` で起動した時は、メインの窓を出さずに辞書だけを開く。
+    // v1.8.0 G1: `--instructions` の時も同じく、メインの窓を出さずに手順書ビューアーだけを開く。
     let launch_request = launch_request_from_args(std::env::args());
     let dictionary_launch = launch_request.is_some();
 
@@ -202,7 +205,8 @@ pub fn run() {
                     window_config.title = format!("{} (テスト)", window_config.title);
                 }
                 if dictionary_launch {
-                    // 辞書だけを開く起動。メインの窓はトレイから開くまで隠しておく。
+                    // 辞書だけ(v1.8.0 G1: 手順書ビューアーだけ)を開く起動。メインの窓はトレイから
+                    // 開くまで隠しておく。
                     window_config.visible = false;
                 }
                 let mut window_builder =
@@ -335,6 +339,10 @@ pub fn run() {
                 ) {
                     commands::instruction_books::release_all_books();
                 }
+                // v1.8.0 G1: 窓が無くなる前に、手順書のボタンの名乗りを外す。
+                if matches!(event, WindowEvent::CloseRequested { .. }) {
+                    dictionary_launch::clear_instruction_taskbar_button(window.app_handle());
+                }
                 return;
             }
             if window.label() != "main" {
@@ -438,6 +446,7 @@ pub fn run() {
             prepare_dictionary_taskbar_button,
             show_dictionary_taskbar_button,
             clear_dictionary_taskbar_button,
+            prepare_instruction_taskbar_button,
             set_dictionary_window_motion,
             dictionary_shortcut_anchor
         ])
@@ -449,6 +458,8 @@ pub fn run() {
                 remove_main_shell_drop_target(app);
                 // V165 PR 4a.7: 辞書が自分のボタンを持ったまま終わらないように外す。
                 let _ = clear_dictionary_taskbar_button(app.clone());
+                // v1.8.0 G1: 手順書ビューアーも同じ。
+                dictionary_launch::clear_instruction_taskbar_button(app);
             }
         });
 }

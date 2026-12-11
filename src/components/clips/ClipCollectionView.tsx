@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import type { DragEvent as ReactDragEvent } from "react";
-import { AnimatePresence } from "motion/react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { springSnappy } from "../../motion";
 import type {
   ClipCollection,
   ClipEdit,
@@ -30,6 +31,7 @@ import { ExitPresence } from "../ExitPresence";
 import { UiIcon } from "../UiIcon";
 import { ClipCard } from "./ClipCard";
 import { ClipLightbox } from "./ClipLightbox";
+import { ClipRail } from "./ClipRail";
 import { decodePage, readArticle } from "./readArticle";
 import {
   BOOKMARKLET_COPIED,
@@ -41,6 +43,8 @@ import {
   CLIP_SORTS,
   buildReplyTree,
   clipLabel,
+  clipScrollHost,
+  clipToolbarHeight,
   countReplies,
   clipMarkdown,
   clipsMarkdown,
@@ -240,6 +244,24 @@ export function ClipCollectionView({
       );
       element?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
     });
+  };
+
+  /** v1.8.0 G1: from the rail: the card's top just under the toolbar, lit for a moment. */
+  const jumpToCard = (id: string) => {
+    const list = listRef.current;
+    const host = clipScrollHost(list);
+    const card = list?.querySelector<HTMLElement>(`[data-clip-id="${CSS.escape(id)}"]`);
+    if (!host || !card) return;
+    const top =
+      card.getBoundingClientRect().top -
+      host.getBoundingClientRect().top +
+      host.scrollTop -
+      clipToolbarHeight(list) -
+      12;
+    host.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? "auto" : "smooth" });
+    setFlashId(id);
+    window.setTimeout(() => setFlashId((current) => (current === id ? null : current)), 1400);
+    card.focus({ preventScroll: true });
   };
 
   /** What an import did: the list, the message, and the question about large videos. */
@@ -617,41 +639,93 @@ export function ClipCollectionView({
     }
   };
 
-  const onDragStart = (item: ClipItem, event: ReactDragEvent<HTMLElement>) => {
-    if (!canReorder) {
-      event.preventDefault();
-      return;
-    }
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", item.id);
-    setDragId(item.id);
+  // v1.8.0 G1: dragging a card by its handle, with the pointer (see ClipCard). The card under the
+  // pointer and its half (before / after) are the drop place; near the list's edges it scrolls.
+  const reorderRef = useRef<{ id: string; pointerId: number; startY: number; moved: boolean } | null>(
+    null,
+  );
+  const reorderScrollRef = useRef(0);
+  const stopReorderScroll = () => {
+    if (reorderScrollRef.current) window.cancelAnimationFrame(reorderScrollRef.current);
+    reorderScrollRef.current = 0;
   };
-
-  const onDragOver = (item: ClipItem, event: ReactDragEvent<HTMLElement>) => {
-    if (!dragId) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    const rect = event.currentTarget.getBoundingClientRect();
-    const position = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-    setDrop((current) =>
-      current?.id === item.id && current.position === position ? current : { id: item.id, position },
-    );
-  };
-
-  const onDrop = async (item: ClipItem, event: ReactDragEvent<HTMLElement>) => {
-    event.preventDefault();
-    const sourceId = dragId;
-    const position = drop?.id === item.id ? drop.position : "before";
+  const resetReorder = () => {
+    reorderRef.current = null;
+    stopReorderScroll();
     setDragId(null);
     setDrop(null);
-    if (!sourceId || sourceId === item.id) return;
-    const from = items.findIndex((entry) => entry.id === sourceId);
-    const at = items.findIndex((entry) => entry.id === item.id);
-    if (from < 0 || at < 0) return;
-    let to = position === "before" ? at : at + 1;
-    if (from < to) to -= 1;
-    if (to !== from) await runEdit({ type: "move", id: sourceId, toIndex: to });
   };
+  const dropPlaceAt = (x: number, y: number, sourceId: string): DropState | null => {
+    const target = document
+      .elementFromPoint(x, y)
+      ?.closest<HTMLElement>('[data-clip-id][data-clip-depth="0"]');
+    const id = target?.dataset.clipId;
+    if (!target || !id || id === sourceId) return null;
+    const rect = target.getBoundingClientRect();
+    return { id, position: y < rect.top + rect.height / 2 ? "before" : "after" };
+  };
+  const followReorderScroll = (y: number) => {
+    stopReorderScroll();
+    const host = clipScrollHost(listRef.current);
+    if (!host) return;
+    const rect = host.getBoundingClientRect();
+    const top = rect.top + clipToolbarHeight(listRef.current);
+    const edge = 56;
+    const speed = y < top + edge ? -14 : y > rect.bottom - edge ? 14 : 0;
+    if (!speed) return;
+    const step = () => {
+      host.scrollTop += speed;
+      reorderScrollRef.current = window.requestAnimationFrame(step);
+    };
+    reorderScrollRef.current = window.requestAnimationFrame(step);
+  };
+  const onReorderPointer = (item: ClipItem, event: ReactPointerEvent<HTMLElement>) => {
+    const state = reorderRef.current;
+    if (event.type === "pointerdown") {
+      if (!canReorder || event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      reorderRef.current = {
+        id: item.id,
+        pointerId: event.pointerId,
+        startY: event.clientY,
+        moved: false,
+      };
+      return;
+    }
+    if (!state || state.pointerId !== event.pointerId) return;
+    if (event.type === "pointermove") {
+      if (!state.moved && Math.abs(event.clientY - state.startY) < 4) return;
+      if (!state.moved) {
+        state.moved = true;
+        setDragId(state.id);
+      }
+      const place = dropPlaceAt(event.clientX, event.clientY, state.id);
+      setDrop((current) =>
+        place && current?.id === place.id && current.position === place.position ? current : place,
+      );
+      followReorderScroll(event.clientY);
+      return;
+    }
+    if (event.type === "pointerup" && state.moved) {
+      const place = dropPlaceAt(event.clientX, event.clientY, state.id) ?? drop;
+      const sourceId = state.id;
+      resetReorder();
+      if (!place) return;
+      const from = items.findIndex((entry) => entry.id === sourceId);
+      const at = items.findIndex((entry) => entry.id === place.id);
+      if (from < 0 || at < 0) return;
+      let to = place.position === "before" ? at : at + 1;
+      if (from < to) to -= 1;
+      if (to !== from) void runEdit({ type: "move", id: sourceId, toIndex: to }).then(() => focusCard(sourceId));
+      return;
+    }
+    // pointerup without a move, pointercancel, lostpointercapture: nothing moves.
+    resetReorder();
+  };
+
+  useEffect(() => stopReorderScroll, []);
 
   const renderCard = (item: ClipItem, depth: number): JSX.Element => {
     const children = tree.replies.get(item.id) ?? [];
@@ -659,19 +733,12 @@ export function ClipCollectionView({
     return (
       <ClipCard
         collectionPath={collection.path}
-        draggable={canReorder && depth === 0}
+        depth={depth}
         dragging={dragId === item.id}
         dropMarker={drop?.id === item.id && dragId !== item.id ? drop.position : null}
         flash={flashId === item.id}
         item={item}
         key={item.id}
-        onDragEnd={() => {
-          setDragId(null);
-          setDrop(null);
-        }}
-        onDragOver={onDragOver}
-        onDragStart={onDragStart}
-        onDrop={(target, event) => void onDrop(target, event)}
         onMoveByKey={(target, delta) => void moveBy(target, delta)}
         onOpenMenu={(target, x, y, opener) => setMenu({ item: target, x, y, opener })}
         onOpenPhotos={(photos, index) => setLightbox({ photos, index })}
@@ -687,7 +754,9 @@ export function ClipCollectionView({
             return next;
           })
         }
+        onReorderPointer={onReorderPointer}
         reducedMotion={reducedMotion}
+        reorderable={canReorder && depth === 0}
         replyCount={children.length > 0 ? countReplies(item.id, tree.replies) : 0}
         repliesOpen={open}
       >
@@ -781,7 +850,7 @@ export function ClipCollectionView({
             aria-pressed={autoImport}
             className="clipImportButton clipAutoButton"
             onClick={() => void runEdit({ type: "autoImport", value: !autoImport })}
-            {...tip(autoImport ? "自動: 入(貼ったらすぐ取り込む)" : "貼ったらすぐ取り込む")}
+            {...tip(autoImport ? "自動取り込み: オン(リンクを貼るとすぐ取り込みます)" : "自動取り込み: オフ(押すと、貼るとすぐ取り込みます)")}
             type="button"
           >
             <UiIcon name="bolt" size={16} />
@@ -819,7 +888,7 @@ export function ClipCollectionView({
                   <span>
                     {bulk.stopped ? "止めました" : "終わりました"}:{bulk.added} 件を取り込みました
                     {bulk.duplicates > 0 ? ` ・すでに保存 ${bulk.duplicates} 件` : ""}
-                    {bulk.failed.length > 0 ? ` ・取り込めなかった物 ${bulk.failed.length} 件` : ""}
+                    {bulk.failed.length > 0 ? ` ・取り込めなかったリンク ${bulk.failed.length} 件` : ""}
                   </span>
                   <button
                     aria-label="結果を閉じる"
@@ -832,7 +901,7 @@ export function ClipCollectionView({
                 </div>
                 {bulk.failed.length > 0 ? (
                   <div className="clipBulkList">
-                    <strong>取り込めなかった物</strong>
+                    <strong>取り込めなかったリンク</strong>
                     <ul>
                       {bulk.failed.map((entry, index) => (
                         <li key={`${entry.url}-${index}`}>
@@ -857,7 +926,7 @@ export function ClipCollectionView({
                 ) : null}
                 {bulk.videos.length > 0 ? (
                   <div className="clipBulkList">
-                    <strong>動画を保存しなかった物</strong>
+                    <strong>動画を保存しなかったポスト</strong>
                     <ul>
                       {bulk.videos.map((entry) => (
                         <li key={entry.id}>
@@ -921,26 +990,38 @@ export function ClipCollectionView({
           </div>
         ) : null}
         <div className="clipToolbarRow">
-          <div aria-label="表示する範囲" className="clipFilter" role="group">
-            <button
-              aria-pressed={!favoritesOnly}
-              className="clipFilterButton"
-              onClick={() => setFavoritesOnly(false)}
-              type="button"
-            >
-              すべて <span className="clipFilterCount">{items.length}</span>
-            </button>
-            <button
-              aria-label={`お気に入り ${favoriteCount}`}
-              aria-pressed={favoritesOnly}
-              className="clipFilterButton clipFilterButton--favorite"
-              onClick={() => setFavoritesOnly(true)}
-              type="button"
-            >
-              <UiIcon name="heart" size={16} />
-              <span className="clipFilterLabel">お気に入り</span>{" "}
-              <span className="clipFilterCount">{favoriteCount}</span>
-            </button>
+          {/* v1.8.0 G1: the app's own switch (the sliding face of the records' 期間), not chips. */}
+          <div aria-label="表示する範囲" className="segmentRow clipFilter" role="group">
+            {(
+              [
+                [false, "すべて", items.length],
+                [true, "お気に入り", favoriteCount],
+              ] as const
+            ).map(([favorites, label, count]) => (
+              <button
+                aria-label={`${label} ${count}`}
+                aria-pressed={favoritesOnly === favorites}
+                className={`segmentButton clipFilterButton${
+                  favoritesOnly === favorites ? " segmentButton--active" : ""
+                }${favorites ? " clipFilterButton--favorite" : ""}`}
+                key={label}
+                onClick={() => setFavoritesOnly(favorites)}
+                type="button"
+              >
+                {favoritesOnly === favorites && (
+                  <motion.span
+                    aria-hidden="true"
+                    className="segmentFace"
+                    layoutId="clip-filter-face"
+                    transition={reducedMotion ? { duration: 0 } : springSnappy}
+                  />
+                )}
+                <span className="segmentLabel clipFilterLabel">
+                  {favorites ? <UiIcon name="heart" size={12} /> : null}
+                  {label} <span className="clipFilterCount">{count}</span>
+                </span>
+              </button>
+            ))}
           </div>
           <label className={`clipSearch${searching ? " clipSearch--active" : ""}`}>
             <UiIcon name="search" size={16} />
@@ -1019,6 +1100,9 @@ export function ClipCollectionView({
           tree.top.map((item) => renderCard(item, 0))
         )}
       </div>
+      {visible.length > 0 ? (
+        <ClipRail items={tree.top} listRef={listRef} onJump={jumpToCard} />
+      ) : null}
 
       <AnimatePresence initial={false}>
         {menu && menuItem ? (
@@ -1047,10 +1131,10 @@ export function ClipCollectionView({
                 <ContextMenuItem
                   onClick={() => {
                     setMenu(null);
-                    void copy(clipMarkdown(menuItem), "文をコピーしました(Markdown)");
+                    void copy(clipMarkdown(menuItem), "テキストをコピーしました(Markdown)");
                   }}
                 >
-                  文だけコピー
+                  テキストだけコピー
                 </ContextMenuItem>
                 <ContextMenuItem
                   disabled={pdf?.running}
@@ -1128,7 +1212,7 @@ export function ClipCollectionView({
                       setDroppingVideo(menuItem);
                     }}
                   >
-                    動画を消して最初のコマだけ残す
+                    動画を消して静止画だけ残す
                   </ContextMenuItem>
                 ) : null}
                 <ContextMenuItem
@@ -1169,10 +1253,10 @@ export function ClipCollectionView({
                   disabled={visible.length === 0}
                   onClick={() => {
                     setMoreMenu(null);
-                    void copy(clipsMarkdown(visible), `${visible.length} 件の文をコピーしました(Markdown)`);
+                    void copy(clipsMarkdown(visible), `${visible.length} 件のテキストをコピーしました(Markdown)`);
                   }}
                 >
-                  表示中の {visible.length} 件の文だけコピー
+                  表示中の {visible.length} 件のテキストだけコピー
                 </ContextMenuItem>
                 <ContextMenuItem
                   className="contextMenuSeparatorBefore"
@@ -1250,7 +1334,7 @@ export function ClipCollectionView({
         confirmLabel="動画を消す"
         message={
           droppingVideo
-            ? `動画ファイル(${formatMegabytes(savedVideos(droppingVideo).bytes)})をごみ箱へ移し、最初のコマと元のポストへのリンクを残します。あとで「もう一度取り込む」で取り直せます。`
+            ? `動画ファイル(${formatMegabytes(savedVideos(droppingVideo).bytes)})をごみ箱へ移し、静止画と元のポストへのリンクを残します。あとで「もう一度取り込む」で取り直せます。`
             : ""
         }
         onCancel={() => setDroppingVideo(null)}
@@ -1258,18 +1342,18 @@ export function ClipCollectionView({
           const target = droppingVideo;
           if (!target) return true;
           const done = await runEdit({ type: "dropVideo", id: target.id });
-          if (done) onStatus("動画を消して、最初のコマを残しました");
+          if (done) onStatus("動画を消して、静止画を残しました");
           setDroppingVideo(null);
           return done;
         }}
         open={Boolean(droppingVideo)}
         subject={droppingVideo ? clipLabel(droppingVideo) : undefined}
-        title="動画を消して最初のコマだけ残しますか？"
+        title="動画を消して静止画だけ残しますか？"
       />
 
       <ConfirmDialog
         cancelLabel="閉じる"
-        confirmLabel="仕掛けをコピー"
+        confirmLabel="ブックマーク用にコピー"
         message={BOOKMARKLET_HELP}
         onCancel={() => setBookmarkletOpen(false)}
         onConfirm={async () => {
@@ -1286,7 +1370,7 @@ export function ClipCollectionView({
       <ConfirmDialog
         cancelLabel="保存しない"
         confirmLabel="保存する"
-        message="保存しない時は、最初のコマと元のポストへのリンクだけを残します。"
+        message="保存しない時は、静止画と元のポストへのリンクだけを残します。"
         onCancel={() => {
           setLargeVideo(null);
           if (videosChosenRef.current) {

@@ -102,7 +102,8 @@ test("v1.8.0 C1 the tree makes a collection from a folder's menu and opens it at
   await expect(page.locator(".instructionHeaderTitle strong")).toHaveText("Notes.clips");
   await expect(page.locator(".clipCollection")).toContainText("クリップはまだありません");
   await expect(treeRow(page, "Notes.clips")).toHaveClass(/instructionTreeRow--selected/);
-  await expect(page.locator(".instructionTreeStatus")).toContainText("クリップ集「Notes」を作成しました");
+  // v1.8.0 G1: what is seen on the screen is not told again.
+  await expect(page.locator(".instructionTreeStatus")).toHaveCount(0);
 });
 
 test("v1.8.0 C1 a collection's menu opens Explorer instead of a default app, and folders cannot end with .clips", async ({
@@ -116,7 +117,7 @@ test("v1.8.0 C1 a collection's menu opens Explorer instead of a default app, and
     "次の一手に紐づける",
     "名前を変更",
     "エクスプローラーで開く",
-    "返信をまとめて取り込む仕掛け",
+    "返信をまとめて取り込む(ブックマーク)",
     "登録を解除",
   ]);
   await menu.getByRole("menuitem", { name: "エクスプローラーで開く" }).click();

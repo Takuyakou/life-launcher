@@ -5,6 +5,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   DICTIONARY_LAUNCH_REQUEST,
+  INSTRUCTIONS_LAUNCH_REQUEST,
   LAUNCH_REQUEST_EVENT,
   MINI_TIMER_SNAPSHOT_EVENT,
   MINI_WINDOW_HEIGHT_PX,
@@ -405,7 +406,10 @@ export function useAppWindows({
   useEffect(() => {
     let disposed = false;
     const handle = (request: unknown) => {
-      if (!disposed && request === DICTIONARY_LAUNCH_REQUEST) void openDictionaryManually();
+      if (disposed) return;
+      if (request === DICTIONARY_LAUNCH_REQUEST) void openDictionaryManually();
+      // v1.8.0 G1: from the instruction viewer's own button: the viewer, at the front.
+      else if (request === INSTRUCTIONS_LAUNCH_REQUEST) void openInstructionsManually();
     };
     const take = () => void takeLaunchRequest().then(handle);
     const unlisten = listen<string>(LAUNCH_REQUEST_EVENT, take);
@@ -414,7 +418,7 @@ export function useAppWindows({
       disposed = true;
       void unlisten.then((dispose) => dispose()).catch(() => undefined);
     };
-  }, [openDictionaryManually]);
+  }, [openDictionaryManually, openInstructionsManually]);
 
   return {
     finishMainEnter,
