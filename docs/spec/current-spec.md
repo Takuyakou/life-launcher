@@ -35,6 +35,7 @@
 - グループと辞書ページ(§5.2・§16.2。D2、利用者 2026-12-10 22:09):フォルダーの名前の `.` の後ろを拡張子として外さない(`12.ラノベ - novel` が `12` になっていた)。「グループを追加」で辞書にも同じ名前のページを作る(初めは入)。グループと同じ名前の辞書ページがあれば、登録・編集でそのページに入る。
 - 辞書を閉じずに開く(§15.1・§15.3。D3、利用者 2026-12-10 23:36):Ctrl を押しながらのクリック(と Ctrl+Enter)、項目の右クリックの「新しいウィンドウで開く」で開くと、辞書を閉じない。開いた物がフォーカスを取っても閉じない。
 - 辞書をショートカットキーで出し入れする時は、動きを付けずにすぐ出し、すぐ消す(§15.1。D4、利用者 2026-12-11)。
+- 記事の本文から、記事の中にある欄(ライブの帯・関連記事・シェア・広告・ランキングなど)とリンクだけの段落を除く(§17.7。D5、利用者 2026-12-11)。
 
 ## v1.7.0 での変更
 
@@ -1029,7 +1030,7 @@ URLはWindowsの既定ブラウザで開き、登録ごとのブラウザ指定�
 - **記事(v1.8.0 C4)**:X のポスト以外のリンク。
   - 同じ物の判定:道から `#…` と追跡用のパラメーター(`utm_…`・`fbclid`・`gclid`・`ref`・`ref_src` など)を除き、ホストを小文字にした形(`web-` と FNV-1a 64 ビットの 16 桁)。
   - Rust の `fetch_clip_page`:すでにあれば読まずに「すでに保存しています」。無ければ通信の守り(下)を通してページを読み(4MB・20 秒まで)、HTML でない・読めない時はリンクだけのカード(「取り込めませんでした(ログインが必要・削除済み・記事ではないページなどの可能性)」)。読めたらバイトのまま(Base64)と Content-Type の文字コードをビューアーへ返す(まだ何も入れない)。
-  - ビューアー(`readArticle.ts`):文字コードはヘッダー、無ければページの `<meta charset>`、無ければ UTF-8 で読む(Shift_JIS・EUC-JP も)。DOMParser で読む(スクリプトは動かず、画像なども読み込まない)。題名 = `og:title`・`twitter:title`・`<title>`・`h1`。サイト = `og:site_name`。日付 = `article:published_time`・`datePublished`・`date`・`time[datetime]`・JSON-LD の `datePublished`。書き出し = `og:description`・`description`。画像 = `og:image`・`twitter:image`(ページの道から絶対にし、http・https だけ)。本文 = `nav`・`aside`・`header`・`footer`・`form`・`figcaption` などを除いた後、段落の文字が一番多い所(`article`・`main`・`articleBody`・`body` のうち、多い物の 8 割以上を持つ一番小さい所)の `p`・`h2`〜`h4`・`li`・`blockquote`・`pre` を順に(入れ子は外側だけ・続く同じ物は 1 つ・500 個まで)。題名も本文も無ければ記事ではない。
+  - ビューアー(`readArticle.ts`):文字コードはヘッダー、無ければページの `<meta charset>`、無ければ UTF-8 で読む(Shift_JIS・EUC-JP も)。DOMParser で読む(スクリプトは動かず、画像なども読み込まない)。題名 = `og:title`・`twitter:title`・`<title>`・`h1`。サイト = `og:site_name`。日付 = `article:published_time`・`datePublished`・`date`・`time[datetime]`・JSON-LD の `datePublished`。書き出し = `og:description`・`description`。画像 = `og:image`・`twitter:image`(ページの道から絶対にし、http・https だけ)。本文 = `nav`・`aside`・`header`・`footer`・`form`・`figcaption`・隠れた物・`role` が navigation などの物を除き、class・id の言葉(`-`・`_` などで区切る)が記事でない部分を表す物(live・banner・related・ranking・share・sns・ad・promo・comment・tags など。article・body・content・main・text などの言葉もある物と、`article`・`main` を中に持つ物・ページの段落の文字の半分以上を持つ物は残す)も除いた後(D5)、段落の文字が一番多い所(`article`・`main`・`articleBody`・`body` のうち、多い物の 8 割以上を持つ一番小さい所)の `p`・`h2`〜`h4`・`li`・`blockquote`・`pre` を順に(入れ子は外側だけ・続く同じ物は 1 つ・500 個まで。リンクの中の物と、文字の 6 割以上がリンクの物は入れない。D5)。題名も本文も無ければ記事ではない。
   - Rust の `save_clip_article`:受け取った物を確かめて縮める(題名 300 字・サイト 100 字・書き出し 600 字・段落 1 つ 5,000 字・500 個・合わせて 40 万字。題名・サイトが空ならホスト。日付は RFC 3339 として読めた物だけ UTC に。書き出しが空なら最初の段落の 200 字)、画像を `media` に保存し(20MB まで、読めなければ無し)、記事のカードとして入れる。記事でなかった時はリンクだけのカード。
 - 取り込みは Rust の別のスレッドで動き(`import_clip`・`save_clip_videos`・`fetch_clip_page`・`save_clip_article` は async)、clips.json に入れる時だけ書く順番を取る。入れる直前に読み直し、その間に同じ物が入っていたら、書いた画像と動画を消して「すでに保存しています」。
 - **AI に渡す(v1.8.0 C6)**:
