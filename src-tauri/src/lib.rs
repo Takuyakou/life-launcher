@@ -36,8 +36,8 @@ use commands::instructions::{
     open_instruction_folder, open_instruction_in_default_editor, read_clip_collection,
     read_instruction, read_instruction_bytes, read_instruction_info, read_link_file,
     remove_clip_ai_copy, rename_instruction_file, rename_instruction_folder, reveal_clip_pdf,
-    reveal_instruction_in_explorer, save_clip_article, save_clip_videos, search_instruction_files,
-    validate_instruction_root, write_instruction,
+    reveal_instruction_in_explorer, save_clip_article, save_clip_videos, save_clip_x_article,
+    save_clip_x_post_text, search_instruction_files, validate_instruction_root, write_instruction,
 };
 use commands::main_shell_drop::{enable_main_shell_drop, remove_main_shell_drop_target};
 use commands::notes::{
@@ -412,6 +412,8 @@ pub fn run() {
             reveal_clip_pdf,
             clip_ai_copy_exists,
             remove_clip_ai_copy,
+            save_clip_x_article,
+            save_clip_x_post_text,
             read_link_file,
             rename_instruction_file,
             rename_instruction_folder,

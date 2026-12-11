@@ -9,6 +9,8 @@ import type {
   ClipEdit,
   ClipImportResult,
   ClipItem,
+  XArticleDraft,
+  XPostDraft,
   ClipMedia,
 } from "../../types";
 import {
@@ -16,6 +18,8 @@ import {
   clipAiCopyExists,
   copyClipsForAi,
   removeClipAiCopy,
+  saveClipXArticle,
+  saveClipXPostText,
   editClipCollection,
   fetchClipPage,
   importClip,
@@ -41,6 +45,13 @@ import {
   repliesBookmarkletUrl,
 } from "./repliesBookmarklet";
 import {
+  X_ARTICLE_BOOKMARKLET_HELP,
+  X_ARTICLE_BOOKMARKLET_TITLE,
+  parseXArticlePayload,
+  parseXPostPayload,
+  xArticleBookmarkletUrl,
+} from "./xArticleBookmarklet";
+import {
   CLIP_SORTS,
   buildReplyTree,
   clipLabel,
@@ -59,6 +70,7 @@ import {
   rememberAiCopy,
   anySavedVideo,
   isXPostLink,
+  postText,
   readClipSort,
   savedVideos,
   sortClips,
@@ -157,7 +169,8 @@ export function ClipCollectionView({
   const [pdfRunning, setPdfRunning] = useState(false);
   const [aiCopy, setAiCopy] = useState<AiCopyState | null>(null);
   const [droppingVideo, setDroppingVideo] = useState<ClipItem | null>(null);
-  const [bookmarkletOpen, setBookmarkletOpen] = useState(false);
+  // v1.8.1 X1: which bookmark's dialog is open (the replies', or the X article's).
+  const [bookmarklet, setBookmarklet] = useState<"replies" | "article" | null>(null);
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number; opener: HTMLElement } | null>(
     null,
   );
@@ -367,8 +380,121 @@ export function ClipCollectionView({
     }
   };
 
+  /** v1.8.1 X1: an X article's whole text from the bookmark, into the clip of that article (its
+      post is taken first when the collection does not have it). */
+  const importXArticle = async (draft: XArticleDraft) => {
+    if (busyElsewhere()) return;
+    setImporting(true);
+    onStatus("記事の本文を取り込んでいます…");
+    try {
+      let result = await saveClipXArticle(collection.path, draft);
+      if (result.status === "notFound" && draft.postUrl && isXPostLink(draft.postUrl)) {
+        const post = await importClip(collection.path, draft.postUrl);
+        onCollectionChange(post.collection);
+        if (post.status === "added" || post.status === "duplicate" || post.status === "updated") {
+          result = await saveClipXArticle(collection.path, draft);
+        }
+      }
+      onCollectionChange(result.collection);
+      switch (result.status) {
+        case "updated": {
+          const body =
+            result.collection.items.find((item) => item.id === result.id)?.post?.xArticle?.body ?? [];
+          const pictures = body.filter((block) => block.kind === "image").length;
+          onStatus(
+            `記事の本文を取り込みました(${body.length - pictures} 段落${pictures ? `・画像 ${pictures} 枚` : ""})`,
+          );
+          if (result.id) {
+            setFavoritesOnly(false);
+            setQuery("");
+            showCard(result.id);
+          }
+          return;
+        }
+        case "notFound":
+          onStatus(
+            "この記事のポストがクリップ集にありません。記事のポストのリンクを先に取り込んでから、もう一度貼ってください",
+            "error",
+          );
+          return;
+        case "cancelled":
+          onStatus("取り込みを止めました");
+          return;
+        default:
+          onStatus(result.message ?? "記事の本文を取り込めませんでした", "error");
+      }
+    } catch (error) {
+      onStatus(`記事の本文を取り込めません: ${errorText(error)}`, "error");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  /** v1.8.1 X2: a long post's whole text from the bookmark, into the clip of that post (the
+      post is taken first when the collection does not have it). */
+  const importXPostText = async (draft: XPostDraft) => {
+    if (busyElsewhere()) return;
+    setImporting(true);
+    onStatus("ポストの全文を取り込んでいます…");
+    try {
+      let result = await saveClipXPostText(collection.path, draft);
+      if (result.status === "notFound" && isXPostLink(draft.url)) {
+        const post = await importClip(collection.path, draft.url);
+        onCollectionChange(post.collection);
+        if (post.status === "added" || post.status === "duplicate" || post.status === "updated") {
+          result = await saveClipXPostText(collection.path, draft);
+        }
+      }
+      onCollectionChange(result.collection);
+      switch (result.status) {
+        case "updated": {
+          const post = result.collection.items.find((item) => item.id === result.id)?.post;
+          const letters = post ? postText(post).length : 0;
+          onStatus(`ポストの全文を取り込みました(${letters} 字)`);
+          if (result.id) {
+            setFavoritesOnly(false);
+            setQuery("");
+            showCard(result.id);
+          }
+          return;
+        }
+        case "duplicate":
+          onStatus(result.message ?? "このポストはもう全文を保存しています");
+          return;
+        case "notFound":
+          onStatus("このポストを取り込めませんでした", "error");
+          return;
+        default:
+          onStatus(result.message ?? "ポストの全文を取り込めませんでした", "error");
+      }
+    } catch (error) {
+      onStatus(`ポストの全文を取り込めません: ${errorText(error)}`, "error");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  /** v1.8.1 X1・X2: what the bookmark copied (an article, or a post's whole text); true if so. */
+  const takeBookmarkText = (text: string): boolean => {
+    const article = parseXArticlePayload(text);
+    if (article) {
+      void importXArticle(article);
+      return true;
+    }
+    const post = parseXPostPayload(text);
+    if (post) {
+      void importXPostText(post);
+      return true;
+    }
+    return false;
+  };
+
   const importFromField = async () => {
     if (importing) return;
+    if (takeBookmarkText(linkText)) {
+      setLinkText("");
+      return;
+    }
     const links = extractLinks(linkText);
     const [first] = links;
     if (!first) {
@@ -489,6 +615,7 @@ export function ClipCollectionView({
 
   /** Links found in a file, a drop or the bookmarklet: one is taken at once, more are asked. */
   const takeLinks = async (text: string) => {
+    if (takeBookmarkText(text)) return;
     const links = extractLinks(text);
     if (links.length === 0) {
       onStatus("リンクが見つかりません", "error");
@@ -799,6 +926,7 @@ export function ClipCollectionView({
         onMoveByKey={(target, delta) => void moveBy(target, delta)}
         onOpenMenu={(target, x, y, opener) => setMenu({ item: target, x, y, opener })}
         onOpenPhotos={(photos, index) => setLightbox({ photos, index })}
+        onShowArticleBookmarklet={() => setBookmarklet("article")}
         onOpenUrl={onOpenUrl}
         onToggleFavorite={(target) =>
           void runEdit({ type: "favorite", id: target.id, value: !target.favorite })
@@ -853,9 +981,16 @@ export function ClipCollectionView({
               }
             }}
             onPaste={(event) => {
+              const pasted = event.clipboardData.getData("text");
+              // v1.8.1 X1: what the bookmark of an X article copied is taken at once (with 「自動」
+              // off too: it is not a link to look at first).
+              if (takeBookmarkText(pasted)) {
+                event.preventDefault();
+                setLinkText("");
+                return;
+              }
               // 「自動」: a paste is taken at once (typing is not). No link: the text stays.
               if (!autoImport) return;
-              const pasted = event.clipboardData.getData("text");
               const links = extractLinks(pasted);
               if (links.length === 0) {
                 onStatus("リンクが見つかりません", "error");
@@ -1349,10 +1484,18 @@ export function ClipCollectionView({
                 <ContextMenuItem
                   onClick={() => {
                     setMoreMenu(null);
-                    setBookmarkletOpen(true);
+                    setBookmarklet("replies");
                   }}
                 >
                   {BOOKMARKLET_TITLE}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  onClick={() => {
+                    setMoreMenu(null);
+                    setBookmarklet("article");
+                  }}
+                >
+                  {X_ARTICLE_BOOKMARKLET_TITLE}
                 </ContextMenuItem>
               </ContextMenu>
             )}
@@ -1433,16 +1576,18 @@ export function ClipCollectionView({
       <ConfirmDialog
         cancelLabel="閉じる"
         confirmLabel="ブックマーク用にコピー"
-        message={BOOKMARKLET_HELP}
-        onCancel={() => setBookmarkletOpen(false)}
+        message={bookmarklet === "article" ? X_ARTICLE_BOOKMARKLET_HELP : BOOKMARKLET_HELP}
+        onCancel={() => setBookmarklet(null)}
         onConfirm={async () => {
           if (!navigator.clipboard?.writeText) throw new Error("clipboard API is not available");
-          await navigator.clipboard.writeText(repliesBookmarkletUrl());
+          await navigator.clipboard.writeText(
+            bookmarklet === "article" ? xArticleBookmarkletUrl() : repliesBookmarkletUrl(),
+          );
           onStatus(BOOKMARKLET_COPIED);
           return true;
         }}
-        open={bookmarkletOpen}
-        title={BOOKMARKLET_TITLE}
+        open={bookmarklet !== null}
+        title={bookmarklet === "article" ? X_ARTICLE_BOOKMARKLET_TITLE : BOOKMARKLET_TITLE}
         tone="normal"
       />
 

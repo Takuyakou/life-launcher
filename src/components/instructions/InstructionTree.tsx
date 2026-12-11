@@ -27,6 +27,11 @@ import {
   BOOKMARKLET_TITLE,
   repliesBookmarkletUrl,
 } from "../clips/repliesBookmarklet";
+import {
+  X_ARTICLE_BOOKMARKLET_HELP,
+  X_ARTICLE_BOOKMARKLET_TITLE,
+  xArticleBookmarkletUrl,
+} from "../clips/xArticleBookmarklet";
 import { UiIcon, type UiIconName } from "../UiIcon";
 import { tip } from "../../tooltip/tooltip";
 import {
@@ -166,7 +171,8 @@ export function InstructionTree({
     return () => window.clearTimeout(timer);
   }, [operationStatus]);
   // v1.8.0 C5: how to keep the replies bookmarklet in the browser.
-  const [bookmarkletOpen, setBookmarkletOpen] = useState(false);
+  // v1.8.1 X1: which bookmark's dialog is open (the replies', or the X article's).
+  const [bookmarklet, setBookmarklet] = useState<"replies" | "article" | null>(null);
   const contextMenuOpenerRef = useRef<HTMLElement | null>(null);
   const operationDialogRef = useRef<HTMLElement>(null);
   const operationNameRef = useRef<HTMLInputElement>(null);
@@ -670,7 +676,9 @@ export function InstructionTree({
           await openInstructionFolder(target.path);
         }
       } else if (action === "bookmarklet") {
-        setBookmarkletOpen(true);
+        setBookmarklet("replies");
+      } else if (action === "articleBookmarklet") {
+        setBookmarklet("article");
       } else if (action === "reload") {
         if (target.kind === "root" || target.kind === "folder") {
           await loadDirectory(target.path, true);
@@ -1018,6 +1026,16 @@ export function InstructionTree({
                   返信をまとめて取り込む(ブックマーク)
                 </button>
               ) : null}
+              {isClipCollectionName(contextMenu.target.name) ? (
+                <button
+                  onClick={() => void runContextAction("articleBookmarklet", contextMenu.target)}
+                  role="menuitem"
+                  type="button"
+                >
+                  <MenuIcon name="bolt" />
+                  {X_ARTICLE_BOOKMARKLET_TITLE}
+                </button>
+              ) : null}
               <button
                 className="instructionContextMenuDanger"
                 onClick={() => void runContextAction("unregister", contextMenu.target)}
@@ -1174,16 +1192,18 @@ export function InstructionTree({
       <ConfirmDialog
         cancelLabel="閉じる"
         confirmLabel="ブックマーク用にコピー"
-        message={BOOKMARKLET_HELP}
-        onCancel={() => setBookmarkletOpen(false)}
+        message={bookmarklet === "article" ? X_ARTICLE_BOOKMARKLET_HELP : BOOKMARKLET_HELP}
+        onCancel={() => setBookmarklet(null)}
         onConfirm={async () => {
           if (!navigator.clipboard?.writeText) throw new Error("clipboard API is not available");
-          await navigator.clipboard.writeText(repliesBookmarkletUrl());
+          await navigator.clipboard.writeText(
+            bookmarklet === "article" ? xArticleBookmarkletUrl() : repliesBookmarkletUrl(),
+          );
           showPassingNotice(BOOKMARKLET_COPIED);
           return true;
         }}
-        open={bookmarkletOpen}
-        title={BOOKMARKLET_TITLE}
+        open={bookmarklet !== null}
+        title={bookmarklet === "article" ? X_ARTICLE_BOOKMARKLET_TITLE : BOOKMARKLET_TITLE}
         tone="normal"
       />
 

@@ -1,0 +1,322 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createPublicFixture, FIXTURE_NOW, type VisualQaFixture } from "../support/fixtures";
+import { waitForBundledFonts } from "../support/bundledFonts";
+import { installTauriMock } from "../support/tauriMock";
+import { CLIP_POST_URL, sampleClips } from "../support/clipFixtures";
+import {
+  X_ARTICLE_MARK,
+  X_POST_MARK,
+  parseXArticlePayload,
+  parseXPostPayload,
+  xArticleBookmarkletUrl,
+} from "../../../src/components/clips/xArticleBookmarklet";
+
+// v1.8.1 X1 (利用者 2026-12-12): an X article's whole text, brought by a bookmark in the user's own
+// browser and pasted into the collection; folded on the card, 「全文を読む」 opens it.
+
+const ROOT = "C:\\PublicDemo\\Instructions";
+const READING = `${ROOT}\\Reading.clips`;
+const NEW_POST = CLIP_POST_URL("kakiko_demo", "207");
+
+type QaWindow = Window & {
+  __LIFE_LAUNCHER_VISUAL_QA__: {
+    invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
+  };
+  __copied?: string[];
+};
+
+function payload(url: string, postUrl = "") {
+  return `${X_ARTICLE_MARK}\n${JSON.stringify({
+    url,
+    title: "練習を続けるための小さな仕組み",
+    postUrl,
+    blocks: [
+      { kind: "paragraph", text: "続かないのは意志のせいではない。" },
+      { kind: "heading", text: "始めるまでの手間" },
+      { kind: "item", text: "楽器を出しておく" },
+      { kind: "item", text: "楽譜を開いておく" },
+      { kind: "image", text: "机の写真", src: "https://pbs.twimg.com/media/AbC?format=jpg&name=large" },
+      { kind: "quote", text: "まず 1 分だけ。" },
+    ],
+  })}`;
+}
+
+function fixture(): VisualQaFixture {
+  const value = createPublicFixture();
+  value.instructionExtraEntries = [
+    { name: "Reading.clips", path: READING, kind: "file", extension: "clips", modifiedAt: 1, readOnly: false },
+  ];
+  value.clipCollections = { [READING]: { items: sampleClips(), modifiedAt: 1 } };
+  const article = sampleClips().find((item) => item.id === "x-105")!;
+  value.clipImports = {
+    [NEW_POST]: {
+      status: "added",
+      item: {
+        ...article,
+        id: "x-207",
+        url: NEW_POST,
+        post: {
+          ...article.post!,
+          id: "207",
+          xArticle: { ...article.post!.xArticle!, url: "https://x.com/i/article/9207" },
+        },
+      },
+    },
+  };
+  return value;
+}
+
+async function openCollection(page: Page) {
+  await page.setViewportSize({ width: 1180, height: 780 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await page.addInitScript(() => {
+    const target = window as unknown as { __copied: string[] };
+    target.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void target.__copied.push(text) },
+    });
+  });
+  await page.route("http://asset.localhost/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: Buffer.alloc(0) }),
+  );
+  await installTauriMock(page, fixture(), "life-launcher-instruction");
+  await page.goto(`/?view=instruction&path=${encodeURIComponent(READING)}`);
+  await waitForBundledFonts(page);
+  await expect(page.locator(".clipCollection")).toBeVisible();
+}
+
+async function paste(page: Page, text: string) {
+  await page.getByRole("textbox", { name: "ポストや記事のリンク" }).focus();
+  await page.evaluate((value) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", value);
+    document
+      .querySelector(".clipLinkField")!
+      .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+}
+
+const status = (page: Page) => page.locator(".toastStack .toast strong").last();
+const card = (page: Page, id: string) => page.locator(`.clipList > .clipCard[data-clip-id="${id}"]`);
+const invokes = (page: Page, command: string) =>
+  page.evaluate(
+    (name) =>
+      (window as unknown as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls
+        .filter((call) => call.command === name)
+        .map((call) => call.args),
+    command,
+  );
+
+test("v1.8.1 X1 a pasted X article goes into its clip, folded, and opens with 「全文を読む」", async ({
+  page,
+}) => {
+  await openCollection(page);
+  const article = card(page, "x-105");
+  await expect(article.getByRole("button", { name: "本文を取り込む" })).toBeVisible();
+
+  // 「自動」 is off: the bookmark's text is still taken at once (it is not a link to look at).
+  await paste(page, payload("https://x.com/kakiko_demo/article/105"));
+  await expect(status(page)).toHaveText("記事の本文を取り込みました(5 段落・画像 1 枚)");
+  await expect(page.getByRole("textbox", { name: "ポストや記事のリンク" })).toHaveValue("");
+  const [call] = await invokes(page, "save_clip_x_article");
+  expect((call as { path: string }).path).toBe(READING);
+
+  await expect(article.locator(".clipXArticleLead")).toContainText("続かないのは意志のせいではない。");
+  await expect(article.getByRole("button", { name: "本文を取り込む" })).toHaveCount(0);
+  const open = article.getByRole("button", { name: "全文を読む(約 1 分)" });
+  await open.click();
+  const body = article.locator(".clipXArticleBody");
+  await expect(body.locator("h4")).toHaveText("始めるまでの手間");
+  await expect(body.locator("ul > li")).toHaveText(["楽器を出しておく", "楽譜を開いておく"]);
+  await expect(body.locator("blockquote")).toHaveText("まず 1 分だけ。");
+  await expect(body.getByRole("button", { name: "画像: 机の写真" })).toBeVisible();
+  await article.getByRole("button", { name: "閉じる" }).click();
+  await expect(body).toHaveCount(0);
+
+  // The body is searched too.
+  await page.getByRole("searchbox", { name: "クリップ集の中を検索" }).fill("楽譜を開いて");
+  await expect(page.locator(".clipList > .clipCard")).toHaveCount(1);
+});
+
+test("v1.8.1 X1 an article whose post is not in the collection: the post is taken first", async ({
+  page,
+}) => {
+  await openCollection(page);
+  await paste(page, payload("https://x.com/kakiko_demo/article/9207", NEW_POST));
+  await expect(status(page)).toHaveText("記事の本文を取り込みました(5 段落・画像 1 枚)");
+  expect(await invokes(page, "import_clip")).toEqual([
+    { path: READING, url: NEW_POST, replace: false, allowLargeVideo: false },
+  ]);
+  expect(await invokes(page, "save_clip_x_article")).toHaveLength(2);
+  await expect(card(page, "x-207").getByRole("button", { name: "全文を読む(約 1 分)" })).toBeVisible();
+
+  // No post link and no clip of it: said, nothing taken.
+  await paste(page, payload("https://x.com/someone/article/123456789"));
+  await expect(status(page)).toContainText("この記事のポストがクリップ集にありません");
+});
+
+test("v1.8.1 X1 the card and the 「…」 menu hand over the article's bookmark", async ({ page }) => {
+  await openCollection(page);
+  await card(page, "x-105").getByRole("button", { name: "本文を取り込む" }).click();
+  const dialog = page.getByRole("dialog", { name: "X の記事・長いポストの全文を取り込む(ブックマーク)" });
+  await expect(dialog).toContainText("Life Launcher はブラウザやログインには触れません");
+  await dialog.getByRole("button", { name: "ブックマーク用にコピー" }).click();
+  const copied = await page.evaluate(() => (window as unknown as QaWindow).__copied ?? []);
+  expect(copied[0]).toBe(xArticleBookmarkletUrl());
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole("button", { name: "クリップ集の操作" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "X の記事・長いポストの全文を取り込む(ブックマーク)" }),
+  ).toBeVisible();
+});
+
+test("v1.8.1 X1 the bookmark reads an article page's blocks in order", async ({ page }) => {
+  const ARTICLE_PAGE = "https://x.com/kakiko_demo/article/1905000000000000000";
+  await page.route("https://x.com/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><html><head><title>(3) 練習の仕組み / X</title></head><body>
+        <nav><p>ナビの文</p></nav>
+        <main><div data-testid="primaryColumn">
+          <a href="https://x.com/kakiko_demo/status/1904999999999999999"><time>12月11日</time></a>
+          <div data-testid="twitter-article-title">練習の仕組み</div>
+          <div data-contents="true">
+            <div data-block="true"><span>最初の段落。</span></div>
+            <h2 data-block="true">見出し</h2>
+            <h3 data-block="true">小見出し</h3>
+            <ol><li data-block="true">一つ目</li><li data-block="true">二つ目</li></ol>
+            <ul><li data-block="true">点</li></ul>
+            <figure data-block="true"><img alt="Image" src="https://pbs.twimg.com/media/AbC?format=jpg&amp;name=small"></figure>
+            <blockquote data-block="true">引用の文</blockquote>
+            <pre data-block="true">let a = 1;</pre>
+            <div data-block="true"><hr></div>
+            <div data-block="true"><span> </span></div>
+          </div>
+          <div data-testid="tweet"><div data-block="true">ほかのポスト</div></div>
+        </div></main></body></html>`,
+    }),
+  );
+  await page.route("https://pbs.twimg.com/**", (route) => route.fulfill({ status: 404, body: "" }));
+  await page.addInitScript(() => {
+    const target = window as unknown as { __copied: string[] };
+    target.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void target.__copied.push(text) },
+    });
+  });
+  await page.goto(ARTICLE_PAGE);
+  const script = decodeURIComponent(xArticleBookmarkletUrl().slice("javascript:".length));
+  await page.evaluate((code) => new Function(code)(), script);
+  await expect.poll(() => page.evaluate(() => (window as unknown as QaWindow).__copied?.length ?? 0)).toBe(1);
+  const copied = await page.evaluate(() => (window as unknown as QaWindow).__copied![0]!);
+  const draft = parseXArticlePayload(copied);
+  expect(draft).toEqual({
+    url: ARTICLE_PAGE,
+    title: "練習の仕組み",
+    postUrl: "https://x.com/kakiko_demo/status/1904999999999999999",
+    blocks: [
+      { kind: "paragraph", text: "最初の段落。" },
+      { kind: "heading", text: "見出し" },
+      { kind: "subheading", text: "小見出し" },
+      { kind: "numbered", text: "一つ目" },
+      { kind: "numbered", text: "二つ目" },
+      { kind: "item", text: "点" },
+      { kind: "image", text: "", src: "https://pbs.twimg.com/media/AbC?format=jpg&name=large" },
+      { kind: "quote", text: "引用の文" },
+      { kind: "code", text: "let a = 1;" },
+      { kind: "rule", text: "" },
+    ],
+  });
+  await expect(page.locator("body")).toContainText("記事の本文(段落 8・画像 1)をコピーしました");
+
+  // Not an article's page: said, nothing copied.
+  await page.goto("https://x.com/home");
+  await page.evaluate((code) => new Function(code)(), script);
+  await expect(page.locator("body")).toContainText("X の記事か、長いポストを開いてから押してください");
+});
+
+// v1.8.1 X2 (利用者 2026-12-12): a long post's whole text, from the same bookmark on its page.
+
+test("v1.8.1 X2 the bookmark on a post's page copies the post's whole text, piece by piece", async ({
+  page,
+}) => {
+  const POST_PAGE = "https://x.com/neiro_memo_demo/status/1904000000000000101?s=20";
+  await page.route("https://x.com/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><html><body><main><div data-testid="primaryColumn">
+        <article data-testid="tweet" tabindex="-1">
+          <a href="https://x.com/neiro_memo_demo/status/1904000000000000101"><time>12月11日</time></a>
+          <div data-testid="tweetText"><span>一行目の長い文</span><br><span>二行目 </span><a href="https://x.com/hashtag/音作り">#音作り</a><span> </span><a href="https://x.com/demo_user">@demo_user</a><span> </span><a href="https://t.co/abc"><span style="display:none">https://</span>notes.example/a</a><img alt="🎹" src="data:,"></div>
+        </article>
+        <article data-testid="tweet">
+          <a href="https://x.com/other/status/2"><time>12月11日</time></a>
+          <div data-testid="tweetText"><span>返信の文</span></div>
+        </article>
+      </div></main></body></html>`,
+    }),
+  );
+  await page.addInitScript(() => {
+    const target = window as unknown as { __copied: string[] };
+    target.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void target.__copied.push(text) },
+    });
+  });
+  await page.goto(POST_PAGE);
+  const script = decodeURIComponent(xArticleBookmarkletUrl().slice("javascript:".length));
+  await page.evaluate((code) => new Function(code)(), script);
+  await expect.poll(() => page.evaluate(() => (window as unknown as QaWindow).__copied?.length ?? 0)).toBe(1);
+  const copied = await page.evaluate(() => (window as unknown as QaWindow).__copied![0]!);
+  expect(copied.startsWith(X_POST_MARK)).toBe(true);
+  expect(parseXPostPayload(copied)).toEqual({
+    url: "https://x.com/neiro_memo_demo/status/1904000000000000101",
+    segments: [
+      { kind: "text", text: "一行目の長い文" },
+      { kind: "text", text: "\n" },
+      { kind: "text", text: "二行目 " },
+      { kind: "hashtag", text: "#音作り", url: "https://x.com/hashtag/%E9%9F%B3%E4%BD%9C%E3%82%8A" },
+      { kind: "text", text: " " },
+      { kind: "mention", text: "@demo_user", url: "https://x.com/demo_user" },
+      { kind: "text", text: " " },
+      { kind: "link", text: "notes.example/a", url: "https://t.co/abc" },
+      { kind: "text", text: "🎹" },
+    ],
+  });
+  await expect(page.locator("body")).toContainText("ポストの全文(45 字)をコピーしました");
+});
+
+test("v1.8.1 X2 a pasted whole text replaces a cut long post, and the card offers it", async ({
+  page,
+}) => {
+  await openCollection(page);
+  const cut = page.locator(".clipList > .clipCard").filter({ hasText: "続きは元のポストで" }).first();
+  const id = await cut.getAttribute("data-clip-id");
+  const postId = id!.replace(/^x-/, "");
+  await cut.getByRole("button", { name: "全文を取り込む" }).click();
+  const dialog = page.getByRole("dialog", { name: "X の記事・長いポストの全文を取り込む(ブックマーク)" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
+
+  const whole = "全文の始め。" + "とても長い本文。".repeat(40);
+  const text = `${X_POST_MARK}\n${JSON.stringify({
+    url: `https://x.com/someone/status/${postId}`,
+    segments: [{ kind: "text", text: whole }],
+  })}`;
+  await paste(page, text);
+  await expect(status(page)).toHaveText(`ポストの全文を取り込みました(${whole.length} 字)`);
+  const card2 = card(page, id!);
+  await expect(card2).toContainText("とても長い本文。とても長い本文。");
+  await expect(card2.getByRole("button", { name: "続きは元のポストで" })).toHaveCount(0);
+
+  // Again: it is already whole.
+  await paste(page, text);
+  await expect(status(page)).toHaveText("このポストはもう全文を保存しています");
+});

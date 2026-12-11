@@ -14,11 +14,13 @@ mod net;
 mod pdf;
 mod web;
 mod x;
+mod xarticle;
 
 pub use import::*;
 pub use model::*;
 pub use pdf::{clip_ai_copy_exists, copy_clips_for_ai, remove_clip_ai_copy, reveal_clip_pdf};
 pub use web::*;
+pub use xarticle::{save_clip_x_article, save_clip_x_post_text};
 
 const CLIPS_JSON: &str = "clips.json";
 const CLIPS_MARKDOWN: &str = "clips.md";
@@ -433,7 +435,7 @@ pub(super) fn recycle_clip_media(dir: &Path, item: &ClipItem) {
     recycle_media_files(dir, &item.media_files());
 }
 
-fn recycle_media_files(dir: &Path, names: &[String]) {
+pub(super) fn recycle_media_files(dir: &Path, names: &[String]) {
     for name in names {
         if !is_safe_media_name(name) {
             continue;

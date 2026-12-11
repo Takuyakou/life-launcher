@@ -844,13 +844,51 @@ impl<'a> Writer<'a> {
                 Tone::Text,
                 indent,
             );
-            self.text(&article.preview, BODY_SIZE, Tone::Text, indent);
-            self.text(
-                "(記事の書き出しだけ。全文は元の記事)",
-                SMALL_SIZE,
-                Tone::Muted,
-                indent,
-            );
+            if article.body.is_empty() {
+                self.text(&article.preview, BODY_SIZE, Tone::Text, indent);
+                self.text(
+                    "(記事の書き出しだけ。全文は元の記事)",
+                    SMALL_SIZE,
+                    Tone::Muted,
+                    indent,
+                );
+            } else {
+                // v1.8.1 X1: the brought body, block by block.
+                let mut number = 0;
+                for block in &article.body {
+                    if block.kind != "numbered" {
+                        number = 0;
+                    }
+                    match block.kind.as_str() {
+                        "heading" | "subheading" => {
+                            self.gap(4.0);
+                            self.text(&block.text, HEADING_SIZE, Tone::Text, indent);
+                        }
+                        "item" => {
+                            self.text(&format!("・{}", block.text), BODY_SIZE, Tone::Text, indent)
+                        }
+                        "numbered" => {
+                            number += 1;
+                            self.text(
+                                &format!("{number}. {}", block.text),
+                                BODY_SIZE,
+                                Tone::Text,
+                                indent,
+                            );
+                        }
+                        "quote" | "code" => {
+                            self.text(&block.text, BODY_SIZE, Tone::Muted, indent + 12.0)
+                        }
+                        "rule" => self.gap(6.0),
+                        "image" => {
+                            if let Some(image) = &block.image {
+                                self.media(image, media_dir, indent);
+                            }
+                        }
+                        _ => self.text(&block.text, BODY_SIZE, Tone::Text, indent),
+                    }
+                }
+            }
             self.text(&article.url, SMALL_SIZE, Tone::Link, indent);
         }
         if let Some(quote) = &post.quoted {
