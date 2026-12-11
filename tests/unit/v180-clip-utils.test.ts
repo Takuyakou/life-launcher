@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
+  anySavedVideo,
   buildReplyTree,
+  idsWithReplies,
   CLIP_SORTS,
   clipRailLabel,
   countReplies,
@@ -177,5 +179,30 @@ describe("AI copy and sizes (v1.8.0 C6)", () => {
     expect(text.indexOf("x.com/kenban_demo/status/102")).toBeLessThan(
       text.indexOf("x.com/neiro_memo_demo/status/101"),
     );
+  });
+});
+
+describe("AI copy with replies and videos (v1.8.0 G2)", () => {
+  test("each clip is followed by its replies, every level, each clip once", () => {
+    const items = sampleClips();
+    const byId = (id: string) => items.find((item) => item.id === id)!;
+    byId("x-104").post!.replyTo = { id: "102", screenName: "kenban_demo" };
+    byId("x-105").post!.replyTo = { id: "104", screenName: "sekkei_tips_demo" };
+    expect(idsWithReplies(items, ["x-102"])).toEqual(["x-102", "x-104", "x-105"]);
+    expect(idsWithReplies(items, ["x-101", "x-102", "x-104"])).toEqual([
+      "x-101",
+      "x-102",
+      "x-104",
+      "x-105",
+    ]);
+    expect(idsWithReplies(items, ["x-106"])).toEqual(["x-106"]);
+  });
+
+  test("a saved video or GIF (also in a quote) is found; an unsaved one is not", () => {
+    const items = sampleClips();
+    const byId = (id: string) => items.find((item) => item.id === id)!;
+    expect(anySavedVideo([byId("x-102")])).toBe(true);
+    expect(anySavedVideo([byId("x-103")])).toBe(true);
+    expect(anySavedVideo([byId("x-104"), byId("web-a1")])).toBe(false);
   });
 });

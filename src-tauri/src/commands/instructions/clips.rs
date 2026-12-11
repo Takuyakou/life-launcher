@@ -756,8 +756,10 @@ mod tests {
             &roots,
             &font,
             &out,
+            false,
         )
-        .expect("write the PDF");
+        .expect("write the PDF")
+        .pdfs;
         assert_eq!(files.len(), 1);
         assert_eq!(
             files[0].file_name().and_then(|name| name.to_str()),
@@ -768,10 +770,72 @@ mod tests {
         let text = String::from_utf8_lossy(&bytes);
         assert!(text.contains("/ToUnicode") && text.contains("/FontFile2"));
         assert!(
-            pdf::write_clip_pdfs(&dir, &["zz".to_string()], &roots, &font, &out).is_err(),
+            pdf::write_clip_pdfs(&dir, &["zz".to_string()], &roots, &font, &out, false).is_err(),
             "no PDF of clips that are not there"
         );
         assert!(pdf::checked_pdf_path(&files[0], &out).is_ok());
+        let _ = fs::remove_dir_all(root);
+        let _ = fs::remove_dir_all(out);
+    }
+
+    /// v1.8.0 G2: with videos, the saved videos are handed over next to the PDF under the names
+    /// the PDF gives them; a reply goes in under its post.
+    #[cfg(windows)]
+    #[test]
+    fn hands_over_the_videos_of_the_clips_next_to_their_pdf() {
+        let root = temp_dir("pdf-videos");
+        let roots = vec![path_for_response(&root)];
+        let entry =
+            create_clip_collection_for_roots(&root, "Reading", &roots).expect("create collection");
+        let dir = PathBuf::from(&entry.path);
+        let post = |id: &str, post_id: &str, reply: &str| -> ClipItem {
+            serde_json::from_str(&format!(
+                r#"{{"id":"{id}","kind":"post","url":"https://x.com/a/status/{post_id}","savedAt":"2026-12-10T00:00:00Z",
+                "post":{{"id":"{post_id}","createdAt":"2026-12-09T13:31:33Z","author":{{"name":"a","screenName":"a"}}{reply},
+                "segments":[{{"kind":"text","text":"本文"}}],
+                "media":[{{"kind":"video","file":"{id}-1.mp4","bytes":5,"remoteUrl":"x","durationMs":42000}}]}}}}"#
+            ))
+            .expect("item")
+        };
+        let file = ClipCollectionFile {
+            version: 1,
+            auto_import: false,
+            items: vec![
+                post("x-1", "1", ""),
+                post("x-2", "2", r#","replyTo":{"id":"1","screenName":"a"}"#),
+            ],
+        };
+        save_clip_collection(&dir, &file).expect("save");
+        fs::write(dir.join(CLIPS_MEDIA_DIR).join("x-1-1.mp4"), b"first").expect("video");
+        fs::write(dir.join(CLIPS_MEDIA_DIR).join("x-2-1.mp4"), b"reply!").expect("video");
+        let font = match pdf::system_font() {
+            Ok(font) => font,
+            Err(_) if std::env::var_os("CI").is_some() => return,
+            Err(error) => panic!("a Japanese system font: {error}"),
+        };
+        let out = temp_dir("pdf-videos-out");
+        let ids = ["x-1".to_string(), "x-2".to_string()];
+        let written =
+            pdf::write_clip_pdfs(&dir, &ids, &roots, &font, &out, true).expect("write with videos");
+        assert_eq!(written.pdfs.len(), 1);
+        let names: Vec<String> = written
+            .videos
+            .iter()
+            .map(|path| path.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            ["Reading - 2件 - 動画 1.mp4", "Reading - 2件 - 動画 2.mp4"]
+        );
+        assert_eq!(written.video_bytes, 11);
+        assert_eq!(fs::read(&written.videos[1]).unwrap(), b"reply!");
+        assert!(
+            dir.join(CLIPS_MEDIA_DIR).join("x-1-1.mp4").is_file(),
+            "the saved one stays"
+        );
+        let without =
+            pdf::write_clip_pdfs(&dir, &ids, &roots, &font, &out, false).expect("write without");
+        assert!(without.videos.is_empty() && without.video_bytes == 0);
         let _ = fs::remove_dir_all(root);
         let _ = fs::remove_dir_all(out);
     }

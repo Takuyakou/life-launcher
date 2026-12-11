@@ -1094,9 +1094,12 @@ export async function installTauriMock(
                 const name = String(args.path ?? "").split(/[\\/]/).filter(Boolean).at(-1) ?? "clips";
                 const base = `C:\\PublicDemo\\Temp\\Life Launcher\\clips-pdf\\1\\${name.replace(/\.clips$/i, "")} - ${ids.length}件`;
                 const files = fixture.clipPdf === "split" ? [`${base} - 1.pdf`, `${base} - 2.pdf`] : [`${base}.pdf`];
+                // v1.8.0 G2: with videos, one handed-over video of 6.8MB is named.
+                const videos = args.withVideos ? [`${base} - 動画 1.mp4`] : [];
+                const videoBytes = args.withVideos ? 6_800_000 : 0;
                 return fixture.clipPdf === "clipboard"
-                  ? { files, onClipboard: false, message: "could not put the PDF on the clipboard" }
-                  : { files, onClipboard: true };
+                  ? { files, videos, videoBytes, onClipboard: false, message: "could not put the PDF on the clipboard" }
+                  : { files, videos, videoBytes, onClipboard: true };
               }
               case "reveal_clip_pdf":
                 return null;
