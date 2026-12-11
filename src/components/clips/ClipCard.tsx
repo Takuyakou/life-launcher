@@ -5,13 +5,21 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from "react";
-import type { ClipItem, ClipMedia, ClipPost, ClipSegment } from "../../types";
+import type {
+  ClipItem,
+  ClipMedia,
+  ClipPost,
+  ClipSegment,
+  ClipXArticle,
+  ClipXArticleBlock,
+} from "../../types";
 import { clipMediaUrl } from "../../tauri";
 import { tip } from "../../tooltip/tooltip";
 import { UiIcon } from "../UiIcon";
 import {
   clipLabel,
   formatClipDate,
+  xArticleReadingMinutes,
   formatCount,
   formatDuration,
   formatSavedDay,
@@ -25,6 +33,9 @@ export type ClipCardActions = {
   onOpenMenu: (item: ClipItem, x: number, y: number, opener: HTMLElement) => void;
   onOpenPhotos: (photos: ClipMedia[], index: number) => void;
   onMoveByKey: (item: ClipItem, delta: -1 | 1) => void;
+  /** v1.8.1 X1・X2: how to bring an X article's or a long post's whole text (the bookmark's
+      dialog). */
+  onShowArticleBookmarklet: () => void;
 };
 
 type ClipCardProps = ClipCardActions & {
@@ -318,6 +329,18 @@ function PostBody({
                 >
                   続きは元のポストで
                 </button>
+                {/* v1.8.1 X2: the whole text, from the bookmark. */}
+                {" · "}
+                <button
+                  className="clipTextMore"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    actions.onShowArticleBookmarklet();
+                  }}
+                  type="button"
+                >
+                  全文を取り込む
+                </button>
               </>
             ) : null}
           </p>
@@ -370,30 +393,12 @@ function PostBody({
           </button>
         ) : null}
         {post.xArticle ? (
-          <div className="clipArticle clipArticle--x">
-            {post.xArticle.cover?.file ? (
-              <img
-                alt=""
-                className="clipArticleImage"
-                src={clipMediaUrl(collectionPath, post.xArticle.cover.file)}
-              />
-            ) : null}
-            <div className="clipArticleMeta">X の記事</div>
-            <div className="clipArticleTitle">{post.xArticle.title}</div>
-            <p className="clipArticleExcerpt">{post.xArticle.preview}</p>
-            <p className="clipArticleNote">記事は書き出しだけ保存しています。</p>
-            <button
-              className="clipArticleToggle"
-              onClick={(event) => {
-                event.stopPropagation();
-                actions.onOpenUrl(post.xArticle?.url ?? sourceUrl);
-              }}
-              type="button"
-            >
-              <UiIcon name="external" size={16} />
-              元の記事を開く
-            </button>
-          </div>
+          <XArticleView
+            actions={actions}
+            article={post.xArticle}
+            collectionPath={collectionPath}
+            sourceUrl={sourceUrl}
+          />
         ) : null}
         {post.quoted ? (
           <PostBody
@@ -405,6 +410,172 @@ function PostBody({
             reducedMotion={reducedMotion}
           />
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** v1.8.1 X1: an X article's blocks; a run of list items in one list. */
+function XArticleBlocks({
+  blocks,
+  collectionPath,
+  onOpenPhotos,
+}: {
+  blocks: ClipXArticleBlock[];
+  collectionPath: string;
+  onOpenPhotos: (photos: ClipMedia[], index: number) => void;
+}) {
+  const photos = blocks.flatMap((block) => (block.image?.file ? [block.image] : []));
+  const out: ReactNode[] = [];
+  for (let index = 0; index < blocks.length; index += 1) {
+    const block = blocks[index]!;
+    const text = block.text ?? "";
+    if (block.kind === "item" || block.kind === "numbered") {
+      const kind = block.kind;
+      const items: string[] = [];
+      while (index < blocks.length && blocks[index]!.kind === kind) {
+        items.push(blocks[index]!.text ?? "");
+        index += 1;
+      }
+      index -= 1;
+      const List = kind === "numbered" ? "ol" : "ul";
+      out.push(
+        <List key={index}>
+          {items.map((entry, at) => (
+            <li key={at}>{entry}</li>
+          ))}
+        </List>,
+      );
+      continue;
+    }
+    switch (block.kind) {
+      case "heading":
+        out.push(<h4 key={index}>{text}</h4>);
+        break;
+      case "subheading":
+        out.push(<h5 key={index}>{text}</h5>);
+        break;
+      case "quote":
+        out.push(<blockquote key={index}>{text}</blockquote>);
+        break;
+      case "code":
+        out.push(<pre key={index}>{text}</pre>);
+        break;
+      case "rule":
+        out.push(<hr key={index} />);
+        break;
+      case "image": {
+        const image = block.image;
+        if (!image?.file) break;
+        const at = photos.indexOf(image);
+        out.push(
+          <button
+            aria-label={text ? `画像: ${text}` : "画像を大きく見る"}
+            className="clipXArticlePicture"
+            key={index}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenPhotos(photos, Math.max(0, at));
+            }}
+            type="button"
+          >
+            <img alt={text} loading="lazy" src={clipMediaUrl(collectionPath, image.file)} />
+          </button>,
+        );
+        break;
+      }
+      default:
+        out.push(<p key={index}>{text}</p>);
+    }
+  }
+  return <>{out}</>;
+}
+
+/** v1.8.1 X1: an X article. Folded, its title and the start of its text; 「全文を読む」 opens the
+    whole text when it was brought by the bookmark. Without it, how to bring it. */
+function XArticleView({
+  article,
+  collectionPath,
+  sourceUrl,
+  actions,
+}: {
+  article: ClipXArticle;
+  collectionPath: string;
+  sourceUrl: string;
+  actions: ClipCardActions;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const body = article.body ?? [];
+  const lead = body
+    .filter((block) => block.kind !== "image" && block.kind !== "rule" && block.text)
+    .slice(0, 4)
+    .map((block) => block.text)
+    .join("\n");
+  return (
+    <div className="clipArticle clipArticle--x">
+      {article.cover?.file ? (
+        <img alt="" className="clipArticleImage" src={clipMediaUrl(collectionPath, article.cover.file)} />
+      ) : null}
+      <div className="clipArticleMeta">X の記事</div>
+      <div className="clipArticleTitle">{article.title}</div>
+      {body.length === 0 ? (
+        <>
+          <p className="clipArticleExcerpt">{article.preview}</p>
+          <p className="clipArticleNote">
+            記事は書き出しだけ保存しています。
+            <button
+              className="clipInlineLink"
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.onShowArticleBookmarklet();
+              }}
+              type="button"
+            >
+              本文を取り込む
+            </button>
+          </p>
+        </>
+      ) : expanded ? (
+        <div className="clipArticleBody clipXArticleBody">
+          <XArticleBlocks
+            blocks={body}
+            collectionPath={collectionPath}
+            onOpenPhotos={actions.onOpenPhotos}
+          />
+        </div>
+      ) : (
+        <p className="clipArticleExcerpt clipXArticleLead">{lead || article.preview}</p>
+      )}
+      <div className="clipArticleActions">
+        {body.length > 0 ? (
+          <button
+            aria-expanded={expanded}
+            className="clipArticleToggle"
+            onClick={(event) => {
+              event.stopPropagation();
+              const card = event.currentTarget.closest<HTMLElement>(".clipCard");
+              setExpanded((current) => !current);
+              // Folding a long article: the card comes back into view.
+              if (expanded) {
+                window.requestAnimationFrame(() => card?.scrollIntoView({ block: "nearest" }));
+              }
+            }}
+            type="button"
+          >
+            {expanded ? "閉じる" : `全文を読む(約 ${xArticleReadingMinutes(body)} 分)`}
+          </button>
+        ) : null}
+        <button
+          className="clipArticleToggle"
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.onOpenUrl(article.url || sourceUrl);
+          }}
+          type="button"
+        >
+          <UiIcon name="external" size={16} />
+          元の記事を開く
+        </button>
       </div>
     </div>
   );

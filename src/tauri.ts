@@ -10,6 +10,8 @@ import {
   AppConfig,
   AppConfigSchema,
   ClipCollection,
+  XArticleDraft,
+  XPostDraft,
   ClipEdit,
   ClipArticleDraft,
   ClipImportResult,
@@ -529,6 +531,19 @@ export async function copyClipsForAi(
     "copy_clips_for_ai",
     withVideos ? { path, ids, withVideos: true } : { path, ids },
   );
+}
+
+/** v1.8.1 X1: an X article's whole text (from the bookmark) into the clip of that article. */
+export async function saveClipXArticle(
+  path: string,
+  article: XArticleDraft,
+): Promise<ClipImportResult> {
+  return invoke<ClipImportResult>("save_clip_x_article", { path, article });
+}
+
+/** v1.8.1 X2: a long post's whole text (from the bookmark) into the clip of that post. */
+export async function saveClipXPostText(path: string, post: XPostDraft): Promise<ClipImportResult> {
+  return invoke<ClipImportResult>("save_clip_x_post_text", { path, post });
 }
 
 /** v1.8.0 G3: whether a PDF of 「AI に渡す形でコピー」 is still there (in the app's PDF folder). */

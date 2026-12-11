@@ -1108,6 +1108,114 @@ export async function installTauriMock(
                 return true;
               case "remove_clip_ai_copy":
                 return null;
+              // v1.8.1 X1: an X article's body into the clip of that article (as Rust: by the
+              // post's ID or the article's ID in the page and post links).
+              case "save_clip_x_article": {
+                const path = String(args.path ?? "");
+                const collections = fixture.clipCollections ?? {};
+                const key = Object.keys(collections).find(
+                  (item) => item.toLocaleLowerCase() === path.toLocaleLowerCase(),
+                );
+                if (!key) throw new Error("instruction path is not a clip collection");
+                const stored = collections[key];
+                const items = (stored.items ??= []);
+                const draft = (args.article ?? {}) as {
+                  url?: string;
+                  postUrl?: string;
+                  blocks?: Array<{ kind: string; text: string; src?: string }>;
+                };
+                const ids = [draft.url ?? "", draft.postUrl ?? ""].flatMap(
+                  (link) => link.match(/\d{3,}/g) ?? [],
+                );
+                const answer = (status: string, extra: Record<string, unknown> = {}) => ({
+                  status,
+                  ...extra,
+                  collection: {
+                    name: key.split(/[\\/]/).filter(Boolean).at(-1) ?? key,
+                    path: key,
+                    version: 1,
+                    autoImport: stored.autoImport ?? false,
+                    items: clone(items),
+                    mediaBytes: 0,
+                    modifiedAt: stored.modifiedAt ?? 1,
+                  },
+                });
+                const item = items.find(
+                  (entry) =>
+                    entry.post &&
+                    (ids.includes(entry.post.id) ||
+                      ids.some((id) => entry.post?.xArticle?.url.endsWith(`/article/${id}`))),
+                );
+                if (!item?.post) return answer("notFound");
+                let picture = 0;
+                const body = (draft.blocks ?? []).flatMap((block) => {
+                  if (block.kind !== "image") return block.text ? [{ kind: block.kind, text: block.text }] : [];
+                  picture += 1;
+                  return [
+                    {
+                      kind: "image",
+                      text: block.text,
+                      image: {
+                        kind: "photo",
+                        file: `${item.id}-a${picture}.png`,
+                        width: 0,
+                        height: 0,
+                        bytes: 100,
+                        remoteUrl: block.src ?? "",
+                      },
+                    },
+                  ];
+                });
+                item.post.xArticle ??= { url: draft.url ?? "", title: "", preview: "" };
+                item.post.xArticle.body = body;
+                item.post.xArticle.bodySavedAt = "2026-12-12T00:00:00Z";
+                stored.modifiedAt = (stored.modifiedAt ?? 1) + 1;
+                return answer("updated", { id: item.id });
+              }
+              // v1.8.1 X2: a long post's whole text into the clip of that post (as Rust).
+              case "save_clip_x_post_text": {
+                const path = String(args.path ?? "");
+                const collections = fixture.clipCollections ?? {};
+                const key = Object.keys(collections).find(
+                  (item) => item.toLocaleLowerCase() === path.toLocaleLowerCase(),
+                );
+                if (!key) throw new Error("instruction path is not a clip collection");
+                const stored = collections[key];
+                const items = (stored.items ??= []);
+                const draft = (args.post ?? {}) as {
+                  url?: string;
+                  segments?: Array<{ kind: string; text: string; url?: string }>;
+                };
+                const answer = (status: string, extra: Record<string, unknown> = {}) => ({
+                  status,
+                  ...extra,
+                  collection: {
+                    name: key.split(/[\\/]/).filter(Boolean).at(-1) ?? key,
+                    path: key,
+                    version: 1,
+                    autoImport: stored.autoImport ?? false,
+                    items: clone(items),
+                    mediaBytes: 0,
+                    modifiedAt: stored.modifiedAt ?? 1,
+                  },
+                });
+                const id = /\/status\/(\d+)/.exec(draft.url ?? "")?.[1];
+                const item = items.find((entry) => entry.post && entry.post.id === id);
+                if (!item?.post) return answer("notFound");
+                const length = (segments: Array<{ text: string }>) =>
+                  segments.reduce((total, segment) => total + segment.text.length, 0);
+                const segments = (draft.segments ?? []).filter((segment) => segment.text);
+                if (!item.post.truncated && length(segments) <= length(item.post.segments)) {
+                  return answer("duplicate", {
+                    id: item.id,
+                    message: "このポストはもう全文を保存しています",
+                  });
+                }
+                item.post.segments = segments as typeof item.post.segments;
+                item.post.truncated = false;
+                stored.modifiedAt = (stored.modifiedAt ?? 1) + 1;
+                return answer("updated", { id: item.id });
+              }
               case "import_clip":
               case "save_clip_videos": {
                 const path = String(args.path ?? "");

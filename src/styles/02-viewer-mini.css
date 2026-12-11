@@ -3085,3 +3085,107 @@ button.clipMediaTile {
     --clip-text: 16px;
   }
 }
+
+/* v1.8.1 X1: an X article with its whole text (brought by the bookmark). Folded, the start of
+   its text in four lines; 「全文を読む(約 n 分)」 opens it, block by block. */
+.clipXArticleLead {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.clipArticleActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.clipXArticleBody {
+  gap: 10px;
+  color: var(--text);
+  font-size: var(--clip-text, 14px);
+  line-height: 1.75;
+}
+
+.clipXArticleBody p {
+  font-size: inherit;
+}
+
+.clipXArticleBody h4,
+.clipXArticleBody h5 {
+  margin: 10px 0 0;
+  color: var(--text);
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.clipXArticleBody h4 {
+  font-size: 1.2em;
+}
+
+.clipXArticleBody h5 {
+  font-size: 1.05em;
+}
+
+.clipXArticleBody ul,
+.clipXArticleBody ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.clipXArticleBody blockquote {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.clipXArticleBody pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--surface-soft);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.9em;
+  white-space: pre;
+}
+
+.clipXArticleBody hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.clipXArticlePicture {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.clipXArticlePicture img {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  border-radius: var(--radius);
+}
+
+.clipInlineLink {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--clip-link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}

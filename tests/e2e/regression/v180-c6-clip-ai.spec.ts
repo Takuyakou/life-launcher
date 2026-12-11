@@ -140,6 +140,7 @@ test("v1.8.0 C6 the 「…」 menu copies what is shown, in its order, as PDF or
     `表示中の ${all.length} 件のテキストだけコピー`,
     "保存した場所を開く",
     "返信をまとめて取り込む(ブックマーク)",
+    "X の記事・長いポストの全文を取り込む(ブックマーク)",
   ]);
   await menu.getByRole("menuitem", { name: `表示中の ${all.length} 件を AI に渡す形でコピー`, exact: true }).click();
   await expect(status(page)).toHaveText("AI に渡す形でコピーしました(PDF 2 個)。チャット欄で Ctrl+V");

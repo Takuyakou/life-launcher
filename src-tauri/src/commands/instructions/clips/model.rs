@@ -180,6 +180,7 @@ pub struct ClipLinkCard {
 }
 
 /// An X article: X gives its title, the start of its text and its cover, not the whole text.
+/// v1.8.1 X1: the whole text comes from the bookmark in the user's own browser (`body`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipXArticle {
@@ -189,6 +190,24 @@ pub struct ClipXArticle {
     pub preview: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<ClipMedia>,
+    /// v1.8.1 X1: the article's text, block by block (empty until it is brought).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub body: Vec<ClipXArticleBlock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_saved_at: Option<String>,
+}
+
+/// v1.8.1 X1: one block of an X article. `kind` is `heading`, `subheading`, `paragraph`, `item`
+/// (a bullet), `numbered`, `quote`, `code`, `image` or `rule`; a kind this build does not know is
+/// drawn as a paragraph (a newer file still opens).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipXArticleBlock {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ClipMedia>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -219,6 +238,7 @@ impl ClipPost {
         }
         if let Some(article) = &self.x_article {
             all.extend(article.cover.iter());
+            all.extend(article.body.iter().filter_map(|block| block.image.as_ref()));
         }
         if let Some(quoted) = &self.quoted {
             all.extend(quoted.all_media());

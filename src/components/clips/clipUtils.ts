@@ -1,4 +1,10 @@
-import type { ClipItem, ClipMedia, ClipPdfResult, ClipPost } from "../../types";
+import type {
+  ClipItem,
+  ClipMedia,
+  ClipPdfResult,
+  ClipPost,
+  ClipXArticleBlock,
+} from "../../types";
 
 // v1.8.0 C2: the parts of the clip collection that use neither React nor the DOM.
 
@@ -93,7 +99,11 @@ export function clipSearchText(item: ClipItem): string {
     parts.push(postText(post), post.author.name, `@${post.author.screenName}`);
     if (post.replyTo) parts.push(`@${post.replyTo.screenName}`);
     if (post.card) parts.push(post.card.title, post.card.description, post.card.domain);
-    if (post.xArticle) parts.push(post.xArticle.title, post.xArticle.preview);
+    if (post.xArticle) {
+      parts.push(post.xArticle.title, post.xArticle.preview);
+      // v1.8.1 X1: the brought body is searched too.
+      for (const block of post.xArticle.body ?? []) if (block.text) parts.push(block.text);
+    }
     if (post.poll) parts.push(...post.poll.options.map((option) => option.label));
     addPost(post.quoted);
   };
@@ -175,12 +185,21 @@ function postMarkdown(post: ClipPost, heading: string): string[] {
   }
   if (post.card) lines.push("", `リンク: [${post.card.title || post.card.url}](${post.card.url})`);
   if (post.xArticle) {
-    lines.push(
-      "",
-      `X の記事: [${post.xArticle.title}](${post.xArticle.url})`,
-      post.xArticle.preview,
-      "(記事の書き出しだけ。全文は元の記事)",
-    );
+    if (post.xArticle.body?.length) {
+      lines.push(
+        "",
+        `X の記事: [${post.xArticle.title}](${post.xArticle.url})`,
+        "",
+        ...xArticleMarkdown(post.xArticle.body),
+      );
+    } else {
+      lines.push(
+        "",
+        `X の記事: [${post.xArticle.title}](${post.xArticle.url})`,
+        post.xArticle.preview,
+        "(記事の書き出しだけ。全文は元の記事)",
+      );
+    }
   }
   if (post.quoted) {
     lines.push("", ...postMarkdown(post.quoted, "引用:").map((line) => `> ${line}`.trimEnd()));
@@ -447,4 +466,52 @@ export function aiCopyDoneText(result: ClipPdfResult, replies: number): string {
   }
   if (replies > 0) parts.push(`返信 ${replies} 件を含む`);
   return `AI に渡す形でコピーしました(${parts.join("・")})。チャット欄で Ctrl+V`;
+}
+
+/** v1.8.1 X1: an X article's body as Markdown lines (the same as clips.md, without pictures:
+    the copied text has no files with it). */
+export function xArticleMarkdown(body: ClipXArticleBlock[]): string[] {
+  const lines: string[] = [];
+  let number = 0;
+  for (const block of body) {
+    const text = block.text ?? "";
+    if (block.kind !== "numbered") number = 0;
+    switch (block.kind) {
+      case "heading":
+        lines.push(`### ${text}`, "");
+        break;
+      case "subheading":
+        lines.push(`#### ${text}`, "");
+        break;
+      case "item":
+        lines.push(`- ${text}`);
+        break;
+      case "numbered":
+        number += 1;
+        lines.push(`${number}. ${text}`);
+        break;
+      case "quote":
+        lines.push(...text.split("\n").map((line) => `> ${line}`), "");
+        break;
+      case "code":
+        lines.push("```", text, "```", "");
+        break;
+      case "rule":
+        lines.push("---", "");
+        break;
+      case "image":
+        if (text) lines.push(`(画像: ${text})`, "");
+        break;
+      default:
+        lines.push(text, "");
+    }
+  }
+  while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
+/** v1.8.1 X1: about how many minutes the body takes to read (500 characters a minute). */
+export function xArticleReadingMinutes(body: ClipXArticleBlock[]): number {
+  const characters = body.reduce((total, block) => total + (block.text?.length ?? 0), 0);
+  return Math.max(1, Math.round(characters / 500));
 }

@@ -420,7 +420,38 @@ export type ClipPost = {
   replyTo?: { id: string; screenName: string };
   poll?: { options: Array<{ label: string; votes: number }>; endsAt?: string; closed: boolean };
   card?: { url: string; title: string; description: string; domain: string; image?: ClipMedia };
-  xArticle?: { url: string; title: string; preview: string; cover?: ClipMedia };
+  xArticle?: ClipXArticle;
+};
+
+/** v1.8.1 X1: an X article. `body` is its whole text, brought by the bookmark (else empty). */
+export type ClipXArticle = {
+  url: string;
+  title: string;
+  preview: string;
+  cover?: ClipMedia;
+  body?: ClipXArticleBlock[];
+  bodySavedAt?: string;
+};
+
+/** v1.8.1 X1: what the bookmark copied from an X article's page (checked again in Rust). */
+export type XArticleDraft = {
+  url: string;
+  title: string;
+  postUrl?: string;
+  blocks: Array<{ kind: string; text: string; src?: string }>;
+};
+
+/** v1.8.1 X2: what the bookmark copied from a post's page (checked again in Rust). */
+export type XPostDraft = {
+  url: string;
+  segments: Array<{ kind: string; text: string; url?: string }>;
+};
+
+/** v1.8.1 X1: a kind this build does not know is drawn as a paragraph. */
+export type ClipXArticleBlock = {
+  kind: string;
+  text?: string;
+  image?: ClipMedia;
 };
 
 export type ClipSegment = {
@@ -455,7 +486,8 @@ export type ClipArticle = {
 
 /** v1.8.0 C3: what one import did. */
 export type ClipImportResult = {
-  status: "added" | "updated" | "duplicate" | "failed" | "cancelled" | "unsupported";
+  /** v1.8.1 X1: `notFound` = no clip of that X article (save_clip_x_article only). */
+  status: "added" | "updated" | "duplicate" | "failed" | "cancelled" | "unsupported" | "notFound";
   id?: string;
   message?: string;
   /** The post's videos were over 100MB together and were not saved (their size). */

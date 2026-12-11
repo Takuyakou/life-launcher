@@ -203,8 +203,10 @@ pub(super) fn import_clip_for_roots(
             },
             Some(error.to_string()),
         ),
-        Ok(mut post) => {
-            fill_long_post(&fetcher, &mut post);
+        Ok(post) => {
+            // v1.8.1 X2: the oEmbed of G1 gave the same first part of a long post (the real check
+            // of G1: 275 -> 276 letters, still cut), so it is not asked any more. The whole text
+            // comes from the bookmark (save_clip_x_post_text).
             (
                 ClipItem {
                     id: id.clone(),
@@ -276,42 +278,6 @@ enum Committed {
 }
 
 /// `commit_item` for the other kinds of clip: `added`, `updated` or `duplicate`.
-/// v1.8.0 G1: a long post (`truncated`) takes its whole text from the post's oEmbed when that holds
-/// more of it. Anything that goes wrong leaves the post as it was (the first part and 「続きは元の
-/// ポストで」).
-fn fill_long_post(fetcher: &Fetcher, post: &mut ClipPost) {
-    if !post.truncated {
-        return;
-    }
-    let url = x::post_url(&post.author.screen_name, &post.id);
-    let Ok(fetched) = fetcher.get(&x::oembed_url(&url), POST_JSON_MAX, JSON_TIMEOUT) else {
-        return;
-    };
-    let Some(html) = serde_json::from_slice::<Value>(&fetched.bytes)
-        .ok()
-        .and_then(|value| {
-            value
-                .get("html")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        })
-    else {
-        return;
-    };
-    let Some(segments) = x::segments_from_oembed(&html, post.quoted.is_some()) else {
-        return;
-    };
-    if x::segments_length(&segments) > x::segments_length(&post.segments) {
-        // Still cut short when it ends with 「…」.
-        let cut = segments.last().is_some_and(|last| {
-            let end = last.text.trim_end();
-            end.ends_with('…') || end.ends_with("...")
-        });
-        post.segments = segments;
-        post.truncated = cut;
-    }
-}
-
 pub(super) fn commit_clip(
     path: &Path,
     roots: &[String],
@@ -357,6 +323,9 @@ fn commit_item(
         }
         Some(index) => {
             item.favorite = fresh.file.items[index].favorite;
+            // v1.8.1 X1: an X article's brought body stays when the post is taken again (X
+            // itself never gives it), and so do its pictures.
+            carry_x_article_body(&mut fresh.file.items[index], &mut item);
             let old = std::mem::replace(&mut fresh.file.items[index], item);
             (Committed::Replaced, Some(old))
         }
@@ -415,6 +384,8 @@ fn collect_media<'a>(post: &'a mut ClipPost, out: &mut Vec<&'a mut ClipMedia>) {
         if let Some(cover) = article.cover.as_mut() {
             out.push(cover);
         }
+        // v1.8.1 X1: the body's pictures are already saved (they come with the body), so they
+        // are not fetched again with the post's media.
     }
     if let Some(quoted) = post.quoted.as_mut() {
         collect_media(quoted, out);
@@ -516,6 +487,30 @@ fn save_item_media(
         }
     }
     Ok((!save_videos).then_some(video_total))
+}
+
+/// v1.8.1 X1: moves the brought body of an X article from the clip taken before into the one
+/// taken again (same article, none brought in the new one), so its pictures are not recycled.
+fn carry_x_article_body(old: &mut ClipItem, new: &mut ClipItem) {
+    // v1.8.1 X2: a long post's whole text (from the bookmark) stays too: X gives only its first
+    // part again.
+    if let (Some(old_post), Some(new_post)) = (old.post.as_ref(), new.post.as_mut()) {
+        if new_post.truncated
+            && !old_post.truncated
+            && x::segments_length(&old_post.segments) > x::segments_length(&new_post.segments)
+        {
+            new_post.segments = old_post.segments.clone();
+            new_post.truncated = false;
+        }
+    }
+    let old_article = old.post.as_mut().and_then(|post| post.x_article.as_mut());
+    let new_article = new.post.as_mut().and_then(|post| post.x_article.as_mut());
+    if let (Some(old_article), Some(new_article)) = (old_article, new_article) {
+        if new_article.body.is_empty() && old_article.url == new_article.url {
+            new_article.body = std::mem::take(&mut old_article.body);
+            new_article.body_saved_at = old_article.body_saved_at.take();
+        }
+    }
 }
 
 /// One file into `media`. Ok(None) when it could not be read (the clip is kept without it);
@@ -695,36 +690,62 @@ pub(super) fn save_clip_videos_for_roots(
 mod tests {
     use super::*;
 
-    /// v1.8.0 G1: the real check of a long post (it goes to X, so it only runs when asked):
-    /// `LL_LONG_POST_URL=<a long post> cargo test --manifest-path src-tauri/Cargo.toml
-    /// reads_a_real_long_post -- --ignored --nocapture`. It prints the lengths only, not the text.
+    /// v1.8.1 X1: taking an X article's post again keeps the body brought by the bookmark (and
+    /// so its pictures); another article's body is not moved.
+    /// v1.8.1 X2: taking a long post again keeps its whole text from the bookmark (X gives only
+    /// its first part again).
     #[test]
-    #[ignore]
-    fn reads_a_real_long_post() {
-        let url = std::env::var("LL_LONG_POST_URL").expect("LL_LONG_POST_URL");
-        let id = x::post_id_from_url(&url).expect("a post link");
-        let fetcher = Fetcher::new();
-        let value: Value = serde_json::from_slice(
-            &fetcher
-                .get(&x::syndication_url(&id), POST_JSON_MAX, JSON_TIMEOUT)
-                .expect("the embed endpoint")
-                .bytes,
-        )
-        .expect("json");
-        let mut post = x::parse_post(&value, true).expect("a post");
-        let before = x::segments_length(&post.segments);
-        let was_cut = post.truncated;
-        fill_long_post(&fetcher, &mut post);
-        let after = x::segments_length(&post.segments);
-        println!(
-            "long post: cut by the embed endpoint {was_cut}, {before} -> {after} characters, still cut {}",
-            post.truncated
-        );
-        assert!(
-            was_cut,
-            "the embed endpoint did not cut this post; choose a longer one"
-        );
-        assert!(after > before, "oEmbed gave no more text");
+    fn a_long_post_taken_again_keeps_its_whole_text() {
+        let item = |text: &str, truncated: bool| -> ClipItem {
+            serde_json::from_str(&format!(
+                r#"{{"id":"x-5","kind":"post","url":"https://x.com/a/status/5","savedAt":"2026-12-10T00:00:00Z",
+                "post":{{"id":"5","createdAt":"2026-12-09T13:31:33Z","author":{{"name":"a","screenName":"a"}},
+                "segments":[{{"kind":"text","text":"{text}"}}],"truncated":{truncated},"media":[]}}}}"#
+            ))
+            .unwrap()
+        };
+        let mut old = item("全文の長い本文", false);
+        let mut new = item("全文の", true);
+        carry_x_article_body(&mut old, &mut new);
+        let post = new.post.unwrap();
+        assert_eq!(post.segments[0].text, "全文の長い本文");
+        assert!(!post.truncated);
+        // A post that is not cut keeps what X gives now.
+        let mut old = item("前の文", false);
+        let mut new = item("直した文", false);
+        carry_x_article_body(&mut old, &mut new);
+        assert_eq!(new.post.unwrap().segments[0].text, "直した文");
+    }
+
+    #[test]
+    fn a_post_taken_again_keeps_its_article_body() {
+        let item = |article: &str, body: bool| -> ClipItem {
+            let body = if body {
+                r#","body":[{"kind":"paragraph","text":"本文"},{"kind":"image","image":{"kind":"photo","file":"x-5-a1.jpg","bytes":1,"remoteUrl":"x"}}],"bodySavedAt":"2026-12-12T00:00:00Z""#
+            } else {
+                ""
+            };
+            serde_json::from_str(&format!(
+                r#"{{"id":"x-5","kind":"post","url":"https://x.com/a/status/5","savedAt":"2026-12-10T00:00:00Z",
+                "post":{{"id":"5","createdAt":"2026-12-09T13:31:33Z","author":{{"name":"a","screenName":"a"}},
+                "segments":[],"media":[],"xArticle":{{"url":"{article}","title":"T"{body}}}}}}}"#
+            ))
+            .unwrap()
+        };
+        let mut old = item("https://x.com/i/article/7", true);
+        let mut new = item("https://x.com/i/article/7", false);
+        carry_x_article_body(&mut old, &mut new);
+        let article = new.post.as_ref().unwrap().x_article.as_ref().unwrap();
+        assert_eq!(article.body.len(), 2);
+        assert!(article.body_saved_at.is_some());
+        // The old clip no longer holds the pictures, so they are not recycled with it.
+        assert!(old.media_files().is_empty());
+
+        let mut old = item("https://x.com/i/article/7", true);
+        let mut other = item("https://x.com/i/article/8", false);
+        carry_x_article_body(&mut old, &mut other);
+        assert!(other.post.unwrap().x_article.unwrap().body.is_empty());
+        assert_eq!(old.media_files(), ["x-5-a1.jpg"]);
     }
 
     #[test]

@@ -1,7 +1,9 @@
 //! v1.8.0 C2: clips.md, written again from clips.json on every save. It is for reading (and for
 //! handing a collection to an AI that reads files); nothing reads it back.
 
-use super::model::{ClipArticle, ClipItem, ClipKind, ClipMedia, ClipMediaKind, ClipPost};
+use super::model::{
+    ClipArticle, ClipItem, ClipKind, ClipMedia, ClipMediaKind, ClipPost, ClipXArticleBlock,
+};
 
 pub const MARKDOWN_NOTE: &str = "<!-- Life Launcher のクリップ集の書き出しです。正は同じフォルダの clips.json で、保存のたびにこのファイルを作り直します(ここを直しても、次の保存で上書きされます)。 -->";
 
@@ -93,10 +95,20 @@ fn render_post(out: &mut String, post: &ClipPost, heading: &str) {
         out.push_str(&format!("\nリンク: [{title}]({})\n", card.url));
     }
     if let Some(article) = &post.x_article {
-        out.push_str(&format!(
-            "\nX の記事: [{}]({})\n{}\n(記事の書き出しだけ。全文は元の記事)\n",
-            article.title, article.url, article.preview
-        ));
+        if article.body.is_empty() {
+            out.push_str(&format!(
+                "\nX の記事: [{}]({})\n{}\n(記事の書き出しだけ。全文は元の記事)\n",
+                article.title, article.url, article.preview
+            ));
+        } else {
+            // v1.8.1 X1: the brought body, block by block.
+            out.push_str(&format!(
+                "\nX の記事: [{}]({})\n\n{}",
+                article.title,
+                article.url,
+                x_article_markdown(&article.body)
+            ));
+        }
     }
     if let Some(quoted) = &post.quoted {
         out.push('\n');
@@ -139,6 +151,41 @@ fn render_article(out: &mut String, article: &ClipArticle) {
     }
 }
 
+/// v1.8.1 X1: an X article's body as Markdown (a picture by its file in `media`).
+pub(super) fn x_article_markdown(body: &[ClipXArticleBlock]) -> String {
+    let mut out = String::new();
+    let mut number = 0;
+    for block in body {
+        if block.kind != "numbered" {
+            number = 0;
+        }
+        match block.kind.as_str() {
+            "heading" => out.push_str(&format!("### {}\n\n", block.text)),
+            "subheading" => out.push_str(&format!("#### {}\n\n", block.text)),
+            "item" => out.push_str(&format!("- {}\n", block.text)),
+            "numbered" => {
+                number += 1;
+                out.push_str(&format!("{number}. {}\n", block.text));
+            }
+            "quote" => {
+                for line in block.text.lines() {
+                    out.push_str(&format!("> {line}\n"));
+                }
+                out.push('\n');
+            }
+            "code" => out.push_str(&format!("```\n{}\n```\n\n", block.text)),
+            "rule" => out.push_str("---\n\n"),
+            "image" => {
+                if let Some(file) = block.image.as_ref().and_then(|image| image.file.as_deref()) {
+                    out.push_str(&format!("![{}](media/{file})\n\n", block.text));
+                }
+            }
+            _ => out.push_str(&format!("{}\n\n", block.text)),
+        }
+    }
+    out
+}
+
 fn media_line(media: &ClipMedia) -> String {
     match (media.kind, &media.file, &media.poster) {
         (ClipMediaKind::Photo, Some(file), _) => format!("\n![](media/{file})\n"),
@@ -165,6 +212,46 @@ fn display_time(value: &str) -> String {
 mod tests {
     use super::super::model::*;
     use super::*;
+
+    /// v1.8.1 X1: an X article's body as Markdown.
+    #[test]
+    fn writes_an_x_article_body_block_by_block() {
+        let block = |kind: &str, text: &str| ClipXArticleBlock {
+            kind: kind.to_string(),
+            text: text.to_string(),
+            image: None,
+        };
+        let mut picture = block("image", "図");
+        picture.image = Some(ClipMedia {
+            kind: ClipMediaKind::Photo,
+            file: Some("x-1-a-a1.jpg".to_string()),
+            poster: None,
+            width: 0,
+            height: 0,
+            bytes: 1,
+            remote_url: String::new(),
+            remote_bytes: None,
+            poster_url: None,
+            alt: None,
+            duration_ms: None,
+        });
+        let body = vec![
+            block("heading", "見出し"),
+            block("paragraph", "段落"),
+            block("numbered", "一"),
+            block("numbered", "二"),
+            block("item", "点"),
+            block("quote", "引用1\n引用2"),
+            block("code", "let a = 1;"),
+            block("rule", ""),
+            picture,
+            block("future-kind", "知らない種類"),
+        ];
+        assert_eq!(
+            x_article_markdown(&body),
+            "### 見出し\n\n段落\n\n1. 一\n2. 二\n- 点\n> 引用1\n> 引用2\n\n```\nlet a = 1;\n```\n\n---\n\n![図](media/x-1-a-a1.jpg)\n\n知らない種類\n\n"
+        );
+    }
 
     #[test]
     fn a_time_with_other_letters_is_left_as_it_is() {
