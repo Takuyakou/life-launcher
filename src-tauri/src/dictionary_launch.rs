@@ -18,6 +18,10 @@
 //!   キーボードにあり、マウスは置きっぱなしのことが多いため)。
 //! - V165 PR 4a.8: 4a.7 ではボタンが出なかった。tao は窓を出す時に拡張スタイルを書き直し、
 //!   出す前に足した WS_EX_APPWINDOW を消していた。名乗りは出す前に付け、ボタンは出した後に出す。
+//! - v1.8.0 G1: 手順書ビューアーも自分のボタン(手順書のアイコン・手順書の AppUserModelID)を
+//!   持つ。ビューアーは本体の子の窓ではない(もともとボタンを持つ)ので、作った直後(まだ隠れて
+//!   いる間)に名乗りを 1 回付けるだけ。ボタンを右クリックしてピン留めすると、`--instructions`
+//!   付きで起動する手順書だけのボタンになる。
 
 use std::sync::Mutex;
 
@@ -35,22 +39,64 @@ pub const DICTIONARY_APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher.dicti
 const DICTIONARY_WINDOW_LABEL: &str = "dictionary";
 /// 起動の知らせ。動いている方のメインの窓へ送る。
 pub const LAUNCH_REQUEST_EVENT: &str = "launch-request";
-/// 起動の知らせの中身(今は辞書だけ)。
+/// 起動の知らせの中身(辞書)。
 pub const DICTIONARY_LAUNCH_REQUEST: &str = "dictionary";
+/// v1.8.0 G1: 手順書ビューアーだけを開く起動の印。
+pub const INSTRUCTIONS_ARG: &str = "--instructions";
+/// v1.8.0 G1: 手順書ビューアーの AppUserModelID。本体・辞書と別のボタンにする。
+pub const INSTRUCTIONS_APP_USER_MODEL_ID: &str = "com.takuyakou.lifelauncher.instructions";
+/// v1.8.0 G1: 起動の知らせの中身(手順書ビューアー)。
+pub const INSTRUCTIONS_LAUNCH_REQUEST: &str = "instructions";
+/// v1.8.0 G1: 手順書ビューアーの窓のラベル(src/instructionWindow.ts と同じ)。
+const INSTRUCTION_WINDOW_LABEL: &str = "life-launcher-instruction";
+
+/// v1.8.0 G1: 自分のタスクバーのボタンを持つ窓の名乗り(辞書・手順書ビューアー)。
+pub struct OwnButton {
+    /// ピン留めしたボタンから起動する時の印。
+    pub arg: &'static str,
+    pub app_user_model_id: &'static str,
+    /// スタートメニューとタスクバーに出る名前。
+    pub display_name: &'static str,
+    /// データのフォルダに書くアイコンのファイルの名前と中身。
+    pub icon_file_name: &'static str,
+    pub icon_bytes: &'static [u8],
+}
+
+pub static DICTIONARY_BUTTON: OwnButton = OwnButton {
+    arg: DICTIONARY_ARG,
+    app_user_model_id: DICTIONARY_APP_USER_MODEL_ID,
+    display_name: "Life Launcher 辞書",
+    icon_file_name: "dictionary.ico",
+    icon_bytes: include_bytes!("../icons/dictionary.ico"),
+};
+
+pub static INSTRUCTIONS_BUTTON: OwnButton = OwnButton {
+    arg: INSTRUCTIONS_ARG,
+    app_user_model_id: INSTRUCTIONS_APP_USER_MODEL_ID,
+    display_name: "Life Launcher 手順書",
+    icon_file_name: "instructions.ico",
+    icon_bytes: include_bytes!("../icons/instructions.ico"),
+};
 
 /// 起動した時の知らせ。画面の準備ができた時に 1 回だけ渡す。
 #[derive(Default)]
 pub struct LaunchRequestState(pub Mutex<Option<&'static str>>);
 
-/// 起動の引数から、辞書だけを開く知らせかどうかを決める。
+/// 起動の引数から、辞書だけ・手順書ビューアーだけを開く知らせかどうかを決める
+/// (両方ある時は辞書)。
 pub fn launch_request_from_args<I, S>(args: I) -> Option<&'static str>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    args.into_iter()
-        .any(|arg| arg.as_ref() == DICTIONARY_ARG)
-        .then_some(DICTIONARY_LAUNCH_REQUEST)
+    let args: Vec<S> = args.into_iter().collect();
+    if args.iter().any(|arg| arg.as_ref() == DICTIONARY_ARG) {
+        Some(DICTIONARY_LAUNCH_REQUEST)
+    } else if args.iter().any(|arg| arg.as_ref() == INSTRUCTIONS_ARG) {
+        Some(INSTRUCTIONS_LAUNCH_REQUEST)
+    } else {
+        None
+    }
 }
 
 /// 本体の窓に使う AppUserModelID。
@@ -81,7 +127,7 @@ pub fn prepare_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<bool, 
         return Ok(false);
     };
     let own_button = dictionary_has_own_button(crate::app_paths::is_test_profile());
-    platform::set_dictionary_identity(&dictionary, own_button)?;
+    platform::set_identity(&dictionary, &DICTIONARY_BUTTON, own_button)?;
     Ok(own_button)
 }
 
@@ -119,8 +165,40 @@ pub fn clear_dictionary_taskbar_button(app: tauri::AppHandle) -> Result<(), Stri
         return Ok(());
     };
     let tab = platform::set_dictionary_tab(&dictionary, false);
-    let identity = platform::set_dictionary_identity(&dictionary, false);
+    let identity = platform::set_identity(&dictionary, &DICTIONARY_BUTTON, false);
     tab.and(identity)
+}
+
+/// v1.8.0 G1: 手順書ビューアーを作った直後(まだ隠れている間)に 1 回呼ぶ。窓に手順書の名乗り
+/// (AppUserModelID・ピン留めした時の起動・名前・アイコン)を付け、窓のアイコンも手順書のアイコンに
+/// する。付けたら true。テスト用の起動では付けない(本体のボタンのまま)。
+#[tauri::command]
+pub fn prepare_instruction_taskbar_button(app: tauri::AppHandle) -> Result<bool, String> {
+    use tauri::Manager;
+
+    if crate::app_paths::is_test_profile() {
+        return Ok(false);
+    }
+    let Some(viewer) = app.get_webview_window(INSTRUCTION_WINDOW_LABEL) else {
+        return Ok(false);
+    };
+    platform::set_identity(&viewer, &INSTRUCTIONS_BUTTON, true)?;
+    Ok(true)
+}
+
+/// v1.8.0 G1: 手順書ビューアーを閉じる時と、アプリを終える時に呼ぶ。名乗りを外す
+/// (Windows は、窓を閉じる前に外すよう求めている)。
+pub fn clear_instruction_taskbar_button(app: &tauri::AppHandle) {
+    use tauri::Manager;
+
+    if crate::app_paths::is_test_profile() {
+        return;
+    }
+    if let Some(viewer) = app.get_webview_window(INSTRUCTION_WINDOW_LABEL) {
+        if let Err(error) = platform::set_identity(&viewer, &INSTRUCTIONS_BUTTON, false) {
+            eprintln!("failed to clear the instruction viewer's taskbar identity: {error}");
+        }
+    }
 }
 
 /// v1.8.0 D4: ショートカットキーで辞書を出し入れする時は、Windows の窓の出し入れの動き
@@ -269,15 +347,11 @@ mod platform {
 
     use super::{
         choose_dictionary_anchor, is_shell_window_class, DictionaryAnchor,
-        DictionaryShortcutStatus, DICTIONARY_APP_USER_MODEL_ID, DICTIONARY_ARG,
+        DictionaryShortcutStatus, OwnButton, DICTIONARY_BUTTON,
     };
 
-    /// スタートメニューとタスクバーに出る名前。
-    const DISPLAY_NAME: &str = "Life Launcher 辞書";
     const SHORTCUT_FILE_NAME: &str = "Life Launcher 辞書.lnk";
     const SHORTCUT_DESCRIPTION: &str = "Life Launcher の辞書だけを開く";
-    const ICON_FILE_NAME: &str = "dictionary.ico";
-    static ICON_BYTES: &[u8] = include_bytes!("../icons/dictionary.ico");
 
     fn shortcut_path() -> Result<PathBuf, String> {
         unsafe {
@@ -290,19 +364,20 @@ mod platform {
         }
     }
 
-    fn icon_path() -> Result<PathBuf, String> {
-        Ok(crate::app_paths::data_dir()?.join(ICON_FILE_NAME))
+    fn icon_path(button: &OwnButton) -> Result<PathBuf, String> {
+        Ok(crate::app_paths::data_dir()?.join(button.icon_file_name))
     }
 
-    fn write_icon() -> Result<PathBuf, String> {
-        let path = icon_path()?;
+    fn write_icon(button: &OwnButton) -> Result<PathBuf, String> {
+        let path = icon_path(button)?;
         let current = std::fs::read(&path).ok();
-        if current.as_deref() != Some(ICON_BYTES) {
+        if current.as_deref() != Some(button.icon_bytes) {
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
             }
-            std::fs::write(&path, ICON_BYTES)
-                .map_err(|error| format!("辞書のアイコンを書けません: {error}"))?;
+            std::fs::write(&path, button.icon_bytes).map_err(|error| {
+                format!("{}のアイコンを書けません: {error}", button.display_name)
+            })?;
         }
         Ok(path)
     }
@@ -338,34 +413,39 @@ mod platform {
             .map_err(|error| error.to_string())
     }
 
-    /// 辞書の窓の「名乗り」を付ける(on)か、外す(off)。出す前(隠れている間)に呼ぶ。
+    /// 窓(辞書・手順書ビューアー)の「名乗り」を付ける(on)か、外す(off)。出す前(隠れている間)に
+    /// 呼ぶ。
     /// - on:ピン留めした時の起動のしかた・名前・アイコンを先に、AppUserModelID を最後に付ける。
-    ///   窓のアイコンも辞書のアイコンにする。
+    ///   窓のアイコンもその窓のアイコンにする。
     /// - off:AppUserModelID を先に外し、残りも外す。
-    pub fn set_dictionary_identity(window: &tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    pub fn set_identity(
+        window: &tauri::WebviewWindow,
+        button: &'static OwnButton,
+        on: bool,
+    ) -> Result<(), String> {
         let hwnd = window.hwnd().map_err(|error| error.to_string())?;
         let store: IPropertyStore = unsafe { SHGetPropertyStoreForWindow(hwnd) }
-            .map_err(|error| format!("辞書の窓の設定を開けません: {error}"))?;
+            .map_err(|error| format!("{}の窓の設定を開けません: {error}", button.display_name))?;
         if on {
             let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-            let icon = write_icon()?;
+            let icon = write_icon(button)?;
             set_text(
                 &store,
                 &PKEY_AppUserModel_RelaunchCommand,
-                &format!("\"{}\" {}", exe.display(), DICTIONARY_ARG),
+                &format!("\"{}\" {}", exe.display(), button.arg),
             )?;
             set_text(
                 &store,
                 &PKEY_AppUserModel_RelaunchDisplayNameResource,
-                DISPLAY_NAME,
+                button.display_name,
             )?;
             set_text(
                 &store,
                 &PKEY_AppUserModel_RelaunchIconResource,
                 &format!("{},0", icon.display()),
             )?;
-            set_text(&store, &PKEY_AppUserModel_ID, DICTIONARY_APP_USER_MODEL_ID)?;
-            set_window_icon(hwnd, &icon);
+            set_text(&store, &PKEY_AppUserModel_ID, button.app_user_model_id)?;
+            set_window_icon(hwnd, button, &icon);
         } else {
             for key in [
                 &PKEY_AppUserModel_ID,
@@ -471,16 +551,28 @@ mod platform {
     fn set_text(store: &IPropertyStore, key: &PROPERTYKEY, value: &str) -> Result<(), String> {
         let value = lpwstr_propvariant(value).map_err(|error| error.to_string())?;
         unsafe { store.SetValue(key, &value) }
-            .map_err(|error| format!("辞書のボタンを作れません: {error}"))
+            .map_err(|error| format!("タスクバーのボタンを作れません: {error}"))
     }
 
-    /// 窓のアイコン(タスクバーと Alt+Tab)を辞書のアイコンにする。読めなければ今のまま。
-    /// アイコンは最初に 1 回だけ読み、そのまま持っておく(窓が使い続けるため。開くたびに読まない)。
-    fn set_window_icon(hwnd: HWND, icon: &std::path::Path) {
-        static LOADED: Mutex<[isize; 2]> = Mutex::new([0, 0]);
-        let Ok(mut loaded) = LOADED.lock() else {
+    /// 窓のアイコン(タスクバーと Alt+Tab)をその窓のアイコンにする。読めなければ今のまま。
+    /// アイコンは窓ごとに最初に 1 回だけ読み、そのまま持っておく(窓が使い続けるため。開くたびに
+    /// 読まない)。
+    fn set_window_icon(hwnd: HWND, button: &'static OwnButton, icon: &std::path::Path) {
+        static LOADED: Mutex<Vec<(&'static str, [isize; 2])>> = Mutex::new(Vec::new());
+        let Ok(mut all) = LOADED.lock() else {
             return;
         };
+        let index = match all
+            .iter()
+            .position(|(name, _)| *name == button.icon_file_name)
+        {
+            Some(index) => index,
+            None => {
+                all.push((button.icon_file_name, [0, 0]));
+                all.len() - 1
+            }
+        };
+        let loaded = &mut all[index].1;
         let path = HSTRING::from(icon);
         for (slot, (kind, width, height)) in [
             (ICON_BIG, SM_CXICON, SM_CYICON),
@@ -528,7 +620,7 @@ mod platform {
     pub fn create() -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|error| error.to_string())?;
         let working_dir = exe.parent().map(|dir| dir.to_path_buf());
-        let icon = write_icon()?;
+        let icon = write_icon(&DICTIONARY_BUTTON)?;
         let target = shortcut_path()?;
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -541,7 +633,7 @@ mod platform {
                 .map_err(|error| format!("ショートカットを作れません: {error}"))?;
             link.SetPath(&HSTRING::from(exe.as_path()))
                 .map_err(|error| error.to_string())?;
-            link.SetArguments(&HSTRING::from(DICTIONARY_ARG))
+            link.SetArguments(&HSTRING::from(DICTIONARY_BUTTON.arg))
                 .map_err(|error| error.to_string())?;
             if let Some(dir) = &working_dir {
                 link.SetWorkingDirectory(&HSTRING::from(dir.as_path()))
@@ -553,7 +645,7 @@ mod platform {
                 .map_err(|error| error.to_string())?;
 
             let store: IPropertyStore = link.cast().map_err(|error| error.to_string())?;
-            let app_id = lpwstr_propvariant(DICTIONARY_APP_USER_MODEL_ID)
+            let app_id = lpwstr_propvariant(DICTIONARY_BUTTON.app_user_model_id)
                 .map_err(|error| error.to_string())?;
             store
                 .SetValue(&PKEY_AppUserModel_ID, &app_id)
@@ -569,7 +661,7 @@ mod platform {
 
     pub fn repair_icon() -> Result<(), String> {
         if shortcut_path()?.is_file() {
-            write_icon()?;
+            write_icon(&DICTIONARY_BUTTON)?;
         }
         Ok(())
     }
@@ -583,8 +675,9 @@ mod platform {
         Ok(())
     }
 
-    pub fn set_dictionary_identity(
+    pub fn set_identity(
         _window: &tauri::WebviewWindow,
+        _button: &'static super::OwnButton,
         _on: bool,
     ) -> Result<(), String> {
         Ok(())
@@ -628,6 +721,40 @@ mod tests {
             launch_request_from_args(["C:/Apps/Life-Launcher-windows-x64.exe", "--dictionary"]),
             Some(DICTIONARY_LAUNCH_REQUEST)
         );
+    }
+
+    #[test]
+    fn instructions_arg_asks_for_the_instruction_viewer() {
+        // v1.8.0 G1: 手順書だけのボタンからの起動。辞書の印もある時は辞書。
+        assert_eq!(
+            launch_request_from_args(["C:/Apps/Life-Launcher-windows-x64.exe", "--instructions"]),
+            Some(INSTRUCTIONS_LAUNCH_REQUEST)
+        );
+        assert_eq!(
+            launch_request_from_args(["app.exe", "--instructions", "--dictionary"]),
+            Some(DICTIONARY_LAUNCH_REQUEST)
+        );
+        assert_eq!(launch_request_from_args(["--instructions-other"]), None);
+    }
+
+    #[test]
+    fn each_own_button_has_its_own_name_and_icon() {
+        // v1.8.0 G1: 本体・辞書・手順書は別々のボタン。アイコンは本物の .ico。
+        for button in [&DICTIONARY_BUTTON, &INSTRUCTIONS_BUTTON] {
+            assert_ne!(button.app_user_model_id, MAIN_APP_USER_MODEL_ID);
+            assert_ne!(button.app_user_model_id, TEST_APP_USER_MODEL_ID);
+            assert_eq!(&button.icon_bytes[..4], &[0, 0, 1, 0]);
+            assert!(button.icon_file_name.ends_with(".ico"));
+        }
+        assert_ne!(
+            DICTIONARY_BUTTON.app_user_model_id,
+            INSTRUCTIONS_BUTTON.app_user_model_id
+        );
+        assert_ne!(
+            DICTIONARY_BUTTON.icon_file_name,
+            INSTRUCTIONS_BUTTON.icon_file_name
+        );
+        assert_ne!(DICTIONARY_BUTTON.arg, INSTRUCTIONS_BUTTON.arg);
     }
 
     #[test]

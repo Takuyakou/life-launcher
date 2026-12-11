@@ -456,6 +456,10 @@ export async function openInstructionWindow({
   });
   try {
     await Promise.all([waitForWindowCreated(instructionWindow), readyWaiter.promise]);
+    // v1.8.0 G1: its own taskbar button (the instruction icon, pinnable on its own), named while it
+    // is still hidden: Windows reads the name when the button first appears. A failure keeps the
+    // viewer working under the main app's button.
+    await invoke("prepare_instruction_taskbar_button").catch(() => undefined);
     await restoreInstructionWindowBounds();
     await placeInstructionWindowSafely(instructionWindow, anchor);
     await showInstructionWindow(instructionWindow, focus, false);

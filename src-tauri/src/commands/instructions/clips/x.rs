@@ -582,6 +582,186 @@ fn parse_x_article(tweet: &Value) -> Option<ClipXArticle> {
     })
 }
 
+/// v1.8.0 G1: the public oEmbed of a post (the official way other sites embed one; no login, no
+/// key). For a long post (`note_tweet`) the embed endpoint above gives only the first part; the
+/// oEmbed's `<blockquote>` can hold more of it.
+const OEMBED_ENDPOINT: &str = "https://publish.twitter.com/oembed";
+
+pub fn oembed_url(post_url: &str) -> String {
+    let mut url = reqwest::Url::parse(OEMBED_ENDPOINT).expect("the endpoint is a valid URL");
+    url.query_pairs_mut()
+        .append_pair("url", post_url)
+        .append_pair("omit_script", "true")
+        .append_pair("dnt", "true")
+        .append_pair("hide_thread", "true")
+        .append_pair("lang", "ja");
+    url.to_string()
+}
+
+fn decode_entities(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        let Some(end) = tail[..tail.len().min(12)].find(';') else {
+            out.push('&');
+            rest = &tail[1..];
+            continue;
+        };
+        let name = &tail[1..end];
+        let decoded = match name {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            "nbsp" => Some(' '),
+            "mdash" => Some('—'),
+            _ => name
+                .strip_prefix("#x")
+                .or_else(|| name.strip_prefix("#X"))
+                .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+                .or_else(|| name.strip_prefix('#').and_then(|dec| dec.parse().ok()))
+                .and_then(char::from_u32),
+        };
+        match decoded {
+            Some(character) => {
+                out.push(character);
+                rest = &tail[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let at = lower.find(&format!("{name}=\""))? + name.len() + 2;
+    let end = tag[at..].find('"')? + at;
+    Some(decode_entities(&tag[at..end]))
+}
+
+fn push_text(segments: &mut Vec<ClipSegment>, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    if let Some(last) = segments.last_mut() {
+        if last.kind == ClipSegmentKind::Text {
+            last.text.push_str(text);
+            return;
+        }
+    }
+    segments.push(ClipSegment {
+        kind: ClipSegmentKind::Text,
+        text: text.to_string(),
+        url: None,
+    });
+}
+
+/// The post's words from the oEmbed `html` (the first `<p>` of its `<blockquote>`): text, line
+/// breaks, links, # and @. The `pic.x.com` links of pictures are left out (the pictures are saved
+/// apart), and so is a link to the quoted post when `drop_status_links` is set.
+pub fn segments_from_oembed(html: &str, drop_status_links: bool) -> Option<Vec<ClipSegment>> {
+    let lower = html.to_ascii_lowercase();
+    let open = lower.find("<p")?;
+    let body_start = open + html[open..].find('>')? + 1;
+    let body_end = body_start + lower[body_start..].find("</p>")?;
+    let body = &html[body_start..body_end];
+    let mut segments: Vec<ClipSegment> = Vec::new();
+    let mut rest = body;
+    while let Some(start) = rest.find('<') {
+        push_text(&mut segments, &decode_entities(&rest[..start]));
+        let tail = &rest[start..];
+        let tag_end = tail.find('>')? + 1;
+        let tag = &tail[..tag_end];
+        let tag_lower = tag.to_ascii_lowercase();
+        if tag_lower.starts_with("<br") {
+            push_text(&mut segments, "\n");
+            rest = &tail[tag_end..];
+        } else if tag_lower.starts_with("<a ") || tag_lower == "<a>" {
+            let close = tail[tag_end..].to_ascii_lowercase().find("</a>")?;
+            let inner = &tail[tag_end..tag_end + close];
+            // Words only (an <a> can hold other tags).
+            let mut label = String::new();
+            let mut inner_rest = inner;
+            while let Some(lt) = inner_rest.find('<') {
+                label.push_str(&inner_rest[..lt]);
+                inner_rest = inner_rest[lt..]
+                    .find('>')
+                    .map(|gt| &inner_rest[lt + gt + 1..])
+                    .unwrap_or("");
+            }
+            label.push_str(inner_rest);
+            let label = decode_entities(&label);
+            let href = attribute(tag, "href").unwrap_or_default();
+            rest = &tail[tag_end + close + 4..];
+            let lower_label = label.to_ascii_lowercase();
+            if lower_label.starts_with("pic.twitter.com/") || lower_label.starts_with("pic.x.com/")
+            {
+                continue;
+            }
+            if drop_status_links && lower_label.contains("/status/") {
+                continue;
+            }
+            if let Some(tag_name) = label
+                .strip_prefix('#')
+                .filter(|_| href.contains("/hashtag/"))
+            {
+                segments.push(ClipSegment {
+                    kind: ClipSegmentKind::Hashtag,
+                    url: Some(format!("https://x.com/hashtag/{tag_name}")),
+                    text: label.clone(),
+                });
+            } else if let Some(name) = label.strip_prefix('@') {
+                segments.push(ClipSegment {
+                    kind: ClipSegmentKind::Mention,
+                    url: Some(format!("https://x.com/{name}")),
+                    text: label.clone(),
+                });
+            } else if href.starts_with("https://") || href.starts_with("http://") {
+                segments.push(ClipSegment {
+                    kind: ClipSegmentKind::Link,
+                    url: Some(href),
+                    text: label,
+                });
+            } else {
+                push_text(&mut segments, &label);
+            }
+        } else {
+            rest = &tail[tag_end..];
+        }
+    }
+    push_text(&mut segments, &decode_entities(rest));
+    // No space or line left at the end (the picture links often sat there).
+    while let Some(last) = segments.last_mut() {
+        if last.kind != ClipSegmentKind::Text {
+            break;
+        }
+        let trimmed = last.text.trim_end().to_string();
+        if trimmed.is_empty() {
+            segments.pop();
+        } else {
+            last.text = trimmed;
+            break;
+        }
+    }
+    (!segments.is_empty()).then_some(segments)
+}
+
+/// The number of letters a post shows (to tell whether the oEmbed holds more than the embed).
+pub fn segments_length(segments: &[ClipSegment]) -> usize {
+    segments
+        .iter()
+        .map(|segment| segment.text.chars().count())
+        .sum()
+}
+
 /// One post from the embed endpoint's JSON. `allow_quote` is false inside a quoted post (a quote
 /// of a quote is not kept).
 pub fn parse_post(tweet: &Value, allow_quote: bool) -> Result<ClipPost, String> {
@@ -667,6 +847,45 @@ pub fn parse_post(tweet: &Value, allow_quote: bool) -> Result<ClipPost, String> 
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn reads_a_long_post_from_its_oembed() {
+        // v1.8.0 G1: line breaks, links, # and @, entities; the picture link is left out.
+        let html = "<blockquote class=\"twitter-tweet\"><p lang=\"ja\" dir=\"ltr\">一行目 &amp; 続き<br>二行目 <a href=\"https://twitter.com/hashtag/sound?src=hash&amp;ref_src=twsrc%5Etfw\">#sound</a> <a href=\"https://twitter.com/demo_user?ref_src=twsrc%5Etfw\">@demo_user</a> <a href=\"https://t.co/abc\">notes.example/a</a> <a href=\"https://t.co/pic\">pic.x.com/xyz</a></p>&mdash; Demo (@demo) <a href=\"https://twitter.com/demo/status/1\">August 1, 2026</a></blockquote>";
+        let segments = segments_from_oembed(html, false).unwrap();
+        let kinds: Vec<_> = segments
+            .iter()
+            .map(|segment| (segment.kind, segment.text.as_str(), segment.url.as_deref()))
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![
+                (ClipSegmentKind::Text, "一行目 & 続き\n二行目 ", None),
+                (
+                    ClipSegmentKind::Hashtag,
+                    "#sound",
+                    Some("https://x.com/hashtag/sound")
+                ),
+                (ClipSegmentKind::Text, " ", None),
+                (
+                    ClipSegmentKind::Mention,
+                    "@demo_user",
+                    Some("https://x.com/demo_user")
+                ),
+                (ClipSegmentKind::Text, " ", None),
+                (
+                    ClipSegmentKind::Link,
+                    "notes.example/a",
+                    Some("https://t.co/abc")
+                ),
+            ]
+        );
+        assert_eq!(segments_length(&segments), 46);
+        assert!(segments_from_oembed("<div>no post</div>", false).is_none());
+        assert!(oembed_url("https://x.com/demo/status/1").starts_with(
+            "https://publish.twitter.com/oembed?url=https%3A%2F%2Fx.com%2Fdemo%2Fstatus%2F1"
+        ));
+    }
 
     #[test]
     fn reads_the_post_id_from_every_kind_of_post_link() {

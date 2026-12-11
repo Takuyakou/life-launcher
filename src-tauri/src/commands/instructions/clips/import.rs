@@ -203,19 +203,22 @@ pub(super) fn import_clip_for_roots(
             },
             Some(error.to_string()),
         ),
-        Ok(post) => (
-            ClipItem {
-                id: id.clone(),
-                kind: ClipKind::Post,
-                url: x::post_url(&post.author.screen_name, &post.id),
-                saved_at: now_rfc3339(),
-                favorite: false,
-                post: Some(post),
-                article: None,
-                failure: None,
-            },
-            None,
-        ),
+        Ok(mut post) => {
+            fill_long_post(&fetcher, &mut post);
+            (
+                ClipItem {
+                    id: id.clone(),
+                    kind: ClipKind::Post,
+                    url: x::post_url(&post.author.screen_name, &post.id),
+                    saved_at: now_rfc3339(),
+                    favorite: false,
+                    post: Some(post),
+                    article: None,
+                    failure: None,
+                },
+                None,
+            )
+        }
     };
 
     let mut written: Vec<PathBuf> = Vec::new();
@@ -273,6 +276,42 @@ enum Committed {
 }
 
 /// `commit_item` for the other kinds of clip: `added`, `updated` or `duplicate`.
+/// v1.8.0 G1: a long post (`truncated`) takes its whole text from the post's oEmbed when that holds
+/// more of it. Anything that goes wrong leaves the post as it was (the first part and 「続きは元の
+/// ポストで」).
+fn fill_long_post(fetcher: &Fetcher, post: &mut ClipPost) {
+    if !post.truncated {
+        return;
+    }
+    let url = x::post_url(&post.author.screen_name, &post.id);
+    let Ok(fetched) = fetcher.get(&x::oembed_url(&url), POST_JSON_MAX, JSON_TIMEOUT) else {
+        return;
+    };
+    let Some(html) = serde_json::from_slice::<Value>(&fetched.bytes)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("html")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+    else {
+        return;
+    };
+    let Some(segments) = x::segments_from_oembed(&html, post.quoted.is_some()) else {
+        return;
+    };
+    if x::segments_length(&segments) > x::segments_length(&post.segments) {
+        // Still cut short when it ends with 「…」.
+        let cut = segments.last().is_some_and(|last| {
+            let end = last.text.trim_end();
+            end.ends_with('…') || end.ends_with("...")
+        });
+        post.segments = segments;
+        post.truncated = cut;
+    }
+}
+
 pub(super) fn commit_clip(
     path: &Path,
     roots: &[String],
@@ -655,6 +694,38 @@ pub(super) fn save_clip_videos_for_roots(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// v1.8.0 G1: the real check of a long post (it goes to X, so it only runs when asked):
+    /// `LL_LONG_POST_URL=<a long post> cargo test --manifest-path src-tauri/Cargo.toml
+    /// reads_a_real_long_post -- --ignored --nocapture`. It prints the lengths only, not the text.
+    #[test]
+    #[ignore]
+    fn reads_a_real_long_post() {
+        let url = std::env::var("LL_LONG_POST_URL").expect("LL_LONG_POST_URL");
+        let id = x::post_id_from_url(&url).expect("a post link");
+        let fetcher = Fetcher::new();
+        let value: Value = serde_json::from_slice(
+            &fetcher
+                .get(&x::syndication_url(&id), POST_JSON_MAX, JSON_TIMEOUT)
+                .expect("the embed endpoint")
+                .bytes,
+        )
+        .expect("json");
+        let mut post = x::parse_post(&value, true).expect("a post");
+        let before = x::segments_length(&post.segments);
+        let was_cut = post.truncated;
+        fill_long_post(&fetcher, &mut post);
+        let after = x::segments_length(&post.segments);
+        println!(
+            "long post: cut by the embed endpoint {was_cut}, {before} -> {after} characters, still cut {}",
+            post.truncated
+        );
+        assert!(
+            was_cut,
+            "the embed endpoint did not cut this post; choose a longer one"
+        );
+        assert!(after > before, "oEmbed gave no more text");
+    }
 
     #[test]
     fn a_page_that_came_back_instead_of_the_media_is_not_kept() {

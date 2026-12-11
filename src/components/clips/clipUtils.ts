@@ -2,11 +2,19 @@ import type { ClipItem, ClipMedia, ClipPost } from "../../types";
 
 // v1.8.0 C2: the parts of the clip collection that use neither React nor the DOM.
 
-export type ClipSort = "custom" | "favoritesFirst" | "savedNewest" | "postedNewest" | "postedOldest";
+export type ClipSort =
+  | "custom"
+  | "favoritesFirst"
+  | "likesMost"
+  | "savedNewest"
+  | "postedNewest"
+  | "postedOldest";
 
 export const CLIP_SORTS: Array<{ id: ClipSort; label: string }> = [
   { id: "custom", label: "自分の並び" },
-  { id: "favoritesFirst", label: "お気に入りを上に" },
+  { id: "favoritesFirst", label: "お気に入り順" },
+  // v1.8.0 G1: the most liked first (posts without a count, articles and links, go last).
+  { id: "likesMost", label: "いいねの多い順" },
   { id: "savedNewest", label: "新しく保存した順" },
   { id: "postedNewest", label: "投稿の新しい順" },
   { id: "postedOldest", label: "投稿の古い順" },
@@ -54,6 +62,9 @@ export function sortClips(items: ClipItem[], sort: ClipSort): ClipItem[] {
   switch (sort) {
     case "favoritesFirst":
       indexed.sort(compare((item) => (item.favorite ? 0 : 1), 1));
+      break;
+    case "likesMost":
+      indexed.sort(compare((item) => item.post?.metrics.likes ?? -1, -1));
       break;
     case "savedNewest":
       indexed.sort(compare((item) => time(item.savedAt), -1));
@@ -177,7 +188,7 @@ function postMarkdown(post: ClipPost, heading: string): string[] {
   return lines;
 }
 
-/** 「文だけコピー」: the clip as Markdown, with the link to the source. */
+/** 「テキストだけコピー」: the clip as Markdown, with the link to the source. */
 export function clipMarkdown(item: ClipItem): string {
   const lines: string[] = [];
   if (item.kind === "post" && item.post) {
@@ -251,7 +262,7 @@ export function savedVideos(item: ClipItem): { count: number; bytes: number } {
   return { count, bytes };
 }
 
-/** v1.8.0 C6: 「文だけコピー」 of several clips, in the given order. */
+/** v1.8.0 C6: 「テキストだけコピー」 of several clips, in the given order. */
 export function clipsMarkdown(items: ClipItem[]): string {
   return items.map(clipMarkdown).join("\n---\n\n");
 }
@@ -316,4 +327,34 @@ export function countReplies(id: string, replies: Map<string, ClipItem[]>, depth
     (sum, child) => sum + 1 + countReplies(child.id, replies, depth + 1),
     0,
   );
+}
+
+// v1.8.0 G1: for the rail at the right edge (ClipRail) and the drag by the handle.
+
+/** What a mark of the rail says: whose post and how it begins (or the article / the link). */
+export function clipRailLabel(item: ClipItem): string {
+  if (item.post) {
+    const words = (
+      postText(item.post) ||
+      item.post.xArticle?.title ||
+      item.post.card?.title ||
+      (item.post.media[0] ? (item.post.media[0].kind === "photo" ? "写真" : "動画") : "")
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+    const start = words.length > 40 ? `${words.slice(0, 40)}…` : words;
+    return `${item.post.author.name}: ${start || "(本文なし)"}`;
+  }
+  if (item.article) return item.article.title;
+  return item.url;
+}
+
+/** The scrolling element the collection is drawn in (the viewer's document pane). */
+export function clipScrollHost(list: HTMLElement | null): HTMLElement | null {
+  return list?.closest<HTMLElement>(".instructionDocument") ?? null;
+}
+
+/** The height of the sticky toolbar over the list (a card is shown just under it). */
+export function clipToolbarHeight(list: HTMLElement | null): number {
+  return list?.parentElement?.querySelector<HTMLElement>(".clipToolbar")?.offsetHeight ?? 0;
 }

@@ -10,7 +10,7 @@ import { installTauriMock } from "../support/tauriMock";
 import { sampleClips } from "../support/clipFixtures";
 
 // v1.8.0 C6: 「AI に渡す形でコピー」 (PDFs on the clipboard), the collection's 「…」 menu,
-// 「動画を消して最初のコマだけ残す」, the size in the eyebrow and the icons of the tree's menu.
+// 「動画を消して静止画だけ残す」, the size in the eyebrow and the icons of the tree's menu.
 
 const ROOT = "C:\\PublicDemo\\Instructions";
 const READING = `${ROOT}\\Reading.clips`;
@@ -121,9 +121,9 @@ test("v1.8.0 C6 the 「…」 menu copies what is shown, in its order, as PDF or
   let menu = await moreMenu(page);
   await expect(menu.getByRole("menuitem")).toHaveText([
     `表示中の ${all.length} 件を AI に渡す形でコピー`,
-    `表示中の ${all.length} 件の文だけコピー`,
+    `表示中の ${all.length} 件のテキストだけコピー`,
     "保存した場所を開く",
-    "返信をまとめて取り込む仕掛け",
+    "返信をまとめて取り込む(ブックマーク)",
   ]);
   await menu.getByRole("menuitem", { name: `表示中の ${all.length} 件を AI に渡す形でコピー` }).click();
   await expect(notice(page)).toContainText("PDF を 2 個コピーしました");
@@ -133,14 +133,14 @@ test("v1.8.0 C6 the 「…」 menu copies what is shown, in its order, as PDF or
 
   await page.getByRole("button", { name: /^お気に入り \d+$/ }).click();
   menu = await moreMenu(page);
-  await menu.getByRole("menuitem", { name: "表示中の 1 件の文だけコピー" }).click();
-  await expect(status(page)).toHaveText("1 件の文をコピーしました(Markdown)");
+  await menu.getByRole("menuitem", { name: "表示中の 1 件のテキストだけコピー" }).click();
+  await expect(status(page)).toHaveText("1 件のテキストをコピーしました(Markdown)");
   const copied = await page.evaluate(() => (window as unknown as QaWindow).__copied ?? []);
   expect(copied.at(-1)).toContain("元のポスト: https://x.com/neiro_memo_demo/status/101");
 
   await page.getByRole("button", { name: /^すべて/ }).click();
   menu = await moreMenu(page);
-  await menu.getByRole("menuitem", { name: `表示中の ${all.length} 件の文だけコピー` }).click();
+  await menu.getByRole("menuitem", { name: `表示中の ${all.length} 件のテキストだけコピー` }).click();
   const text = (await page.evaluate(() => (window as unknown as QaWindow).__copied ?? [])).at(-1) ?? "";
   expect(text.split("\n---\n").length).toBe(all.length);
 
@@ -149,10 +149,10 @@ test("v1.8.0 C6 the 「…」 menu copies what is shown, in its order, as PDF or
   await expect.poll(() => invokes(page, "open_instruction_folder")).toContainEqual({ path: READING });
 
   menu = await moreMenu(page);
-  await menu.getByRole("menuitem", { name: "返信をまとめて取り込む仕掛け" }).click();
-  const dialog = page.getByRole("dialog", { name: "返信をまとめて取り込む仕掛け" });
-  await dialog.getByRole("button", { name: "仕掛けをコピー" }).click();
-  await expect(status(page)).toContainText("仕掛けをコピーしました");
+  await menu.getByRole("menuitem", { name: "返信をまとめて取り込む(ブックマーク)" }).click();
+  const dialog = page.getByRole("dialog", { name: "返信をまとめて取り込む(ブックマーク)" });
+  await dialog.getByRole("button", { name: "ブックマーク用にコピー" }).click();
+  await expect(status(page)).toContainText("コピーしました。ブラウザで新しいブックマーク");
   const last = (await page.evaluate(() => (window as unknown as QaWindow).__copied ?? [])).at(-1);
   expect(last?.startsWith("javascript:")).toBe(true);
 });
@@ -160,26 +160,26 @@ test("v1.8.0 C6 the 「…」 menu copies what is shown, in its order, as PDF or
 test("v1.8.0 C6 a saved video can be dropped, keeping its first frame", async ({ page }) => {
   await openCollection(page);
   const photoOnly = await cardMenu(page, "x-101");
-  await expect(photoOnly.getByRole("menuitem", { name: "動画を消して最初のコマだけ残す" })).toHaveCount(0);
+  await expect(photoOnly.getByRole("menuitem", { name: "動画を消して静止画だけ残す" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   const menu = await cardMenu(page, "x-102");
-  await menu.getByRole("menuitem", { name: "動画を消して最初のコマだけ残す" }).click();
-  const dialog = page.getByRole("dialog", { name: "動画を消して最初のコマだけ残しますか？" });
-  await expect(dialog).toContainText("ごみ箱へ移し、最初のコマと元のポストへのリンクを残します");
+  await menu.getByRole("menuitem", { name: "動画を消して静止画だけ残す" }).click();
+  const dialog = page.getByRole("dialog", { name: "動画を消して静止画だけ残しますか？" });
+  await expect(dialog).toContainText("ごみ箱へ移し、静止画と元のポストへのリンクを残します");
   await dialog.getByRole("button", { name: "動画を消す" }).click();
-  await expect(status(page)).toHaveText("動画を消して、最初のコマを残しました");
+  await expect(status(page)).toHaveText("動画を消して、静止画を残しました");
   expect(await invokes(page, "edit_clip_collection")).toEqual([
     { path: READING, edit: { type: "dropVideo", id: "x-102" } },
   ]);
   await expect(card(page, "x-102")).toContainText("動画は保存していません");
   const again = await cardMenu(page, "x-102");
-  await expect(again.getByRole("menuitem", { name: "動画を消して最初のコマだけ残す" })).toHaveCount(0);
+  await expect(again.getByRole("menuitem", { name: "動画を消して静止画だけ残す" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // A GIF in a quoted post counts too.
   const quoted = await cardMenu(page, "x-103");
-  await expect(quoted.getByRole("menuitem", { name: "動画を消して最初のコマだけ残す" })).toHaveCount(1);
+  await expect(quoted.getByRole("menuitem", { name: "動画を消して静止画だけ残す" })).toHaveCount(1);
 });
 
 test("v1.8.0 C6 the eyebrow shows how many clips and how much they take", async ({ page }) => {

@@ -17,7 +17,7 @@ Life Launcher does not include telemetry, analytics, advertising, crash reportin
 Network access occurs only in two cases: when the application retrieves a favicon for a URL that the user registers, and when the user imports an X post or a web article into a clip collection.
 
 - Favicons are requested directly from the registered site's origin; no third-party favicon API is used. The fetch is bounded and rejects local or private network destinations.
-- An X post is read from X's public embed endpoint (`cdn.syndication.twimg.com`), with its images and videos from X's media servers. An article is read from the site of the pasted link, with its main image. The application does not sign in to X and does not read browser cookies.
+- An X post is read from X's public embed endpoint (`cdn.syndication.twimg.com`), with its images and videos from X's media servers. When that endpoint gives only the beginning of a long post, its full text is read from X's public oEmbed endpoint (`publish.twitter.com`). An article is read from the site of the pasted link, with its main image. The application does not sign in to X and does not read browser cookies.
 - Clip imports are bounded: only http and https, destinations are checked after name resolution and local or private network addresses are rejected, redirects are followed one at a time with the same checks (at most five), no proxy is used, and time and size limits apply.
 
 The optional bookmarklet for collecting replies runs only inside the user's own browser: it copies the links shown on the page to the clipboard. The application does not control or read the browser.

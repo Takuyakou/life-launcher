@@ -26,6 +26,7 @@ export type UiIconName =
   | "fileWeb"
   | "folder"
   | "grid"
+  | "grip"
   | "heart"
   | "help"
   | "link"
@@ -151,6 +152,16 @@ export function UiIcon({ name, size = 18, className, ...props }: UiIconProps) {
     ) : name === "download" ? (
       // v1.8.0 C3: 「取り込む」.
       <path {...common} d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+    ) : name === "grip" ? (
+      // v1.8.0 G1: the handle a clip card is dragged by (six dots).
+      <g fill="currentColor" stroke="none">
+        <circle cx="9" cy="6.5" r="1.4" />
+        <circle cx="15" cy="6.5" r="1.4" />
+        <circle cx="9" cy="12" r="1.4" />
+        <circle cx="15" cy="12" r="1.4" />
+        <circle cx="9" cy="17.5" r="1.4" />
+        <circle cx="15" cy="17.5" r="1.4" />
+      </g>
     ) : name === "heart" ? (
       // v1.8.0 C2: a clip's favorite (filled by CSS when it is on).
       <path {...common} d="M12 19.5s-7.5-4.6-7.5-10.1A4.1 4.1 0 0 1 12 7a4.1 4.1 0 0 1 7.5 2.4c0 5.5-7.5 10.1-7.5 10.1Z" />

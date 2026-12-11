@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
   buildReplyTree,
+  CLIP_SORTS,
+  clipRailLabel,
   countReplies,
   clipMarkdown,
   clipsMarkdown,
@@ -36,6 +38,28 @@ describe("clip order and search", () => {
       "x-106",
     ]);
     expect(ids(sortClips(items, "postedNewest"))[0]).toBe("x-106");
+    // v1.8.0 G1: the most liked first; the ones without a count after them, in their own order.
+    expect(ids(sortClips(items, "likesMost"))).toEqual([
+      "x-102",
+      "x-101",
+      "x-103",
+      "x-104",
+      "web-a1",
+      "x-105",
+      "x-106",
+    ]);
+    expect(CLIP_SORTS.map((sort) => sort.label)).toContain("いいねの多い順");
+    expect(CLIP_SORTS.map((sort) => sort.label)).toContain("お気に入り順");
+  });
+
+  test("v1.8.0 G1 a mark of the rail says whose post and how it begins", () => {
+    const items = sampleClips();
+    expect(clipRailLabel(items[1])).toMatch(/^鍵盤れんしゅう帳: \S/);
+    const long = clipRailLabel(items[0]);
+    expect(long.startsWith("音色研究メモ: ")).toBe(true);
+    expect(long.length).toBeLessThanOrEqual("音色研究メモ: ".length + 41);
+    expect(clipRailLabel(items[4])).toBe(items[4].article?.title);
+    expect(clipRailLabel(items[6])).toBe(items[6].url);
   });
 
   test("the search looks at text, names, quotes, cards and articles, every word", () => {
@@ -63,7 +87,7 @@ describe("clip text", () => {
     expect(formatDuration(125_400)).toBe("2:05");
   });
 
-  test("「文だけコピー」 writes the post, quote, poll and the source link as Markdown", () => {
+  test("「テキストだけコピー」 writes the post, quote, poll and the source link as Markdown", () => {
     const [first, , third, fourth, article, , failed] = sampleClips();
     const one = clipMarkdown(first);
     expect(one).toContain("## 音色研究メモ (@neiro_memo_demo)");

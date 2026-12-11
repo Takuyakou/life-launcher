@@ -141,9 +141,9 @@ test("v1.8.0 C5 several links are counted first, then taken one a second, with t
   await expect(page.locator(".clipBulk")).toContainText("取り込んでいます 2 / 3");
   await page.clock.runFor(1_000);
   const result = page.locator(".clipBulkResult");
-  await expect(result).toContainText("終わりました:2 件を取り込みました ・取り込めなかった物 1 件");
+  await expect(result).toContainText("終わりました:2 件を取り込みました ・取り込めなかったリンク 1 件");
   await expect(result).toContainText(LOCKED);
-  await expect(result).toContainText("動画を保存しなかった物");
+  await expect(result).toContainText("動画を保存しなかったポスト");
   expect((await invokes(page, "import_clip")).map((call) => call.url)).toEqual([A, LOCKED, B]);
   await result.getByRole("button", { name: "保存する" }).click();
   await expect(result).toContainText("保存しました");
@@ -242,12 +242,15 @@ test("v1.8.0 C5 the tree's menu copies the replies bookmarklet", async ({ page }
   await page
     .locator(".instructionTreeRow", { has: page.locator(".instructionTreeName", { hasText: /^Reading\.clips$/ }) })
     .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "返信をまとめて取り込む仕掛け" }).click();
-  const dialog = page.getByRole("dialog", { name: "返信をまとめて取り込む仕掛け" });
-  await expect(dialog).toContainText("Life Launcher はブラウザのログインには触れません");
-  await dialog.getByRole("button", { name: "仕掛けをコピー" }).click();
+  await page.getByRole("menuitem", { name: "返信をまとめて取り込む(ブックマーク)" }).click();
+  const dialog = page.getByRole("dialog", { name: "返信をまとめて取り込む(ブックマーク)" });
+  await expect(dialog).toContainText("Life Launcher はブラウザやログインには触れません");
+  await dialog.getByRole("button", { name: "ブックマーク用にコピー" }).click();
   const copied = await page.evaluate(() => (window as unknown as QaWindow).__copied ?? []);
   expect(copied[0]?.startsWith("javascript:")).toBe(true);
   expect(decodeURIComponent(copied[0] ?? "")).toContain('[data-testid="primaryColumn"]');
-  await expect(page.locator(".instructionTreeStatus")).toContainText("仕掛けをコピーしました");
+  await expect(page.locator(".instructionTreeStatus")).toContainText("コピーしました。ブラウザで新しいブックマーク");
+  // v1.8.0 G1: a notice of what is not seen goes away by itself.
+  await page.clock.runFor(6_000);
+  await expect(page.locator(".instructionTreeStatus")).toHaveCount(0);
 });

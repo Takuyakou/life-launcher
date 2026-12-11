@@ -111,7 +111,9 @@ export function WindowControls({
   return (
     <div
       className={`windowControls${variantClass}${maximized ? " windowControls--maximized" : ""}${
-        focused ? "" : " windowControls--unfocused"
+        // v1.8.0 G1: the instruction viewer is shown without taking the focus (it lives beside the
+        // work), so it is "not focused" most of the time; its buttons are not dimmed for that.
+        focused || variant === "instruction" ? "" : " windowControls--unfocused"
       }${hoverSuppressed ? " windowControls--hover-suppressed" : ""}`}
     >
       <span aria-hidden="true" className="windowControlsDivider" />

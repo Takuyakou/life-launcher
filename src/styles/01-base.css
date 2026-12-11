@@ -1460,11 +1460,14 @@ everything blue. */
   border-color: rgba(231, 185, 77, 0.42);
 }
 
-/* v1.8.0 F5: the lock reads by its icon alone, as in the dictionary (no yellow while locked). */
-.instructionLockButton[aria-pressed="true"]:not(:hover):not(:focus-visible) {
-  color: var(--muted);
-  background: transparent;
-  border-color: transparent;
+/* v1.8.0 G1: while locked, the lock is gold, the same as the dictionary's lock (F5 had left only
+   the icon, which was hard to read). It stays gold under the pointer too. */
+.instructionLockButton[aria-pressed="true"],
+.instructionLockButton[aria-pressed="true"]:hover:not(:disabled),
+.instructionLockButton[aria-pressed="true"]:focus-visible {
+  border-color: var(--accent);
+  background: var(--dictionary-selected-bg);
+  color: var(--accent);
 }
 
 .instructionIconButton:disabled {

@@ -2000,12 +2000,25 @@ input[type="number"]::-webkit-inner-spin-button {
 
 /* v1.8.0 C1/C2: the body of a clip collection. The document pane does not pad it, so the top rows
    can stay at the very top while the cards scroll. */
+/* v1.8.0 G1 (利用者 2026-12-11「最大化すると両サイドが寂しい」): the column of cards grows with
+   the pane, 600px up to 760px (a pane of 900px to 1600px), and the text grows a step on a wide
+   pane. Registered as a length so it is worked out once here, against the pane, and the toolbar
+   rows and the cards below get the same width. */
+@property --clip-column {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 600px;
+}
+
 .instructionDocument.instructionDocument--clips {
+  container: clip-pane / inline-size;
   padding: 0;
 }
 
 .clipCollection {
-  --clip-column: 600px;
+  --clip-column: clamp(600px, 394px + 22.9cqi, 760px);
+  --clip-text: 14px;
+  --clip-meta: 13px;
   --clip-hover-line: #8ea6bf;
   --clip-favorite: #ef6f9b;
   --clip-link: #6cb4f0;
@@ -2252,42 +2265,31 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .clipFilter {
-  display: flex;
   flex: 0 0 auto;
+  flex-wrap: nowrap;
   gap: 6px;
 }
 
+/* v1.8.0 G1: すべて / お気に入り use the app's segment switch (.segmentButton); only the inside here. */
 .clipFilterButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
   white-space: nowrap;
 }
 
-.clipFilterButton[aria-pressed="true"] {
-  border-color: #d8d1c3;
-  background: var(--surface-strong);
-  color: var(--text);
+.clipFilterLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
-.clipFilterButton:hover,
 .clipSortButton:hover {
   color: var(--text);
 }
 
-.clipFilterButton--favorite svg {
+.clipFilterLabel svg {
   color: var(--clip-favorite);
 }
 
-.clipFilterButton--favorite svg path {
+.clipFilterLabel svg path {
   fill: currentColor;
 }
 
@@ -2477,6 +2479,40 @@ input[type="number"]::-webkit-inner-spin-button {
   opacity: 1;
 }
 
+/* v1.8.0 G1: the handle a card is dragged by (自分の並び, nothing filtered), left of 「…」. Always
+   there, faint, so it is found (利用者 2026-12-11「つかむボタンいる」); clear on the card. */
+.clipCardGrip {
+  position: absolute;
+  top: 10px;
+  right: 46px;
+  z-index: 1;
+  display: grid;
+  width: 28px;
+  height: 32px;
+  place-items: center;
+  border-radius: var(--radius);
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0.45;
+  touch-action: none;
+}
+
+.clipCard:hover .clipCardGrip,
+.clipCard:focus-within .clipCardGrip,
+.clipCard--dragging .clipCardGrip {
+  opacity: 1;
+}
+
+.clipCardGrip:hover {
+  color: var(--text);
+  background: var(--control-neutral-hover-bg);
+}
+
+.clipCard--dragging,
+.clipCard--dragging .clipCardGrip {
+  cursor: grabbing;
+}
+
 .clipCardMenu:hover,
 .clipCardMenu:focus-visible {
   color: var(--text);
@@ -2533,7 +2569,7 @@ input[type="number"]::-webkit-inner-spin-button {
   gap: 5px;
   min-width: 0;
   padding-right: 36px;
-  font-size: 13px;
+  font-size: var(--clip-meta);
 }
 
 .clipPost--quoted .clipPostHeader {
@@ -2570,7 +2606,7 @@ input[type="number"]::-webkit-inner-spin-button {
 .clipText {
   margin: 0;
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--clip-text);
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -2970,4 +3006,82 @@ button.clipMediaTile {
   bottom: 14px;
   color: var(--muted);
   font-size: 12px;
+}
+
+/* v1.8.0 G1: the rail at the right edge of a long clip collection (ClipRail): one line per card,
+   at its place in the whole list; the cards on the screen are lit. */
+.clipRail {
+  position: fixed;
+  z-index: 30;
+  width: 14px;
+  pointer-events: none;
+}
+
+.clipRailMark {
+  position: absolute;
+  right: 0;
+  width: 14px;
+  height: 7px;
+  margin-top: -3px;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.clipRailMark::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  transition: background 120ms ease, width 120ms ease;
+}
+
+.clipRailMark--seen::before {
+  background: var(--muted);
+}
+
+.clipRailMark:hover::before,
+.clipRailMark:focus-visible::before {
+  width: 12px;
+  background: var(--accent);
+}
+
+.clipRailMark:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clipRailMark::before {
+    transition: none;
+  }
+}
+
+/* v1.8.0 G1: room for the drag handle too (after the rules for 「…」 alone, so it wins). */
+.clipCard--reorderable .clipPost:not(.clipPost--quoted) > .clipPostMain > .clipPostHeader,
+.clipCard--reorderable > .clipArticle .clipArticleMeta,
+.clipCard--reorderable > .clipArticle .clipArticleTitle,
+.clipCard--reorderable > .clipFailed {
+  padding-right: 68px;
+}
+
+/* v1.8.0 G1: the text a step larger on a wide pane (with the wider column above). */
+@container clip-pane (min-width: 1150px) {
+  .clipCollection {
+    --clip-text: 15px;
+    --clip-meta: 14px;
+  }
+}
+
+@container clip-pane (min-width: 1450px) {
+  .clipCollection {
+    --clip-text: 16px;
+  }
 }

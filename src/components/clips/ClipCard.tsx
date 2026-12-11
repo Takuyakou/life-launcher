@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type {
   ReactNode,
-  DragEvent as ReactDragEvent,
+  PointerEvent as ReactPointerEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from "react";
@@ -31,8 +31,10 @@ type ClipCardProps = ClipCardActions & {
   item: ClipItem;
   collectionPath: string;
   reducedMotion: boolean;
-  /** Only in 「自分の並び」 with nothing filtered. */
-  draggable: boolean;
+  /** Only in 「自分の並び」 with nothing filtered: the card shows its handle. */
+  reorderable: boolean;
+  /** 0 for a clip in the list, more for a reply shown under one. */
+  depth: number;
   dropMarker: "before" | "after" | null;
   dragging: boolean;
   /** v1.8.0 C3: just taken in, or already saved: lit for a moment. */
@@ -42,10 +44,9 @@ type ClipCardProps = ClipCardActions & {
   repliesOpen: boolean;
   onToggleReplies: () => void;
   children?: ReactNode;
-  onDragStart: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
-  onDragOver: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
-  onDrop: (item: ClipItem, event: ReactDragEvent<HTMLElement>) => void;
-  onDragEnd: () => void;
+  /** v1.8.0 G1: the handle's pointer (the HTML drag does not run in the app's window on Windows,
+      where the window takes the drags of files). The collection follows the pointer from here. */
+  onReorderPointer: (item: ClipItem, event: ReactPointerEvent<HTMLElement>) => void;
 };
 
 const FAILURE_TEXT = "取り込めませんでした(鍵付き・削除済み・年齢制限などの可能性)";
@@ -305,7 +306,8 @@ function PostBody({
             <Segments onOpenUrl={actions.onOpenUrl} segments={post.segments} />
             {post.truncated ? (
               <>
-                {" "}
+                {/* v1.8.0 G1: only the words are the link, not the 「…」 before them. */}
+                {" … "}
                 <button
                   className="clipTextMore"
                   onClick={(event) => {
@@ -314,7 +316,7 @@ function PostBody({
                   }}
                   type="button"
                 >
-                  … 続きは元のポストで
+                  続きは元のポストで
                 </button>
               </>
             ) : null}
@@ -483,21 +485,31 @@ export function ClipCard(props: ClipCardProps) {
   return (
     <article
       aria-label={clipLabel(item)}
-      className={`clipCard${props.dragging ? " clipCard--dragging" : ""}${props.flash ? " clipCard--flash" : ""}${props.dropMarker ? ` clipCard--drop-${props.dropMarker}` : ""}`}
+      className={`clipCard${props.reorderable ? " clipCard--reorderable" : ""}${props.dragging ? " clipCard--dragging" : ""}${props.flash ? " clipCard--flash" : ""}${props.dropMarker ? ` clipCard--drop-${props.dropMarker}` : ""}`}
+      data-clip-depth={props.depth}
       data-clip-id={item.id}
-      draggable={props.draggable}
       onContextMenu={(event: ReactMouseEvent<HTMLElement>) => {
         if ((event.target as HTMLElement).closest("video")) return;
         event.preventDefault();
         openMenuFrom(event.currentTarget, event.clientX, event.clientY);
       }}
-      onDragEnd={props.onDragEnd}
-      onDragOver={(event) => props.onDragOver(item, event)}
-      onDragStart={(event) => props.onDragStart(item, event)}
-      onDrop={(event) => props.onDrop(item, event)}
       onKeyDown={onKeyDown}
       tabIndex={0}
     >
+      {props.reorderable ? (
+        <span
+          aria-hidden="true"
+          className="clipCardGrip"
+          onLostPointerCapture={(event) => props.onReorderPointer(item, event)}
+          onPointerCancel={(event) => props.onReorderPointer(item, event)}
+          onPointerDown={(event) => props.onReorderPointer(item, event)}
+          onPointerMove={(event) => props.onReorderPointer(item, event)}
+          onPointerUp={(event) => props.onReorderPointer(item, event)}
+          {...tip("ドラッグで並べ替え(Alt+↑↓ でも)")}
+        >
+          <UiIcon name="grip" size={16} />
+        </span>
+      ) : null}
       <button
         aria-haspopup="menu"
         aria-label={`${clipLabel(item)}の操作`}
