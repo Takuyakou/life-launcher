@@ -19,6 +19,15 @@ pub struct ActionResult {
     pub action_type: String,
     pub ok: bool,
     pub message: String,
+    /// v1.8.0 D6: the path in the config, when the action opened it where it is now instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relocated_from: Option<String>,
+    /// v1.8.0 D6: where it is now (written back to the config by the screen).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relocated_path: Option<String>,
+    /// v1.8.0 D6: its identity, for the config's `launchTargetIds`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

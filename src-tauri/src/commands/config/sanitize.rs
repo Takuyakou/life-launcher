@@ -108,6 +108,39 @@ pub(super) fn migrate_overlay_pages_from_groups(config: &mut AppConfig) -> bool 
     true
 }
 
+/// v1.8.0 D6: the most identities kept (one per path a button opens).
+pub(crate) const LAUNCH_TARGET_IDS_MAX: usize = 5_000;
+
+/// v1.8.0 D6: an identity is `<16 hex>-<32 hex>` for a non-empty path; others are dropped.
+fn is_launch_target_id(value: &str) -> bool {
+    let Some((serial, id)) = value.split_once('-') else {
+        return false;
+    };
+    serial.len() == 16
+        && id.len() == 32
+        && serial
+            .chars()
+            .chain(id.chars())
+            .all(|digit| digit.is_ascii_digit() || ('a'..='f').contains(&digit))
+}
+
+fn normalize_launch_target_ids(
+    ids: &mut std::collections::BTreeMap<String, String>,
+    changed: &mut bool,
+) {
+    let before = ids.len();
+    ids.retain(|path, id| !path.trim().is_empty() && is_launch_target_id(id));
+    while ids.len() > LAUNCH_TARGET_IDS_MAX {
+        let Some(last) = ids.keys().next_back().cloned() else {
+            break;
+        };
+        ids.remove(&last);
+    }
+    if ids.len() != before {
+        *changed = true;
+    }
+}
+
 pub(crate) fn sanitize_config(mut config: AppConfig) -> (AppConfig, bool, Vec<String>) {
     let mut changed = false;
     let mut warnings = Vec::new();
@@ -124,6 +157,7 @@ pub(crate) fn sanitize_config(mut config: AppConfig) -> (AppConfig, bool, Vec<St
     }
 
     normalize_settings(&mut config.settings, &mut changed);
+    normalize_launch_target_ids(&mut config.launch_target_ids, &mut changed);
 
     let today = datetime::today_date(config.settings.day_start_hour);
     if config.today.date != today {
@@ -1033,5 +1067,28 @@ pub(super) fn normalize_settings(settings: &mut Settings, changed: &mut bool) {
             }
             settings.first_run_done_at = Some(trimmed.to_string());
         }
+    }
+}
+
+#[cfg(test)]
+mod launch_target_id_tests {
+    use super::*;
+
+    #[test]
+    fn only_well_formed_identities_are_kept() {
+        let good = format!("{}-{}", "0123456789abcdef", "0".repeat(31) + "1");
+        let mut ids = std::collections::BTreeMap::new();
+        ids.insert(r"C:\PublicDemo\Music".to_string(), good.clone());
+        ids.insert(r"C:\PublicDemo\Bad".to_string(), "not-an-id".to_string());
+        ids.insert("  ".to_string(), good.clone());
+        ids.insert(r"C:\PublicDemo\Upper".to_string(), good.to_uppercase());
+        let mut changed = false;
+        normalize_launch_target_ids(&mut ids, &mut changed);
+        assert!(changed);
+        assert_eq!(ids.len(), 1);
+        assert_eq!(ids.get(r"C:\PublicDemo\Music"), Some(&good));
+        let mut unchanged = false;
+        normalize_launch_target_ids(&mut ids, &mut unchanged);
+        assert!(!unchanged);
     }
 }

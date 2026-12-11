@@ -4,6 +4,7 @@ mod commands;
 mod datetime;
 mod dictionary_launch;
 mod display_awake;
+mod launch_targets;
 mod models;
 mod startup;
 mod state;
@@ -355,6 +356,7 @@ pub fn run() {
             load_software_reset_recovery,
             acknowledge_software_reset_recovery,
             execute_actions,
+            launch_targets::inspect_launch_targets,
             resolve_drop_item,
             choose_launcher_target,
             reveal_launcher_item,

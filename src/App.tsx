@@ -24,6 +24,12 @@ import { motion } from "motion/react";
 import { springSnappy } from "./motion";
 import { nextStepStaleDays } from "./nextStepFreshness";
 import {
+  applyLaunchTargets,
+  launchTargetPaths,
+  relocatedMessage,
+  relocationsFromResults,
+} from "./launchTargets";
+import {
   DEFAULT_EXTEND_TIMER_MINUTES,
   TIMER_TICK_MS,
   TODAY_ITEM_LIMIT,
@@ -34,6 +40,8 @@ import {
   deleteButtonIconCache,
   ensureButtonIconCache,
   executeActions,
+  inspectLaunchTargets,
+  LAUNCH_TARGETS_RELOCATED_EVENT,
   focusDashboardWindow,
   listenForConfigChanges,
   loadConfig,
@@ -62,6 +70,7 @@ import {
   AppConfig,
   DoNowResponse,
   InboxItem,
+  LaunchTarget,
   LauncherAction,
   LauncherButton,
   LauncherProject,
@@ -2056,6 +2065,33 @@ function DashboardApp() {
   }, [softwareResetStage]);
 
 
+  // v1.8.0 D6: paths found again (renamed or moved) are written back through the ordinary save;
+  // the identities learned for paths where they are go in quietly.
+  const writeBackLaunchTargets = useCallback(
+    async (targets: LaunchTarget[]) => {
+      const current = configRef.current;
+      if (!current || targets.length === 0 || configSaveBlockedRef.current) return;
+      const applied = applyLaunchTargets(current, targets);
+      if (!applied.changed) return;
+      const result = await persistConfig(applied.config);
+      if (result === "ok" && applied.relocated > 0) {
+        showToast("neutral", relocatedMessage(applied.relocated));
+      }
+    },
+    [persistConfig, showToast],
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    const unlisten = listen<LaunchTarget[]>(LAUNCH_TARGETS_RELOCATED_EVENT, (event) => {
+      if (!disposed && Array.isArray(event.payload)) void writeBackLaunchTargets(event.payload);
+    });
+    return () => {
+      disposed = true;
+      void unlisten.then((stop) => stop()).catch(() => undefined);
+    };
+  }, [writeBackLaunchTargets]);
+
   const runActions = useCallback(
     async (id: string, actions: LauncherAction[]) => {
       if (actions.length === 0) {
@@ -2065,9 +2101,10 @@ function DashboardApp() {
 
       setPendingActionId(id);
       try {
-        const results = await executeActions(actions);
+        const results = await executeActions(actions, configRef.current?.launchTargetIds);
         const summary = formatActionSummary(results);
         showToast(summary.tone, summary.message);
+        void writeBackLaunchTargets(relocationsFromResults(results));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         showToast("error", `実行できません: ${message}`);
@@ -2075,7 +2112,7 @@ function DashboardApp() {
         setPendingActionId(null);
       }
     },
-    [showToast],
+    [showToast, writeBackLaunchTargets],
   );
 
   const revealButtonInExplorer = useCallback(
@@ -2325,9 +2362,14 @@ function DashboardApp() {
     if (!config) return;
     const timer = window.setTimeout(() => {
       void refreshMissingLaunchTargets();
+      // v1.8.0 D6: learn the identity of new paths and find renamed or moved ones again. A change
+      // saves the config, which runs this once more (and then finds nothing to change).
+      void inspectLaunchTargets(launchTargetPaths(config), config.launchTargetIds)
+        .then((targets) => writeBackLaunchTargets(targets))
+        .catch(() => undefined);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [config, refreshMissingLaunchTargets]);
+  }, [config, refreshMissingLaunchTargets, writeBackLaunchTargets]);
 
   useEffect(() => {
     const handleFocus = () => {

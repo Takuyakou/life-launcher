@@ -11,7 +11,8 @@ import {
   overlayCustomPageKey,
   searchOverlayButtons,
 } from "../../overlayPages";
-import { executeActions } from "../../tauri";
+import { executeActions, notifyMainLaunchTargetsRelocated } from "../../tauri";
+import { relocationsFromResults } from "../../launchTargets";
 import type { LauncherButton } from "../../types";
 import { useDictionaryItemActions } from "./useDictionaryItemActions";
 import { DictionaryActionModals } from "./DictionaryActionModals";
@@ -119,6 +120,7 @@ export function DictionaryWindow() {
   } = useDictionaryWindowLifecycle();
 
   const overlayPages = useMemo(() => config?.overlayPages ?? [], [config?.overlayPages]);
+  const launchTargetIds = config?.launchTargetIds;
   const pageTabs = useMemo<DictionaryPageTab[]>(
     () => [
       { key: OVERLAY_ALL_PAGE_KEY, name: "すべて" },
@@ -312,7 +314,7 @@ export function DictionaryWindow() {
       try {
         let results: Awaited<ReturnType<typeof executeActions>>;
         try {
-          results = await executeActions(button.actions);
+          results = await executeActions(button.actions, launchTargetIds);
         } catch (error) {
           if (keepOpen) keepOpenRef.current = "idle";
           setLaunchError(
@@ -322,6 +324,11 @@ export function DictionaryWindow() {
           );
           return;
         }
+
+        // v1.8.0 D6: a renamed or moved path was opened where it is now; the main window writes
+        // it back to the config (the one place that saves it).
+        const moved = relocationsFromResults(results);
+        if (moved.length > 0) void notifyMainLaunchTargetsRelocated(moved);
 
         const failedResult = results.find((result, index) => result.index !== index || !result.ok);
         if (results.length !== button.actions.length || failedResult) {
@@ -343,7 +350,14 @@ export function DictionaryWindow() {
         setLaunchingButtonId(null);
       }
     },
-    [hideWindow, keepOpenRef, launchInFlightRef, setLaunchError, setLaunchingButtonId],
+    [
+      hideWindow,
+      keepOpenRef,
+      launchInFlightRef,
+      launchTargetIds,
+      setLaunchError,
+      setLaunchingButtonId,
+    ],
   );
 
   const {
