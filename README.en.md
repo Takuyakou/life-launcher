@@ -213,7 +213,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe rel
 powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe <path-to-exe> -CopyCurrentData
 ```
 
-You can also pass an absolute path in `LIFE_LAUNCHER_TEST_PROFILE` to `npm.cmd run tauri -- dev` (defaults to `release-candidate/native-check/profiles/<timestamp>`).
+You can also pass an absolute path in `LIFE_LAUNCHER_TEST_PROFILE` to `npm.cmd run tauri -- dev` (without `-Profile` the script uses `release-candidate/native-check/profiles/<timestamp>`, or `<system drive>\LifeLauncher-test-profiles\<timestamp>` when the repository is inside the user folder, which the app does not accept as a test profile).
 
 ### Bundled assets and libraries
 - **Fonts:** [Inter](https://github.com/rsms/inter) and [Noto Sans JP](https://github.com/notofonts/noto-cjk) (`@fontsource-variable/inter`, `@fontsource-variable/noto-sans-jp`, SIL Open Font License 1.1).

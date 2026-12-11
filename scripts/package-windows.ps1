@@ -30,6 +30,9 @@ $PortableStage = Join-Path $CandidateRoot ".portable-stage"
 function Invoke-NativeBuild([scriptblock]$Command) {
   $previousPreference = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
+  # v1.8.0 E4 (adversarial review M-11): a build that never started (npm not found) must not pass
+  # on an exit code left over from an earlier command.
+  $global:LASTEXITCODE = 1
   try {
     & $Command 2>&1 | ForEach-Object { Write-Host "$_" }
   } finally {
@@ -79,18 +82,18 @@ if (-not $SkipBuild) {
   }
 }
 
-if (-not (Test-Path $ExeSource)) {
+if (-not (Test-Path -LiteralPath $ExeSource)) {
   throw "Built exe not found: $ExeSource"
 }
 
 New-Item -ItemType Directory -Force -Path $CandidateRoot | Out-Null
-if (Test-Path $ExeTarget) {
+if (Test-Path -LiteralPath $ExeTarget) {
   Remove-Item -LiteralPath $ExeTarget -Force
 }
-if (Test-Path $ZipPath) {
+if (Test-Path -LiteralPath $ZipPath) {
   Remove-Item -LiteralPath $ZipPath -Force
 }
-if (Test-Path $PortableStage) {
+if (Test-Path -LiteralPath $PortableStage) {
   Remove-Item -LiteralPath $PortableStage -Recurse -Force
 }
 
@@ -108,7 +111,9 @@ Microsoft Edge WebView2 Runtime is required. User data is stored outside this fo
 under %APPDATA%\life-launcher. This package does not contain user data.
 "@
 Set-Content -LiteralPath (Join-Path $PortableStage "README.txt") -Value $PortableReadme -Encoding UTF8
-Compress-Archive -Path (Join-Path $PortableStage "*") -DestinationPath $ZipPath -Force
+# v1.8.0 E4 (M-11): not Compress-Archive -Path, which reads [ ] in a folder name as a pattern.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($PortableStage, $ZipPath)
 Remove-Item -LiteralPath $PortableStage -Recurse -Force
 
 Write-Host "Created standalone executable:"

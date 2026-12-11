@@ -26,6 +26,9 @@ $InstallerTarget = Join-Path $CandidateRoot "Life-Launcher-v$Version-windows-x64
 function Invoke-NativeBuild([scriptblock]$Command) {
   $previousPreference = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
+  # v1.8.0 E4 (adversarial review M-11): a build that never started (npm not found) must not pass
+  # on an exit code left over from an earlier command.
+  $global:LASTEXITCODE = 1
   try {
     & $Command 2>&1 | ForEach-Object { Write-Host "$_" }
   } finally {
@@ -73,15 +76,18 @@ if (-not $SkipBuild) {
   }
 }
 
-if (-not (Test-Path $BundleDir)) {
+if (-not (Test-Path -LiteralPath $BundleDir)) {
   throw "NSIS bundle directory not found: $BundleDir"
 }
 
-$Installers = Get-ChildItem -LiteralPath $BundleDir -Filter "*.exe" -File |
-  Sort-Object LastWriteTime -Descending
+# v1.8.0 E4 (adversarial review M-11): only an installer of this version (Tauri names it
+# <product>_<version>_x64-setup.exe), never an older one left in the folder.
+$Installers = @(Get-ChildItem -LiteralPath $BundleDir -Filter "*.exe" -File |
+  Where-Object { $_.Name.Contains("_$($Version)_") } |
+  Sort-Object LastWriteTime -Descending)
 
 if ($Installers.Count -eq 0) {
-  throw "NSIS installer not found in: $BundleDir"
+  throw "NSIS installer of v$Version not found in: $BundleDir"
 }
 
 Write-Host "Created installer:"

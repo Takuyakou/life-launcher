@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   # Every existing check is kept exactly as it was (public:check / test:public-safety / lint /
-  # build with tsc / Vitest / Vitest type-check / Rust 4 / npm audit 2 steps).
+  # build with tsc / Vitest / Vitest type-check / Rust 4 / npm audit 2 steps). v1.8.0 E4 adds cargo audit.
   verify:
     runs-on: windows-latest
     steps:
@@ -42,6 +42,19 @@ jobs:
       - run: cargo check --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml
+      # v1.8.0 E4 (adversarial review M-12): the Rust crates are checked against the RustSec
+      # advisories too. The three serde_json advisories are waived only until serde_json can be
+      # updated (its fixed release is younger than the 14 days new versions wait); remove the
+      # --ignore lines together with that update.
+      - run: cargo install cargo-audit --version 0.23.0 --locked
+      - run: >-
+          cargo audit --file src-tauri/Cargo.lock
+          --ignore RUSTSEC-2026-0649
+          --ignore RUSTSEC-2026-0650
+          --ignore RUSTSEC-2026-0659
+      # The whole tree (dev tools included) is reported; it does not stop the run yet, because the
+      # fixed cross-spawn and minimatch releases are younger than 14 days. What ships
+      # (--omit=dev) stops it.
       - run: npm.cmd audit
         continue-on-error: true
       - run: npm.cmd audit --omit=dev

@@ -1,4 +1,9 @@
 import { z } from "zod";
+
+// v1.8.0 E4: Zod compiles its parsers with `new Function`, which the app's Content-Security-Policy
+// refuses (there is no 'unsafe-eval'); the schema still validates, but the browser logs an error on
+// every page. Jitless keeps everything in plain JavaScript.
+z.config({ jitless: true });
 import {
   EXECUTION_TRIGGER_MAX_CHARS,
   OVERLAY_PAGE_NAME_MAX_CHARS,

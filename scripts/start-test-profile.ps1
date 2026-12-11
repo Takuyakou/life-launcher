@@ -3,6 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/start-test-profile.ps1 -Exe <EXE のパス> [-Profile <フォルダ>] [-CopyCurrentData]
 #
 # -Profile を省くと release-candidate/native-check/profiles/<日時> を使う（.gitignore 済み）。
+# リポジトリがユーザーのフォルダの中にある時は、そこは使えないので <システムのドライブ>\LifeLauncher-test-profiles\<日時> を使う。
 # 環境変数 LIFE_LAUNCHER_TEST_PROFILE は、起動する EXE のプロセスにだけ渡す
 # （ユーザーやシステムの環境変数には書かない）。
 param(
@@ -37,6 +38,23 @@ function Resolve-FullPath([string]$Path) {
   return $resolved
 }
 
+# v1.8.0 E4 (敵対的レビュー H-19): ジャンクションやシンボリックリンクを通るテスト用のフォルダは使わない
+# （普段の保存先へつながっていても、名前の比べでは見分けられないため）。今あるところまでの各段を確かめる。
+function Assert-NoReparsePoint([string]$Path) {
+  $current = [System.IO.Path]::GetFullPath($Path)
+  while ($current) {
+    if (Test-Path -LiteralPath $current) {
+      $item = Get-Item -LiteralPath $current -Force
+      if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "テスト用のフォルダの道にジャンクションかリンクがあります: $current"
+      }
+    }
+    $parent = [System.IO.Path]::GetDirectoryName($current)
+    if (-not $parent -or $parent -eq $current) { break }
+    $current = $parent
+  }
+}
+
 function Test-Within([string]$Child, [string]$Parent) {
   $childPath = (Resolve-FullPath $Child).TrimEnd("\")
   $parentPath = (Resolve-FullPath $Parent).TrimEnd("\")
@@ -51,9 +69,18 @@ if (-not (Test-Path -LiteralPath $Exe)) {
 }
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
 
+$roaming = [System.Environment]::GetFolderPath("ApplicationData")
+$local = [System.Environment]::GetFolderPath("LocalApplicationData")
+$userProfile = [System.Environment]::GetFolderPath("UserProfile")
+
 if (-not $Profile) {
   $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
   $Profile = Join-Path $RepoRoot "release-candidate\native-check\profiles\$stamp"
+  # v1.8.0 E4 (H-19): ユーザーのフォルダの中は使えない（アプリも断る）ので、その時はリポジトリの外にする。
+  if ($userProfile -and (Test-Within $Profile $userProfile)) {
+    $systemDrive = if ($env:SystemDrive) { $env:SystemDrive } else { "C:" }
+    $Profile = Join-Path "$systemDrive\" "LifeLauncher-test-profiles\$stamp"
+  }
 }
 
 # テスト用のフォルダの検証（Rust 側と同じ判定）。
@@ -62,10 +89,8 @@ if ($rawProfile -eq "") { throw "テスト用のフォルダが空です" }
 if (-not [System.IO.Path]::IsPathRooted($rawProfile)) { throw "テスト用のフォルダは絶対パスで指定してください: $rawProfile" }
 if ($rawProfile -match '(^|[\\/])\.\.([\\/]|$)') { throw "テスト用のフォルダに .. は使えません: $rawProfile" }
 
+Assert-NoReparsePoint $rawProfile
 $profilePath = Resolve-FullPath $rawProfile
-$roaming = [System.Environment]::GetFolderPath("ApplicationData")
-$local = [System.Environment]::GetFolderPath("LocalApplicationData")
-$userProfile = [System.Environment]::GetFolderPath("UserProfile")
 $protected = @(
   (Join-Path $roaming $DataDirName),
   (Join-Path $roaming $Identifier),

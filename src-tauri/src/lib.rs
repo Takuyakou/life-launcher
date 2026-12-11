@@ -214,11 +214,12 @@ pub fn run() {
             }
 
             // テスト用の起動ではアイコンのキャッシュもテスト用のフォルダにあるため、
-            // asset プロトコルの範囲にそのフォルダを足す。
+            // asset プロトコルの範囲にそのフォルダを足す。v1.8.0 E4 (敵対的レビュー M-1):
+            // 普段と同じく icons だけ(設定・記録・ノートのファイルは画面から読めない)。
             if let Some(profile) = app_paths::test_profile_path() {
                 if let Err(error) = app
                     .asset_protocol_scope()
-                    .allow_directory(profile.join(app_paths::CONFIG_DIR_NAME), true)
+                    .allow_directory(profile.join(app_paths::CONFIG_DIR_NAME).join("icons"), true)
                 {
                     eprintln!("failed to allow the test profile for the asset protocol: {error}");
                 }
