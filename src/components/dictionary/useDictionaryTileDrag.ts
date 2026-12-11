@@ -481,7 +481,12 @@ export function useDictionaryTileDrag({
       if (
         !preview ||
         preview.initialIds.every((id, index) => id === preview.ids[index]) ||
-        dropInFlightRef.current
+        dropInFlightRef.current ||
+        // v1.8.0 E3 (敵対的レビュー M-10): let go over a tab (「すべて」 or its own page), or after the
+        // shown page changed: the order on screen is not the page's own order, so nothing moves
+        // (it used to try, and report a change that had not happened).
+        hoveredPageKey !== null ||
+        effectiveSelectedPageKey !== preview.sourcePageKey
       ) {
         resetTilePointer();
         return;

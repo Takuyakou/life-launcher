@@ -59,6 +59,7 @@ export function useToasts() {
       };
       // P10-12 (D15): failures stay until their × is pressed; they never lose a time line.
       const sticky = toast.tone === "error";
+      timerState.sticky = sticky;
       if (!document.hidden && !sticky) {
         timerState.dismissTimer = window.setTimeout(() => dismissToast(toast.id), toast.durationMs);
       } else {
@@ -86,7 +87,12 @@ export function useToasts() {
         timers.startedAt = null;
         if (timers.dismissTimer !== null) window.clearTimeout(timers.dismissTimer);
         timers.dismissTimer = null;
-      } else if (!shouldPause && timers.startedAt === null && timers.remainingMs > 0) {
+      } else if (
+        !shouldPause &&
+        !timers.sticky &&
+        timers.startedAt === null &&
+        timers.remainingMs > 0
+      ) {
         timers.startedAt = Date.now();
         timers.dismissTimer = window.setTimeout(() => dismissToast(id), timers.remainingMs);
       }
@@ -165,7 +171,10 @@ export function useToasts() {
       setToasts((current) =>
         current.map((item) => (item.id === id ? { ...item, actionPending: true } : item)),
       );
-      const succeeded = await toast.onAction();
+      // v1.8.0 E3 (M-8): an action that throws counts as not done (the toast is not left locked).
+      const succeeded = await Promise.resolve()
+        .then(() => toast.onAction?.())
+        .then(Boolean, () => false);
       if (succeeded) {
         dismissToast(id);
         showToast("neutral", "元に戻しました");

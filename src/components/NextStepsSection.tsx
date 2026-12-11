@@ -320,6 +320,7 @@ export function NextStepsSection({
                 openContextMenuFromKeyboard(event, { kind: "nextStep", project });
               }}
               onPointerCancel={cancelProjectPointerDrag}
+              onLostPointerCapture={cancelProjectPointerDrag}
               onPointerDown={(event) => startProjectPointerDrag(event, project.id)}
               onPointerMove={updateProjectPointerDrag}
               onPointerUp={finishProjectPointerDrag}

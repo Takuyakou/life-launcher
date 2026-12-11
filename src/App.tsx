@@ -1122,7 +1122,10 @@ function DashboardApp() {
     async (toastOnSuccess = false) => {
       if (resetInProgressRef.current) return;
       try {
-        const response = await loadConfig();
+        // v1.8.0 E3 (敵対的レビュー H-17): read after the saves already queued, through the same
+        // queue, so the screen does not go back to the file as it was before them.
+        const saver = configSaverRef.current;
+        const response = saver ? await saver.reload(() => loadConfig()) : await loadConfig();
         // リセットの間に読み終わった古い設定を入れない。
         if (resetInProgressRef.current) return;
         const registration = await loadShortcutRegistrationStatus().catch(() => ({
@@ -1136,6 +1139,7 @@ function DashboardApp() {
         setConfigSaveBlocked(response.saveBlocked);
         setShortcutRegistration(registration);
         configSaverRef.current?.noteCommitted(response.config);
+        configRef.current = response.config;
         setConfig(response.config);
         setBackupPath(response.backupPath);
         setBanner(response.error ?? null);
@@ -1429,6 +1433,7 @@ function DashboardApp() {
     activeTimerRef,
     buildMiniSnapshot,
     config,
+    configRef,
     expandedTimerOpen,
     persistConfig,
     requestConfirmation,
@@ -1559,6 +1564,7 @@ function DashboardApp() {
       commitServerConfig,
       persistConfig,
       refreshRecords,
+      refreshConfig,
       refreshSessions,
       refreshTodayActivity,
       requestConfirmation,
@@ -2437,9 +2443,11 @@ function DashboardApp() {
       if (!testProfile?.testProfile) {
         await setAutostart(nextAutoStart);
       }
+      // v1.8.0 E3 (H-17): the config as it is now (another save may have landed while waiting).
+      const latest = configRef.current ?? config;
       const saved = await persistConfig({
-        ...config,
-        settings: { ...config.settings, autoStart: nextAutoStart },
+        ...latest,
+        settings: { ...latest.settings, autoStart: nextAutoStart },
       });
       if (saved !== "ok") {
         // 保存できなかった(失敗の知らせは保存の側が出している)ので、OS の自動起動を元に戻す。

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { iconForAction, uniqueButtonId } from "../app/helpers";
 import { DEFAULT_BUTTON_GROUP } from "../constants";
 import { chooseLauncherTarget, resolveDropItem } from "../tauri";
@@ -77,12 +77,24 @@ export function useDropRegister({
     builderModeDrafts,
   } = current;
 
+  const registeringRef = useRef(false);
   const setDropDraft = (next: DropDialogState) => setState((s) => ({ ...s, draft: next }));
   const setBuilderLabelTouched = (next: boolean) =>
     setState((s) => ({ ...s, builderLabelTouched: next }));
 
   const confirmDropRegistration = async () => {
-    if (builderBusy) return;
+    // v1.8.0 E3 (敵対的レビュー M-10): one registration at a time (a double click registered the
+    // same item twice, with the same id).
+    if (builderBusy || registeringRef.current) return;
+    registeringRef.current = true;
+    try {
+      await registerDrop();
+    } finally {
+      registeringRef.current = false;
+    }
+  };
+
+  const registerDrop = async () => {
     let resolved = dropDraft;
     if (builderKind) {
       const source = builderSource.trim();

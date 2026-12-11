@@ -8,8 +8,19 @@ export type ExtractImportJsonResult =
  * Pull one JSON object that contains "lifeLauncherImport" out of a pasted answer.
  * The answer may have prose, code fences, or braces inside strings around it.
  */
+/** v1.8.0 E3 (敵対的レビュー H-18): the size in bytes (UTF-8), not in letters: 256 KB of Japanese is
+ * about 87,000 letters. */
+function utf8Length(text: string): number {
+  if (text.length * 3 <= IMPORT_MAX_BYTES) return text.length;
+  return new TextEncoder().encode(text).length;
+}
+
+/** v1.8.0 E3 (H-18): how many unclosed "{" in the prose are stepped past before giving up. Each
+ * step reads the rest of the text again, so without a limit a paste of "{{{{…" froze the screen. */
+const IMPORT_MAX_RESTARTS = 64;
+
 export function extractImportJson(text: string): ExtractImportJsonResult {
-  if (text.length > IMPORT_MAX_BYTES) {
+  if (text.length > IMPORT_MAX_BYTES || utf8Length(text) > IMPORT_MAX_BYTES) {
     return { ok: false, error: "256 KBを超えています" };
   }
   // A correct answer is read as it is. Only when nothing could be read, try again with the
@@ -37,9 +48,11 @@ export function extractImportJson(text: string): ExtractImportJsonResult {
 function findImportJson(text: string): { matches: string[]; parseError?: string } {
   const candidates: string[] = [];
   // A "{" in the prose that never closes must not hide the JSON after it: count again from the
-  // character after it. shortcut: quadratic in the number of unclosed "{", fine for a 256 KB paste.
+  // character after it, up to IMPORT_MAX_RESTARTS times.
   let from = 0;
-  while (from < text.length) {
+  let restarts = 0;
+  while (from < text.length && restarts <= IMPORT_MAX_RESTARTS) {
+    restarts += 1;
     let depth = 0;
     let start = -1;
     let inString = false;

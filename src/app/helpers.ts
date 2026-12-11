@@ -105,18 +105,24 @@ export function matchesHotkey(
   event: globalThis.KeyboardEvent,
   hotkey: string | null | undefined,
 ): boolean {
-  const cleanHotkey = hotkey?.trim() || "Ctrl+K";
+  // v1.8.0 E3 (敵対的レビュー H-18): a shortcut that was cleared matches nothing (it used to fall
+  // back to Ctrl+K). Super / Command is the Windows key, and Space is the space bar.
+  const cleanHotkey = hotkey?.trim();
+  if (!cleanHotkey) return false;
   const parts = cleanHotkey.toLowerCase().split("+");
   const key = parts[parts.length - 1];
   const wantsCtrl = parts.includes("ctrl");
   const wantsAlt = parts.includes("alt");
   const wantsShift = parts.includes("shift");
+  const wantsMeta = parts.includes("super") || parts.includes("command");
+  const pressed = event.key === " " ? "space" : event.key.toLowerCase();
 
   return (
-    event.key.toLowerCase() === key &&
+    pressed === key &&
     event.ctrlKey === wantsCtrl &&
     event.altKey === wantsAlt &&
-    event.shiftKey === wantsShift
+    event.shiftKey === wantsShift &&
+    event.metaKey === wantsMeta
   );
 }
 

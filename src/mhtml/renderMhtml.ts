@@ -11,8 +11,16 @@ type WorkerResponse =
   | { ok: true; result: MhtmlParseResult }
   | { ok: false; code?: string; message?: string };
 
-function parseInWorker(bytes: ArrayBuffer, limits: MhtmlLimits): Promise<MhtmlParseResult> {
+function parseInWorker(
+  bytes: ArrayBuffer,
+  limits: MhtmlLimits,
+  signal?: AbortSignal,
+): Promise<MhtmlParseResult> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new MhtmlError("invalid", "MHTMLの読み解きを止めました"));
+      return;
+    }
     const worker = new Worker(new URL("./mhtmlWorker.ts", import.meta.url), {
       type: "module",
     });
@@ -21,9 +29,15 @@ function parseInWorker(bytes: ArrayBuffer, limits: MhtmlLimits): Promise<MhtmlPa
       if (settled) return;
       settled = true;
       window.clearTimeout(timeout);
+      signal?.removeEventListener("abort", onAbort);
       worker.terminate();
       callback();
     };
+    // v1.8.0 E3 (敵対的レビュー H-18): leaving the document stops its worker at once (before, it
+    // ran on until it finished or timed out).
+    const onAbort = () =>
+      finish(() => reject(new MhtmlError("invalid", "MHTMLの読み解きを止めました")));
+    signal?.addEventListener("abort", onAbort);
     const timeout = window.setTimeout(() => {
       finish(() =>
         reject(new MhtmlError("invalid", "MHTMLの読み解きが時間内に終わりませんでした")),
@@ -57,8 +71,9 @@ export async function renderMhtmlDocument(
   bytes: ArrayBuffer,
   limits: MhtmlLimits,
   assetBaseUrl: string,
+  signal?: AbortSignal,
 ): Promise<string> {
-  const parsed = await parseInWorker(bytes, limits);
+  const parsed = await parseInWorker(bytes, limits, signal);
   const assembled = assembleMhtml(parsed, limits);
   return renderSafeHtml(assembled, assetBaseUrl);
 }

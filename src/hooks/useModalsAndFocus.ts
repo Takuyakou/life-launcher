@@ -37,6 +37,9 @@ export function useModalsAndFocus(deps: ModalsAndFocusDeps) {
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
       if (
         event.key !== "Escape" ||
+        // v1.8.0 E3 (敵対的レビュー M-8): Escape that cancels a Japanese conversion closes nothing.
+        event.isComposing ||
+        event.keyCode === 229 ||
         completionPrompt ||
         confirmDialog ||
         earlyStop ||

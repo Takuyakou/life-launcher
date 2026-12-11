@@ -41,6 +41,19 @@ describe("extractImportJson", () => {
     if (!result.ok) expect(result.error).toContain("256 KB");
   });
 
+  test("counts the limit in bytes and does not freeze on many unclosed braces", () => {
+    // v1.8.0 E3 (敵対的レビュー H-18).
+    const japanese = "あ".repeat(Math.ceil(IMPORT_MAX_BYTES / 3) + 1);
+    const tooLarge = extractImportJson(japanese);
+    expect(tooLarge.ok).toBe(false);
+    if (!tooLarge.ok) expect(tooLarge.error).toContain("256 KB");
+
+    const started = Date.now();
+    const result = extractImportJson("{".repeat(IMPORT_MAX_BYTES - 10));
+    expect(result.ok).toBe(false);
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
   test("undoes the escaped braces a Markdown copy adds outside strings", () => {
     const damaged = '\\{\n  "lifeLauncherImport": 1,\n  "projects": []\n\\}';
     expect(extractImportJson(damaged)).toEqual({

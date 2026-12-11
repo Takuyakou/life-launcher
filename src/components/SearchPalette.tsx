@@ -113,6 +113,13 @@ export function SearchPalette({
   // Kept so Enter still tries the entry that was selected before the list shrank (the caller
   // looks it up again and warns when it is gone).
   const lastSelectedRef = useRef<SearchItem | null>(null);
+  // v1.8.0 E3 (敵対的レビュー H-18): only for the same words. Typed words that find nothing do not
+  // run the entry the earlier words found.
+  const lastSelectedQueryRef = useRef(query);
+  if (lastSelectedQueryRef.current !== query) {
+    lastSelectedQueryRef.current = query;
+    lastSelectedRef.current = null;
+  }
 
   // V151-S7: the App re-renders every second while a timer runs, which rebuilt `sections`.
   // Only a change in the listed entries (or the query) may move the selection back to the top.
@@ -153,7 +160,10 @@ export function SearchPalette({
   useEffect(() => {
     const selectedId = selected?.id;
     if (!selectedId) return;
-    const element = dialogRef.current?.querySelector<HTMLElement>(`[data-search-item="${selectedId}"]`);
+    // v1.8.0 E3 (敵対的レビュー H-18): an id can be a Windows path (`\`, `"`), so it is escaped.
+    const element = dialogRef.current?.querySelector<HTMLElement>(
+      `[data-search-item="${CSS.escape(selectedId)}"]`,
+    );
     element?.scrollIntoView({ block: "nearest" });
   }, [selected?.id]);
 

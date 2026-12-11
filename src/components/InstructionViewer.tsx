@@ -200,6 +200,10 @@ export function InstructionViewer() {
   const [status, setStatus] = useState<ViewerStatus | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  // v1.8.0 E3 (敵対的レビュー M-8): what is in the editor now, for a save that ends after more was
+  // typed (that part is not thrown away by closing the editor).
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [externalDocument, setExternalDocument] = useState<InstructionDocument | null>(null);
   const [pendingTransition, setPendingTransition] = useState<PendingTransition | null>(null);
   const [pendingTransitionError, setPendingTransitionError] = useState<string | null>(null);
@@ -353,6 +357,12 @@ export function InstructionViewer() {
         modifiedAt: result.modifiedAt,
         size: result.size,
       });
+      if (draftRef.current !== draft) {
+        const message = "保存しました。保存の間に書いた分は、まだ保存していません";
+        setStatus({ tone: "neutral", message });
+        setPendingTransitionError(message);
+        return false;
+      }
       setEditing(false);
       setStatus({ tone: "neutral", message: "手順書を保存しました" });
       return true;
@@ -619,11 +629,13 @@ export function InstructionViewer() {
       return;
     }
     let disposed = false;
+    const abort = new AbortController();
     setMhtmlState({ status: "loading", html: null, error: null, code: null });
     void renderMhtmlDocument(
       instruction.mhtmlBytes,
       currentMhtmlLimits(),
       instruction.assetBaseUrl,
+      abort.signal,
     )
       .then((html) => {
         if (!disposed) {
@@ -642,6 +654,7 @@ export function InstructionViewer() {
       });
     return () => {
       disposed = true;
+      abort.abort();
     };
   }, [instruction]);
 

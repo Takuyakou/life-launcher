@@ -297,6 +297,7 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
                   })
                 }
                 onPointerCancel={cancelSidebarGroupPointerDrag}
+                onLostPointerCapture={cancelSidebarGroupPointerDrag}
                 onPointerDown={(event) => startSidebarGroupPointerDrag(event, group.name)}
                 onPointerMove={updateSidebarGroupPointerDrag}
                 onPointerUp={(event) => finishSidebarGroupPointerDrag(event, group.name)}
@@ -385,6 +386,7 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
                         openContextMenuFromKeyboard(event, { kind: "button", button })
                       }
                       onPointerCancel={cancelSidebarPointerDrag}
+                      onLostPointerCapture={cancelSidebarPointerDrag}
                       onPointerDown={(event) =>
                         startSidebarPointerDrag(event, { id: button.id, group: group.name })
                       }

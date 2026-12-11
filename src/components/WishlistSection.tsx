@@ -321,6 +321,7 @@ export function WishlistSection({
               data-wishlist-group={group.key}
               key={group.key}
               onPointerCancel={cancelWishlistGroupPointerDrag}
+              onLostPointerCapture={cancelWishlistGroupPointerDrag}
               onPointerDown={(event) =>
                 startWishlistGroupPointerDrag(event, group.key, group.name)
               }
@@ -455,6 +456,7 @@ export function WishlistSection({
                             });
                           }}
                           onPointerCancel={cancelInboxPointerDrag}
+                          onLostPointerCapture={cancelInboxPointerDrag}
                           onPointerDown={(event) =>
                             startInboxPointerDrag(event, index)
                           }

@@ -21,8 +21,9 @@ export type TimerMetrics = {
 
 export function timerMetrics(timer: TimerTimingState, now: number): TimerMetrics {
   const at = timer.expiredAtMs != null ? Math.min(now, timer.expiredAtMs) : now;
+  // v1.8.0 E3 (敵対的レビュー M-9): never a negative pause (a clock set back while paused).
   const currentPauseMs =
-    timer.paused && timer.pausedStartedAtMs ? at - timer.pausedStartedAtMs : 0;
+    timer.paused && timer.pausedStartedAtMs ? Math.max(0, at - timer.pausedStartedAtMs) : 0;
   const elapsedMs = Math.max(0, at - timer.startedAtMs - timer.pausedTotalMs - currentPauseMs);
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
   const remainingSeconds =
