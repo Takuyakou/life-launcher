@@ -105,7 +105,9 @@ async function openCollection(page: Page, queue?: string[]) {
 }
 
 const field = (page: Page) => page.getByRole("textbox", { name: "ポストや記事のリンク" });
-const status = (page: Page) => page.locator(".instructionStatus");
+// v1.8.0 G3: a result is the app's toast (the newest one); only a running step is in the
+// viewer's status line.
+const status = (page: Page) => page.locator(".toastStack .toast strong").last();
 const cardIds = (page: Page) =>
   page.locator(".clipList > .clipCard").evaluateAll((cards) =>
     cards.map((element) => element.getAttribute("data-clip-id")),
@@ -249,8 +251,7 @@ test("v1.8.0 C5 the tree's menu copies the replies bookmarklet", async ({ page }
   const copied = await page.evaluate(() => (window as unknown as QaWindow).__copied ?? []);
   expect(copied[0]?.startsWith("javascript:")).toBe(true);
   expect(decodeURIComponent(copied[0] ?? "")).toContain('[data-testid="primaryColumn"]');
-  await expect(page.locator(".instructionTreeStatus")).toContainText("コピーしました。ブラウザで新しいブックマーク");
-  // v1.8.0 G1: a notice of what is not seen goes away by itself.
-  await page.clock.runFor(6_000);
+  // v1.8.0 G3: told as the app's toast (it goes away by itself), not in the tree.
+  await expect(status(page)).toContainText("コピーしました。ブラウザで新しいブックマーク");
   await expect(page.locator(".instructionTreeStatus")).toHaveCount(0);
 });

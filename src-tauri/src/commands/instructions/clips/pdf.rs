@@ -1429,6 +1429,31 @@ pub(super) fn checked_pdf_path(path: &Path, root: &Path) -> Result<PathBuf, Stri
     Ok(file)
 }
 
+/// v1.8.0 G3: the folder of one copy for an AI: the folder right under `root` that holds the PDF.
+pub(super) fn checked_copy_folder(path: &Path, root: &Path) -> Result<PathBuf, String> {
+    let file = checked_pdf_path(path, root)?;
+    let root = fs::canonicalize(root).map_err(|error| error.to_string())?;
+    let folder = file
+        .parent()
+        .filter(|folder| folder.parent() == Some(root.as_path()))
+        .ok_or_else(|| "only the copies of 「AI に渡す形でコピー」 can be removed".to_string())?;
+    Ok(folder.to_path_buf())
+}
+
+/// v1.8.0 G3: whether the PDF of a copy for an AI is still there (a clip's menu asks).
+#[tauri::command]
+pub fn clip_ai_copy_exists(path: String) -> bool {
+    checked_pdf_path(Path::new(&path), &pdf_root()).is_ok()
+}
+
+/// v1.8.0 G3: removes one copy for an AI: its folder in the app's PDF folder (the PDFs and the
+/// videos handed over; a video there is a hard link or a copy, so the clip's own video stays).
+#[tauri::command]
+pub fn remove_clip_ai_copy(path: String) -> Result<(), String> {
+    let folder = checked_copy_folder(Path::new(&path), &pdf_root())?;
+    fs::remove_dir_all(&folder).map_err(|error| format!("failed to remove the copy: {error}"))
+}
+
 /// The files as a file drop on the clipboard (what Explorer's 「コピー」 puts there).
 #[cfg(windows)]
 fn put_files_on_clipboard(files: &[PathBuf]) -> Result<(), String> {
@@ -1587,6 +1612,26 @@ mod tests {
         assert_eq!(file_name_part(&"長".repeat(60)).chars().count(), 40);
         assert_eq!(display_time("2026-12-09T13:31:33Z"), "2026-12-09 13:31 UTC");
         assert!(is_closing('。') && is_closing('」') && !is_closing('あ'));
+    }
+
+    /// v1.8.0 G3: only the folder of one copy (right under the PDF folder) can be removed.
+    #[test]
+    fn only_the_folder_of_one_copy_can_be_removed() {
+        let root =
+            std::env::temp_dir().join(format!("life-launcher-pdf-remove-{}", std::process::id()));
+        fs::create_dir_all(root.join("1").join("2")).unwrap();
+        fs::write(root.join("1").join("a.pdf"), b"%PDF").unwrap();
+        fs::write(root.join("1").join("2").join("b.pdf"), b"%PDF").unwrap();
+        fs::write(root.join("c.pdf"), b"%PDF").unwrap();
+        let folder = checked_copy_folder(&root.join("1").join("a.pdf"), &root).unwrap();
+        assert_eq!(folder, fs::canonicalize(root.join("1")).unwrap());
+        assert!(checked_copy_folder(&root.join("1").join("2").join("b.pdf"), &root).is_err());
+        assert!(
+            checked_copy_folder(&root.join("c.pdf"), &root).is_err(),
+            "not the PDF folder itself"
+        );
+        assert!(checked_copy_folder(&root.join("1").join("missing.pdf"), &root).is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

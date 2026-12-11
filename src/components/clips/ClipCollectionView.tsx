@@ -10,11 +10,12 @@ import type {
   ClipImportResult,
   ClipItem,
   ClipMedia,
-  ClipPdfResult,
 } from "../../types";
 import {
   cancelClipImport,
+  clipAiCopyExists,
   copyClipsForAi,
+  removeClipAiCopy,
   editClipCollection,
   fetchClipPage,
   importClip,
@@ -50,8 +51,12 @@ import {
   clipsMarkdown,
   extractLinks,
   filterClips,
+  aiCopyDoneText,
+  forgetAiCopy,
   formatMegabytes,
   idsWithReplies,
+  recalledAiCopy,
+  rememberAiCopy,
   anySavedVideo,
   isXPostLink,
   readClipSort,
@@ -74,14 +79,8 @@ type ClipCollectionViewProps = {
 type MenuState = { item: ClipItem; x: number; y: number; opener: HTMLElement };
 
 /** v1.8.0 C6: 「AI に渡す形でコピー」, while the PDF is made and its result after. */
-type PdfState = {
-  running: boolean;
-  count: number;
-  /** v1.8.0 G2: the replies that went in with the clips asked for. */
-  replies: number;
-  withVideos: boolean;
-  result?: ClipPdfResult;
-};
+/** v1.8.0 G3: the copy for an AI a clip's menu can open or remove (it is there on disk). */
+type AiCopyState = { id: string; file: string | null };
 
 /** v1.8.0 C5: a bulk import, while it runs and its result after. */
 type BulkState = {
@@ -153,7 +152,10 @@ export function ClipCollectionView({
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number; opener: HTMLElement } | null>(
     null,
   );
-  const [pdf, setPdf] = useState<PdfState | null>(null);
+  // v1.8.0 G3 (利用者 2026-12-11): no result box for 「AI に渡す形でコピー」; the toast tells it and
+  // the clip's menu opens or removes the copy.
+  const [pdfRunning, setPdfRunning] = useState(false);
+  const [aiCopy, setAiCopy] = useState<AiCopyState | null>(null);
   const [droppingVideo, setDroppingVideo] = useState<ClipItem | null>(null);
   const [bookmarkletOpen, setBookmarkletOpen] = useState(false);
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number; opener: HTMLElement } | null>(
@@ -625,17 +627,56 @@ export function ClipCollectionView({
       2026-12-11): each clip's replies in the collection go in under it, and 「(動画も)」 puts the
       saved videos on the clipboard too, for an AI that takes videos. */
   const copyForAi = async (ids: string[], withVideos = false) => {
-    if (ids.length === 0 || pdf?.running) return;
+    if (ids.length === 0 || pdfRunning) return;
     const all = idsWithReplies(items, ids);
-    const state = { count: all.length, replies: all.length - new Set(ids).size, withVideos };
-    setPdf({ running: true, ...state });
+    const replies = all.length - new Set(ids).size;
+    setPdfRunning(true);
+    onStatus(withVideos ? "PDF と動画を用意しています…" : "PDF を作っています…");
     try {
       const result = await copyClipsForAi(collection.path, all, withVideos);
-      setPdf({ running: false, ...state, result });
-      if (!result.onClipboard && result.files[0]) void revealPdf(result.files[0]);
+      // v1.8.0 G3: each clip in this copy can open or remove it from its menu afterwards.
+      if (result.files[0]) rememberAiCopy(collection.path, all, result.files[0]);
+      if (result.onClipboard) {
+        onStatus(aiCopyDoneText(result, replies));
+      } else {
+        if (result.files[0]) void revealPdf(result.files[0]);
+        onStatus(
+          "クリップボードに入れられなかったので、PDF の場所を開きました。チャット欄へドラッグしてください",
+          "error",
+        );
+      }
     } catch (error) {
-      setPdf(null);
       onStatus(`PDF を作れません: ${errorText(error)}`, "error");
+    } finally {
+      setPdfRunning(false);
+    }
+  };
+
+  /** v1.8.0 G3: whether the clip's last copy for an AI is still there (its menu asks). */
+  useEffect(() => {
+    if (!menu) return;
+    const id = menu.item.id;
+    const file = recalledAiCopy(collection.path, id);
+    setAiCopy({ id, file: null });
+    if (!file) return;
+    let current = true;
+    void clipAiCopyExists(file)
+      .then((exists) => {
+        if (current && exists) setAiCopy({ id, file });
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [collection.path, menu]);
+
+  const removeAiCopy = async (file: string) => {
+    try {
+      await removeClipAiCopy(file);
+      forgetAiCopy(file);
+      onStatus("AI に渡す形のコピーを消しました");
+    } catch (error) {
+      onStatus(`コピーを消せません: ${errorText(error)}`, "error");
     }
   };
 
@@ -970,48 +1011,6 @@ export function ClipCollectionView({
             )}
           </div>
         ) : null}
-        {pdf ? (
-          <div className="clipBulk" role="status">
-            {pdf.running ? (
-              <span>
-                {pdf.withVideos ? "PDF と動画を用意しています" : "PDF を作っています"}({pdf.count} 件)…
-              </span>
-            ) : (
-              <div className="clipBulkResult">
-                <div className="clipBulkSummary">
-                  <span>
-                    {pdf.result?.onClipboard
-                      ? `PDF を ${pdf.result.files.length} 個${
-                          pdf.result.videos?.length
-                            ? `と動画を ${pdf.result.videos.length} 本(${formatMegabytes(pdf.result.videoBytes ?? 0)})`
-                            : ""
-                        }コピーしました。AI のチャット欄で Ctrl+V を押すと渡せます`
-                      : "クリップボードに入れられなかったので、PDF の場所を開きました。チャット欄へドラッグしてください"}
-                    {pdf.result && pdf.result.files.length > 1 ? "(画像が多いので分けました)" : ""}
-                    {pdf.result && pdf.replies > 0 ? `(返信 ${pdf.replies} 件も入れました)` : ""}
-                  </span>
-                  {pdf.result?.files[0] ? (
-                    <button
-                      className="clipBulkAction"
-                      onClick={() => void revealPdf(pdf.result?.files[0] ?? "")}
-                      type="button"
-                    >
-                      場所を開く
-                    </button>
-                  ) : null}
-                  <button
-                    aria-label="結果を閉じる"
-                    className="clipBulkClose"
-                    onClick={() => setPdf(null)}
-                    type="button"
-                  >
-                    <UiIcon name="close" size={16} />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        ) : null}
         <div className="clipToolbarRow">
           {/* v1.8.0 G1: the app's own switch (the sliding face of the records' 期間), not chips. */}
           <div aria-label="表示する範囲" className="segmentRow clipFilter" role="group">
@@ -1160,7 +1159,7 @@ export function ClipCollectionView({
                   テキストだけコピー
                 </ContextMenuItem>
                 <ContextMenuItem
-                  disabled={pdf?.running}
+                  disabled={pdfRunning}
                   onClick={() => {
                     setMenu(null);
                     void copyForAi([menuItem.id]);
@@ -1174,7 +1173,7 @@ export function ClipCollectionView({
                   ),
                 ) ? (
                   <ContextMenuItem
-                    disabled={pdf?.running}
+                    disabled={pdfRunning}
                     onClick={() => {
                       setMenu(null);
                       void copyForAi([menuItem.id], true);
@@ -1184,6 +1183,27 @@ export function ClipCollectionView({
                     AI に渡す形でコピー(動画も)
                   </ContextMenuItem>
                 ) : null}
+                {/* v1.8.0 G3: the copy for an AI, when this clip has one on disk. */}
+                <ContextMenuItem
+                  disabled={aiCopy?.id !== menuItem.id || !aiCopy.file}
+                  onClick={() => {
+                    setMenu(null);
+                    if (aiCopy?.file) void revealPdf(aiCopy.file);
+                  }}
+                >
+                  コピー先を開く
+                </ContextMenuItem>
+                <ContextMenuItem
+                  className="contextMenuDanger"
+                  disabled={aiCopy?.id !== menuItem.id || !aiCopy.file}
+                  onClick={() => {
+                    setMenu(null);
+                    if (aiCopy?.file) void removeAiCopy(aiCopy.file);
+                  }}
+                  {...tip("一時フォルダの PDF と動画を消します。クリップ集のポストは消えません")}
+                >
+                  AI に渡す形でコピーした物を消す
+                </ContextMenuItem>
                 <ContextMenuItem
                   className="contextMenuSeparatorBefore"
                   onClick={() => {
@@ -1280,7 +1300,7 @@ export function ClipCollectionView({
                 y={moreMenu.y}
               >
                 <ContextMenuItem
-                  disabled={visible.length === 0 || pdf?.running}
+                  disabled={visible.length === 0 || pdfRunning}
                   onClick={() => {
                     setMoreMenu(null);
                     void copyForAi(visible.map((item) => item.id));
@@ -1295,7 +1315,7 @@ export function ClipCollectionView({
                   ).flatMap((id) => items.find((entry) => entry.id === id) ?? []),
                 ) ? (
                   <ContextMenuItem
-                    disabled={visible.length === 0 || pdf?.running}
+                    disabled={visible.length === 0 || pdfRunning}
                     onClick={() => {
                       setMoreMenu(null);
                       void copyForAi(

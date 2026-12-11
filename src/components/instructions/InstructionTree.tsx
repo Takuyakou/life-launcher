@@ -67,12 +67,15 @@ type InstructionTreeProps = {
   focusToken?: number;
   // P96-03: ファイルの行で → を押したとき、本文の欄へ移る(開く場合は true)。
   onEnterDocument?: (opening: boolean) => void;
+  /** v1.8.0 G3: a notice of something not seen on the screen, shown as the app's toast. Without
+      it the notice is shown in the tree's status line and goes away by itself. */
+  onNotice?: (message: string) => void;
 };
 
-/** v1.8.0 C6: the icon of a tree menu item (gray, or the tree's color for what it makes). */
 /** v1.8.0 G1: how long a notice of something not seen on the screen stays. */
 const PASSING_NOTICE_MS = 6000;
 
+/** v1.8.0 C6: the icon of a tree menu item (gray, or the tree's color for what it makes). */
 function MenuIcon({ name, tone }: { name: UiIconName; tone?: "folder" | "markdown" | "clips" }) {
   return (
     <UiIcon
@@ -92,6 +95,7 @@ export function InstructionTree({
   onPathRemoved,
   focusToken = 0,
   onEnterDocument,
+  onNotice,
 }: InstructionTreeProps) {
   const {
     roots,
@@ -147,6 +151,10 @@ export function InstructionTree({
   // to a project) is told and goes away by itself. Errors stay until they are closed.
   const passingNoticeRef = useRef<string | null>(null);
   const showPassingNotice = (text: string) => {
+    if (onNotice) {
+      onNotice(text);
+      return;
+    }
     passingNoticeRef.current = text;
     setOperationStatus(text);
   };

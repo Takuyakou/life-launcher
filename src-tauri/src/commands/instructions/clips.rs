@@ -17,7 +17,7 @@ mod x;
 
 pub use import::*;
 pub use model::*;
-pub use pdf::{copy_clips_for_ai, reveal_clip_pdf};
+pub use pdf::{clip_ai_copy_exists, copy_clips_for_ai, remove_clip_ai_copy, reveal_clip_pdf};
 pub use web::*;
 
 const CLIPS_JSON: &str = "clips.json";

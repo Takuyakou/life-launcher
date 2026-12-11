@@ -54,7 +54,9 @@ async function openCollection(page: Page, change?: (fixture: VisualQaFixture) =>
 
 const card = (page: Page, id: string) => page.locator(`.clipCard[data-clip-id="${id}"]`);
 const notice = (page: Page) => page.locator(".clipBulk");
-const status = (page: Page) => page.locator(".instructionStatus");
+// v1.8.0 G3: a result is the app's toast (the newest one); only a running step is in the
+// viewer's status line.
+const status = (page: Page) => page.locator(".toastStack .toast strong").last();
 const invokes = (page: Page, command: string) =>
   page.evaluate(
     (name) =>
@@ -72,23 +74,37 @@ async function moreMenu(page: Page) {
   return page.getByRole("menu", { name: "クリップ集の操作" });
 }
 
-test("v1.8.0 C6 a card's menu puts the clip on the clipboard as a PDF and shows where it is", async ({
+test("v1.8.0 C6 a card's menu puts the clip on the clipboard as a PDF; the menu opens or removes the copy", async ({
   page,
 }) => {
   await openCollection(page);
-  const menu = await cardMenu(page, "x-101");
+  let menu = await cardMenu(page, "x-101");
+  // v1.8.0 G3: nothing copied yet, so nothing to open or remove.
+  await expect(menu.getByRole("menuitem", { name: "コピー先を開く" })).toBeDisabled();
+  await expect(menu.getByRole("menuitem", { name: "AI に渡す形でコピーした物を消す" })).toBeDisabled();
   await menu.getByRole("menuitem", { name: "AI に渡す形でコピー", exact: true }).click();
-  await expect(notice(page)).toContainText(
-    "PDF を 1 個コピーしました。AI のチャット欄で Ctrl+V を押すと渡せます",
-  );
+  // v1.8.0 G3: the app's toast tells it; there is no result box.
+  await expect(status(page)).toHaveText("AI に渡す形でコピーしました(PDF 1 個)。チャット欄で Ctrl+V");
+  await expect(notice(page)).toHaveCount(0);
   expect(await invokes(page, "copy_clips_for_ai")).toEqual([{ path: READING, ids: ["x-101"] }]);
   expect(await invokes(page, "reveal_clip_pdf")).toEqual([]);
-  await notice(page).getByRole("button", { name: "場所を開く" }).click();
-  await expect
-    .poll(() => invokes(page, "reveal_clip_pdf"))
-    .toEqual([{ path: "C:\\PublicDemo\\Temp\\Life Launcher\\clips-pdf\\1\\Reading - 1件.pdf" }]);
-  await notice(page).getByRole("button", { name: "結果を閉じる" }).click();
-  await expect(notice(page)).toHaveCount(0);
+
+  const file = "C:\\PublicDemo\\Temp\\Life Launcher\\clips-pdf\\1\\Reading - 1件.pdf";
+  menu = await cardMenu(page, "x-101");
+  await menu.getByRole("menuitem", { name: "コピー先を開く" }).click();
+  await expect.poll(() => invokes(page, "reveal_clip_pdf")).toEqual([{ path: file }]);
+  expect(await invokes(page, "clip_ai_copy_exists")).toContainEqual({ path: file });
+
+  menu = await cardMenu(page, "x-101");
+  const remove = menu.getByRole("menuitem", { name: "AI に渡す形でコピーした物を消す" });
+  await expect(remove).toHaveClass(/contextMenuDanger/);
+  await remove.click();
+  await expect.poll(() => invokes(page, "remove_clip_ai_copy")).toEqual([{ path: file }]);
+  await expect(status(page)).toHaveText("AI に渡す形のコピーを消しました");
+  // The clip itself stays; the copy is forgotten.
+  await expect(card(page, "x-101")).toBeVisible();
+  menu = await cardMenu(page, "x-101");
+  await expect(menu.getByRole("menuitem", { name: "コピー先を開く" })).toBeDisabled();
 });
 
 test("v1.8.0 C6 when the clipboard refuses, the PDF's place opens; a failure is said", async ({
@@ -98,7 +114,7 @@ test("v1.8.0 C6 when the clipboard refuses, the PDF's place opens; a failure is 
     fixture.clipPdf = "clipboard";
   });
   await (await cardMenu(page, "x-102")).getByRole("menuitem", { name: "AI に渡す形でコピー", exact: true }).click();
-  await expect(notice(page)).toContainText("クリップボードに入れられなかったので、PDF の場所を開きました");
+  await expect(status(page)).toContainText("クリップボードに入れられなかったので、PDF の場所を開きました");
   await expect.poll(async () => (await invokes(page, "reveal_clip_pdf")).length).toBe(1);
 });
 
@@ -108,7 +124,6 @@ test("v1.8.0 C6 a PDF that cannot be made is said in the status line", async ({ 
   });
   await (await cardMenu(page, "x-101")).getByRole("menuitem", { name: "AI に渡す形でコピー", exact: true }).click();
   await expect(status(page)).toContainText("PDF を作れません");
-  await expect(notice(page)).toHaveCount(0);
 });
 
 test("v1.8.0 C6 the 「…」 menu copies what is shown, in its order, as PDF or as text", async ({
@@ -127,8 +142,7 @@ test("v1.8.0 C6 the 「…」 menu copies what is shown, in its order, as PDF or
     "返信をまとめて取り込む(ブックマーク)",
   ]);
   await menu.getByRole("menuitem", { name: `表示中の ${all.length} 件を AI に渡す形でコピー`, exact: true }).click();
-  await expect(notice(page)).toContainText("PDF を 2 個コピーしました");
-  await expect(notice(page)).toContainText("(画像が多いので分けました)");
+  await expect(status(page)).toHaveText("AI に渡す形でコピーしました(PDF 2 個)。チャット欄で Ctrl+V");
   const [call] = await invokes(page, "copy_clips_for_ai");
   expect(call).toEqual({ path: READING, ids: all });
 

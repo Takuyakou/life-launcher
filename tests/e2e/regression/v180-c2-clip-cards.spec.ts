@@ -181,6 +181,8 @@ test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after as
     "テキストだけコピー",
     "AI に渡す形でコピー",
     "AI に渡す形でコピー(動画も)",
+    "コピー先を開く",
+    "AI に渡す形でコピーした物を消す",
     "元のポストを開く",
     "保存した場所を開く",
     "お気に入りにする",

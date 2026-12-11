@@ -91,7 +91,7 @@ async function take(page: Page, link: string) {
   const field = page.getByRole("textbox", { name: "ポストや記事のリンク" });
   await field.fill(link);
   await field.press("Enter");
-  await expect(page.locator(".instructionStatus")).toHaveText("取り込みました");
+  await expect(page.locator(".toastStack .toast strong").last()).toHaveText("取り込みました");
 }
 
 test("v1.8.0 D5 the article's text leaves out banners, related links, share buttons, ads and link lists", async ({
