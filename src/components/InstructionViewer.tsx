@@ -1349,6 +1349,9 @@ export function InstructionViewer() {
               >
                 {clipCollection ? (
                   <ClipCollectionView
+                    // v1.8.0 E1 (H-16): another collection starts fresh (no dialog, bulk or
+                    // queue of the one before).
+                    key={clipCollection.path}
                     collection={clipCollection}
                     onCollectionChange={(collection) => {
                       // Our own save: the new clips.json time is not an outside change.

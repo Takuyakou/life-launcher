@@ -483,3 +483,22 @@ fn an_excluded_existing_project_gets_no_color_or_goal_and_unknown_keys_are_ignor
     assert_eq!(preview.existing_projects.len(), 1);
     assert_eq!(preview.existing_projects[0].key, "p0");
 }
+
+#[test]
+fn the_fingerprint_does_not_change_when_the_config_is_read_again() {
+    // v1.8.0 E1 (H-12): with several selection tokens the config was written in a different order
+    // after each read, so an unchanged config could fail the import's "changed since" check.
+    let mut config = base_config();
+    for index in 0..16 {
+        config
+            .today
+            .selection_mutation_tokens
+            .insert(format!("project:{index}"), format!("op-{index}"));
+    }
+    let first = config_fingerprint(&config);
+    for _ in 0..8 {
+        let text = serde_json::to_string(&config).expect("write");
+        let again: AppConfig = serde_json::from_str(&text).expect("read");
+        assert_eq!(config_fingerprint(&again), first);
+    }
+}

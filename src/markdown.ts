@@ -19,6 +19,10 @@ const COMMON_FORBIDDEN_TAGS = [
   "track",
   "svg",
   "math",
+  // v1.8.0 E1 (H-15): an image map's areas are links the viewer does not catch (it catches <a>),
+  // so a click on one moved the document itself to another page.
+  "map",
+  "area",
 ];
 const MARKDOWN_FORBIDDEN_TAGS = [...COMMON_FORBIDDEN_TAGS, "meta", "link", "style", "img"];
 const HTML_FORBIDDEN_TAGS = [
@@ -91,7 +95,7 @@ function sanitizeMarkdown(source: string): string {
     USE_PROFILES: { html: true },
     ALLOW_DATA_ATTR: false,
     ALLOWED_URI_REGEXP: SAFE_URI_PATTERN,
-    FORBID_ATTR: ["style", "srcset"],
+    FORBID_ATTR: ["style", "srcset", "usemap"],
     FORBID_TAGS: MARKDOWN_FORBIDDEN_TAGS,
   });
 }
@@ -104,7 +108,7 @@ function sanitizeHtmlDocument(source: string, assetBaseUrl: string): string {
     ADD_TAGS: ["link", "meta"],
     ADD_ATTR: ["charset", "content", "name", "rel"],
     ALLOWED_URI_REGEXP: SAFE_URI_PATTERN,
-    FORBID_ATTR: ["srcset"],
+    FORBID_ATTR: ["srcset", "usemap"],
     FORBID_TAGS: HTML_FORBIDDEN_TAGS,
     WHOLE_DOCUMENT: true,
   });

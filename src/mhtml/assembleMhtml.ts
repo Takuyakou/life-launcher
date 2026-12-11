@@ -138,7 +138,9 @@ export function assembleMhtml(result: MhtmlParseResult, limits: MhtmlLimits): st
       addAssembledBytes(textBytes(resource.text));
       const css = rewriteCss(resource.text, resource.baseUrl ?? base, index, addAssembledBytes);
       const style = document.createElement("style");
-      style.textContent = css;
+      // v1.8.0 E1 (M-7): `</style` in the sheet would end the element when the page is written
+      // out as text; `\3c` is the same `<` to CSS.
+      style.textContent = css.replace(/<\/(style)/gi, "\\3c /$1");
       link.replaceWith(style);
     } else {
       link.remove();

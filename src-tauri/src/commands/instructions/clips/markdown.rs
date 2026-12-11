@@ -153,11 +153,11 @@ fn media_line(media: &ClipMedia) -> String {
 
 /// `2026-12-09T13:31:33Z` → `2026-12-09 13:31 UTC`; other text is left as it is.
 fn display_time(value: &str) -> String {
-    let bytes = value.as_bytes();
-    if value.len() >= 16 && bytes.get(10) == Some(&b'T') {
-        format!("{} {} UTC", &value[..10], &value[11..16])
-    } else {
-        value.to_string()
+    // v1.8.0 E1 (H-3): `get` and not `[..]`, so a time with other letters in it (from a page or
+    // a hand-edited clips.json) cannot cut a character in two and stop the program.
+    match (value.get(..10), value.get(10..11), value.get(11..16)) {
+        (Some(date), Some("T"), Some(time)) => format!("{date} {time} UTC"),
+        _ => value.to_string(),
     }
 }
 
@@ -165,6 +165,18 @@ fn display_time(value: &str) -> String {
 mod tests {
     use super::super::model::*;
     use super::*;
+
+    #[test]
+    fn a_time_with_other_letters_is_left_as_it_is() {
+        // v1.8.0 E1 (H-3): this cut a character in two and stopped the program (and left the
+        // clip collections locked until the next start).
+        assert_eq!(display_time("2026-12-09T12:3あ"), "2026-12-09T12:3あ");
+        assert_eq!(display_time("2026-12-09T13:31:33Z"), "2026-12-09 13:31 UTC");
+        assert_eq!(
+            display_time("あいうえおかきくけこさしすせそ"),
+            "あいうえおかきくけこさしすせそ"
+        );
+    }
 
     fn text(value: &str) -> ClipSegment {
         ClipSegment {

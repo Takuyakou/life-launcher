@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, State};
 
-use crate::commands::config::{backups_path, configured_day_start_hour, load_config_internal};
+use crate::commands::config::{
+    atomic_write_bytes, backups_path, configured_day_start_hour, load_config_internal,
+};
 use crate::datetime::{self, Date};
 use crate::models::{
     DeleteSessionEntryInput, DoNowCandidate, DoNowResponse, ManualSessionInput, Project,
@@ -806,45 +808,16 @@ fn rewrite_sessions_with_backup(
     })
 }
 
-fn rewrite_session_entries(path: &PathBuf, entries: &[SessionLogEntry]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("failed to create {}: {error}", parent.display()))?;
-    }
-
-    let temp_path = path.with_extension("jsonl.tmp");
-    let mut file = fs::File::create(&temp_path)
-        .map_err(|error| format!("failed to write {}: {error}", temp_path.display()))?;
+fn rewrite_session_entries(path: &Path, entries: &[SessionLogEntry]) -> Result<(), String> {
+    // v1.8.0 E1 (H-10): written whole to a new file, flushed, then put in place of the old one in
+    // one step (the config's way). Before, a failed rename removed the old file first, and a
+    // second failure left no sessions.jsonl at all.
+    let mut bytes = Vec::new();
     for entry in entries {
         let line = serde_json::to_string(entry)
             .map_err(|error| format!("failed to serialize session: {error}"))?;
-        file.write_all(line.as_bytes())
-            .map_err(|error| format!("failed to write session: {error}"))?;
-        file.write_all(b"\n")
-            .map_err(|error| format!("failed to finish session line: {error}"))?;
+        bytes.extend_from_slice(line.as_bytes());
+        bytes.push(b'\n');
     }
-    drop(file);
-
-    match fs::rename(&temp_path, path) {
-        Ok(_) => Ok(()),
-        Err(first_error) => {
-            if path.exists() {
-                fs::remove_file(path)
-                    .map_err(|error| format!("failed to replace {}: {error}", path.display()))?;
-                fs::rename(&temp_path, path).map_err(|error| {
-                    format!(
-                        "failed to rename {} to {} after replace attempt ({first_error}): {error}",
-                        temp_path.display(),
-                        path.display()
-                    )
-                })
-            } else {
-                Err(format!(
-                    "failed to rename {} to {}: {first_error}",
-                    temp_path.display(),
-                    path.display()
-                ))
-            }
-        }
-    }
+    atomic_write_bytes(path, &bytes)
 }

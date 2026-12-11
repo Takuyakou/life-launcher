@@ -257,8 +257,10 @@ pub struct Today {
     pub items: Vec<TodayItem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub candidate_excluded_source_keys: Vec<String>,
-    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
-    pub selection_mutation_tokens: std::collections::HashMap<String, String>,
+    // v1.8.0 E1 (H-12): a BTreeMap, so the config is written in the same order every time (the
+    // import's check of "nothing changed since the preview" compares the written config).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub selection_mutation_tokens: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -539,7 +541,7 @@ pub fn initial_config() -> AppConfig {
             victory: TodayVictory::default(),
             items: Vec::new(),
             candidate_excluded_source_keys: Vec::new(),
-            selection_mutation_tokens: std::collections::HashMap::new(),
+            selection_mutation_tokens: std::collections::BTreeMap::new(),
         },
         inbox: Vec::new(),
         source_completions: Vec::new(),
@@ -655,7 +657,7 @@ pub fn sample_config() -> AppConfig {
             date: crate::datetime::today_date(DEFAULT_DAY_START_HOUR),
             victory: TodayVictory::default(),
             candidate_excluded_source_keys: Vec::new(),
-            selection_mutation_tokens: std::collections::HashMap::new(),
+            selection_mutation_tokens: std::collections::BTreeMap::new(),
             items: vec![
                 TodayItem {
                     text: "最初の一手を決める".to_string(),

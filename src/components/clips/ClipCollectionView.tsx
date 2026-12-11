@@ -146,7 +146,22 @@ export function ClipCollectionView({
   const [removing, setRemoving] = useState<ClipItem | null>(null);
   const [lightbox, setLightbox] = useState<{ photos: ClipMedia[]; index: number } | null>(null);
   const [linkText, setLinkText] = useState("");
-  const [importing, setImporting] = useState(false);
+  const [importing, setImportingState] = useState(false);
+  // v1.8.0 E1 (H-16): one import at a time, whichever way it came (the field, a paste, a drop, a
+  // file, a bulk). The state draws the buttons; the ref is what a second start sees at once.
+  const importingRef = useRef(false);
+  const setImporting = (value: boolean) => {
+    importingRef.current = value;
+    setImportingState(value);
+  };
+  const busyElsewhere = () => {
+    if (!importingRef.current) return false;
+    onStatus("ほかの取り込みが終わってから、もう一度試してください", "error");
+    return true;
+  };
+  // v1.8.0 E1 (H-16): leaving the collection stops a bulk import; what is left stays queued, so
+  // opening the collection again asks to go on (as after closing the viewer).
+  const unmountedRef = useRef(false);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [largeVideo, setLargeVideo] = useState<{ id: string; bytes: number } | null>(null);
   // The confirm dialog closes through onCancel after 「保存する」 too; this tells the two apart.
@@ -182,6 +197,14 @@ export function ClipCollectionView({
     () => (nested ? buildReplyTree(visible) : { top: visible, replies: new Map<string, ClipItem[]>() }),
     [nested, visible],
   );
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      stopBulkRef.current = true;
+    };
+  }, []);
 
   // Ctrl+F finds in the collection while it is open (the viewer has no other Ctrl+F).
   useEffect(() => {
@@ -291,6 +314,7 @@ export function ClipCollectionView({
   };
 
   const runImport = async (url: string, retry = false): Promise<ClipImportResult | null> => {
+    if (busyElsewhere()) return null;
     setImporting(true);
     onStatus(retry ? "取り込み直しています…" : "取り込んでいます…");
     try {
@@ -329,6 +353,7 @@ export function ClipCollectionView({
   const saveLargeVideos = async () => {
     const target = largeVideo;
     if (!target) return true;
+    if (busyElsewhere()) return true;
     videosChosenRef.current = true;
     setImporting(true);
     onStatus("動画を保存しています…");
@@ -356,6 +381,7 @@ export function ClipCollectionView({
     isXPostLink(url) ? importClip(collection.path, url) : importArticle(url, false);
 
   const runBulk = async (links: string[]) => {
+    if (busyElsewhere()) return;
     stopBulkRef.current = false;
     setImporting(true);
     writeQueue(collection.path, links);
@@ -406,6 +432,8 @@ export function ClipCollectionView({
       writeQueue(collection.path, links.slice(index + 1));
       setBulk({ ...state, failed: [...state.failed], videos: [...state.videos] });
     }
+    // Left while it ran: the rest stays queued for the next time, and nothing here is drawn.
+    if (unmountedRef.current) return;
     state.stopped = state.done < state.total;
     state.running = false;
     writeQueue(collection.path, []);
@@ -450,6 +478,7 @@ export function ClipCollectionView({
   };
 
   const saveBulkVideo = async (id: string) => {
+    if (busyElsewhere()) return;
     setImporting(true);
     try {
       const result = await saveClipVideos(collection.path, id);

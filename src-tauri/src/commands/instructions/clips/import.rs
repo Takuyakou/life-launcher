@@ -413,9 +413,16 @@ fn save_item_media(
             Err(_) => None,
         };
         media.remote_bytes = size;
-        video_total += size.unwrap_or(0);
+        video_total = video_total.saturating_add(size.unwrap_or(0));
     }
     let save_videos = allow_large_video || video_total <= POST_VIDEO_LIMIT;
+    // v1.8.0 E1 (H-4): a size the site did not tell (or told wrong) does not get past the limit:
+    // unless the larger videos were asked for, what is written stays within it.
+    let mut video_budget = if allow_large_video {
+        u64::MAX
+    } else {
+        POST_VIDEO_LIMIT
+    };
 
     for (index, media) in all.into_iter().enumerate() {
         let stem = format!("{prefix}-{}", index + 1);
@@ -435,7 +442,7 @@ fn save_item_media(
                     media.bytes += bytes;
                 }
             }
-            if save_videos {
+            if save_videos && video_budget > 0 {
                 let name = format!("{stem}.mp4");
                 let url = media.remote_url.clone();
                 if let Some(bytes) = fetch_file(
@@ -443,10 +450,11 @@ fn save_item_media(
                     &url,
                     &media_dir,
                     &name,
-                    VIDEO_MAX,
+                    VIDEO_MAX.min(video_budget),
                     VIDEO_TIMEOUT,
                     written,
                 )? {
+                    video_budget = video_budget.saturating_sub(bytes);
                     media.file = Some(name);
                     media.bytes += bytes;
                 }

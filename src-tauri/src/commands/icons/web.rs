@@ -86,8 +86,16 @@ pub(super) fn validate_favicon_url(source_url: &str) -> Result<Url, String> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err("favicon URL must not include credentials".to_string());
     }
-    if url.host_str().is_none() {
+    let Some(host) = url.host_str().map(str::to_string) else {
         return Err("favicon URL must include a host".to_string());
+    };
+    // v1.8.0 E1 (H-2): read without a final dot, so the request stays pinned to the checked
+    // address.
+    if url.domain().is_some() && host.ends_with('.') {
+        let trimmed = host.trim_end_matches('.');
+        if trimmed.is_empty() || url.set_host(Some(trimmed)).is_err() {
+            return Err("favicon URL must include a host".to_string());
+        }
     }
     url.set_fragment(None);
     Ok(url)
@@ -155,8 +163,10 @@ pub(super) fn resolve_favicon_endpoint(
     let host = url
         .host_str()
         .ok_or_else(|| "favicon URL must include a host".to_string())?
-        .trim_end_matches('.')
         .to_ascii_lowercase();
+    if host.ends_with('.') {
+        return Err("favicon URL host is not usable".to_string());
+    }
     if !allow_private_networks
         && (host == "localhost"
             || host.ends_with(".localhost")
@@ -187,50 +197,9 @@ pub(super) fn resolve_favicon_endpoint(
     Ok((host, endpoints[0]))
 }
 
+// v1.8.0 E1 (H-2): one check for the clips and the favicons (src-tauri/src/net_guard.rs).
 #[cfg(windows)]
-pub(super) fn is_public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(ip) => is_public_ipv4(ip),
-        IpAddr::V6(ip) => is_public_ipv6(ip),
-    }
-}
-
-#[cfg(windows)]
-pub(super) fn is_public_ipv4(ip: Ipv4Addr) -> bool {
-    let [a, b, c, _] = ip.octets();
-    !(a == 0
-        || a == 10
-        || a == 127
-        || a >= 224
-        || (a == 100 && (64..=127).contains(&b))
-        || (a == 169 && b == 254)
-        || (a == 172 && (16..=31).contains(&b))
-        || (a == 192 && b == 0 && c == 0)
-        || (a == 192 && b == 168)
-        || (a == 198 && (b == 18 || b == 19))
-        || ip.is_broadcast()
-        || ip.is_documentation()
-        || ip.is_link_local()
-        || ip.is_loopback()
-        || ip.is_multicast()
-        || ip.is_private()
-        || ip.is_unspecified())
-}
-
-#[cfg(windows)]
-pub(super) fn is_public_ipv6(ip: Ipv6Addr) -> bool {
-    if let Some(mapped) = ip.to_ipv4_mapped() {
-        return is_public_ipv4(mapped);
-    }
-    let segments = ip.segments();
-    !(ip.is_loopback()
-        || ip.is_multicast()
-        || ip.is_unspecified()
-        || (segments[0] & 0xfe00) == 0xfc00
-        || (segments[0] & 0xffc0) == 0xfe80
-        || (segments[0] & 0xffc0) == 0xfec0
-        || (segments[0] == 0x2001 && segments[1] == 0x0db8))
-}
+pub(super) use crate::net_guard::is_public_ip;
 
 #[cfg(windows)]
 pub(super) fn read_limited(mut response: Response, max_bytes: usize) -> Result<Vec<u8>, String> {
@@ -322,7 +291,8 @@ pub(super) fn extract_icon_urls(page_url: &Url, html: &str) -> Vec<Url> {
         });
         if is_icon {
             if let Some(url) = href.and_then(|value| page_url.join(value).ok()) {
-                if matches!(url.scheme(), "http" | "https") {
+                // v1.8.0 E1 (H-2): the same checks as every other favicon address.
+                if let Ok(url) = validate_favicon_url(url.as_str()) {
                     urls.push(url);
                 }
             }
@@ -493,8 +463,11 @@ mod tests {
             "fe80::1",
             "2001:db8::1",
             "::ffff:127.0.0.1",
+            "64:ff9b::a00:1",
+            "2002:c0a8:101::1",
+            "2001::1",
         ] {
-            let ip: IpAddr = address.parse().expect("valid test IP");
+            let ip: std::net::IpAddr = address.parse().expect("valid test IP");
             assert!(!is_public_ip(ip), "{address} must be blocked");
         }
         assert!(is_public_ip("8.8.8.8".parse().expect("valid IPv4")));

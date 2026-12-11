@@ -411,12 +411,15 @@ fn install_windows_target_inner(app: &AppHandle) -> Result<(), String> {
                 });
                 if should_emit {
                     self.last_over.set(Some(now));
+                    // v1.8.0 E1 (H-9): the paths are copied out first, so nothing of them is
+                    // borrowed while the event goes out.
+                    let paths = self.active_paths.borrow().clone();
                     emit_event(
                         &self.app,
                         MainShellDropEvent {
                             window_label: self.window_label.clone(),
                             stage: "dragOver".to_string(),
-                            paths: self.active_paths.borrow().clone(),
+                            paths,
                             url: None,
                             label: None,
                             shell_special: None,
