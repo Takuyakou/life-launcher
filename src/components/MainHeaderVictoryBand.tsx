@@ -14,6 +14,7 @@ import { probeRender } from "../app/renderProbe";
 // (same DOM, text and handlers).
 
 export type MainHeaderVictoryBandProps = {
+  controls: React.ReactNode;
   actions: {
     applyVictorySuggestion: (text: string) => void;
     clearVictoryAutoFocus: (event: { currentTarget: HTMLElement }) => void;
@@ -43,6 +44,7 @@ export type MainHeaderVictoryBandProps = {
 };
 
 export function MainHeaderVictoryBand({
+  controls,
   actions,
   completionFeedback,
   dateMain,
@@ -218,6 +220,7 @@ export function MainHeaderVictoryBand({
           </div>
         )}
       </div>
+      {controls}
     </div>
   );
 }

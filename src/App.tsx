@@ -1,3 +1,5 @@
+import { SceneryControls } from "./components/Scenery";
+import { setDisplay, useHideToday } from "./useLandscape";
 import { useTodayRest, useRestReward } from "./hooks/useTodayRest";
 import { TodayAdoptions } from "./todayAdoptions";
 import { DashboardList } from "./components/DashboardList";
@@ -361,13 +363,7 @@ function DashboardApp() {
   // V163-C4: while the lock is on, nothing under the scrim takes clicks or Tab stops.
   // V163-C4: while the lock is on, focusing the main window sends the focus back to the dictionary.
   const [victoryEditing, setVictoryEditing] = useState(false);
-  const [hideToday, setHideToday] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("life-launcher-v2-display-v1") ?? "{}")?.hideToday === true;
-    } catch {
-      return false;
-    }
-  });
+  const hideToday = useHideToday();
   const autoStartPending = useRef(false);
   const [autoStartBusy, setAutoStartBusy] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(true);
@@ -3190,16 +3186,9 @@ function DashboardApp() {
   // Keep the guide mounted while its own save runs, so a failure never clears the inputs.
   const firstRunVisible = firstRunReady || firstRunSaving;
   const dashboard = activeView === "main" && !firstRunVisible;
+  const displayWarning = () => showToast("warn", "表示を変更しましたが、次回の起動時には保持されません");
   const toggleHideToday = () => {
-    setHideToday(!hideToday);
-    try {
-      const key = "life-launcher-v2-display-v1";
-      let previous;
-      try { previous = JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { previous = {}; }
-      localStorage.setItem(key, JSON.stringify({ ...previous, hideToday: !hideToday }));
-    } catch {
-      showToast("warn", "表示を変更しましたが、次回の起動時には保持されません");
-    }
+    if (!setDisplay({hideToday: !hideToday})) displayWarning();
   };
   if (firstRunVisible && !firstRunIdsRef.current) {
     firstRunIdsRef.current = {
@@ -3241,6 +3230,7 @@ function DashboardApp() {
           ? "appShell appShell--dashboard appShell--dragging"
           : "appShell appShell--dashboard"
       }
+      data-focusing={!!(dashboard && activeTimer && !activeTimer.paused && !completionPrompt && !earlyStop && !dragActive)}
       data-main-display-size={config.settings.mainDisplaySize ?? "standard"}
       data-presence={mainPresence}
       onAnimationEnd={(event) => {
@@ -3580,6 +3570,7 @@ function DashboardApp() {
                 upper={(
                   <>
                     <MainHeaderVictoryBand
+                      controls={<SceneryControls warn={displayWarning} />}
                       actions={{
                         applyVictorySuggestion,
                         clearVictoryAutoFocus,

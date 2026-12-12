@@ -1,3 +1,4 @@
+import { Landscape } from "./Scenery";
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { timerClockText, timerPercent, useTimerNow } from "../app/timerClockStore";
 import type { ActiveTimer } from "../app/dashboardTypes";
@@ -107,7 +108,8 @@ export function ExpandedTimerOverlay({
             戻る and ミニ as text-only buttons on the right. The DOM keeps ミニ before
             戻る so the existing Tab / Shift+Tab path stays exactly the same; the
             header container reverses the row so 戻る sits left of ミニ on screen. */}
-        <header className="expandedTimerHeader">
+        <Landscape />
+      <header className="expandedTimerHeader">
           <div className="expandedTimerBrand">
             <span className="topBrandIcon" aria-hidden="true">
               <img alt="" draggable={false} src="/life-launcher-icon.svg" />

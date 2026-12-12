@@ -185,7 +185,7 @@ test("P8.10 TX-02 early stop uses the existing Today confirmation", async ({ pag
   const confirmation = page.getByRole("dialog", { name: "今日の分は完了にしますか？" });
   await expect(confirmation).toBeVisible();
   await expect(confirmation.getByRole("button", { name: "今日の分は完了" })).toHaveClass(/confirmDialogButton--positive/);
-  await expect(confirmation.getByRole("button", { name: "未完了のまま終了" })).toHaveClass(/settingsButton--neutral/);
+  await expect(confirmation.getByRole("button", { name: "未完了のまま終了" })).toHaveClass(/secondaryButton--finish/);
   await expect(confirmation.getByRole("heading")).toHaveCSS("user-select", "none");
   await page.getByRole("button", { name: "未完了のまま終了" }).click();
   await expect(page.getByRole("dialog", { name: "拡大タイマー" })).toHaveCount(0);

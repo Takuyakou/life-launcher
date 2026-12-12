@@ -1,3 +1,4 @@
+import { Landscape } from "./Scenery";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
 import { motion } from "motion/react";
@@ -149,11 +150,13 @@ export function DoNowBand({ onResumeToday, actions, data, timer, tools, minutes,
   {activeTimer ? (
     <div className="doNowContent doNowContent--running"
       data-project-color={activeProject && resolveProjectColorId(activeProject.id, activeProject.colorId)}>
+      <Landscape />
       <h2 id="do-now-title">今やる一手</h2>
       {timer}
     </div>
   ) : onResumeToday ? (
     <div className="doNowContent todayRest">
+      <Landscape />
       <div role="status">
         <div className="dayAward"><UiIcon name="check" size={18} /> 今日の3件を終えました</div>
         <h2 id="do-now-title">おつかれさまでした。</h2>
@@ -169,6 +172,7 @@ export function DoNowBand({ onResumeToday, actions, data, timer, tools, minutes,
         doNowCompletionHold.colorId,
       )}
     >
+      <Landscape />
       <div className="doNowCopy">
         <div className="doNowKicker">
           <h2 id="do-now-title">今やる一手</h2>
@@ -225,6 +229,7 @@ export function DoNowBand({ onResumeToday, actions, data, timer, tools, minutes,
       }}
       tabIndex={doNowCandidates.length > 1 ? 0 : undefined}
     >
+      <Landscape />
       <motion.div
         animate={{ opacity: 1, x: 0 }}
         className="doNowCopy"

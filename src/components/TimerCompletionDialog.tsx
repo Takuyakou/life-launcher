@@ -1,3 +1,4 @@
+import { Landscape } from "./Scenery";
 import { ExtensionMinutes } from "./ExtensionMinutes";
 import type { TimerCompletionPrompt } from "../app/dashboardTypes";
 import { timerActionText } from "../app/miniWindow";
@@ -48,6 +49,7 @@ export function TimerCompletionDialog({
         tabIndex={-1}
       >
         <header className="timerCompleteHeader">
+          <Landscape />
           <span className="timerCompleteMinutes">
             <UiIcon name="clock" size={16} /> 予定 {prompt.targetMinutes}分
           </span>

@@ -1481,21 +1481,7 @@
   margin-inline: -24px;
   padding: 22px 24px 15px;
   gap: 9px;
-  background: linear-gradient(90deg,#171a1adb,transparent 92%),
-    radial-gradient(circle at 77% 53%,#fff6ca 0 8px,#ffc58166 9px,transparent 64px),
-    linear-gradient(#344264,#ad7371 45%,#f5ad71 64%,#483e46);
-}
-.timerCompleteHeader::before, .timerCompleteHeader::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: polygon(0 50%,20% 64%,48% 39%,54% 49%,61% 45%,77% 71%,92% 48%,100% 54%,100% 100%,0 100%);
-  background: #323242aa;
-}
-.timerCompleteHeader::after {
-  clip-path: polygon(0 60%,20% 75%,37% 57%,54% 77%,68% 68%,79% 78%,100% 59%,100% 100%,0 100%);
-  background: linear-gradient(transparent, #182323 88%,var(--surface));
+  background: var(--surface);
 }
 .timerCompleteText { margin: 0; font-size: 23px; color: #fffdf4; text-shadow: 0 1px 10px #0008; }
 .timerCompleteSubject { display: grid; min-width: 0; gap: 5px; }
