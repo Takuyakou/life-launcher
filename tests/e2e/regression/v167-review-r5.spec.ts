@@ -149,11 +149,11 @@ test("R5-3 a #link in a Markdown document moves inside it without an error", asy
   await expect(later).not.toBeInViewport();
 
   await body.getByRole("link", { name: "無い" }).click();
-  await expect(page.locator(".instructionStatus--error")).toHaveCount(0);
+  await expect(page.locator(".toast--error")).toHaveCount(0);
 
   await body.getByRole("link", { name: "下へ" }).click();
   await expect(body.getByRole("heading", { name: "ここが下" })).toBeInViewport();
-  await expect(page.locator(".instructionStatus--error")).toHaveCount(0);
+  await expect(page.locator(".toast--error")).toHaveCount(0);
 });
 
 test("R5-4 renaming a book shows the .zip extension", async ({ page }) => {

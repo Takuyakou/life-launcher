@@ -72,13 +72,12 @@ type InstructionTreeProps = {
   focusToken?: number;
   // P96-03: ファイルの行で → を押したとき、本文の欄へ移る(開く場合は true)。
   onEnterDocument?: (opening: boolean) => void;
-  /** v1.8.0 G3: a notice of something not seen on the screen, shown as the app's toast. Without
-      it the notice is shown in the tree's status line and goes away by itself. */
-  onNotice?: (message: string) => void;
+  /** v1.8.0 G3: a notice of something not seen on the screen, shown as the app's toast. */
+  onNotice: (message: string) => void;
+  /** v1.8.0 T1 (利用者 2026-12-12「手順書の知らせをトーストで統一」): a failure, shown as the app's
+      toast (it stays until its × is pressed). The tree's own status box is gone. */
+  onError: (message: string) => void;
 };
-
-/** v1.8.0 G1: how long a notice of something not seen on the screen stays. */
-const PASSING_NOTICE_MS = 6000;
 
 /** v1.8.0 C6: the icon of a tree menu item (gray, or the tree's color for what it makes). */
 function MenuIcon({ name, tone }: { name: UiIconName; tone?: "folder" | "markdown" | "clips" }) {
@@ -101,6 +100,7 @@ export function InstructionTree({
   focusToken = 0,
   onEnterDocument,
   onNotice,
+  onError,
 }: InstructionTreeProps) {
   const {
     roots,
@@ -150,26 +150,20 @@ export function InstructionTree({
   const [projectLinkDialog, setProjectLinkDialog] = useState<ProjectLinkDialogState | null>(null);
   const [projectLinkSubmitting, setProjectLinkSubmitting] = useState(false);
   const [projectLinkError, setProjectLinkError] = useState<string | null>(null);
-  const [operationStatus, setOperationStatus] = useState<string | null>(null);
   // v1.8.0 G1 (利用者 2026-12-11「見て分かるので不要」「消えない」): what can be seen on the screen
   // (made, renamed, read, opened, removed) is not told at all; what cannot be seen (copied, linked
-  // to a project) is told and goes away by itself. Errors stay until they are closed.
-  const passingNoticeRef = useRef<string | null>(null);
-  const showPassingNotice = (text: string) => {
-    if (onNotice) {
-      onNotice(text);
-      return;
-    }
-    passingNoticeRef.current = text;
-    setOperationStatus(text);
-  };
+  // to a project) is told and goes away by itself.
+  // v1.8.0 T1: both go to the app's toasts; a failure stays until its × is pressed.
+  const showPassingNotice = onNotice;
+  const showError = onError;
+  // v1.8.0 T1: a folder of the tree that could not be read (the tree is still shown), told once
+  // each time it happens.
+  const showErrorRef = useRef(showError);
+  showErrorRef.current = showError;
+  const hasRoots = roots.length > 0;
   useEffect(() => {
-    if (!operationStatus || operationStatus !== passingNoticeRef.current) return;
-    const timer = window.setTimeout(() => {
-      setOperationStatus((current) => (current === operationStatus ? null : current));
-    }, PASSING_NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [operationStatus]);
+    if (treeError && hasRoots) showErrorRef.current(treeError);
+  }, [hasRoots, treeError]);
   // v1.8.0 C5: how to keep the replies bookmarklet in the browser.
   // v1.8.1 X1: which bookmark's dialog is open (the replies', or the X article's).
   const [bookmarklet, setBookmarklet] = useState<"replies" | "article" | null>(null);
@@ -354,7 +348,7 @@ export function InstructionTree({
     parentPath?: string,
   ) => {
     if (!parentPath && !roots.some((root) => root.available)) {
-      setOperationStatus("設定から手順書フォルダを追加してください");
+      showError("設定から手順書フォルダを追加してください");
       return;
     }
     setContextMenu(null);
@@ -364,7 +358,6 @@ export function InstructionTree({
   const registerInstructionFolder = async () => {
     if (registeringRoot) return;
     setRegisteringRoot(true);
-    setOperationStatus(null);
     try {
       const selected = await onChooseInstructionRoot();
       if (!selected) return;
@@ -375,7 +368,7 @@ export function InstructionTree({
       );
       if (!alreadyRegistered) {
         if (folders.length >= INSTRUCTION_FOLDER_LIMIT) {
-          setOperationStatus(
+          showError(
             `手順書フォルダは最大${INSTRUCTION_FOLDER_LIMIT}件までです。登録を整理してください`,
           );
           return;
@@ -392,7 +385,7 @@ export function InstructionTree({
       await setFolderExpanded(selected.path, true);
       setActivePath(selected.path);
     } catch (error) {
-      setOperationStatus(
+      showError(
         `手順書フォルダを読み込めません: ${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
@@ -449,7 +442,7 @@ export function InstructionTree({
           await setFolderExpanded(operationParent, true);
           await loadDirectory(operationParent, true);
         } catch (error) {
-          setOperationStatus(
+          showError(
             `${entry.name}は作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
@@ -464,7 +457,7 @@ export function InstructionTree({
           await setFolderExpanded(operationParent, true);
           await loadDirectory(operationParent, true);
         } catch (error) {
-          setOperationStatus(
+          showError(
             `クリップ集「${name}」は作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
@@ -479,7 +472,7 @@ export function InstructionTree({
           await loadDirectory(operationParent, true);
           await setFolderExpanded(entry.path, true);
         } catch (error) {
-          setOperationStatus(
+          showError(
             `${entry.name}フォルダは作成しましたが、一覧を再読み込みできませんでした: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
@@ -548,7 +541,7 @@ export function InstructionTree({
           : "PC上のフォルダは削除しません。",
       });
     } catch (error) {
-      setOperationStatus(error instanceof Error ? error.message : String(error));
+      showError(error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -690,7 +683,7 @@ export function InstructionTree({
         await prepareUnregisterConfirmation(target);
       }
     } catch (error) {
-      setOperationStatus(error instanceof Error ? error.message : String(error));
+      showError(error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -926,28 +919,10 @@ export function InstructionTree({
         ) : (
           <div aria-label="手順書フォルダ" role="tree">
             {renderTreeLevel()}
-            {treeError ? (
-              <div className="instructionTreeInlineError" role="status">
-                {treeError}
-              </div>
-            ) : null}
           </div>
         )}
       </div>
 
-      {operationStatus ? (
-        <div className="instructionTreeStatus" role="status">
-          <span>{operationStatus}</span>
-          <button
-            aria-label="通知を閉じる"
-            {...tip("閉じる")}
-            onClick={() => setOperationStatus(null)}
-            type="button"
-          >
-            <UiIcon name="close" size={16} />
-          </button>
-        </div>
-      ) : null}
 
       {contextMenu ? (
         <ContextMenu

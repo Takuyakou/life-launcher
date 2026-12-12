@@ -53,6 +53,10 @@ export type VisualQaFixture = {
   clipCollections?: Record<string, ClipCollectionFixture>;
   /** v1.8.0 C3: what import_clip does for a link (the item it adds, or that it fails). */
   clipImports?: Record<string, ClipImportFixture>;
+  /** v1.8.0 T1: how long an import takes (the page's clock), to see the running step. */
+  clipImportDelayMs?: number;
+  /** v1.8.0 T1: saving an instruction whose text has this fails. */
+  instructionWriteFailure?: string;
   /** v1.8.0 C4: the web pages fetch_clip_page returns (a link not here cannot be read). */
   clipPages?: Record<string, ClipPageFixture>;
   /** v1.8.0 C5: the text of files dropped on a collection (path → text). */

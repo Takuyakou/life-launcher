@@ -102,8 +102,8 @@ test("v1.8.0 C1 the tree makes a collection from a folder's menu and opens it at
   await expect(page.locator(".instructionHeaderTitle strong")).toHaveText("Notes.clips");
   await expect(page.locator(".clipCollection")).toContainText("クリップはまだありません");
   await expect(treeRow(page, "Notes.clips")).toHaveClass(/instructionTreeRow--selected/);
-  // v1.8.0 G1: what is seen on the screen is not told again.
-  await expect(page.locator(".instructionTreeStatus")).toHaveCount(0);
+  // v1.8.0 G1: what is seen on the screen is not told again (v1.8.0 T1: no toast either).
+  await expect(page.locator(".toastStack .toast")).toHaveCount(0);
 });
 
 test("v1.8.0 C1 a collection's menu opens Explorer instead of a default app, and folders cannot end with .clips", async ({

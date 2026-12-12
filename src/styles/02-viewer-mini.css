@@ -174,20 +174,9 @@
   line-height: 1.6;
 }
 
-.instructionEmptyState--error strong,
-.instructionStatus--error {
+/* v1.8.0 T1: the status line under the document is gone (its notices are the app's toasts). */
+.instructionEmptyState--error strong {
   color: #ffaaa4;
-}
-
-.instructionStatus {
-  grid-row: 3;
-  min-width: 0;
-  padding: 8px 14px;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  background: var(--surface-soft);
-  border-top: 1px solid var(--line-soft);
-  font-size: 12px;
 }
 
 .instructionUnsavedBackdrop {
@@ -215,11 +204,6 @@
 .instructionDiscardButton {
   color: #ffb4ad;
   border-color: rgba(255, 119, 110, 0.42);
-}
-
-.instructionStatus--error {
-  background: #2a1917;
-  border-top-color: #65332f;
 }
 
 @media (max-width: 760px) {

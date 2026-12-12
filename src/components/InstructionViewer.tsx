@@ -59,19 +59,17 @@ import { formatStorage } from "./clips/clipUtils";
 import { InstructionUnsavedDialog } from "./InstructionUnsavedDialog";
 import { ToastStack } from "./ToastStack";
 import { useToasts } from "../hooks/useToasts";
-import { CLIP_IMPORTED_TOAST_MS } from "../constants";
+import { INSTRUCTION_TOAST_MS } from "../constants";
 import { useHoverSuppressionAfterResize } from "../hoverSuppression";
 import { tip } from "../tooltip/tooltip";
 
-type ViewerStatus = {
-  tone: "neutral" | "error";
-  message: string;
-};
 
 type PendingTransition = {
   run: () => void | Promise<void>;
 };
 
+// v1.8.0 T1: the key of the clip collection's running step and its result (one toast).
+const CLIP_PROGRESS_KEY = "instruction-clip-progress";
 const DEFAULT_SIDEBAR_WIDTH = 248;
 const MIN_SIDEBAR_WIDTH = 140;
 const MAX_SIDEBAR_WIDTH = 440;
@@ -200,21 +198,30 @@ export function InstructionViewer() {
   const enterFromRest = useCallback(() => {
     setPresence((current) => (current === "resting" ? "entering" : current));
   }, []);
-  const [status, setStatus] = useState<ViewerStatus | null>(null);
   // v1.8.0 G3 (利用者 2026-12-11「アプリ共通のトーストをサっと流せばいい」): the clip collection's and
-  // the tree's results are the app's toasts; only a running step stays in the status line.
-  const { toasts, showToast, dismissToast, pauseToast, runToastAction } = useToasts();
+  // the tree's results are the app's toasts.
+  // v1.8.0 T1 (利用者 2026-12-12「手順書の枠の通知をトーストで統一」): every notice of the viewer is
+  // a toast (the status line under the document and the tree's box are gone). Each goes after
+  // 3 秒; a failure stays until its × is pressed; a running step (…) stays until its result
+  // replaces it. Only why a document cannot be shown stays in the document's place.
+  const { toasts, showToast, dismissToast, dismissToastByKey, pauseToast, runToastAction } =
+    useToasts();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const notify = useCallback(
+    (tone: "ok" | "neutral" | "error", message: string) => {
+      showToast(tone, message, { durationMs: INSTRUCTION_TOAST_MS });
+    },
+    [showToast],
+  );
+  const notifyTreeError = useCallback((message: string) => notify("error", message), [notify]);
+  const notifyTreeNotice = useCallback((message: string) => notify("ok", message), [notify]);
   const showClipStatus = (message: string, tone: "neutral" | "error" = "neutral") => {
-    if (tone !== "error" && message.endsWith("…")) {
-      setStatus({ tone: "neutral", message });
-      return;
-    }
-    setStatus(null);
-    showToast(
-      tone === "error" ? "error" : "ok",
-      message,
-      message === "取り込みました" ? { durationMs: CLIP_IMPORTED_TOAST_MS } : {},
-    );
+    const running = tone !== "error" && message.endsWith("…");
+    showToast(running ? "neutral" : tone === "error" ? "error" : "ok", message, {
+      durationMs: INSTRUCTION_TOAST_MS,
+      key: CLIP_PROGRESS_KEY,
+      sticky: running,
+    });
   };
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -288,7 +295,8 @@ export function InstructionViewer() {
   const loadDocument = useCallback(async (path: string, openForEdit = false) => {
     const request = ++loadRequestRef.current;
     setLoading(true);
-    setStatus(null);
+    setLoadError(null);
+    dismissToastByKey(CLIP_PROGRESS_KEY);
     try {
       const nextDocument = isClipCollectionName(path)
         ? await loadClipCollectionDocument(path)
@@ -308,7 +316,7 @@ export function InstructionViewer() {
         setBookReloadToken((token) => token + 1);
       }
       if (openForEdit && nextDocument.readOnly) {
-        setStatus({ tone: "error", message: "この手順書は読み取り専用です" });
+        notify("error", "この手順書は読み取り専用です");
       }
       document.title = `${nextDocument.name} - Life Launcher 手順書ビューアー`;
     } catch (error) {
@@ -316,17 +324,15 @@ export function InstructionViewer() {
       setInstruction(null);
       setSelectedPath(path);
       const message = error instanceof Error ? error.message : String(error);
-      setStatus({
-        tone: "error",
-        message:
-          isMhtmlInstructionName(path) && message.includes("20 MiB")
-            ? "このMHTMLファイルは大きすぎるため表示できません（上限は20 MiBです）"
-            : message,
-      });
+      setLoadError(
+        isMhtmlInstructionName(path) && message.includes("20 MiB")
+          ? "このMHTMLファイルは大きすぎるため表示できません（上限は20 MiBです）"
+          : message,
+      );
     } finally {
       if (request === loadRequestRef.current) setLoading(false);
     }
-  }, []);
+  }, [dismissToastByKey, notify]);
 
   const requestTransition = useCallback((run: PendingTransition["run"]) => {
     if (dirtyRef.current) {
@@ -347,18 +353,20 @@ export function InstructionViewer() {
     [loadDocument, requestTransition],
   );
 
-  const saveEdits = useCallback(async (): Promise<boolean> => {
+  // v1.8.0 T1: from the 「保存しますか」 dialog its failure shows in the dialog; from the editor's
+  // 保存 button it is a toast.
+  const saveEdits = useCallback(async (fromDialog = false): Promise<boolean> => {
+    const fail = (tone: "neutral" | "error", message: string) => {
+      setPendingTransitionError(message);
+      if (!fromDialog) notify(tone, message);
+    };
     if (!instruction || !editing) return true;
     if (instruction.readOnly) {
-      const message = "読み取り専用の手順書は保存できません";
-      setStatus({ tone: "error", message });
-      setPendingTransitionError(message);
+      fail("error", "読み取り専用の手順書は保存できません");
       return false;
     }
     if (externalDocument) {
-      const message = "外部変更を再読込するか、編集内容を維持するか選んでください";
-      setStatus({ tone: "error", message });
-      setPendingTransitionError(message);
+      fail("error", "外部変更を再読込するか、編集内容を維持するか選んでください");
       return false;
     }
     if (draft === instruction.content) {
@@ -376,23 +384,20 @@ export function InstructionViewer() {
         size: result.size,
       });
       if (draftRef.current !== draft) {
-        const message = "保存しました。保存の間に書いた分は、まだ保存していません";
-        setStatus({ tone: "neutral", message });
-        setPendingTransitionError(message);
+        fail("neutral", "保存しました。保存の間に書いた分は、まだ保存していません");
         return false;
       }
       setEditing(false);
-      setStatus({ tone: "neutral", message: "手順書を保存しました" });
+      // A file written is not seen on the screen, so it is told.
+      notify("ok", "手順書を保存しました");
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setStatus({ tone: "error", message });
-      setPendingTransitionError(message);
+      fail("error", error instanceof Error ? error.message : String(error));
       return false;
     } finally {
       setSaving(false);
     }
-  }, [draft, editing, externalDocument, instruction]);
+  }, [draft, editing, externalDocument, instruction, notify]);
 
   // v1.8.0 F5: × / Ctrl+W / the shortcut key / a click outside (unlocked) hide the viewer instead
   // of destroying it, so the document, its scroll and the tree are there at the next show.
@@ -408,11 +413,11 @@ export function InstructionViewer() {
         window.close();
       }
     } catch (error) {
-      setStatus({ tone: "error", message: String(error) });
+      notify("error", String(error));
     } finally {
       hidingRef.current = false;
     }
-  }, [instructionWindow]);
+  }, [instructionWindow, notify]);
 
   const toggleFocusLock = useCallback(() => {
     const next = !focusLockedRef.current;
@@ -456,10 +461,10 @@ export function InstructionViewer() {
   useEffect(() => {
     if (!instructionWindow) return;
     void instructionWindow.setAlwaysOnTop(alwaysOnTop).catch((error) => {
-      setStatus({ tone: "error", message: String(error) });
+      notify("error", String(error));
     });
     writeInstructionAlwaysOnTop(alwaysOnTop);
-  }, [alwaysOnTop, instructionWindow]);
+  }, [alwaysOnTop, instructionWindow, notify]);
 
   useEffect(() => {
     const content = contentRef.current;
@@ -615,10 +620,7 @@ export function InstructionViewer() {
         const message = `外部変更を確認できません: ${error instanceof Error ? error.message : String(error)}`;
         if (!disposed && externalCheckErrorRef.current !== message) {
           externalCheckErrorRef.current = message;
-          setStatus({
-            tone: "error",
-            message,
-          });
+          notify("error", message);
         }
       } finally {
         checking = false;
@@ -629,7 +631,7 @@ export function InstructionViewer() {
       disposed = true;
       window.clearInterval(interval);
     };
-  }, [instruction, loading, selectedPath]);
+  }, [instruction, loading, notify, selectedPath]);
 
   const isMhtmlInstruction = Boolean(
     instruction && isMhtmlInstructionName(instruction.name),
@@ -696,12 +698,8 @@ export function InstructionViewer() {
       const results = await executeActions([{ type: "open_url", payload: { url: url.href } }]);
       const failed = results.find((result) => !result.ok);
       if (failed) throw new Error(failed.message);
-      setStatus(null);
     } catch (error) {
-      setStatus({
-        tone: "error",
-        message: error instanceof Error ? error.message : String(error),
-      });
+      notify("error", error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -773,33 +771,27 @@ export function InstructionViewer() {
         await openInstructionFolder(selectedPath);
         return;
       }
+      // v1.8.0 T1: the app opening is seen, so it is not told.
       await openInstructionInDefaultEditor(selectedPath);
-      if (!isRichDocument) {
-        setStatus({ tone: "neutral", message: "既定のアプリで開きました" });
-      }
     } catch (error) {
-      setStatus({
-        tone: "error",
-        message: error instanceof Error ? error.message : String(error),
-      });
+      notify("error", error instanceof Error ? error.message : String(error));
     }
   };
 
   const startEditing = () => {
     if (!instruction) return;
     if (instruction.readOnly) {
-      setStatus({ tone: "error", message: "この手順書は読み取り専用です" });
+      notify("error", "この手順書は読み取り専用です");
       return;
     }
     setDraft(instruction.content);
     setEditing(true);
-    setStatus(null);
   };
 
   const discardEdits = () => {
     setDraft(instruction?.content ?? "");
+    // v1.8.0 T1: the editor closing is seen, so it is not told.
     setEditing(false);
-    setStatus({ tone: "neutral", message: "編集内容を破棄しました" });
   };
 
   const reloadExternalDocument = () => {
@@ -815,21 +807,21 @@ export function InstructionViewer() {
     }
     setInstruction(externalDocument);
     setDraft(externalDocument.content);
+    // v1.8.0 T1: the new text is seen, so it is not told.
     setExternalDocument(null);
-    setStatus({ tone: "neutral", message: "外部版を再読み込みしました" });
   };
 
   const keepEditsOverExternalDocument = () => {
     if (!externalDocument) return;
     setInstruction(externalDocument);
     setExternalDocument(null);
-    setStatus({ tone: "neutral", message: "編集内容を維持します。保存時に外部版を上書きします" });
+    notify("neutral", "編集内容を維持します。保存時に外部版を上書きします");
   };
 
   const runPendingTransition = async (saveFirst: boolean) => {
     const pending = pendingTransition;
     if (!pending) return;
-    if (saveFirst && !(await saveEdits())) return;
+    if (saveFirst && !(await saveEdits(true))) return;
     if (!saveFirst) {
       setDraft(instruction?.content ?? "");
       setEditing(false);
@@ -862,8 +854,8 @@ export function InstructionViewer() {
     setDraft("");
     setEditing(false);
     setExternalDocument(null);
+    // v1.8.0 T1: the document going away (its file or folder was removed in the tree) is seen.
     document.title = "Life Launcher 手順書ビューアー";
-    setStatus({ tone: "neutral", message: "選択していた手順書の参照を解除しました" });
   };
 
   const sidebarBounds = useCallback(() => {
@@ -1092,7 +1084,7 @@ export function InstructionViewer() {
     try {
       if (instructionWindow) await cycleInstructionWindowSize(instructionWindow);
     } catch (error) {
-      setStatus({ tone: "error", message: String(error) });
+      notify("error", String(error));
     } finally {
       window.requestAnimationFrame(() => {
         if (contentRef.current) contentRef.current.scrollTop = documentScroll;
@@ -1280,7 +1272,8 @@ export function InstructionViewer() {
             onChooseInstructionRoot={chooseInstructionRootForViewer}
             onEditFile={requestEditDocument}
             onEnterDocument={focusDocumentBody}
-            onNotice={(message) => showToast("ok", message)}
+            onError={notifyTreeError}
+            onNotice={notifyTreeNotice}
             onPathChanged={handlePathChanged}
             onPathRemoved={handlePathRemoved}
             onSelectFile={requestDocument}
@@ -1336,10 +1329,10 @@ export function InstructionViewer() {
           <div className="instructionContentBody">
             {loading ? (
               <div className="instructionEmptyState" role="status">読み込んでいます</div>
-            ) : status?.tone === "error" && !instruction ? (
+            ) : loadError && !instruction ? (
               <div className="instructionEmptyState instructionEmptyState--error" role="alert">
                 <strong>手順書を表示できません</strong>
-                <span>{status.message}</span>
+                <span>{loadError}</span>
               </div>
             ) : instruction && editing ? (
               <div className="instructionEditor">
@@ -1440,11 +1433,6 @@ export function InstructionViewer() {
               </div>
             )}
           </div>
-          {status && instruction ? (
-            <div className={`instructionStatus instructionStatus--${status.tone}`} role="status">
-              {status.message}
-            </div>
-          ) : null}
         </section>
       </div>
 

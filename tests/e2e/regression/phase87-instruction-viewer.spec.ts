@@ -86,7 +86,6 @@ test("pending folder picker suppresses repeated dispatch and selected folder loa
   });
   await expect(page.locator('.instructionTreeRow[aria-level="1"]')).toContainText("Instructions");
   // v1.8.0 G1 (利用者 2026-12-11): the folder in the tree is the answer; no notice is left.
-  await expect(page.locator(".instructionTreeStatus")).toHaveCount(0);
   await expect(page.locator(".toast")).toHaveCount(0);
 });
 
