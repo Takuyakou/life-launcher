@@ -185,6 +185,7 @@ test("V164-E1 a second open right after a close is not stopped by the closing su
 
 test("V164-E1 Ctrl+Z still undoes right after a dialog closes", async ({ page }) => {
   await openMain(page);
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRemoveButton").first().click();
   await expect(page.locator(".toast", { hasText: "今日の3件から外しました" }).last()).toBeVisible();
 

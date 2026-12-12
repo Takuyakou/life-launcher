@@ -22,13 +22,7 @@ async function prepare(page: Page, fixture: VisualQaFixture = createPublicFixtur
   await page.goto("/");
   await waitForBundledFonts(page);
   await expect(page.locator(".mainScrollContent")).toBeVisible();
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if (
-    (await disclosure.count()) > 0 &&
-    (await disclosure.getAttribute("aria-expanded")) !== "true"
-  ) {
-    await disclosure.click();
-  }
+
 }
 
 async function config(page: Page): Promise<AppConfig> {
@@ -58,6 +52,7 @@ test("P10-12 Enter on a Today card starts that card's short Timer", async ({ pag
 
 test("P10-12 Enter on a Wishlist row promotes it to the Next Step", async ({ page }) => {
   await prepare(page);
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   const row = page.locator(".inboxRow").filter({ hasText: "あとで確認するサンプル" });
   await row.focus();
   await page.keyboard.press("Enter");
@@ -70,7 +65,8 @@ test("P10-12 row keys ignore buttons inside the row and IME composition", async 
   const card = page.locator(".todayRow").filter({ hasText: "資料を1ページ読む" });
   await card.getByRole("button", { name: /の操作$/ }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator(".timerDock .timerStateBadge")).toHaveText("待機中");
+  await expect(page.locator(".doNowStartPrimary")).toBeVisible();
+  await expect(page.locator(".timerDock")).toHaveCount(0);
 
   await card.focus();
   await page.evaluate(() => {
@@ -79,13 +75,15 @@ test("P10-12 row keys ignore buttons inside the row and IME composition", async 
       new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter", isComposing: true }),
     );
   });
-  await expect(page.locator(".timerDock .timerStateBadge")).toHaveText("待機中");
+  await expect(page.locator(".doNowStartPrimary")).toBeVisible();
+  await expect(page.locator(".timerDock")).toHaveCount(0);
 });
 
 test("P10-12 F2 edits the focused row and Delete follows the normal delete path", async ({
   page,
 }) => {
   await prepare(page);
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   const wishlistRow = page.locator(".inboxRow").filter({ hasText: "あとで確認するサンプル" });
   await wishlistRow.focus();
   await page.keyboard.press("F2");
@@ -224,7 +222,7 @@ test("P10-12 Ctrl+Z presses the newest undo, but not inside a text field", async
   await expect(page.locator(".toast").last().getByRole("button", { name: "元に戻す" })).toBeVisible();
   // Inside a text field Ctrl+Z keeps the field's own undo and never presses the toast.
   await page
-    .locator(".projectsBand")
+    .locator(".listToolbar")
     .getByRole("button", { name: "プロジェクトを追加", exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: "プロジェクトを追加" });

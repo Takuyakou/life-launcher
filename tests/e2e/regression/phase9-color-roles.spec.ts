@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { waitForBundledFonts } from "../support/bundledFonts";
 import { createFullTodayFixture, createPickerFixture, FIXTURE_NOW, type VisualQaFixture } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 
@@ -60,7 +61,7 @@ const expectStyle = (
   message?: string,
 ) => expect.poll(() => styleOf(page, selector), { message }).toMatchObject(expected);
 
-const ADD_BUTTONS = [".nextStepHeaderAdd--project", ".nextStepHeaderAdd--wishlist", ".nextStepTodayAdd"];
+const ADD_BUTTONS = [".nextStepHeaderAdd--project", ".nextStepTodayAdd:enabled", ".nextStepHeaderAdd--wishlist"];
 
 test("P9-06 add buttons on Main use the neutral tokens, with visible hover, focus and pressed states", async ({
   page,
@@ -69,6 +70,7 @@ test("P9-06 add buttons on Main use the neutral tokens, with visible hover, focu
   const fixture = createFullTodayFixture();
   fixture.config.today.items = fixture.config.today.items.slice(0, 2);
   await open(page, fixture);
+  await waitForBundledFonts(page);
   const neutral = {
     color: await token(page, "--text-muted-readable"),
     background: await token(page, "--control-neutral-bg", "backgroundColor"),
@@ -76,15 +78,27 @@ test("P9-06 add buttons on Main use the neutral tokens, with visible hover, focu
   };
   const hoverBackground = await token(page, "--surface-strong", "backgroundColor");
   const hoverBorderFor = async (selector: string) =>
-    selector === ".nextStepTodayAdd" ? await token(page, "--muted") : "rgba(231, 185, 77, 0.48)";
+    selector === ".nextStepTodayAdd:enabled" ? await token(page, "--muted") : "rgba(231, 185, 77, 0.48)";
   const activeBackground = await token(page, "--control-neutral-active-bg", "backgroundColor");
 
   for (const selector of ADD_BUTTONS) {
+    if (selector.endsWith("--wishlist")) await page.locator(".wishlistTab").click();
     const button = page.locator(selector).first();
-    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeVisible();
+    // A row moves while the list opens. Sample its colours only after that motion.
+    await page.locator(".dashboardList").evaluate(async (list) => {
+      const finite = list.getAnimations({ subtree: true })
+        .filter((motion) => motion.effect?.getComputedTiming().endTime !== Infinity);
+      await Promise.all(finite.map((motion) => motion.finished.catch(() => null)));
+    });
     expect(await styleOf(page, selector), selector).toMatchObject(neutral);
 
-    await button.hover();
+    // Playwright hover() can scroll this nested list to centre a moving row. Move
+    // the pointer directly to the visible target so that the header stays put.
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const box = (await button.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(button).toBeEnabled();
     await expectStyle(page, selector, { background: hoverBackground, border: await hoverBorderFor(selector) }, `${selector} hover`);
 
     // Hold the press, then leave the button before releasing so it is not a click.
@@ -97,6 +111,7 @@ test("P9-06 add buttons on Main use the neutral tokens, with visible hover, focu
   }
 
   // Keyboard focus stays the yellow accent ring.
+  await page.locator(".projectsTab").click();
   await page.locator(ADD_BUTTONS[0]).focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");

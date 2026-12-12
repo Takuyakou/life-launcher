@@ -164,7 +164,7 @@ export function DashboardContextMenu({
           y={contextMenu.y}
         >
           {contextMenu.kind === "doNow" ? (
-            <ContextMenuItem onClick={showNextDoNowCandidate} type="button">
+            <ContextMenuItem onClick={() => showNextDoNowCandidate()} type="button">
               他の一手
             </ContextMenuItem>
           ) : contextMenu.kind === "window" ? (
@@ -294,14 +294,14 @@ export function DashboardContextMenu({
                 onClick={() => void moveTodayItemByOffset(contextMenu.index, -1)}
                 type="button"
               >
-                左へ移動
+                上へ移動
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={contextMenu.index >= (config?.today.items.length ?? 0) - 1}
                 onClick={() => void moveTodayItemByOffset(contextMenu.index, 1)}
                 type="button"
               >
-                右へ移動
+                下へ移動
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={

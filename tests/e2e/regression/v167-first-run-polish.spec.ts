@@ -178,7 +178,8 @@ test("あとで始める with both fields keeps them: Project, Next Step and 今
     sourceKey: `project:${saved.projects[0].id}`,
   });
   expect(saved.settings.firstRunDoneAt).toBeTruthy();
-  await expect(page.locator(".timerDock .timerStateBadge")).not.toHaveText("実行中");
+  await expect(page.locator(".timerDock")).toHaveCount(0);
+  await expect(page.locator(".todayRow .todayStartButton--short")).toBeVisible();
 });
 
 test("あとで始める with a field left empty only closes the guide, as before", async ({ page }) => {

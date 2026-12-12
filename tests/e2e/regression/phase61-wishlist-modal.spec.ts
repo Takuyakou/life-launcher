@@ -72,6 +72,7 @@ test("Wishlist add uses one compact modal and saves once on a double click", asy
   const fixture = createPublicFixture();
   const initialCount = fixture.config.inbox.length;
   await prepare(page, fixture, { width: 860, height: 700 });
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   const opener = wishlistAddButton(page);
   await opener.click();
 
@@ -114,6 +115,7 @@ test("Wishlist explicit close protects drafts and backdrop clicks do nothing", a
   const fixture = createPublicFixture();
   const initialItems = structuredClone(fixture.config.inbox);
   await prepare(page, fixture);
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   const opener = wishlistAddButton(page);
 
   await opener.click();
@@ -162,6 +164,7 @@ test("Wishlist IME confirmation does not submit until a later Enter", async ({ p
   const fixture = createPublicFixture();
   const initialCount = fixture.config.inbox.length;
   await prepare(page, fixture);
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await wishlistAddButton(page).click();
   const dialog = wishlistDialog(page);
   const input = dialog.getByRole("textbox", { name: "やりたいこと" });
@@ -192,7 +195,7 @@ test("Wishlist edit keeps every dirty field through backdrop clicks and discard 
   const fixture = createPublicFixture();
   const original = structuredClone(fixture.config.inbox);
   await prepare(page, fixture);
-  await page.getByRole("button", { name: "やりたいこと", exact: true }).click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await waitForStableRects(page, [".inboxBand .inboxList"]);
   const row = page.locator('[data-inbox-id="sample-later"]');
   await row.click({ button: "right" });
@@ -218,6 +221,7 @@ test("Wishlist save failure keeps the dialog and draft for retry", async ({ page
   const initialCount = fixture.config.inbox.length;
   await prepare(page, fixture);
   await setSaveFailure(page, true);
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await wishlistAddButton(page).click();
   const dialog = wishlistDialog(page);
   const input = dialog.getByRole("textbox", { name: "やりたいこと" });

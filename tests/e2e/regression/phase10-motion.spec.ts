@@ -21,7 +21,7 @@ async function open(
 const cases = [
   {
     name: "next step",
-    header: () => ".projectsBand .disclosure",
+    header: () => ".listToolbar .disclosure",
     body: () => ".nextStepBody",
   },
   {
@@ -42,11 +42,7 @@ for (const item of cases) {
   test(`F6 ${item.name} collapses and opens with the spring`, async ({ page }) => {
     await open(page);
     if (item.name === "wishlist group") {
-      const inboxHeader = page.locator(".inboxBand .disclosure");
-      if ((await inboxHeader.getAttribute("aria-expanded")) === "false") {
-        await inboxHeader.click();
-        await expect(page.locator(".inboxBody")).toBeVisible();
-      }
+      await page.getByRole("tab", { name: /^やりたいこと / }).click();
     }
     const header = page.locator(item.header()).first();
     await header.scrollIntoViewIfNeeded();

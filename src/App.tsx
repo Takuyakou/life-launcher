@@ -2663,7 +2663,7 @@ function DashboardApp() {
       window.cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [config, inboxOpen, loading]);
+  }, [config, inboxOpen, projectsOpen, loading, activeView]);
 
   const isTimerOnTodayItemRef = useRef<(item: TodayItem, index: number) => boolean>(
     () => false,
@@ -3469,6 +3469,8 @@ function DashboardApp() {
                   setProjectsListExpanded(expanded);
                 }}
                 summary={(
+                  <>
+                  <span id="wishlist-group-summary" className="srOnly">やりたいこと {inboxSummaryTitle}。</span>
                   <span
                     aria-hidden="true"
                     className="disclosureDescription inboxGroupSummary"
@@ -3481,6 +3483,7 @@ function DashboardApp() {
                       {inboxSummaryOverflow ? renderInboxGroupSummaryItems(true) : null}
                     </span>
                   </span>
+                  </>
                 )}
                 actions={(
                   <>

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { waitForBundledFonts } from "../support/bundledFonts";
 import { createPublicFixture, FIXTURE_NOW, syntheticPhotoPng } from "../support/fixtures";
 import { PUBLIC_CLIPS_NAME, publicClips } from "../support/publicClipFixtures";
 import { installTauriMock } from "../support/tauriMock";
@@ -20,6 +21,34 @@ async function prepare(
   setup?: (fixture: ReturnType<typeof createPublicFixture>) => void,
 ) {
   const fixture = createPublicFixture();
+  fixture.config.projects[0].iconId = "book";
+  fixture.config.projects[1].iconId = "heart";
+  fixture.config.projects[0].nextStep!.generationId = "gen-learning-1";
+  fixture.config.projects[0].name = "読書";
+  fixture.config.projects[0].nextStep!.trigger = "コーヒーを入れたら";
+  fixture.config.today.victory.text = "朝の読書を始める";
+  fixture.config.projects.push(
+    {
+      id: "writing",
+      name: "ブログ",
+      iconId: "pen",
+      colorId: "violet",
+      nextStep: { text: "下書きに見出しを3つ書く", buttonIds: [], generationId: "writing-1" },
+    },
+    {
+      id: "plants",
+      name: "ベランダ菜園",
+      iconId: "plant",
+      colorId: "green",
+      nextStep: { text: "バジルの鉢を日なたに移す", buttonIds: [], generationId: "plants-1" },
+    },
+  );
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "life-launcher-v2-display-v1",
+      JSON.stringify({ scene: 0, period: 4, moving: false }),
+    ),
+  );
   setup?.(fixture);
   const errors: string[] = [];
   page.on("console", (message) => {
@@ -34,9 +63,10 @@ async function prepare(
   await installTauriMock(page, fixture, windowLabel);
   await page.goto(route);
   await expect(page.locator("main, [role=main]").first()).toBeVisible();
-  await page.evaluate(async () => document.fonts.ready);
+  await waitForBundledFonts(page);
   await page.addStyleTag({
-    content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;cursor:none!important}",
+    content:
+      "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;cursor:none!important}",
   });
   return errors;
 }
@@ -57,8 +87,30 @@ async function settle(page: Page) {
 }
 
 test("@manual capture public main dashboard", async ({ page }) => {
-  const errors = await prepare(page, "/", "main", { width: 1366, height: 768 });
-  await expect(page.getByText("最優先の一手を始める", { exact: true })).toBeVisible();
+  const errors = await prepare(page, "/", "main", { width: 1366, height: 768 }, ({ config }) => {
+    for (const [id, name, text, iconId] of [
+      ["code", "個人開発", "設定画面のラフを描く", "code"],
+      ["piano", "ピアノ", "最初の4小節を弾く", "music"],
+      ["photo", "写真", "週末に撮った写真を3枚選ぶ", "camera"],
+      ["home", "暮らし", "机の引き出しを1段片づける", "home"],
+    ] as const) {
+      config.projects.push({
+        id,
+        name,
+        iconId,
+        nextStep: { text, buttonIds: [], generationId: id + "-1" },
+      });
+    }
+    config.today.items[1].done = true;
+    config.today.items.push({
+      text: "下書きに見出しを3つ書く",
+      done: false,
+      sourceKey: "project:writing",
+      projectId: "writing",
+    });
+  });
+  await expect(page.locator(".doNowStartPrimary")).toBeVisible();
+  await expect(page.getByRole("button", { name: /残り.*件を表示/ })).toBeInViewport();
   await settle(page);
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "main-dashboard.png") });
   expect(errors).toEqual([]);
@@ -77,15 +129,37 @@ test("@manual capture public dictionary", async ({ page }) => {
 });
 
 test("@manual capture public instruction viewer", async ({ page }) => {
-  const errors = await prepare(page, "/?view=instruction", "life-launcher-instruction", {
-    width: 1080,
-    height: 680,
-  });
+  const errors = await prepare(
+    page,
+    "/?view=instruction",
+    "life-launcher-instruction",
+    {
+      width: 1080,
+      height: 680,
+    },
+    (fixture) => {
+      fixture.instructionDocuments = {
+        "C:\\PublicDemo\\Instructions\\guide.md": [
+          "# 読書ノートの作り方",
+          "気になった一文を選び、自分の言葉で短く書き留めます。",
+          "## 読む前に",
+          "1. 前回のメモを開く。\n2. 今日知りたいことを一つだけ決める。",
+          "## 1ページ読む",
+          "見出しを眺めてから、気になった段落を読みます。",
+          "> いちばん人に話したいことは何だろう？",
+          "## メモを残す",
+          "ページ番号と、一文でまとめた感想をノートに書きます。",
+          "## 次回の準備",
+          "続きを読みたいページにしおりを挟みます。",
+        ].join("\n\n"),
+      };
+    },
+  );
   const root = page.locator('.instructionTreeRow[aria-level="1"]').first();
   await root.getByRole("button", { name: "Instructionsを展開する" }).click();
   const guide = page.locator('.instructionTreeRow[aria-level="2"]').filter({ hasText: "guide.md" });
   await guide.click();
-  await expect(page.getByText("Markdown手順書", { exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "ページ内目次" })).toBeVisible();
   // Every row of the opened folder is drawn (one capture missed the last one and faded two).
   for (const name of ["guide.md", "notes.txt", "reference.html"]) {
     await expect(
@@ -99,44 +173,41 @@ test("@manual capture public instruction viewer", async ({ page }) => {
 
 test("@manual capture public weekly planning", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const errors = await prepare(
-    page,
-    "/",
-    "main",
-    { width: 1366, height: 768 },
-    (fixture) => {
-      fixture.config.sourceCompletions = [
-        {
-          id: "done-1",
-          sourceType: "nextStep",
-          sourceIdentity: "project:sample-learning:1",
-          textSnapshot: "資料を1ページ読む",
-          projectId: "sample-learning",
-          completedAt: "2026-08-04T10:00:00+09:00",
-        },
-        {
-          id: "done-2",
-          sourceType: "wishlist",
-          sourceIdentity: "wishlist:sample-weekend",
-          textSnapshot: "週末に試すアイデア",
-          projectId: "sample-learning",
-          completedAt: "2026-08-06T10:00:00+09:00",
-        },
-        {
-          id: "done-3",
-          sourceType: "nextStep",
-          sourceIdentity: "project:sample-stretch:1",
-          textSnapshot: "5分だけ体を動かす",
-          projectId: "sample-stretch",
-          completedAt: "2026-08-08T10:00:00+09:00",
-        },
-      ];
-    },
-  );
+  const errors = await prepare(page, "/", "main", { width: 1366, height: 768 }, (fixture) => {
+    fixture.config.sourceCompletions = [
+      {
+        id: "done-1",
+        sourceType: "nextStep",
+        sourceIdentity: "project:sample-learning:1",
+        textSnapshot: "資料を1ページ読む",
+        projectId: "sample-learning",
+        completedAt: "2026-08-04T10:00:00+09:00",
+      },
+      {
+        id: "done-2",
+        sourceType: "wishlist",
+        sourceIdentity: "wishlist:sample-weekend",
+        textSnapshot: "週末に試すアイデア",
+        projectId: "sample-learning",
+        completedAt: "2026-08-06T10:00:00+09:00",
+      },
+      {
+        id: "done-3",
+        sourceType: "nextStep",
+        sourceIdentity: "project:sample-stretch:1",
+        textSnapshot: "5分だけ体を動かす",
+        projectId: "sample-stretch",
+        completedAt: "2026-08-08T10:00:00+09:00",
+      },
+    ];
+  });
   await page.getByRole("button", { name: "記録ビューを開く" }).click();
   // The record view first settles on its own tab; choosing the week before that could be undone
   // (one capture showed ふりかえり selected).
-  await expect(page.getByRole("tab", { name: "ふりかえり" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "ふりかえり" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await settle(page);
   const weekTab = page.getByRole("tab", { name: "今週を決める" });
   await weekTab.click();
@@ -144,6 +215,15 @@ test("@manual capture public weekly planning", async ({ page }) => {
   await expect(page.locator(".weeklyPlanning")).toBeVisible();
   await settle(page);
   await expect(weekTab).toHaveAttribute("aria-selected", "true");
+  await page.mouse.move(1, 700);
+  const marker = weekTab.locator(".recordsTabFace");
+  await expect
+    .poll(async () => {
+      const tab = await weekTab.boundingBox();
+      const face = await marker.boundingBox();
+      return tab && face ? Math.abs(tab.x - face.x) : Infinity;
+    })
+    .toBeLessThan(3);
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "weekly-planning.png") });
   expect(errors).toEqual([]);
 });
@@ -159,11 +239,15 @@ test("@manual capture public clip collection", async ({ page }) => {
     if (response.status() === 404) missing.push(response.url());
   });
   await page.route("http://asset.localhost/**", (route) => {
-    const name = decodeURIComponent(new URL(route.request().url()).pathname).split(/[\\/]/).at(-1) ?? "";
+    const name =
+      decodeURIComponent(new URL(route.request().url()).pathname).split(/[\\/]/).at(-1) ?? "";
     if (!pictures.has(name)) {
       const seed = [...name].reduce((sum, character) => sum + character.charCodeAt(0), 0);
       const avatar = name.includes("avatar");
-      pictures.set(name, avatar ? syntheticPhotoPng(96, 96, seed) : syntheticPhotoPng(640, 360, seed));
+      pictures.set(
+        name,
+        avatar ? syntheticPhotoPng(96, 96, seed) : syntheticPhotoPng(640, 360, seed),
+      );
     }
     return name.endsWith(".png")
       ? route.fulfill({ status: 200, contentType: "image/png", body: pictures.get(name) })
@@ -176,7 +260,14 @@ test("@manual capture public clip collection", async ({ page }) => {
     { width: 1080, height: 800 },
     (fixture) => {
       fixture.instructionExtraEntries = [
-        { name: PUBLIC_CLIPS_NAME, path, kind: "file", extension: "clips", modifiedAt: 1, readOnly: false },
+        {
+          name: PUBLIC_CLIPS_NAME,
+          path,
+          kind: "file",
+          extension: "clips",
+          modifiedAt: 1,
+          readOnly: false,
+        },
       ];
       // Sizes like real saved pictures and videos (the eyebrow shows their total); the first post's
       // link card has no picture, so the next card shows too.
@@ -209,6 +300,7 @@ test("@manual create public screenshot contact sheet", async ({ page }) => {
     ["Dictionary", "dictionary.png"],
     ["Instruction viewer", "instruction-viewer.png"],
     ["Clip collection", "clips.png"],
+    ["Weekly planning", "weekly-planning.png"],
   ].map(([label, file]) => ({
     label,
     source: `data:image/png;base64,${readFileSync(resolve(SCREENSHOT_DIR, file)).toString("base64")}`,
@@ -218,10 +310,54 @@ test("@manual create public screenshot contact sheet", async ({ page }) => {
     *{box-sizing:border-box}body{margin:0;padding:24px;background:#11110f;color:#f4f1e8;font:16px Arial,sans-serif}
     h1{font-size:24px;margin:0 0 20px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
     figure{margin:0;padding:12px;background:#1c1b17;border:1px solid #403d32;border-radius:6px}
-    figure:first-child,figure:last-child{grid-column:1/-1}img{display:block;width:100%;height:auto;border:1px solid #302e27}
+    figure:first-child{grid-column:1/-1}img{display:block;width:100%;height:auto;border:1px solid #302e27}
     figcaption{margin-top:10px;font-weight:600}
   </style></head><body><h1>Life Launcher public screenshots</h1><div class="grid">
     ${items.map((item) => `<figure><img src="${item.source}" alt=""><figcaption>${item.label}</figcaption></figure>`).join("")}
   </div></body></html>`);
+  await page.evaluate(() => Promise.all(Array.from(document.images, (image) => image.decode())));
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "contact-sheet.png"), fullPage: true });
+});
+
+test("@manual record the start and resume sequence", async ({ page }) => {
+  const frames = process.env.PUBLIC_DEMO_FRAMES;
+  if (!frames) return;
+  mkdirSync(frames, { recursive: true });
+  const errors = await prepare(page, "/", "main", { width: 960, height: 570 }, ({ config }) => {
+    config.today.items = [];
+    config.projects = config.projects.slice(0, 1);
+    config.inbox = [];
+  });
+  let i = 0;
+  const shot = async () => {
+    await settle(page);
+    const close = page.locator(".toastClose").first();
+    if (await close.isVisible()) await close.click();
+    await page.mouse.move(1, 550);
+    await settle(page);
+    await page.screenshot({ path: resolve(frames, `${i++}.png`) });
+  };
+  const start = page.locator(".doNowStartPrimary");
+  await expect(start).toBeVisible();
+  await shot();
+  await start.click();
+  await page.clock.fastForward(12000);
+  await expect(page.locator(".timerControls").first()).toBeVisible();
+  await shot();
+  await page.clock.fastForward(289000);
+  const dialog = page.getByRole("dialog", { name: "タイマー満了" });
+  await expect(dialog).toBeVisible();
+  await shot();
+  const note = "第3章の図を見直す";
+  await dialog.getByLabel("次はここから(任意)").fill(note);
+  await shot();
+  await dialog.getByRole("button", { name: "終わる", exact: true }).click();
+  const next = page.getByRole("button", { name: "次の一手を見る" });
+  await expect(next).toBeVisible();
+  await shot();
+  await next.click();
+  await page.getByRole("button", { name: "候補をもう一度見る" }).click();
+  await expect(page.locator(".doNowResumeText")).toHaveText(note);
+  await shot();
+  expect(errors).toEqual([]);
 });

@@ -42,7 +42,7 @@ test("v1.8.0 F1 the main window fades back in from the mini timer", async ({ pag
   const shell = page.locator("main.appShell--dashboard");
   await expect(shell).toHaveAttribute("data-presence", "shown");
 
-  await page.locator(".timerDock").getByRole("button", { name: "ミニタイマーにする" }).click();
+  await page.locator(".doNowBand").getByRole("button", { name: "ミニタイマーにする" }).click();
   // The mini window is created; the mock has no real window, so its two signals are sent here.
   await expect
     .poll(() =>
@@ -74,7 +74,7 @@ test("v1.8.0 F1 a faded main window shown another way comes back in (safety net)
   fixture.config.settings.miniMode = true;
   await openMain(page, fixture, "reduce");
   const shell = page.locator("main.appShell--dashboard");
-  await page.locator(".timerDock").getByRole("button", { name: "ミニタイマーにする" }).click();
+  await page.locator(".doNowBand").getByRole("button", { name: "ミニタイマーにする" }).click();
   await expect
     .poll(() =>
       page.evaluate(() =>

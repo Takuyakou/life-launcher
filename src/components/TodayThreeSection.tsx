@@ -455,7 +455,7 @@ export function TodayThreeSection({ recovery, actions, data, drag, dragActive }:
                         void removeTodayItem(todaySourceKey(item, index))
                       }
                       onPointerDown={(event) => event.stopPropagation()}
-                      {...tip(isRunningTodayItem ? "タイマーを停止してから外してください" : undefined)}
+                      {...tip(isRunningTodayItem ? "タイマーを停止してから外してください" : "今日の3件から外す")}
                       type="button"
                     >
                       <UiIcon name="back" size={16} />

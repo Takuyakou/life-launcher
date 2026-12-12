@@ -110,7 +110,7 @@ export function DoNowBand({ onResumeToday, actions, data, timer, tools, minutes,
   const card = useRef<HTMLElement>(null);
   const cycle = useRef(showNextDoNowCandidate);
   cycle.current = showNextDoNowCandidate;
-  const mounted = Boolean(doNowSelection && !activeTimer && !doNowCompletionHold);
+  const mounted = Boolean(doNowSelection && doNowCandidates.length > 1 && !activeTimer && !doNowCompletionHold && !onResumeToday);
   useEffect(() => {
     const button = alternate.current;
     if (!button) return;
@@ -382,7 +382,7 @@ export function DoNowBand({ onResumeToday, actions, data, timer, tools, minutes,
               </button>
           </>
         </div>
-        <div className="doNowSecondaryActions">
+        {doNowCandidates.length > 1 && <div className="doNowSecondaryActions">
           <button
               ref={alternate}
               className="uiSmallButton doNowAlternateButton"
@@ -403,7 +403,7 @@ export function DoNowBand({ onResumeToday, actions, data, timer, tools, minutes,
               <UiIcon name="refresh" size={16} />
               他の一手
             </button>
-        </div>
+        </div>}
       </div>
     </div>
   ) : (

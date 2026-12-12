@@ -149,7 +149,6 @@ export function SceneryControls({ warn }: { warn: () => void }) {
           </div>
           <button
             type="button"
-            className="followClock"
             aria-pressed={settings.period === -1}
             onClick={() => change({ period: -1 })}
           >

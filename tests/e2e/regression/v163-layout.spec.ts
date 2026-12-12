@@ -31,12 +31,12 @@ for (const [width, height] of [
         topBar: box(".topBar"),
         appBody: box(".appBody"),
         sidebar: box(".sidebar"),
-        timerDock: box(".timerDock"),
+        timer: box(".normalMinutes"), card: box(".doNowContent"),
       };
     });
     expect(Math.abs(rects.appBody.top - rects.topBar.bottom)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(rects.sidebar.top - rects.topBar.bottom)).toBeLessThanOrEqual(0.5);
-    // The timer dock stays at the bottom of the sidebar (20px bottom padding).
-    expect(Math.abs(rects.sidebar.bottom - rects.timerDock.bottom - 20)).toBeLessThanOrEqual(1);
+    expect(rects.timer.top).toBeGreaterThan(rects.card.top);
+    expect(rects.timer.bottom).toBeLessThanOrEqual(rects.card.bottom);
   });
 }

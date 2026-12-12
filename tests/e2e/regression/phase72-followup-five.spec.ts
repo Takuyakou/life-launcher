@@ -84,10 +84,10 @@ test("follow-up: the waiting clock opens the minute input, and a drag only confi
   // No per-step override, so the timer that starts from Today takes the global default typed below.
   delete fixture.config.projects[0].nextStep!.defaultTimerMinutes;
   await prepare(page, fixture);
-  const clock = page.locator(".timerDock .timerClock");
+  const clock = page.locator(".minuteAdjust");
   const input = page.getByRole("spinbutton", { name: "通常タイマーの分数" });
   await expect(clock).toHaveText("25分");
-  await expect(clock).toHaveAttribute("data-tooltip", "上下にドラッグして分数を変更。クリックで入力");
+  await expect(clock).toHaveAttribute("data-tooltip", /全体の既定値.*上下ドラッグ.*クリックで入力/);
   await expect(clock).toHaveCSS("cursor", "ns-resize");
   await expect(clock).toHaveCSS("user-select", "none");
   // V165 PR 2.6: the input is not always on screen any more; the big value is the display.
@@ -136,12 +136,14 @@ test("follow-up: the waiting clock opens the minute input, and a drag only confi
     .first()
     .getByRole("button", { name: /通常タイマー39分で開始/ })
     .click();
-  await expect(page.locator(".timerDock .timerClock")).toHaveText(/^39:/);
-  await expect(clock).not.toHaveClass(/timerClock--adjustable/);
-  await expect(clock).not.toHaveAttribute("data-tooltip");
+  await expect(clock).toHaveCount(0);
+  const runningClock = page.locator(".timerDock .timerClock");
+  await expect(runningClock).toHaveText(/^39:/);
+  await expect(runningClock).not.toHaveClass(/timerClock--adjustable/);
+  await expect(runningClock).not.toHaveAttribute("data-tooltip");
   await page.locator(".timerDock").getByRole("button", { name: "一時停止" }).click();
-  await expect(clock).toHaveClass(/timerClock--paused/);
-  await expect(clock).not.toHaveClass(/timerClock--adjustable/);
+  await expect(runningClock).toHaveClass(/timerClock--paused/);
+  await expect(runningClock).not.toHaveClass(/timerClock--adjustable/);
 });
 
 for (const width of [860]) {
@@ -150,6 +152,7 @@ for (const width of [860]) {
     async ({ page }) => {
       await prepare(page, createPublicFixture(), width);
       await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await page.locator(".todayRow").first().hover();
       await page
         .locator(".todayRow")
         .first()

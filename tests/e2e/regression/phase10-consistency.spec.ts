@@ -153,7 +153,7 @@ test("P10-14e 5 the Enter hint sits left of the menu, after 今やる一手, and
   );
 });
 
-test("P10-14e 7 / G3 every size shows the 外す label with room beside the timer", async ({
+test("P10-14e 7 / G3 every size shows the 外す icon with room beside the timer", async ({
   page,
 }) => {
   await prepare(page);
@@ -175,10 +175,8 @@ test("P10-14e 7 / G3 every size shows the 外す label with room beside the time
         const button = card.getByRole("button", { name: "今日の3件から外す" });
         await expect(button).toHaveCSS("opacity", "1");
         const buttonBox = (await button.boundingBox())!;
-        const label = button.locator(".todayRemoveLabel");
-        await expect(label, `${width}/${size} label`).toBeVisible();
-        await expect(label).toHaveText("外す");
-        expect((await label.boundingBox())!.width).toBeGreaterThan(0);
+        await expect(button.locator("svg")).toBeVisible();
+        await expect(button).toHaveAccessibleName("今日の3件から外す");
         const timerBox = (await card.locator(".todayTimerCluster").boundingBox())!;
         expect(
           timerBox.x - (buttonBox.x + buttonBox.width),
@@ -186,8 +184,7 @@ test("P10-14e 7 / G3 every size shows the 外す label with room beside the time
         ).toBeGreaterThanOrEqual(4);
         expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
         expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 1);
-        // v1.6.5 PR 3.6: 「外す」 is on the button, so it has no tooltip until it cannot be used.
-        await expect(button).not.toHaveAttribute("data-tooltip");
+        await expect(button).toHaveAttribute("data-tooltip", "今日の3件から外す");
       }
     }
   }

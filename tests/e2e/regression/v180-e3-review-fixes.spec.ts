@@ -26,7 +26,7 @@ test("E3 H-18 Enter with nothing found runs nothing (not the item found before)"
   await expect(palette(page).getByRole("option").first()).toBeVisible();
   await input(page).fill("該当しない言葉zzzz");
   await expect(palette(page).getByRole("option")).toHaveCount(0);
-  const clock = page.locator(".timerDock .timerClock");
+  const clock = page.locator(".minuteAdjust");
   const before = await clock.textContent();
   await page.keyboard.press("Enter");
   await page.clock.runFor(500);

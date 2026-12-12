@@ -57,10 +57,6 @@ async function resetWithBackup(page: Page) {
   await expect(page.getByRole("dialog", { name: "Life Launcherを再起動しています" })).toBeVisible();
 }
 
-async function openDisclosure(disclosure: ReturnType<Page["locator"]>) {
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
-}
-
 test("P83-04 clean start remains usable through Session recording", async ({ page }) => {
   const fixture = createPublicFixture();
   await prepare(page, fixture);
@@ -74,10 +70,10 @@ test("P83-04 clean start remains usable through Session recording", async ({ pag
   await page.waitForLoadState("networkidle");
   await expect(page.locator(".doNowBand")).toBeVisible();
 
-  await expect(page.locator(".projectsBand .disclosureCount")).toHaveText("0件");
+  await expect(page.locator(".projectsTab .disclosureCount")).toHaveText("0");
 
   await page
-    .locator(".projectsBand")
+    .locator(".listToolbar")
     .getByRole("button", { name: "プロジェクトを追加", exact: true })
     .click();
   const projectDialog = page.getByRole("dialog", { name: "プロジェクトを追加" });
@@ -97,9 +93,9 @@ test("P83-04 clean start remains usable through Session recording", async ({ pag
   await nextStepDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(projectCard).toContainText("Clean Start Action");
 
-  await openDisclosure(page.locator(".inboxBand .disclosure"));
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await page
-    .locator(".inboxBand")
+    .locator(".listToolbar")
     .getByRole("button", { name: "やりたいことを追加", exact: true })
     .click();
   const wishlistDialog = page.getByRole("dialog", { name: "やりたいことを追加" });
@@ -162,7 +158,7 @@ test("P83-04 reset backup remains selectable and restores the original state", a
 
   await resetWithBackup(page);
   await page.reload();
-  await expect(page.locator(".projectsBand .disclosureCount")).toHaveText("0件");
+  await expect(page.locator(".projectsTab .disclosureCount")).toHaveText("0");
 
   await page.getByRole("button", { name: "設定を開く" }).click();
   const settings = page.getByRole("dialog", { name: "設定" });

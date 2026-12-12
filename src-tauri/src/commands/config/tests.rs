@@ -2706,6 +2706,47 @@ fn project_icons_match_schema_and_survive_config_roundtrip() {
 }
 
 #[test]
+fn saving_with_the_v180_project_model_drops_the_icon_but_restoring_recovers_it() {
+    use crate::models::{NextStepExecutionSettingsV3, NextStepV3};
+
+    // ProjectV3 from v1.8.0 (bace0b6). The nested types have not changed.
+    #[derive(serde::Serialize, serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct ProjectV180 {
+        id: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        north_star: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        weekly_focus: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next_step: Option<NextStepV3>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        legacy_next_step_settings: Option<NextStepExecutionSettingsV3>,
+    }
+
+    let mut config = sample_config();
+    let project = &mut config.projects[0];
+    project.color_id = Some("green".into());
+    project.weekly_focus = Some(true);
+    project.icon_id = Some("book".into());
+    let backup = serde_json::to_vec(&config).unwrap();
+
+    let mut saved: serde_json::Value = serde_json::from_slice(&backup).unwrap();
+    let old: Vec<ProjectV180> = serde_json::from_value(saved["projects"].take()).unwrap();
+    saved["projects"] = serde_json::to_value(old).unwrap();
+    let reopened: AppConfig = serde_json::from_value(saved).unwrap();
+    let mut expected = config.projects.clone();
+    expected[0].icon_id = None;
+    assert_eq!(reopened.projects, expected);
+
+    let restored: AppConfig = serde_json::from_slice(&backup).unwrap();
+    assert_eq!(restored.projects, config.projects);
+}
+
+#[test]
 fn invalid_icon_does_not_discard_project_or_fix_its_auto_color() {
     for invalid in [
         serde_json::json!("casework"),

@@ -194,7 +194,7 @@ test("Phase 8.1 Wishlist follow-up waits while another confirm dialog is busy", 
   const pausedAt = await page.evaluate(() => Date.now() + 1_000);
   await page.clock.pauseAt(pausedAt);
   await finishPlannedTimer(page);
-  await page.locator(".inboxBand .disclosure").click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   // Let the 0.2 s section spring finish (still well before the 1.1 s follow-up).
   await page.clock.runFor(400);
   const otherWishlist = page.locator(".inboxRow", { hasText: "あとで確認するサンプル" });

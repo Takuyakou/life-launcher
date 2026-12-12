@@ -15,8 +15,7 @@ async function prepare(page: Page, fixture: VisualQaFixture, width = 1440) {
   await installTauriMock(page, fixture, "main");
   await page.goto("/");
   await waitForBundledFonts(page);
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await expect(page.locator(".inboxRow")).toHaveCount(fixture.config.inbox.length);
   await page.evaluate(async () => document.fonts.ready);
   await waitForStableRects(page, [".inboxBody"]);

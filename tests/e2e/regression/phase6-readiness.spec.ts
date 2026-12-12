@@ -89,13 +89,15 @@ test("switching from a sub-minute timer warns without recording or resizing manu
   const secondIdleHeight = (await second.boundingBox())?.height;
 
   await first.getByRole("button", { name: "短時間タイマー2分で開始" }).click();
-  await expect(first.getByText("実行中", { exact: true })).toBeVisible();
+  await expect(first).toHaveClass(/todayRow--running/);
+  await expect(first.getByText("実行中", { exact: true })).toHaveCount(1);
   expect(Math.abs((await first.boundingBox())!.height - firstIdleHeight!)).toBeLessThanOrEqual(2);
   await page.clock.fastForward(30_000);
   await second.getByRole("button", { name: "短時間タイマー2分で開始" }).click();
 
   await expect(page.getByText("1分未満なので記録しませんでした", { exact: true })).toBeVisible();
-  await expect(second.getByText("実行中", { exact: true })).toBeVisible();
+  await expect(second).toHaveClass(/todayRow--running/);
+  await expect(second.getByText("実行中", { exact: true })).toHaveCount(1);
   await expect(first.getByText("実行中", { exact: true })).toHaveCount(0);
   expect(Math.abs((await second.boundingBox())!.height - secondIdleHeight!)).toBeLessThanOrEqual(2);
   expect(
@@ -111,9 +113,9 @@ test("starting another timer ends a paused timer before the new timer runs", asy
   await cards.nth(0).getByRole("button", { name: "短時間タイマー2分で開始" }).click();
   await page.clock.fastForward(70_000);
   await cards.nth(0).getByRole("button", { name: "このセッションを一時停止" }).click();
-  await expect(cards.nth(0).getByText("一時停止", { exact: true })).toBeVisible();
+  await expect(cards.nth(0).getByText("一時停止", { exact: true })).toHaveCount(1);
   await cards.nth(1).getByRole("button", { name: "短時間タイマー2分で開始" }).click();
-  await expect(cards.nth(1).getByText("実行中", { exact: true })).toBeVisible();
+  await expect(cards.nth(1).getByText("実行中", { exact: true })).toHaveCount(1);
   await expect(cards.nth(0).getByText("一時停止", { exact: true })).toHaveCount(0);
   await expect(page.locator(".runningBadge")).toHaveCount(1);
   expect(
@@ -139,7 +141,7 @@ test("registration stays in source sections and persists after reload", async ({
   );
   await expect(page.locator(".todayBuilderDestination")).toHaveCount(0);
 
-  const projects = page.locator(".projectsBand");
+  const projects = page.locator(".listToolbar");
   await projects.getByRole("button", { name: "プロジェクトを追加", exact: true }).click();
   const projectDialog = page.getByRole("dialog", { name: "プロジェクトを追加" });
   await expect(projectDialog).toBeVisible();
@@ -158,7 +160,8 @@ test("registration stays in source sections and persists after reload", async ({
   await nextStepDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(nextStepDialog).toHaveCount(0);
 
-  const wishlist = page.locator(".inboxBand");
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
+  const wishlist = page.locator(".listToolbar");
   await wishlist.getByRole("button", { name: "やりたいことを追加" }).click();
   const wishlistDialog = page.getByRole("dialog", { name: "やりたいことを追加" });
   const wishlistInput = wishlistDialog.getByRole("textbox", { name: "やりたいこと" });
@@ -170,6 +173,7 @@ test("registration stays in source sections and persists after reload", async ({
   // or it can land after the focus below and open the Wishlist section menu instead.
   await expect(wishlist.getByRole("button", { name: "やりたいことを追加" })).toBeFocused();
 
+  await page.getByRole("tab", { name: /^次の一手 / }).click();
   await addedProjectRow.focus();
   await page.keyboard.press("Shift+F10");
   await expect(page.getByRole("menuitem", { name: "次の一手を編集", exact: true })).toBeEnabled();
@@ -191,7 +195,7 @@ test("registration stays in source sections and persists after reload", async ({
   expect((await currentConfig(page)).today.items).toEqual([]);
 });
 
-test("Today3 changes from three to two to one column without horizontal overflow", async ({
+test("Today3 keeps three stacked rows without horizontal overflow", async ({
   page,
 }) => {
   await prepare(page, withTodayState(3));
@@ -201,10 +205,10 @@ test("Today3 changes from three to two to one column without horizontal overflow
       .evaluateAll(
         (rows) => new Set(rows.map((row) => Math.round(row.getBoundingClientRect().y))).size,
       );
-  expect(await rowCount()).toBe(1);
+  expect(await rowCount()).toBe(3);
 
   await page.setViewportSize({ width: 1000, height: 900 });
-  expect(await rowCount()).toBe(2);
+  expect(await rowCount()).toBe(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     await page.evaluate(() => document.documentElement.clientWidth),
   );

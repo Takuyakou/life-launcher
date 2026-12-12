@@ -204,8 +204,8 @@ export function navigateAppArrow(event: KeyboardEvent, captureActive: boolean): 
     focus(available(sidebar)[0], event);
     return;
   }
-  if (sidebar.contains(current)) {
-    const timerControls = sidebar.querySelector<HTMLElement>('.timerDock .timerControls');
+  if (sidebar.contains(current) || current.closest('.timerDock')) {
+    const timerControls = main.querySelector<HTMLElement>('.timerDock .timerControls');
     const timerActions = timerControls ? available(timerControls) : [];
     const sidebarItems = available(sidebar).filter((item) => !item.closest('.timerDock'));
     if (timerActions.includes(current)) {

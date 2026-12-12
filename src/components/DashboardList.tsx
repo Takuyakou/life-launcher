@@ -97,7 +97,7 @@ export function DashboardList({
       )
         return;
       if (event.deltaY < 0 && area.scrollTop === 0) setCompact(false);
-      if (event.deltaY > 0 && area.scrollHeight > area.clientHeight) setCompact(true);
+      if (event.deltaY > 0 && area.scrollHeight > area.clientHeight && !deck.querySelector(".victoryInput")) setCompact(true);
       if (!area.contains(event.target as Node) && getComputedStyle(area).overflowY === "auto") {
         event.preventDefault();
         area.scrollTop += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
@@ -161,12 +161,13 @@ export function DashboardList({
   return (
     <div className="dashboardList" ref={root} data-compact={compact} data-inbox={inbox}>
       <div className="dashboardUpper">{upper}</div>
-      <div className="listToolbar">
+      <div className="listToolbar" data-inbox-header={inbox ? "" : undefined}>
         <button
           id="listToggle"
           type="button"
           className="disclosure"
           aria-label="一覧を開閉"
+          aria-describedby={inbox && !open ? "wishlist-group-summary" : undefined}
           aria-controls="list"
           aria-expanded={open}
           onClick={toggleOpen}
@@ -185,7 +186,6 @@ export function DashboardList({
                 key={label}
                 className={i ? "wishlistTab" : "projectsTab"}
                 data-transfer={dropTarget ? (transfer.active ? "active" : "target") : undefined}
-                data-inbox-header={i === 1 || undefined}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -241,7 +241,7 @@ export function DashboardList({
           const down = scrollTop > 0;
           atEnd.current = down && scrollHeight - scrollTop - clientHeight <= 1;
           setPastTop(down);
-          if (down) setCompact(true);
+          if (down && !root.current?.querySelector(".victoryInput")) setCompact(true);
           else if (pastTop && event.currentTarget.scrollHeight > event.currentTarget.clientHeight)
             setCompact(false);
         }}

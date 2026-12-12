@@ -146,7 +146,7 @@ test("Wishlist edit loads its selected environment and saves the shared picker s
   const fixture = createPublicFixture();
   fixture.config.inbox[0].buttonIds = ["sample-editor"];
   await prepare(page, fixture);
-  await page.getByRole("button", { name: "やりたいこと", exact: true }).click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await waitForStableRects(page, [".inboxBand .inboxList"]);
   const row = page.locator(".inboxRow", { hasText: "あとで確認するサンプル" });
   await row.click({ button: "right" });

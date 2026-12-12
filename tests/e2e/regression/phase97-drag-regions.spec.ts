@@ -38,7 +38,7 @@ test("only the top bar and its brand are drag regions", async ({ page }) => {
             groups[1].getBoundingClientRect().top) /
           2
         : sidebar.top + sidebar.height / 2;
-    const timer = document.querySelector<HTMLElement>(".timerDock")!.getBoundingClientRect();
+    const timer = document.querySelector<HTMLElement>(".normalMinutes")!.getBoundingClientRect();
     return {
       topBar: drag(at(bar.width / 2, bar.top + bar.height / 2)),
       brand: drag(at(brand.left + 10, brand.top + brand.height / 2)),
@@ -57,7 +57,7 @@ test("only the top bar and its brand are drag regions", async ({ page }) => {
   expect(hits.panelBottom, "main panel bottom margin").toBe(false);
   expect(hits.panelRight, "main panel right margin").toBe(false);
   expect(hits.sidebarGroupGap, "sidebar gap between the lists").toBe(false);
-  expect(hits.timerSurround, "around the sidebar Timer").toBe(false);
+  expect(hits.timerSurround, "around the central Timer").toBe(false);
 });
 
 // V165 PR 3 E2 (⑥-2): the "panel and the sidebar themselves do not carry the drag attribute" test

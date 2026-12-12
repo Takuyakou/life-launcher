@@ -7,9 +7,9 @@ import { waitForBundledFonts } from "../support/bundledFonts";
 // were cut. Now they keep their width, the right edge fades, and hovering the header scrolls the
 // row slowly in a loop (after 1.5s, 30px per second).
 
-const summary = (page: Page) => page.locator(".inboxBand .inboxGroupSummary");
+const summary = (page: Page) => page.locator(".listToolbar .inboxGroupSummary");
 const track = (page: Page) => summary(page).locator(".inboxGroupSummaryTrack");
-const header = (page: Page) => page.locator(".inboxBand .disclosureHeader").first();
+const header = (page: Page) => page.locator(".listToolbar").first();
 
 async function open(page: Page, width: number, few = false, requireVisible = true) {
   const fixture = few ? createPublicFixture() : createFullTodayFixture();
@@ -24,12 +24,16 @@ async function open(page: Page, width: number, few = false, requireVisible = tru
   await page.goto("/");
   await waitForBundledFonts(page);
   await expect(page.locator(".doNowBand")).toBeVisible();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
+  await page.locator("#listToggle").click();
+  await page.locator("#listToggle").blur();
+  await page.mouse.move(0, 0);
   if (requireVisible) await expect(summary(page)).toBeVisible();
 }
 
 const rowState = (page: Page) =>
   page.evaluate(() => {
-    const element = document.querySelector<HTMLElement>(".inboxBand .inboxGroupSummary")!;
+    const element = document.querySelector<HTMLElement>(".listToolbar .inboxGroupSummary")!;
     const items = Array.from(
       element.querySelectorAll<HTMLElement>(".inboxGroupSummaryItem"),
     ).filter((item) => !item.className.includes("inboxGroupSummaryItem--copy"));
@@ -37,7 +41,7 @@ const rowState = (page: Page) =>
       element.querySelectorAll<HTMLElement>(".inboxGroupSummaryItem--copy"),
     );
     const actions = document.querySelector<HTMLElement>(
-      ".inboxBand .disclosureHeaderActions",
+      ".listToolbar .disclosureHeaderActions",
     )!.getBoundingClientRect();
     const box = element.getBoundingClientRect();
     const ownWidth =

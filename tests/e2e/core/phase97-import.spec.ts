@@ -190,7 +190,7 @@ test("V163-B2 opens the import from the wishlist header, band, and menu", async 
   const dialog = page.getByRole("dialog", { name: "まとめて取り込む" });
 
   await page.locator(".wishlistTab").click();
-  await page.locator("[data-inbox-header]").click({ button: "right" });
+  await page.getByRole("tab", { name: /^やりたいこと / }).click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(2);
   await page.getByRole("menuitem", { name: "まとめて取り込む" }).click();
   await expect(dialog).toBeVisible();

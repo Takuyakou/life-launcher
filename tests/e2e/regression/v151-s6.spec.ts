@@ -41,7 +41,7 @@ async function expireDoNowTimer(page: Page) {
   const dialog = page.getByRole("dialog", { name: "タイマー満了" });
   await expect(dialog).toBeVisible();
   await dialog.evaluate((node) =>
-    Promise.allSettled(node.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    Promise.allSettled(node.getAnimations({ subtree: true }).filter(a => a.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished)),
   );
   return dialog;
 }
@@ -73,7 +73,7 @@ test("V151-S6 T1 the completion dialog leads with what happened, then what the t
   expect(rect("confirmDialogButton").width).toBeCloseTo(rect("secondaryButton--finish").width, 0);
   expect(rect("confirmDialogButton").right).toBeLessThan(rect("secondaryButton--finish").left);
   await expect(dialog.locator(".extensionChoices button")).toHaveText(["5分", "10分", "15分", "25分"]);
-  await expect(dialog.locator(".timerCompleteHeader svg")).toBeVisible();
+  await expect(dialog.locator(".timerCompleteHeader [data-icon=clock]")).toBeVisible();
 
   // Focus and buttons are unchanged.
   await expect(dialog.getByRole("button", { name: "続ける(+15分)" })).toBeFocused();

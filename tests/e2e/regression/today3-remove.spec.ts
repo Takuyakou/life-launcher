@@ -44,10 +44,12 @@ test("removes only Today adoption, preserves both sources, candidates and sessio
   await prepare(page, fixture);
   const before = await state(page);
   await page.locator(".todayRow").first().hover();
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRemoveButton").first().click();
   await expect(page.locator(".toast").last()).toContainText("今日の3件から外しました");
   await expect(page.locator(".todayRow")).toHaveCount(2);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().hover();
   await page.locator(".todayRemoveButton").first().click();
   await expect(page.locator(".todayRow")).toHaveCount(1);
@@ -76,7 +78,7 @@ test("removes only Today adoption, preserves both sources, candidates and sessio
   ).toBeEnabled();
 });
 
-test("Today card shows its effective instruction action above remove and opens the viewer", async ({
+test("Today card shows its effective instruction action beside remove and opens the viewer", async ({
   page,
 }) => {
   await prepare(page);
@@ -93,10 +95,11 @@ test("Today card shows its effective instruction action above remove and opens t
   const instructionBox = await instruction.boundingBox();
   const removeBox = await card.locator(".todayRemoveButton").boundingBox();
   expect(
-    instructionBox && removeBox && instructionBox.y + instructionBox.height <= removeBox.y,
+    instructionBox && removeBox && instructionBox.x + instructionBox.width <= removeBox.x,
   ).toBe(true);
 
   const beforeCalls = (await state(page)).calls.length;
+  await card.hover();
   await instruction.click();
   await expect
     .poll(async () =>
@@ -127,6 +130,7 @@ test("active and paused item cannot be removed; another item can", async ({
   await todayDisclosure.click();
   await card.getByRole("button", { name: "このセッションを一時停止", exact: true }).click();
   await expect(remove).toBeDisabled();
+  await page.locator(".todayRow").nth(1).hover();
   await page.locator(".todayRemoveButton").nth(1).click();
   await expect(page.locator(".todayRow")).toHaveCount(2);
   await expect(card).toHaveClass(/todayRow--running/);
@@ -146,6 +150,7 @@ test("failed save restores exact Today snapshots and order with no success toast
       window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: Control }
     ).__LIFE_LAUNCHER_VISUAL_QA__.setSaveConfigFailure(true),
   );
+  await page.locator(".todayRow").nth(1).hover();
   await page.locator(".todayRemoveButton").nth(1).click();
   await expect(page.locator(".toast").last()).toContainText("保存できません");
   await expect(page.locator(".todayRow")).toHaveCount(3);
@@ -172,7 +177,7 @@ test("remove drop accepts the dragged card top edge even when the pointer is bel
   await expect(zone).toBeVisible();
   const zoneBox = await zone.boundingBox();
   expect(zoneBox).not.toBeNull();
-  const pointerY = zoneBox!.y + offsetY;
+  const pointerY = zoneBox!.y + zoneBox!.height / 2 + offsetY;
   expect(pointerY).toBeGreaterThan(zoneBox!.y + zoneBox!.height);
   await page.mouse.move(zoneBox!.x + zoneBox!.width / 2, pointerY, { steps: 4 });
   await expect(zone).toHaveClass(/todayRemoveDropZone--active/);
@@ -189,6 +194,7 @@ test("completed removal preserves existing batch rules and reusable sources", as
   });
   await prepare(page, fixture);
   await expect(page.getByRole("button", { name: "次の3件を選ぶ" })).toBeVisible();
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRemoveButton").first().click();
   await expect(page.getByRole("button", { name: "次の3件を選ぶ" })).toHaveCount(0);
   expect((await state(page)).config.today.items.every((item) => item.done)).toBe(true);
@@ -206,6 +212,7 @@ test("removing preceding legacy card does not change another active timer identi
     .nth(1)
     .getByRole("button", { name: "短時間タイマー5分で開始" })
     .click();
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRemoveButton").first().click();
   await expect(page.locator(".todayRow").first()).toHaveClass(/todayRow--running/);
   await expect(page.locator(".todayRemoveButton").first()).toBeDisabled();
@@ -227,7 +234,7 @@ test("trigger appears only over its timer-top region or keyboard focus without l
   await expect(trigger).toHaveCSS("opacity", "1");
   expect(await timers.boundingBox()).toEqual(before);
   const a = await trigger.boundingBox();
-  expect(a!.y + a!.height).toBeLessThanOrEqual(before!.y);
+  expect(a!.x + a!.width).toBeLessThanOrEqual(before!.x);
   await page.mouse.move(0, 0);
   await expect(trigger).toHaveCSS("opacity", "0");
   await card.locator(".todayRemoveButton").focus();
@@ -244,8 +251,8 @@ test("trigger appears only over its timer-top region or keyboard focus without l
 });
 
 for (const [width, columns] of [
-  [1440, 3],
-  [1000, 2],
+  [1440, 1],
+  [1000, 1],
   [860, 1],
 ]) {
   test(`remove action layout, long text, hover, focus and running at ${width}`, async ({
@@ -263,6 +270,7 @@ for (const [width, columns] of [
     const card = page.locator(".todayRow").first();
     const remove = card.locator(".todayRemoveButton");
     const idleHeight = (await card.boundingBox())?.height;
+    await card.hover();
     await remove.hover();
     await remove.focus();
     await page.keyboard.press("Shift+Tab");
@@ -291,7 +299,7 @@ for (const [width, columns] of [
       expect(await footer.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
       const cardWidth = await card.evaluate((node) => node.clientWidth - 20);
       expect(await footer.evaluate((node) => getComputedStyle(node).flexDirection)).toBe(
-        cardWidth <= 300 ? "column" : "row",
+        "row",
       );
       const a = await card.locator(".todayRemoveButton").boundingBox();
       const b = await card.locator(".todayTimerActions, .todayCompletedLabel").boundingBox();

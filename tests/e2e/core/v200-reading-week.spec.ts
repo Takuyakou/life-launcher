@@ -2,11 +2,14 @@ import { expect, test } from "@playwright/test";
 import { createPublicFixture, FIXTURE_NOW } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 
-test("outline targets duplicate headings, follows reading, and retreats before the tree", async ({ page }) => {
+test("outline targets duplicate headings, follows reading, and retreats before the tree", async ({
+  page,
+}) => {
   const fixture = createPublicFixture();
   const text = "本文です。\n\n".repeat(22);
   fixture.instructionDocuments = {
-    "C:\\PublicDemo\\Instructions\\guide.md": "# 手引き\n\n## 準備\n\n" + text + "## 準備\n\n" + text,
+    "C:\\PublicDemo\\Instructions\\guide.md":
+      "# 手引き\n\n## 準備\n\n" + text + "## 準備\n\n" + text,
   };
   await page.setViewportSize({ width: 1200, height: 720 });
   await installTauriMock(page, fixture, "life-launcher-instruction");
@@ -18,7 +21,7 @@ test("outline targets duplicate headings, follows reading, and retreats before t
   await links.last().click();
   await expect(page.locator(".instructionMarkdown h2").last()).toBeInViewport();
   await expect(links.last()).toHaveAttribute("aria-current", "location");
-  await page.locator(".instructionDocument").evaluate((el) => el.scrollTop = 0);
+  await page.locator(".instructionDocument").evaluate((el) => (el.scrollTop = 0));
   await expect(links.first()).toHaveAttribute("aria-current", "location");
   await page.setViewportSize({ width: 850, height: 600 });
   await expect(links.first()).toBeHidden();

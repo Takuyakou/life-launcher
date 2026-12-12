@@ -119,11 +119,6 @@ test("a project without a next step also offers まとめて取り込む next to
 
 test("every empty box turns gold and lifts 1px under the pointer, like the victory bar", async ({ page }) => {
   await prepare(page, emptyFixture());
-  const inboxDisclosure = page.locator(".inboxBand .disclosure");
-  if ((await inboxDisclosure.getAttribute("aria-expanded")) !== "true") {
-    await inboxDisclosure.click();
-  }
-
   const boxes = [
     page.locator(".doNowEmpty"),
     page.locator(".todayEmptyState"),
@@ -131,6 +126,7 @@ test("every empty box turns gold and lifts 1px under the pointer, like the victo
     page.locator(".inboxBand .sectionEmptyState"),
   ];
   for (const box of boxes) {
+    if (box === boxes[3]) await page.locator(".wishlistTab").click();
     await box.scrollIntoViewIfNeeded();
     await expect(box).toHaveCSS("border-top-color", LINE);
     await expect(box).toHaveCSS("transform", "none");

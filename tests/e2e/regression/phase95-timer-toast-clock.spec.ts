@@ -438,66 +438,32 @@ test("P95-01 Records headings without right-hand text or with a button are uncha
 // ---------------------------------------------------------------------------------------------
 // 6. Section bar counts start at the same x
 
-const BARS = [
-  ".todaySectionBar",
-  ".projectsBand .disclosureHeader",
-  ".inboxBand .disclosureHeader",
-];
-const BAR_HEIGHTS: Record<Display, number[]> = {
-  standard: [48, 48, 48],
-  large: [53, 53, 53],
-  xlarge: [57, 57, 57],
-};
+const BARS = [".todaySectionBar", ".projectsTab", ".wishlistTab"];
 
-/** Left edge of the count, right edge of the name text (not its box), left edge of the description, bar height. */
 const barGeometry = (page: Page, selector: string) =>
   page.locator(selector).first().evaluate((bar) => {
-    const nameElement = bar.querySelector("h2, strong")!;
     const range = document.createRange();
-    range.selectNodeContents(nameElement);
-    // Only the real text node: the hidden width reference is a pseudo-element and has no node.
-    const nameRight = range.getBoundingClientRect().right;
+    range.selectNodeContents(bar.querySelector("h2") ?? bar.firstChild!);
     const count = bar.querySelector(".todayCompletionSummary, .todaySectionCount, .disclosureCount")!.getBoundingClientRect();
-    const description = bar.querySelector(".todaySectionDescription, .disclosureDescription")!.getBoundingClientRect();
-    const barRect = bar.getBoundingClientRect();
-    return {
-      textRight: nameRight,
-      countLeft: count.left,
-      countRight: count.right,
-      descriptionLeft: description.left,
-      height: barRect.height,
-    };
+    const rect = bar.getBoundingClientRect();
+    return { textRight: range.getBoundingClientRect().right, countLeft: count.left,
+      countRight: count.right, right: rect.right, height: rect.height };
   });
 
 for (const display of ["standard", "xlarge"] as const) {
-  test(`P95-01 the section bars start their counts at the same x (${display})`, async ({ page }) => {
-    await open(page, createFullTodayFixture(), display);
-    const geometry = [];
-    for (const selector of BARS) {
-      await expect.poll(async () => (await barGeometry(page, selector)).height, { message: selector }).toBeCloseTo(BAR_HEIGHTS[display][geometry.length], 0);
-      geometry.push(await barGeometry(page, selector));
-    }
-    const first = geometry[0].countLeft;
-    for (const [index, found] of geometry.entries()) {
-      expect(Math.abs(found.countLeft - first), `${BARS[index]} count left`).toBeLessThanOrEqual(1);
-      expect(Math.abs(found.descriptionLeft - found.countRight - 8), `${BARS[index]} count->description`).toBeLessThanOrEqual(1);
-    }
-    // The baseline is 「やりたいこと」 (the inbox bar): its text ends 18px before the counts (P9-14). A longer name may sit closer
-    // (a few px) but never touches its count.
-    expect(Math.abs(first - geometry[2].textRight - 18), "やりたいこと -> count").toBeLessThanOrEqual(1);
-    for (const [index, found] of geometry.entries()) {
-      expect(first - found.textRight, `${BARS[index]} name -> count`).toBeGreaterThanOrEqual(10);
-    }
-  });
-
-  test(`P95-01 the Today bar with 0 items has its count at the same x (${display})`, async ({ page }) => {
-    await open(page, createPickerFixture(), display);
-    await expect(page.locator(".todaySectionCount")).toHaveText("0件");
-    const today = await barGeometry(page, BARS[0]);
-    const inbox = await barGeometry(page, BARS[2]);
-    expect(Math.abs(today.countLeft - inbox.countLeft)).toBeLessThanOrEqual(1);
-    expect(Math.abs(today.descriptionLeft - today.countRight - 8)).toBeLessThanOrEqual(1);
-  });
+  for (const empty of [false,true]) {
+    test(`P95-01 counts stay beside each label (${display}, empty=${empty})`, async ({ page }) => {
+      await open(page, empty ? createPickerFixture() : createFullTodayFixture(), display);
+      if (empty) await expect(page.locator(".todaySectionCount")).toHaveText("0件");
+      const geometry = await Promise.all(BARS.map(selector => barGeometry(page,selector)));
+      for (const [index, found] of geometry.entries()) {
+        expect(found.height).toBeGreaterThanOrEqual(index ? 44 : 38);
+        expect(found.countLeft - found.textRight).toBeGreaterThanOrEqual(4);
+        expect(found.countRight).toBeLessThanOrEqual(found.right + 1);
+      }
+      expect(geometry[1].height).toEqual(geometry[2].height);
+    });
+  }
 }
 
 for (const width of [560, 860]) {

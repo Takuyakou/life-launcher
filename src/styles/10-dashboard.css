@@ -631,3 +631,28 @@ body:has(.dashboardList .nextStepCardControls) .toastStack:not(.toastStack--top)
   .dashboardList .listToolbar { transition: margin-top 190ms, min-height 190ms; }
 
 }
+
+.launchDeck .doNowActions :is(.doNowStartPrimary, .doNowStartSecondary):is(:hover,:focus-visible):enabled {
+  transform: translateY(-1px);
+  box-shadow: 0 7px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.launchDeck .todayGrid .todayRow .todayRemoveButton { min-width: 30px; min-height: 30px; }
+.launchDeck .todayGrid .todayItemMeta { height: 17px; }
+.dashboardList .victoryBar--empty:hover { border-color: var(--accent); }
+
+.launchDeck .todayGrid .todayRow .todayCardFooter { gap: 4px; }
+.launchDeck .todayGrid .todayRow .todayRowTopActions { align-self: end; margin-bottom: -5px; }
+
+.listToolbar .inboxGroupSummary { min-width: 0; flex: 1 1 0; }
+.listToolbar .disclosureHeaderActions { flex-shrink: 0; }
+@media (max-width: 920px) {
+  .listToolbar .inboxGroupSummary { display: none; }
+}
+
+.listToolbar { contain: inline-size; min-width: 0; }
+.listToolbar #listToggle:is(:hover,:focus-visible) { background: var(--control-neutral-hover-bg); }
+
+.dashboardList .nextStepCard .nextStepTodayAdd:enabled:active {
+  background: var(--control-neutral-active-bg);
+}

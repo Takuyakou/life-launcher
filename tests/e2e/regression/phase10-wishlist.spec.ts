@@ -9,6 +9,7 @@ async function open(page: Page, fixture: VisualQaFixture = createFullTodayFixtur
   await installTauriMock(page, fixture, "main");
   await page.goto("/");
   await waitForBundledFonts(page);
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await expect(page.locator(".inboxBand")).toBeVisible();
 }
 
@@ -17,12 +18,7 @@ const row = (page: Page) =>
 
 /** The wishlist section (and its groups) start closed in some fixtures; open them. */
 async function expandWishlist(page: Page) {
-  const toggle = page.locator(".inboxBand .disclosure");
-  if ((await toggle.getAttribute("aria-expanded")) === "false") {
-    // The bar toggles as well, so click the count (not the button) to toggle exactly once.
-    await page.locator(".inboxBand .disclosureCount").click();
-  }
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".listToolbar .disclosure")).toHaveAttribute("aria-expanded", "true");
   const headers = page.locator(".wishlistGroupHeader");
   for (let index = 0; index < (await headers.count()); index += 1) {
     const header = headers.nth(index);
@@ -79,8 +75,8 @@ test("P10-06 a closed wishlist header lists the groups and keeps the full text f
 }) => {
   await open(page);
   await expandWishlist(page);
-  await page.locator(".inboxBand .disclosureCount").click();
-  await expect(page.locator(".inboxBand .disclosure")).toHaveAttribute("aria-expanded", "false");
+  await page.locator(".listToolbar .disclosure").click();
+  await expect(page.locator(".listToolbar .disclosure")).toHaveAttribute("aria-expanded", "false");
   const summary = page.locator(".inboxGroupSummary");
   await expect(summary).toBeVisible();
   const items = summary.locator(".inboxGroupSummaryItem");
@@ -91,12 +87,12 @@ test("P10-06 a closed wishlist header lists the groups and keeps the full text f
   const spoken = await page.locator("#wishlist-group-summary").innerText();
   expect(spoken).toContain("やりたいこと");
   expect(spoken).toContain("件。");
-  expect(await page.locator(".inboxBand .disclosure").getAttribute("aria-describedby")).toBe(
+  expect(await page.locator(".listToolbar .disclosure").getAttribute("aria-describedby")).toBe(
     "wishlist-group-summary",
   );
 
-  // Open again: the hint text comes back.
-  await page.locator(".inboxBand .disclosure").click();
+  // Open again and make sure the group list replaces the summary.
+  await page.locator(".listToolbar .disclosure").click();
   await expect(page.locator(".inboxGroupSummary")).toHaveCount(0);
-  await expect(page.locator(".inboxBand .disclosureDescription")).toContainText("他にやりたいこと");
+  await expect(page.locator(".wishlistGroupHeader").first()).toBeVisible();
 });
