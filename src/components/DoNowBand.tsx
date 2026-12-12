@@ -1,3 +1,4 @@
+import { useEffect, useRef, type ReactNode } from "react";
 import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
 import { motion } from "motion/react";
 import type {
@@ -12,7 +13,6 @@ import { resolveProjectColorId } from "../projectIdentity";
 import type { DoNowCandidate, LauncherButton, LauncherProject } from "../types";
 import type { NextStepEditorOptions } from "./CompletionNextStepDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
-import { MeasureElapsedClock } from "./TimerLiveParts";
 import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
 import { probeRender } from "../app/renderProbe";
@@ -20,9 +20,13 @@ import { probeRender } from "../app/renderProbe";
 // V164-A2: the 「今やる一手」 band, moved out of App.tsx (same DOM, text and handlers).
 
 export type DoNowBandProps = {
+  timer: ReactNode;
+  tools: ReactNode;
+  minutes: ReactNode;
+  direction: number;
+  activeProject?: LauncherProject;
   actions: {
     acknowledgeDoNowCompletion: () => Promise<void>;
-    finishActiveTimer: (timer: ActiveTimer) => void;
     openContextMenu: (
       target: ContextMenuTarget,
       x: number,
@@ -39,13 +43,12 @@ export type DoNowBandProps = {
     openProjectAddDialog: () => void;
     setDoNowExcludedProjectId: Dispatch<SetStateAction<string | null>>;
     setDoNowPickedProjectId: Dispatch<SetStateAction<string | null>>;
-    showNextDoNowCandidate: () => void;
+    showNextDoNowCandidate: (direction?: number) => void;
     showToast: (tone: ToastTone, message: string) => void;
     startDoNowProject: (
       project: LauncherProject,
       timerKind: "short" | "normal" | "measure",
     ) => void;
-    togglePause: () => void;
   };
   data: {
     activeTimer: ActiveTimer | null;
@@ -56,24 +59,21 @@ export type DoNowBandProps = {
     doNowCompletionSaving: boolean;
     doNowCopyKey: string | null;
     doNowCopyShouldAnimate: boolean;
-    doNowDefaultTimerMinutes: number;
     doNowInstructionPath: string;
     doNowOnlyExcluded: boolean;
     doNowReason: string;
     doNowSelection: { candidate: DoNowCandidate; project: LauncherProject } | undefined;
     doNowShortTimerMinutes: number;
-    isDoNowRunning: boolean;
     missingButtonIds: Set<string>;
     missingInstructionProjectIds: Set<string>;
     nextStepSetupProject: LauncherProject | undefined;
   };
 };
 
-export function DoNowBand({ actions, data }: DoNowBandProps) {
+export function DoNowBand({ actions, data, timer, tools, minutes, direction, activeProject }: DoNowBandProps) {
   probeRender("DoNowBand");
   const {
     acknowledgeDoNowCompletion,
-    finishActiveTimer,
     openContextMenu,
     openContextMenuFromKeyboard,
     openImportDialog,
@@ -85,7 +85,6 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
     showNextDoNowCandidate,
     showToast,
     startDoNowProject,
-    togglePause,
   } = actions;
   const {
     activeTimer,
@@ -96,25 +95,63 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
     doNowCompletionSaving,
     doNowCopyKey,
     doNowCopyShouldAnimate,
-    doNowDefaultTimerMinutes,
     doNowInstructionPath,
     doNowOnlyExcluded,
     doNowReason,
     doNowSelection,
     doNowShortTimerMinutes,
-    isDoNowRunning,
     missingButtonIds,
     missingInstructionProjectIds,
     nextStepSetupProject,
   } = data;
+  const alternate = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const cycle = useRef(showNextDoNowCandidate);
+  cycle.current = showNextDoNowCandidate;
+  const mounted = Boolean(doNowSelection && !activeTimer && !doNowCompletionHold);
+  useEffect(() => {
+    const button = alternate.current;
+    if (!button) return;
+    let last = -Infinity;
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+          Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      if (event.timeStamp - last < 160) return;
+      last = event.timeStamp;
+      cycle.current(event.deltaY > 0 ? 1 : -1);
+    };
+    button.addEventListener("wheel", wheel, { passive: false });
+    return () => button.removeEventListener("wheel", wheel);
+  }, [mounted]);
+  const startedHere = useRef(false);
+  useEffect(() => {
+    if (activeTimer && startedHere.current) {
+      startedHere.current = false;
+      if (!document.querySelector(".expandedTimer")) {
+        card.current?.querySelector<HTMLButtonElement>(".timerControls button")?.focus({ preventScroll: true });
+      }
+    }
+  }, [activeTimer]);
   return (
 <section
+  ref={card}
+  onClickCapture={(event) => {
+    startedHere.current = !!(event.target as Element).closest(".doNowStartPrimary,.doNowStartSecondary,.doNowMeasureButton");
+  }}
   className="doNowBand"
   aria-labelledby="do-now-title"
   data-skip-target="main"
   tabIndex={-1}
 >
-  {doNowCompletionHold ? (
+  {!activeTimer && tools}
+  {activeTimer ? (
+    <div className="doNowContent doNowContent--running"
+      data-project-color={activeProject && resolveProjectColorId(activeProject.id, activeProject.colorId)}>
+      <h2 id="do-now-title">今やる一手</h2>
+      {timer}
+    </div>
+  ) : doNowCompletionHold ? (
     <div
       className="doNowContent doNowContent--hold"
       data-project-color={resolveProjectColorId(
@@ -181,7 +218,7 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
       <motion.div
         animate={{ opacity: 1, x: 0 }}
         className="doNowCopy"
-        initial={doNowCopyShouldAnimate ? { opacity: 0, x: 12 } : false}
+        initial={doNowCopyShouldAnimate ? { opacity: 0, x: 12 * direction } : false}
         key={doNowCopyKey ?? undefined}
         transition={springSnappy}
       >
@@ -197,24 +234,9 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
               projectId={doNowSelection.project.id}
             />
           </span>
-          {isDoNowRunning && activeTimer && (
-            <span
-              className={
-                activeTimer.paused
-                  ? "uiPill uiPill--paused runningBadge runningBadge--paused"
-                  : "uiPill uiPill--running runningBadge runningBadge--running"
-              }
-            >
-              {activeTimer.paused
-                ? "一時停止"
-                : activeTimer.mode === "measure"
-                  ? "計測中"
-                  : "実行中"}
-            </span>
-          )}
           <span className="doNowReason">{doNowReason}</span>
         </div>
-        <strong>
+        <strong {...tip(doNowSelection.project.nextStep?.text, { overflow: true })}>
           {doNowSelection.project.nextStep?.text}
         </strong>
         {(() => {
@@ -321,60 +343,18 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
       </motion.div>
       <div className="doNowFooter">
         <div className="doNowActions">
-          {isDoNowRunning && activeTimer ? (
-            <>
-              {activeTimer.mode === "measure" && (
-                <MeasureElapsedClock timer={activeTimer} />
-              )}
-              <button
-                aria-label={
-                  activeTimer.paused
-                    ? "このセッションを再開"
-                    : "このセッションを一時停止"
-                }
-                className="runningPauseButton"
-                onClick={togglePause}
-                type="button"
-              >
-                <UiIcon name={activeTimer.paused ? "play" : "pause"} size={16} />
-                {activeTimer.paused ? "再開" : "一時停止"}
-              </button>
-              <button
-                className="runningStopButton"
-                onClick={() => finishActiveTimer(activeTimer)}
-                type="button"
-              >
-                <UiIcon name="stop" size={16} /> 終了
-              </button>
-            </>
-          ) : (
-            <>
+          <>
               <button
                 aria-label={`短時間タイマー${doNowShortTimerMinutes}分で始める`}
-                className="doNowStartPrimary"
+                className="doNowStartPrimary mainActionButton mainActionButton--gold"
                 onClick={() => startDoNowProject(doNowSelection.project, "short")}
                 type="button"
               >
                 <span className="timerStartDuration">
-                  {doNowShortTimerMinutes}分で始める
-                </span>
-                <span aria-hidden="true" className="timerStartHoverGlyph">
-                  <UiIcon name="play" size={16} />
+                  <UiIcon name="play" size={16} /> {doNowShortTimerMinutes}分で始める
                 </span>
               </button>
-              <button
-                aria-label={`通常タイマー${doNowDefaultTimerMinutes}分で開始`}
-                className="doNowStartSecondary"
-                onClick={() => startDoNowProject(doNowSelection.project, "normal")}
-                type="button"
-              >
-                <span className="timerStartDuration">
-                  通常 {doNowDefaultTimerMinutes}分
-                </span>
-                <span aria-hidden="true" className="timerStartHoverGlyph">
-                  <UiIcon name="play" size={16} />
-                </span>
-              </button>
+              {minutes}
               <button
                 aria-label="時間を決めずに計測"
                 className="doNowMeasureButton"
@@ -385,20 +365,29 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
                 <UiIcon name="clock" size={16} />
                 <span>計測</span>
               </button>
-            </>
-          )}
+          </>
         </div>
         <div className="doNowSecondaryActions">
-          {doNowCandidates.length > 1 && (
-            <button
+          <button
+              ref={alternate}
               className="uiSmallButton doNowAlternateButton"
-              onClick={showNextDoNowCandidate}
+              onClick={() => showNextDoNowCandidate()}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                showNextDoNowCandidate(-1);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                event.preventDefault();
+                showNextDoNowCandidate(event.key === "ArrowLeft" ? -1 : 1);
+              }}
+              {...tip("クリックで次へ、右クリックで前へ。ホイール・左右キーでも切り替え") }
               type="button"
             >
               <UiIcon name="refresh" size={16} />
               他の一手
             </button>
-          )}
         </div>
       </div>
     </div>

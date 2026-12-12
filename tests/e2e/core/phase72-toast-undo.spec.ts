@@ -45,6 +45,7 @@ async function currentConfig(page: Page): Promise<AppConfig> {
 }
 
 async function removeFirstToday(page: Page) {
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().getByRole("button", { name: "今日の3件から外す" }).click();
   const toast = page.locator(".toast", { hasText: "今日の3件から外しました" }).last();
   await expect(toast).toBeVisible();
@@ -56,6 +57,7 @@ test("P72-02 Undo sends the removed snapshot, neighbors and token, then renders 
   fixture.config.today.items.push({ text: "Third item", done: false, sourceKey: "manual:third" });
   await prepare(page, fixture);
   const removed = fixture.config.today.items[1];
+  await page.locator(".todayRow").nth(1).hover();
   await page.locator(".todayRemoveButton").nth(1).click();
   const afterRemoval = await currentConfig(page);
   const response = structuredClone(fixture.config);
@@ -160,6 +162,7 @@ test("P72-02 keeps three visible Toasts and starts queued Undo lifetime only on 
   // Advance the production config-change debounce without aging the toast queue unpredictably.
   await page.clock.runFor(250);
   await expect(page.locator(".todayTextButton")).toHaveText(["D"]);
+  await page.locator(".todayRow").hover();
   await page.locator(".todayRemoveButton").click();
   await expect(page.locator(".todayRow")).toHaveCount(0);
   await expect(page.locator(".toast")).toHaveCount(3);

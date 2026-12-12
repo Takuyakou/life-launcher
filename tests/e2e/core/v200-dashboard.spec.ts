@@ -1,0 +1,231 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { AppConfig } from "../../../src/types";
+import { createFullTodayFixture, FIXTURE_NOW } from "../support/fixtures";
+import { installTauriMock } from "../support/tauriMock";
+import { waitForBundledFonts } from "../support/bundledFonts";
+
+type Controls = Window & {
+  __LIFE_LAUNCHER_VISUAL_QA__: {
+    currentConfig: () => AppConfig;
+    updateConfig: (config: AppConfig) => void;
+    setSaveConfigDelay: (ms: number) => void;
+    setSaveConfigFailure: (fail: boolean) => void;
+    invokeCalls: { command: string }[];
+  };
+};
+
+async function prepare(page: Page, individual = true, count = 5) {
+  const fixture = createFullTodayFixture();
+  const step = fixture.config.projects[0]!.nextStep!;
+  if (individual) step.defaultTimerMinutes = 20;
+  else delete step.defaultTimerMinutes;
+  fixture.config.today.items[0]!.defaultTimerMinutes = 12;
+  for (let i = fixture.config.projects.length; i < count; i++) {
+    fixture.config.projects.push({
+      ...fixture.config.projects[1]!,
+      weeklyFocus: false,
+      id: "long-" + i,
+      name: "企画" + i,
+    });
+  }
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await installTauriMock(page, fixture, "main");
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  const value = page.locator(".minuteAdjust");
+  await expect(value).toBeVisible();
+  const current = () =>
+    page.evaluate(() => {
+      const qa = (window as Controls).__LIFE_LAUNCHER_VISUAL_QA__;
+      const config = qa.currentConfig();
+      return {
+        writes: qa.invokeCalls.filter((c) => c.command === "save_config").length,
+        global: config.settings.defaultTimerMinutes,
+        step: config.projects[0]!.nextStep!.defaultTimerMinutes ?? null,
+        today: config.today.items[0]!.defaultTimerMinutes,
+      };
+    });
+  return { value, current, start: page.locator(".doNowStartSecondary") };
+}
+
+for (const individual of [true, false]) {
+  test(
+    "normal timer saves the displayed owner and starts after commit, individual=" + individual,
+    async ({ page }) => {
+      const { value, start, current } = await prepare(page, individual);
+      const original = individual ? 20 : 25;
+      await expect(value).toHaveAttribute(
+        "aria-description",
+        individual ? /この一手だけ/ : /全体の既定値/,
+      );
+      await value.hover();
+      await page.mouse.wheel(0, -90);
+      await expect(value).toHaveText(original + 5 + "分");
+      await start.click();
+      await expect(page.locator(".timerDock .timerClock")).toHaveText(
+        new RegExp("^(" + (original + 5) + ":00|" + (original + 4) + ":59)$"),
+      );
+      await expect.poll(current).toEqual({
+        writes: 1,
+        global: individual ? 25 : 30,
+        step: individual ? 25 : null,
+        today: individual ? 25 : 12,
+      });
+      await expect(page.locator(".timerControls button").first()).toBeFocused();
+    },
+  );
+
+  test("editing never starts the timer, individual=" + individual, async ({ page }) => {
+    const { value, current } = await prepare(page, individual);
+    const original = await current();
+    await value.click();
+    const input = page.locator(".minuteValue input");
+    await input.fill("88");
+    await input.press("Escape");
+    expect(await current()).toEqual(original);
+    await value.click();
+    await input.fill("32.7");
+    await input.press("Enter");
+    await expect(value).toHaveText("33分");
+    await value.press("ArrowUp");
+    await value.press("ArrowUp");
+    await expect.poll(current).toMatchObject({ writes: 2 });
+    await expect(value).toHaveText("35分");
+    const box = (await value.boundingBox())!;
+    await page.mouse.move(box.x + 10, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 10, box.y + 4, { steps: 3 });
+    await page.mouse.up();
+    await expect(value).toHaveText("37分");
+    await expect.poll(current).toEqual({
+      writes: 3,
+      global: individual ? 25 : 37,
+      step: individual ? 37 : null,
+      today: individual ? 37 : 12,
+    });
+    await expect(page.locator(".timerDock")).toHaveCount(0);
+  });
+}
+
+test("a failed save cancels the linked start and restores the value", async ({ page }) => {
+  const { value, start } = await prepare(page);
+  await page.evaluate(() =>
+    (window as Controls).__LIFE_LAUNCHER_VISUAL_QA__.setSaveConfigFailure(true),
+  );
+  await value.click();
+  await page.locator(".minuteValue input").fill("45");
+  await start.click();
+  await expect(value).toHaveText("20分");
+  await expect(page.locator(".timerDock")).toHaveCount(0);
+});
+
+test("expanded timer can start the shown step from idle and return without stopping", async ({
+  page,
+}) => {
+  await prepare(page);
+  await page.locator(".cardTools button").last().click();
+  await expect(page.locator(".expandedTimerClock")).toContainText("20");
+  await page.locator(".expandedTimerActions button").click();
+  await expect(page.locator(".expandedTimerActions button")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".expandedTimer")).toHaveCount(0);
+  await expect(page.locator(".timerStateBadge")).toHaveText("実行中");
+});
+
+test("20 projects keep selection, reach the last row, and restore keyboard focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 860, height: 560 });
+  const { current } = await prepare(page, true, 20);
+  const bar = page.locator("#rangeButton");
+  const list = page.locator("#list");
+  const rows = list.locator(".nextStepCard");
+  await expect(rows).toHaveCount(6);
+  await expect(bar).toContainText("残り14件を表示");
+  await bar.click();
+  await expect(rows).toHaveCount(20);
+  await page.locator(".hideToday").click();
+  await expect(rows).toHaveCount(19);
+  await page.locator(".hideToday").click();
+  await page.locator(".wishlistTab").click();
+  await page.locator(".projectsTab").click();
+  await expect(rows).toHaveCount(20);
+  // Wait for the existing section-open spring before jumping to its last row.
+  await expect(list.locator(".projectsBand > div").last()).toHaveCSS("overflow", "visible");
+  await list.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(page.locator(".nextStepCardControls")).toContainText("20 / 20件");
+  await expect(rows.last()).toBeInViewport({ ratio: 1 });
+  await page.locator(".doNowStartPrimary").click();
+  await expect(page.locator(".timerControls button").first()).toBeFocused();
+  await expect(page.locator(".cardTools button").last()).toBeInViewport();
+  await expect(rows.last()).toBeInViewport({ ratio: 1 });
+  await expect(rows.last().getByRole("button", { name: "今日へ" })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".nextStepCardControls")).toContainText("17–20 / 20件");
+  await page.getByRole("button", { name: "先頭に戻る" }).press("Enter");
+  await expect(page.locator(".projectsTab")).toBeFocused();
+  await expect(rows).toHaveCount(20);
+  await bar.press("Space");
+  await expect(bar).toBeFocused();
+  await expect(rows).toHaveCount(6);
+  expect((await current()).writes).toBe(0);
+});
+
+test("auto-start ignores a second press while the first change is being saved", async ({
+  page,
+}) => {
+  const { current } = await prepare(page);
+  const button = page.getByRole("button", { name: "Windows自動起動" });
+  await page.evaluate(() =>
+    (window as Controls).__LIFE_LAUNCHER_VISUAL_QA__.setSaveConfigDelay(650),
+  );
+  await button.evaluate((target: HTMLButtonElement) => {
+    target.click();
+    target.click();
+  });
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAttribute("aria-busy", "true");
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  expect((await current()).writes).toBe(1);
+  expect(
+    await page.evaluate(
+      () =>
+        (window as Controls).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(
+          (call) => call.command === "set_autostart",
+        ).length,
+    ),
+  ).toBe(1);
+});
+
+test("the 9 to 6 filter boundary preserves the user's choice to expand", async ({ page }) => {
+  const { current } = await prepare(page, true, 9);
+  const toggle = page.locator(".hideToday");
+  const bar = page.locator("#rangeButton");
+  const rows = page.locator("#list .nextStepCard");
+  await page.evaluate(() => {
+    const qa = (window as Controls).__LIFE_LAUNCHER_VISUAL_QA__;
+    const config = structuredClone(qa.currentConfig());
+    config.today.items = config.projects.slice(0, 3).map((project) => ({
+      text: project.nextStep!.text,
+      done: false,
+      projectId: project.id,
+      sourceKey: "project:" + project.id,
+      sourceGenerationId: project.nextStep!.generationId,
+    }));
+    qa.updateConfig(config);
+  });
+  await expect(page.locator(".todayRow").nth(2)).toContainText("見出しを3つ書き出す");
+  for (const expanded of [false, true]) {
+    if (expanded) await bar.click();
+    await toggle.click();
+    await expect(page.locator(".projectsTab")).toHaveAccessibleName("次の一手 6件");
+    await expect(bar).toHaveCount(0);
+    await expect(rows).toHaveCount(6);
+    await toggle.click();
+    await expect(bar).toHaveAttribute("aria-expanded", String(expanded));
+    await expect(rows).toHaveCount(expanded ? 9 : 6);
+  }
+  expect((await current()).writes).toBe(0);
+});

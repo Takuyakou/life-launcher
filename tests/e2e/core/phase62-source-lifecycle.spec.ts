@@ -83,7 +83,7 @@ test("completing a Wishlist item removes only its active source and records its 
     },
   ];
   await prepare(page, fixture);
-  await page.locator(".inboxBand .disclosure").click();
+  await page.locator(".wishlistTab").click();
   await waitForStableRects(page, [".inboxBand .inboxList"]);
   const item = page.locator(".inboxRow", { hasText: "週末に試すアイデア" });
   await item.click({ button: "right" });
@@ -121,7 +121,7 @@ test("deleting a source removes linked Today3 without creating completion histor
     },
   ];
   await prepare(page, fixture);
-  await page.locator(".inboxBand .disclosure").click();
+  await page.locator(".wishlistTab").click();
   await waitForStableRects(page, [".inboxBand .inboxList"]);
   const item = page.locator(".inboxRow", { hasText: "週末に試すアイデア" });
   await item.click({ button: "right" });
@@ -153,7 +153,7 @@ test("completion save failure rolls back source, Today3, and history together", 
   ];
   await prepare(page, fixture);
   await setSaveFailure(page, true);
-  await page.locator(".inboxBand .disclosure").click();
+  await page.locator(".wishlistTab").click();
   await waitForStableRects(page, [".inboxBand .inboxList"]);
   const item = page.locator(".inboxRow", { hasText: "週末に試すアイデア" });
   await item.click({ button: "right" });
@@ -185,7 +185,7 @@ test("active Wishlist timer disables complete and delete actions", async ({ page
     .locator(".todayRow")
     .getByRole("button", { name: /短時間タイマー5分で開始/ })
     .click();
-  await page.locator(".inboxBand .disclosure").click();
+  await page.locator(".wishlistTab").click();
   await waitForStableRects(page, [".inboxBand .inboxList"]);
   await page.locator(".inboxRow", { hasText: "週末に試すアイデア" }).click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "完了にする" })).toBeDisabled();

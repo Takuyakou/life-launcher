@@ -248,12 +248,23 @@ export function draggedCardTopWithinTodayRemoveDropZone(
   );
 }
 
+function visibleProjectCard(card: HTMLElement) {
+  if (card.closest("[inert], [hidden], [aria-hidden=true]")) return false;
+  const bounds = card.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return false;
+  const x = bounds.left + bounds.width / 2;
+  const y = bounds.top + bounds.height / 2;
+  const list = card.closest("#list")?.getBoundingClientRect();
+  if (list && (x < list.left || x >= list.right || y < list.top || y >= list.bottom)) return false;
+  return card.contains(document.elementFromPoint(x, y));
+}
+
 export function projectDropTargetFromPoint(
   x: number,
   y: number,
 ): { id: string; placement: "before" | "after" } | null {
   const element = document.elementFromPoint(x, y);
-  if (!element) return nearestProjectDropTargetFromPoint(x, y);
+  if (!element?.closest(".projectGrid")) return null;
 
   const cardElement = element.closest<HTMLElement>(".nextStepCard[data-project-id]");
   if (!cardElement) return nearestProjectDropTargetFromPoint(x, y);
@@ -266,7 +277,7 @@ export function projectDropTargetFromCard(
   y: number,
 ): { id: string; placement: "before" | "after" } | null {
   const id = cardElement.dataset.projectId;
-  if (!id) return null;
+  if (!id || !visibleProjectCard(cardElement)) return null;
   const rect = cardElement.getBoundingClientRect();
   const sharesRow = Array.from(
     document.querySelectorAll<HTMLElement>(".nextStepCard[data-project-id]"),
@@ -290,9 +301,10 @@ export function nearestProjectDropTargetFromPoint(
   x: number,
   y: number,
 ): { id: string; placement: "before" | "after" } | null {
+  if (!document.elementFromPoint(x, y)?.closest(".projectGrid")) return null;
   const cards = Array.from(
     document.querySelectorAll<HTMLElement>(".nextStepCard[data-project-id]"),
-  );
+  ).filter(visibleProjectCard);
   if (cards.length === 0) return null;
 
   const nearest = cards.reduce<{ card: HTMLElement; distance: number } | null>((best, card) => {

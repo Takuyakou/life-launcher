@@ -49,6 +49,7 @@ test("Today timers follow global settings only when the source has no timer over
 
   await page.reload();
   await expect(rows.nth(0).getByRole("button", { name: "通常タイマー39分で開始" })).toBeVisible();
+  await rows.nth(0).hover();
   await rows.nth(0).getByRole("button", { name: "通常タイマー39分で開始" }).click();
   await expect(page.locator(".timerDock .timerClock")).toHaveText(/^39:/);
 });

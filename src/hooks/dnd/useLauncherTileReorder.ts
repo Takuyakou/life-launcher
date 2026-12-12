@@ -575,6 +575,10 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (!scrollArea) return;
 
     const rect = scrollArea.getBoundingClientRect();
+    if (clientY < rect.top || clientY > rect.bottom) {
+      stopProjectAutoScroll();
+      return;
+    }
     const edgeSize = Math.min(72, rect.height * 0.2);
     let speed = 0;
     if (clientY < rect.top + edgeSize) {
@@ -635,7 +639,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
       drag.hasMoved = true;
     }
     if (drag.hasMoved) {
-      const overWishlist = pointWithinSelector(event.clientX, event.clientY, ".inboxBand");
+      const overWishlist = pointWithinSelector(event.clientX, event.clientY, ".wishlistTab");
       const overToday = pointWithinSelector(event.clientX, event.clientY, ".todayGrid");
       const current = configRef.current;
       const project = current?.projects.find((candidate) => candidate.id === drag.id);
@@ -723,7 +727,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     }
     if (pointWithinSelector(event.clientX, event.clientY, ".todayGrid")) return;
 
-    if (pointWithinSelector(event.clientX, event.clientY, ".inboxBand")) {
+    if (pointWithinSelector(event.clientX, event.clientY, ".wishlistTab")) {
       const project = configRef.current?.projects.find((candidate) => candidate.id === drag.id);
       if (project?.nextStep?.text.trim() && !sourceEditBlocked(drag.sourceKey)) {
         void removeProjectNextStep(project, "return");
@@ -813,7 +817,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
       sourceEditable && sourceProject && !sourceEditBlocked(`project:${sourceProject.id}`),
     );
     const nextStepTargetProjectId =
-      nextStepEligible && pointWithinSelector(event.clientX, event.clientY, ".projectsBand")
+      nextStepEligible && pointWithinSelector(event.clientX, event.clientY, ".projectsTab")
         ? sourceProject?.id
         : undefined;
     const candidateTarget =
@@ -892,7 +896,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     const sourceProject = sourceItem?.projectId
       ? current?.projects.find((project) => project.id === sourceItem.projectId)
       : undefined;
-    const overNextStep = pointWithinSelector(event.clientX, event.clientY, ".projectsBand");
+    const overNextStep = pointWithinSelector(event.clientX, event.clientY, ".projectsTab");
     if (
       overNextStep &&
       sourceItem?.id &&

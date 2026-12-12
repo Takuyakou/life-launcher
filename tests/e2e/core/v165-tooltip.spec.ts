@@ -32,8 +32,8 @@ async function prepare(
   await expect(page.locator(".doNowBand")).toBeVisible();
   if (options.expandWishlist) {
     // Open the band while the clock still runs, so its open motion finishes.
-    const disclosure = page.locator(".inboxBand .disclosure").first();
-    if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+    const disclosure = page.locator(".wishlistTab").first();
+    if ((await disclosure.getAttribute("aria-selected")) !== "true") await disclosure.click();
     await expect(page.locator(".inboxBand .inboxItemText").first()).toBeVisible();
     await waitForStableRects(page, [".inboxBand"]);
   }

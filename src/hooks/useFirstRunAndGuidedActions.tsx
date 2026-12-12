@@ -279,12 +279,13 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
     );
   };
   const focusSkipTarget = () => {
-    const scrollArea = mainScrollAreaRef.current as HTMLElement | null;
+    const scrollArea = mainScrollAreaRef.current?.closest<HTMLElement>(".dashboardViewport") ??
+      mainScrollAreaRef.current;
     if (!scrollArea) return;
     const target =
       activeView === "records"
         ? scrollArea.querySelector<HTMLElement>("[data-skip-target='records']")
-        : (scrollArea.querySelector<HTMLElement>(".doNowStartPrimary:not(:disabled)") ??
+        : (scrollArea.querySelector<HTMLElement>(".doNowStartPrimary:not(:disabled), .doNowBand .timerControls button:not(:disabled)") ??
           scrollArea.querySelector<HTMLElement>(
             "[data-skip-target='main'] button:not(:disabled)",
           ) ??

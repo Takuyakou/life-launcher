@@ -64,7 +64,7 @@ type TimerPanelProps = {
  * P10-07 (D37): the idle minutes roll digit by digit when the value changes.
  * Only the idle, adjustable clock uses this; running clocks (mm:ss) stay plain text.
  */
-function RollingClock({ clock }: { clock: string }) {
+export function RollingClock({ clock }: { clock: string }) {
   const match = clock.match(/^(\d+)(.*)$/);
   if (!match) return <>{clock}</>;
   const [, digits, suffix] = match;
@@ -323,49 +323,21 @@ export function TimerPanel({
     >
       <div className="timerMeta">
         {variant === "sidebar" ? (
-          <div className="timerMetaTop">
-            <span>Timer</span>
-            {active && onExpand ? (
-              <button
-                aria-label="タイマーを大きく表示"
-                className="timerExpandButton"
-                onClick={onExpand}
-                ref={expandButtonRef}
-                {...tip("タイマーを大きく表示")}
-                type="button"
-              >
-                <UiIcon name="maximize" size={16} />
-              </button>
-            ) : !active && onMini ? (
-              <button
-                aria-label="ミニタイマーにする"
-                className="timerExpandButton"
-                disabled={miniDisabled}
-                onClick={onMini}
-                {...tip("ミニタイマーにする")}
-                type="button"
-              >
-                <UiIcon name="miniMode" size={16} />
-              </button>
-            ) : null}
-          </div>
-        ) : (
-          <>
-            <span>タイマー</span>
-            {active && onExpand && (
-              <button
-                aria-label="タイマーを大きく表示"
-                className="timerExpandButton"
-                onClick={onExpand}
-                ref={expandButtonRef}
-                {...tip("タイマーを大きく表示")}
-                type="button"
-              >
-                <UiIcon name="maximize" size={16} />
+          <div className="timerMetaTop cardTools">
+            {onMini && (
+              <button aria-label="ミニタイマーにする" className="timerExpandButton"
+                disabled={miniDisabled} onClick={onMini} {...tip("ミニタイマーにする")} type="button">
+                <UiIcon name="miniMode" size={16} /><span>ミニ</span>
               </button>
             )}
-          </>
-        )}
+            {onExpand && (
+              <button aria-label="タイマーを大きく表示" className="timerExpandButton"
+                onClick={onExpand} ref={expandButtonRef} {...tip("タイマーを大きく表示")} type="button">
+                <UiIcon name="maximize" size={16} /><span>拡大</span>
+              </button>
+            )}
+          </div>
+        ) : null}
         {identity}
         {!idleMini && (actionText ?? (identity ? undefined : label)) !== undefined && (
           <strong className="timerActionText" {...tip(actionText ?? label, { overflow: true })}>
@@ -378,6 +350,7 @@ export function TimerPanel({
       </div>
       {!idleMini && (
         <div
+          onDoubleClick={onExpand}
           aria-label={clockAdjustable && !clockEditing ? "通常タイマーの分数を編集" : undefined}
           className={[
             "timerClock",

@@ -95,8 +95,8 @@ async function prepare(page: Page, width: number, fixture = createPhase81LayoutF
 }
 
 async function openWishlist(page: Page) {
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  const disclosure = page.locator(".wishlistTab");
+  if ((await disclosure.getAttribute("aria-selected")) !== "true") await disclosure.click();
   await expect(page.locator(".inboxBody")).toBeVisible();
 }
 
@@ -129,14 +129,12 @@ for (const width of VIEWPORTS) {
     page,
   }) => {
     await prepare(page, width);
-    await openWishlist(page);
-
     const projects = page.locator(".projectsBand");
     const wishlist = page.locator(".inboxBand");
-    await expect(projects.locator(".disclosureCount")).toHaveText("21件");
-    await expect(wishlist.locator(".disclosureCount")).toHaveText("21件");
-    await expect(projects.getByRole("button", { name: "＋ 残り15件を表示" })).toBeVisible();
-    await expect(wishlist.locator(".wishlistGroupHeader", { hasText: "未分類" })).toBeVisible();
+    await expect(page.locator(".projectsTab .disclosureCount")).toHaveText("21");
+    await expect(page.locator(".wishlistTab .disclosureCount")).toHaveText("21");
+    await expect(page.getByRole("button", { name: "残り15件を表示" })).toBeVisible();
+
 
     const longProject = projects.locator('.nextStepCard[data-project-id="sample-learning"]');
     const emptyProject = projects.locator('.nextStepCard[data-project-id="phase81-empty-project"]');
@@ -175,6 +173,13 @@ for (const width of VIEWPORTS) {
     await expect(emptyProject.getByText("まだ次の一手がありません", { exact: true })).toBeVisible();
     await expect(emptyProject.getByRole("button", { name: "次の一手を設定" })).toBeVisible();
 
+    for (const row of await projects.locator(".nextStepRow").all()) {
+      const box = await measurable(row, "project row");
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
+    }
+    await openWishlist(page);
+    await expect(wishlist.locator(".wishlistGroupHeader", { hasText: "未分類" })).toBeVisible();
     const unassignedWishlist = wishlist.locator('[data-inbox-id="phase81-wishlist-1"]');
     await expect(unassignedWishlist.locator(".inboxItemText")).toHaveAttribute(
       "data-tooltip",
@@ -197,7 +202,7 @@ for (const width of VIEWPORTS) {
       "Wishlist text must not cover its menu",
     ).toBeLessThanOrEqual(wishlistMenuBox.x + 0.5);
 
-    for (const row of await page.locator(".nextStepRow, .inboxRow").all()) {
+    for (const row of await page.locator(".inboxRow").all()) {
       const box = await measurable(row, "source row");
       expect(box.x, "source row left edge").toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, "source row right edge").toBeLessThanOrEqual(width + 0.5);
@@ -238,6 +243,7 @@ test("Phase 8.1 unassigned Wishlist and empty Project require explicit keyboard 
   await expect(unassigned).toBeVisible();
   await expect(unassigned).toBeFocused();
 
+  await page.locator(".projectsTab").click();
   const emptyAction = page.locator(
     '.nextStepCard[data-project-id="phase81-empty-project"] .nextStepActionRegion',
   );

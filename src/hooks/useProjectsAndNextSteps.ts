@@ -64,7 +64,7 @@ export interface ProjectsAndNextStepsDeps
   setProjectEditDraft: Dispatch<SetStateAction<ProjectEditDraft | null>>;
   setProjectEditSaving: Dispatch<SetStateAction<boolean>>;
   setProjectNextStepSuggestions: Dispatch<SetStateAction<string[]>>;
-  setProjectsOpen: Dispatch<SetStateAction<boolean>>;
+  showProjects: () => void;
 }
 
 export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
@@ -78,7 +78,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     requestConfirmation,
     saveSourceEdit,
     setContextMenu,
-    setProjectsOpen,
+    showProjects,
     showToast,
     sourceEditBlockReason,
     sourceEditBusyRef,
@@ -821,7 +821,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
 
   const openProjectManagement = () => {
     setContextMenu(null);
-    setProjectsOpen(true);
+    showProjects();
     window.requestAnimationFrame(() => {
       document.querySelector<HTMLElement>(".projectsBand")?.scrollIntoView({
         behavior: "smooth",

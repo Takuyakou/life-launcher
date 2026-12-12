@@ -27,7 +27,8 @@ const RUNTIME_FILES: [&str; 4] = [
     "notes.json",
     "config.schema.json",
 ];
-const LOCAL_STORAGE_KEYS: [&str; 11] = [
+const LOCAL_STORAGE_KEYS: [&str; 12] = [
+    "life-launcher-v2-display-v1",
     "life-launcher.sidebar-groups",
     "life-launcher.weekly-review-seen",
     "life-launcher-mini-position",

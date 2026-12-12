@@ -19,9 +19,9 @@ async function prepare(page: Page, fixture: VisualQaFixture = createPublicFixtur
   await installTauriMock(page, fixture, "main");
   await page.goto("/");
   await waitForBundledFonts(page);
-  await expect(page.locator(".inboxBand")).toBeVisible();
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  await expect(page.locator(".wishlistTab")).toBeVisible();
+  const disclosure = page.locator(".wishlistTab");
+  if ((await disclosure.getAttribute("aria-selected")) !== "true") await disclosure.click();
   await expect(page.locator(".inboxBody")).toBeVisible();
   await page.evaluate(async () => document.fonts.ready);
   await waitForStableRects(page, [".inboxBody"]);
@@ -130,13 +130,20 @@ test("P82-01 promotion rejects a source removed after the form opened", async ({
     config.projects[0].nextStep = undefined;
     control.updateConfig(config);
   });
-  await expect(page.locator('[data-project-id="sample-learning"]')).toContainText(
-    "まだ次の一手がありません",
-  );
+  // The projects tab is inactive while editing a wish. Wait for the external update here,
+  // then check the rendered project once the dialog has closed.
+  await expect(page.locator(".doNowBand")).not.toContainText(fixture.config.projects[0].nextStep!.text);
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByText("現在の次の一手が変更されたため、内容を確認し直してください")).toBeVisible();
   await expect(dialog).toBeVisible();
   expect((await currentConfig(page)).projects[0].nextStep).toBeUndefined();
   expect((await currentConfig(page)).inbox.some(({ id }) => id === "sample-weekend")).toBe(true);
+  await dialog.getByRole("button", { name: "キャンセル", exact: true }).click();
+  await page.getByRole("button", { name: "破棄して閉じる" }).click();
+  await page.locator(".projectsTab").click();
+  await expect(page.locator('[data-project-id="sample-learning"]')).toContainText(
+    "まだ次の一手がありません",
+  );
 });
 
 test("P82-01 group D&D saves only on drop, persists order and rolls back failure", async ({
@@ -181,8 +188,8 @@ test("P82-01 group D&D saves only on drop, persists order and rolls back failure
     .toEqual(["wish-two", "wish-one", "wish-three", "wish-other"]);
   expect(await saveCount()).toBe(1);
   await page.reload();
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  const disclosure = page.locator(".wishlistTab");
+  if ((await disclosure.getAttribute("aria-selected")) !== "true") await disclosure.click();
   await expect(page.locator(".inboxBody")).toBeVisible();
   await page.evaluate(async () => document.fonts.ready);
   await waitForStableRects(page, [".inboxBody"]);
@@ -219,6 +226,8 @@ test("Phase 8.4 NextStep menu offers edit, change and unset without legacy regis
   fixture.config.today.items = fixture.config.today.items.map((item) => ({ ...item, done: true }));
   fixture.config.today.candidateExcludedSourceKeys.push("project:sample-learning");
   await prepare(page, fixture);
+  await page.locator(".projectsTab").click();
+  await waitForStableRects(page, [".projectGrid"]);
   const row = page.locator('[data-project-id="sample-learning"]');
 
   await row.getByRole("button", { name: "サンプル学習の次の一手の操作" }).click();
@@ -260,20 +269,22 @@ test("v1.3 dragging a NextStep to Wishlist highlights the target and returns it 
   const originalToday = structuredClone(fixture.config.today);
   const sourceText = fixture.config.projects[0].nextStep!.text;
   await prepare(page, fixture);
+  await page.locator(".projectsTab").click();
+  await waitForStableRects(page, [".projectGrid"]);
   const source = page.locator('[data-project-id="sample-learning"]');
-  const target = page.locator(".inboxBand .disclosureHeader");
+  const target = page.locator(".wishlistTab");
   const from = (await source.boundingBox())!;
   const to = (await target.boundingBox())!;
 
   await page.mouse.move(from.x + 260, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + 272, from.y + from.height / 2, { steps: 2 });
-  await expect(page.locator(".inboxBand.sourceReturnBand--target")).toBeVisible();
-  await expect(page.locator(".inboxBand .sourceReturnDropZone")).toContainText(
+  await expect(page.locator(".wishlistTab[data-transfer]")).toBeVisible();
+  await expect(page.locator(".wishlistTab .tabDropHint")).toContainText(
     "ここにドロップしてやりたいことへ戻す",
   );
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
-  await expect(page.locator(".inboxBand.sourceReturnBand--active")).toBeVisible();
+  await expect(page.locator(".wishlistTab[data-transfer=active]")).toBeVisible();
   await page.mouse.up();
 
   await expect
@@ -291,7 +302,7 @@ test("v1.3 dragging a NextStep to Wishlist highlights the target and returns it 
   expect(saved.today).toEqual(originalToday);
 });
 
-test("v1.3 NextStep uses a compact 3x2 grid with aligned actions and six-item expansion", async ({
+test("v1.3 NextStep uses a single-column list with aligned actions and six-item expansion", async ({
   page,
 }) => {
   const fixture = createPublicFixture();
@@ -318,6 +329,8 @@ test("v1.3 NextStep uses a compact 3x2 grid with aligned actions and six-item ex
   }
   await prepare(page, fixture);
 
+  await page.locator(".projectsTab").click();
+  await waitForStableRects(page, [".projectGrid"]);
   const cards = page.locator(".nextStepCard");
   await expect(cards).toHaveCount(6);
   // P10-05 (§4.4): one Project per row now.
@@ -356,10 +369,10 @@ test("v1.3 NextStep uses a compact 3x2 grid with aligned actions and six-item ex
     expect(box!.x + box!.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
     expect(box!.y + box!.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 1);
   }
-  await expect(page.getByRole("button", { name: "＋ 残り2件を表示" })).toBeVisible();
-  await page.getByRole("button", { name: "＋ 残り2件を表示" }).click();
+  await expect(page.getByRole("button", { name: "残り2件を表示" })).toBeVisible();
+  await page.getByRole("button", { name: "残り2件を表示" }).click();
   await expect(cards).toHaveCount(8);
-  await page.getByRole("button", { name: "− 折りたたむ" }).click();
+  await page.getByRole("button", { name: "折りたたむ" }).click();
   await expect(cards).toHaveCount(6);
 
   await page.setViewportSize({ width: 1000, height: 900 });
@@ -432,18 +445,16 @@ test("v1.3 Wishlist D&D always promotes to the source Project", async ({ page })
   await prepare(page, fixture);
 
   const source = page.locator('[data-inbox-id="source-project-locked-drop"]');
-  const sourceCard = page.locator(`.nextStepCard[data-project-id="${sourceProject.id}"]`);
-  const otherCard = page.locator(`.nextStepCard[data-project-id="${otherProject.id}"]`);
+  const target = page.locator(".projectsTab");
   await source.scrollIntoViewIfNeeded();
   const from = (await source.boundingBox())!;
-  const to = (await otherCard.boundingBox())!;
+  const to = (await target.boundingBox())!;
 
   await page.mouse.move(from.x + 20, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + 32, from.y + from.height / 2, { steps: 2 });
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
-  await expect(sourceCard).toHaveClass(/nextStepCard--dropTarget/);
-  await expect(otherCard).not.toHaveClass(/nextStepCard--dropTarget/);
+  await expect(target).toHaveAttribute("data-transfer", "active");
   await page.mouse.up();
 
   await expect
@@ -480,7 +491,7 @@ test("v1.3 Wishlist item drop sets or replaces a NextStep and returns the old on
   ];
   await prepare(page, fixture);
   const source = page.locator('[data-inbox-id="drop-to-next-step"]');
-  const target = page.locator(`.nextStepCard[data-project-id="${project.id}"]`);
+  const target = page.locator(".projectsTab");
   await source.scrollIntoViewIfNeeded();
   const from = (await source.boundingBox())!;
   const to = (await target.boundingBox())!;
@@ -488,12 +499,12 @@ test("v1.3 Wishlist item drop sets or replaces a NextStep and returns the old on
   await page.mouse.move(from.x + 20, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + 32, from.y + from.height / 2, { steps: 2 });
-  await expect(page.locator(".projectsBand.sourceReturnBand--target")).toBeVisible();
-  await expect(page.locator(".projectsBand .sourceReturnDropZone")).toContainText(
+  await expect(page.locator(".projectsTab[data-transfer]")).toBeVisible();
+  await expect(page.locator(".projectsTab .tabDropHint")).toContainText(
     "ここにドロップして次の一手を設定する",
   );
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
-  await expect(target).toHaveClass(/nextStepCard--dropTarget/);
+  await expect(target).toHaveAttribute("data-transfer", "active");
   await page.mouse.up();
 
   await expect

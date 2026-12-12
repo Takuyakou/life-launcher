@@ -3,8 +3,6 @@ import type {
   KeyboardEvent,
   MutableRefObject,
   PointerEvent,
-  ReactNode,
-  RefObject,
   SetStateAction,
 } from "react";
 import {
@@ -18,7 +16,7 @@ import type {
   WishlistGroupDragPreview,
   WishlistGroupView,
 } from "../app/dashboardTypes";
-import { sourceListRange, toggleDisclosureFromBar } from "../app/helpers";
+import { sourceListRange } from "../app/helpers";
 import { groupWishlistForDisplay } from "../nextStepWishlist";
 import { resolveProjectColorId } from "../projectIdentity";
 import { canonicalSourceKey, SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../sourceEdit";
@@ -55,7 +53,6 @@ export type WishlistSectionProps = {
     ) => void;
     openInboxAddDialog: (opener?: HTMLButtonElement, projectId?: string) => void;
     promoteInboxToNextStep: (index: number) => void;
-    setInboxOpen: Dispatch<SetStateAction<boolean>>;
     setWishlistGroupViews: Dispatch<
       SetStateAction<Record<string, WishlistGroupView>>
     >;
@@ -81,11 +78,7 @@ export type WishlistSectionProps = {
   inboxAddOpen: boolean;
   inboxListAnchorRef: MutableRefObject<{ id: string; index: number } | null>;
   inboxOpen: boolean;
-  inboxSummaryOverflow: boolean;
-  inboxSummaryRef: RefObject<HTMLSpanElement>;
-  inboxSummaryTitle: string;
   projectsById: Map<string, LauncherProject>;
-  renderInboxGroupSummaryItems: (copy: boolean) => ReactNode;
   wishlistGroups: ReturnType<typeof groupWishlistForDisplay>;
   wishlistGroupViews: Record<string, WishlistGroupView>;
   wishlistItemIsCurrentNextStep: (item: AppConfig["inbox"][number]) => boolean;
@@ -99,11 +92,7 @@ export function WishlistSection({
   inboxAddOpen,
   inboxListAnchorRef,
   inboxOpen,
-  inboxSummaryOverflow,
-  inboxSummaryRef,
-  inboxSummaryTitle,
   projectsById,
-  renderInboxGroupSummaryItems,
   wishlistGroups,
   wishlistGroupViews,
   wishlistItemIsCurrentNextStep,
@@ -121,7 +110,6 @@ export function WishlistSection({
     openContextMenuFromKeyboard,
     openInboxAddDialog,
     promoteInboxToNextStep,
-    setInboxOpen,
     setWishlistGroupViews,
     sourceEditBlockReason,
     sourceEditBlocked,
@@ -131,23 +119,16 @@ export function WishlistSection({
     updateInboxPointerDrag,
     updateWishlistGroupPointerDrag,
   } = actions;
-  const { inboxPointerDrag, projectPointerDrag, wishlistGroupPointerDrag } = drag;
+  const { inboxPointerDrag, wishlistGroupPointerDrag } = drag;
   void SOURCE_LOCK_REASON;
   void sourceLockedByUnfinishedToday;
   void canonicalSourceKey;
   void sourceListRange;
-  void toggleDisclosureFromBar;
   void SOURCE_LIST_COMPACT_LIMIT;
   void SOURCE_LIST_PAGINATION_THRESHOLD;
   return (
 <section
-  className={[
-    "inboxBand",
-    projectPointerDrag?.wishlistEligible ? "sourceReturnBand--target" : "",
-    projectPointerDrag?.wishlistTarget ? "sourceReturnBand--active" : "",
-  ]
-    .filter(Boolean)
-    .join(" ")}
+  className="inboxBand"
   onContextMenu={(event) => {
     event.preventDefault();
     openContextMenu(
@@ -158,116 +139,9 @@ export function WishlistSection({
     );
   }}
 >
-  <div
-    className="disclosureHeader"
-    data-inbox-header
-    onContextMenu={(event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      openContextMenu(
-        { kind: "inboxes" },
-        event.clientX,
-        event.clientY,
-        event.currentTarget,
-      );
-    }}
-    onKeyDown={(event) => openContextMenuFromKeyboard(event, { kind: "inboxes" })}
-    tabIndex={-1}
-    onClick={(event) =>
-      toggleDisclosureFromBar(event, () => setInboxOpen((open) => !open))
-    }
-  >
-    <button
-      aria-describedby="wishlist-group-summary"
-      aria-expanded={inboxOpen}
-      className="disclosure"
-      onClick={() => setInboxOpen((open) => !open)}
-      type="button"
-    >
-      <UiIcon name={inboxOpen ? "chevronDown" : "chevronRight"} size={16} />
-      <span className="disclosureLabel">
-        <strong>やりたいこと</strong>
-      </span>
-    </button>
-    <span className="disclosureCount">{config.inbox.length}件</span>
-    {inboxOpen ? (
-      <span className="disclosureDescription">
-        他にやりたいこと。今日やるものは「今日の3件」から選べます。
-      </span>
-    ) : (
-      // P10-06 (D26): closed, the header shows the groups as dots and counts.
-      <span
-        aria-hidden="true"
-        className="disclosureDescription inboxGroupSummary"
-        data-overflow={inboxSummaryOverflow ? "true" : "false"}
-        ref={inboxSummaryRef}
-        {...tip(inboxSummaryOverflow ? inboxSummaryTitle : undefined)}
-      >
-        <span className="inboxGroupSummaryTrack">
-          {renderInboxGroupSummaryItems(false)}
-          {inboxSummaryOverflow ? renderInboxGroupSummaryItems(true) : null}
-        </span>
-      </span>
-    )}
-    <span className="visuallyHidden" id="wishlist-group-summary">
-      {`やりたいこと ${config.inbox.length}件。${wishlistGroups
-        .map((group) => `${group.name} ${group.items.length}件`)
-        .join("、")}`}
-    </span>
-    <div className="disclosureHeaderActions">
-      <button
-        aria-label="やりたいことを追加"
-        className="uiSmallButton sectionAddButton sectionAddButton--barHitTarget nextStepHeaderAdd nextStepHeaderAdd--wishlist mainActionButton mainActionButton--neutral"
-        disabled={inboxAddOpen}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          openInboxAddDialog(event.currentTarget);
-        }}
-        type="button"
-      >
-        ＋ やりたいこと
-      </button>
-      <button
-        aria-label="やりたいことの操作"
-        aria-haspopup="menu"
-        className="sectionMenuButton"
-        onClick={(event) => {
-          event.stopPropagation();
-          const rect = event.currentTarget.getBoundingClientRect();
-          openContextMenu(
-            { kind: "inboxes" },
-            rect.left,
-            rect.bottom,
-            event.currentTarget,
-          );
-        }}
-        onPointerDown={(event) => event.stopPropagation()}
-        {...tip("やりたいことの操作")}
-        type="button"
-      >
-        <span aria-hidden="true">…</span>
-      </button>
-    </div>
-  </div>
-
-  {projectPointerDrag?.wishlistEligible && (
-    <div
-      className={
-        projectPointerDrag?.wishlistTarget
-          ? "sourceReturnDropZone sourceReturnDropZone--active"
-          : "sourceReturnDropZone"
-      }
-    >
-      <span className="dropHintLabel">
-        <span aria-hidden="true">↓</span>
-        <span>ここにドロップしてやりたいことへ戻す</span>
-      </span>
-    </div>
-  )}
-
   <SectionCollapse open={inboxOpen} dragActive={dragActive}>
     <div className="inboxBody">
+      {!wishlistGroups.length && config.inbox.length > 0 && <p>今日の3件を隠しています</p>}
       {config.inbox.length === 0 && (
         <div className="sectionEmptyState">
           <div className="sectionEmptyStateContent">

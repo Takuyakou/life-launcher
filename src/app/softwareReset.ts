@@ -10,6 +10,7 @@ export const TASK_RESET_STORAGE_KEYS = [
   "life-launcher-today-builder-dismissed",
 ] as const;
 export const SOFTWARE_RESET_STORAGE_KEYS = [
+  "life-launcher-v2-display-v1",
   GROUP_COLLAPSE_STORAGE_KEY,
   WEEKLY_REVIEW_SEEN_STORAGE_KEY,
   "life-launcher-mini-position",

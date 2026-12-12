@@ -1,4 +1,4 @@
-import { useCallback, useRef, type Dispatch, type PointerEvent, type SetStateAction } from "react";
+import { useCallback, type Dispatch, type PointerEvent, type SetStateAction } from "react";
 import type { DialogDraftLink } from "../app/useDialogDraft";
 import { settingsDraftHasChanges } from "../app/settingsDraftChanges";
 import { emit } from "@tauri-apps/api/event";
@@ -70,6 +70,8 @@ import type { PersistResult } from "../app/saveQueue";
 // The effects that drive them stay in App.tsx, in their original order.
 
 export type SettingsMaintenanceDeps = {
+  autoStartPending: { current: boolean };
+  setAutoStartBusy: (busy: boolean) => void;
   actions: {
     /** V165 PR 2.7: a whole config returned by the server outside a save is a committed config too. */
     commitServerConfig: (config: AppConfig) => void;
@@ -87,7 +89,6 @@ export type SettingsMaintenanceDeps = {
     requestDiscardConfirmation: (onConfirm: () => void | boolean | Promise<void | boolean>) => void;
     /** V165 PR 2.7: the apply-failed compensation write, through the same queue and sequence guard. */
     rollbackSettingsSave: (previousConfig: AppConfig) => Promise<PersistResult>;
-    saveDefaultTimerMinutes: (rawValue: string | number) => Promise<void>;
     showToast: (tone: ToastTone, message: string) => void;
   };
   refs: {
@@ -129,7 +130,6 @@ export type SettingsMaintenanceDeps = {
     setConfig: Dispatch<SetStateAction<AppConfig | null>>;
     setConfigSaveBlocked: Dispatch<SetStateAction<boolean>>;
     setContextMenu: Dispatch<SetStateAction<ContextMenuState | null>>;
-    setDefaultTimerDraft: Dispatch<SetStateAction<string>>;
     setDropOpening: Dispatch<SetStateAction<DropDialogOpening | null>>;
     setGroupDraft: Dispatch<SetStateAction<string | null>>;
     setGroupRenameDraft: Dispatch<SetStateAction<{ from: string; to: string } | null>>;
@@ -160,7 +160,7 @@ export type SettingsMaintenanceDeps = {
 };
 
 export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
-  const { actions, refs, setters, state } = deps;
+  const { actions, refs, setters, state, autoStartPending, setAutoStartBusy } = deps;
   const {
     commitServerConfig,
     persistConfig,
@@ -171,7 +171,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     requestConfirmation,
     requestDiscardConfirmation,
     rollbackSettingsSave,
-    saveDefaultTimerMinutes,
     showToast,
   } = actions;
   const {
@@ -205,7 +204,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setCompletionPrompt,
     setConfigSaveBlocked,
     setContextMenu,
-    setDefaultTimerDraft,
     setDropOpening,
     setGroupDraft,
     setGroupRenameDraft,
@@ -328,21 +326,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setSettingsDraft(null);
   }, [config, requestDiscardConfirmation, setSettingsDraft, settingsDraftNow]);
 
-  // V165 PR 2.6: the waiting timer's big "25分" is now the way into the minute input. A drag that
-  // changed the number still ends with a click in the same task, and that click must not open the
-  // input, so the drag leaves a one-shot mark and the click handler takes it away.
-  const timerClockClickSuppressedRef = useRef(false);
-  const consumeTimerClockClickSuppression = useCallback(() => {
-    if (!timerClockClickSuppressedRef.current) return false;
-    timerClockClickSuppressedRef.current = false;
-    return true;
-  }, []);
-
   const setNumberDragValue = (field: NumberInputDragField, value: number) => {
-    if (field === "timer") {
-      setDefaultTimerDraft(String(value));
-      return;
-    }
     if (field === "completionExtend") {
       setCompletionExtendDraft(String(value));
       return;
@@ -418,14 +402,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     event.currentTarget.releasePointerCapture(event.pointerId);
     if (!drag.moved) return;
 
-    if (drag.field === "timer") {
-      timerClockClickSuppressedRef.current = true;
-      // The click after this pointer-up belongs to the same task, so this only clears a stale mark.
-      window.setTimeout(() => {
-        timerClockClickSuppressedRef.current = false;
-      }, 0);
-    }
-
     // V163-C11: a drag that changed the number must not leave the focus (and its yellow ring)
     // behind. The click that follows this pointer-up puts the focus back into the field, so the
     // focus is dropped one task later. A plain press without moving keeps the focus, so the
@@ -437,19 +413,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       }
     }, 0);
 
-    const max = drag.field === "settingsDayStart" ? 23 : 240;
-    const min = drag.field === "settingsDayStart" ? 0 : 1;
-    const value = Math.min(
-      max,
-      Math.max(
-        min,
-        drag.startValue +
-          Math.round((drag.startY - event.clientY) / NUMBER_INPUT_DRAG_PIXELS_PER_STEP),
-      ),
-    );
-    if (drag.field === "timer") {
-      void saveDefaultTimerMinutes(value);
-    }
   };
 
   const cancelNumberInputDrag = (event: PointerEvent<HTMLElement>) => {
@@ -948,8 +911,17 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         (config.settings.instructionHotkey ?? null);
     const alwaysOnTopChanged = settingsDraft.alwaysOnTop !== config.settings.alwaysOnTop;
 
-    const autoStartChanged =
-      !testProfile?.testProfile && settingsDraft.autoStart !== config.settings.autoStart;
+    if (autoStartPending.current) {
+      showToast("warn", "自動起動を変更中です。完了後にもう一度保存してください");
+      return;
+    }
+    const previousAutoStart = (configRef.current ?? config).settings.autoStart;
+    const changesRegistration = settingsDraft.autoStart !== previousAutoStart;
+    const autoStartChanged = !testProfile?.testProfile && changesRegistration;
+    if (changesRegistration) {
+      autoStartPending.current = true;
+      setAutoStartBusy(true);
+    }
 
     try {
       // テスト用の起動では、普段のアプリの自動起動の登録を書き換えない。
@@ -1000,7 +972,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       );
       if (saved !== "ok" && autoStartChanged) {
         // 保存できなかった(前の設定へ戻した時を含む)ので、OS の自動起動も前の値へ戻す。
-        await setAutostart(config.settings.autoStart).catch(
+        await setAutostart(previousAutoStart).catch(
           () => undefined,
         );
       }
@@ -1061,13 +1033,17 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
           setBanner(windowWarning);
         }
       }
-      setDefaultTimerDraft(String(defaultTimerMinutes));
       await emit(INSTRUCTION_RELOAD_TREE_EVENT);
       setSettingsDraft(null);
       showToast(windowWarning ? "warn" : "ok", windowWarning ?? "設定を保存しました");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `設定を保存できません: ${message}`);
+    } finally {
+      if (changesRegistration) {
+        autoStartPending.current = false;
+        setAutoStartBusy(false);
+      }
     }
   };
 
@@ -1168,7 +1144,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     chooseBackupFolder,
     chooseBackupZipForRestore,
     closeSoftwareResetChoice,
-    consumeTimerClockClickSuppression,
     continueSoftwareReset,
     finishNumberInputDrag,
     finishShortcutRecording,

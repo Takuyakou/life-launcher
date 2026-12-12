@@ -188,6 +188,7 @@ test("P10-17 N3-5 5 Today3 Next Step card completion hides resume input and keep
     },
   ];
   await open(page, fixture);
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().getByRole("button", { name: "1分" }).click();
   await page.clock.fastForward(61_000);
   const dialog = page.getByRole("dialog", { name: "タイマー満了" });
@@ -350,6 +351,7 @@ test("P10-18 O1 initial focus lands on Continue (+15 min) with or without resume
     },
   ];
   await open(page, todayFixture);
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().getByRole("button", { name: "1分" }).click();
   await page.clock.fastForward(61_000);
   const dialogWithoutInput = page.getByRole("dialog", { name: "タイマー満了" });

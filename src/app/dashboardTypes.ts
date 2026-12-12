@@ -569,7 +569,6 @@ export type WishlistGroupDragPreview = {
 };
 
 export type NumberInputDragField =
-  | "timer"
   | "settingsDefault"
   | "settingsShort"
   | "settingsExtend"

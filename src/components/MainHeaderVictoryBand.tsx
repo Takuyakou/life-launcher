@@ -93,7 +93,7 @@ export function MainHeaderVictoryBand({
           className={[
             "victoryBar",
             done ? "victoryBar--done" : "",
-            text ? "" : "victoryBar--empty",
+            text || editing ? "" : "victoryBar--empty",
             completionFeedback?.kind === "victory" ? "victoryBar--reward" : "",
           ]
             .filter(Boolean)
@@ -146,7 +146,7 @@ export function MainHeaderVictoryBand({
                 ref={refs.navigation}
                 type="button"
               >
-                {value || "今日はこれができれば勝ち"}
+                {value || "今日の勝利条件を決める"}
               </button>
             )}
           </div>
@@ -162,14 +162,14 @@ export function MainHeaderVictoryBand({
               ✓ 今日の勝利、達成
             </span>
           ) : null}
-          <input
+          {text && <input
             aria-label="勝利条件を達成"
             checked={done}
             className="check victoryCheck"
             disabled={!text}
             onChange={toggleVictoryDone}
             type="checkbox"
-          />
+          />}
         </section>
         {editing && !text && suggestions.length > 0 && (
           <div

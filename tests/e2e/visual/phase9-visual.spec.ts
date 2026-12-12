@@ -47,12 +47,14 @@ async function open(
 }
 
 async function startTimer(page: Page) {
+  await page.locator(".todayRow").first().hover();
   await page
     .locator(".todayRow")
     .first()
     .getByRole("button", { name: "通常タイマー25分で開始" })
     .click();
   await expect(page.locator(".timerDock .timerStateBadge")).toHaveText("実行中");
+  await page.mouse.move(0, 0);
   await page.clock.runFor(5_000);
 }
 

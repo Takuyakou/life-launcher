@@ -1,18 +1,14 @@
 import type {
-  Dispatch,
   KeyboardEvent,
   MutableRefObject,
   PointerEvent,
-  SetStateAction,
 } from "react";
-import { PROJECT_CARD_COMPACT_LIMIT } from "../app/constants";
 import { TODAY_ITEM_LIMIT } from "../constants";
 import type {
   ContextMenuTarget,
   InboxDragPreview,
   ProjectDragPreview,
 } from "../app/dashboardTypes";
-import { toggleDisclosureFromBar } from "../app/helpers";
 import { resolveProjectColorId } from "../projectIdentity";
 import { SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../sourceEdit";
 import type { TodayCandidate } from "../todayCandidates";
@@ -47,16 +43,9 @@ export type NextStepsSectionProps = {
       event: KeyboardEvent<HTMLElement>,
       target: ContextMenuTarget,
     ) => void;
-    openImportDialog: (
-      text: string,
-      error?: string | null,
-      opener?: HTMLElement | null,
-    ) => void;
     openNextStepEditor: (project: LauncherProject, options?: NextStepEditorOptions) => void;
     openProjectAddDialog: () => void;
     openAppearance: (project: LauncherProject) => void;
-    setProjectsListExpanded: Dispatch<SetStateAction<boolean>>;
-    setProjectsOpen: Dispatch<SetStateAction<boolean>>;
     sourceEditBlockReason: (key: string, allowTodaySourceSync?: boolean) => string | null;
     sourceEditBlocked: (key: string, allowTodaySourceSync?: boolean) => boolean;
     startProjectPointerDrag: (event: PointerEvent<HTMLElement>, projectId: string) => void;
@@ -72,7 +61,6 @@ export type NextStepsSectionProps = {
   dragActive: boolean;
   nextStepReviewBusy: string | null;
   projectListAnchorRef: MutableRefObject<{ id: string; index: number } | null>;
-  projectsListExpanded: boolean;
   projectsOpen: boolean;
   rawTodayBuilderCandidates: TodayCandidate[];
   staleNextStepMap: Map<string, number>;
@@ -86,7 +74,6 @@ export function NextStepsSection({
   dragActive,
   nextStepReviewBusy,
   projectListAnchorRef,
-  projectsListExpanded,
   projectsOpen,
   rawTodayBuilderCandidates,
   staleNextStepMap,
@@ -102,12 +89,9 @@ export function NextStepsSection({
     markNextStepReviewed,
     openContextMenu,
     openContextMenuFromKeyboard,
-    openImportDialog,
     openNextStepEditor,
     openProjectAddDialog,
     openAppearance,
-    setProjectsListExpanded,
-    setProjectsOpen,
     sourceEditBlockReason,
     sourceEditBlocked,
     startProjectPointerDrag,
@@ -120,13 +104,7 @@ export function NextStepsSection({
   void sourceLockedByUnfinishedToday;
   return (
 <section
-  className={[
-    "projectsBand",
-    inboxPointerDrag?.nextStepEligible ? "sourceReturnBand--target" : "",
-    inboxPointerDrag?.nextStepTargetProjectId ? "sourceReturnBand--active" : "",
-  ]
-    .filter(Boolean)
-    .join(" ")}
+  className="projectsBand"
   onContextMenu={(event) => {
     event.preventDefault();
     openContextMenu(
@@ -138,98 +116,6 @@ export function NextStepsSection({
   }}
   tabIndex={-1}
 >
-  <div
-    className="disclosureHeader"
-    onClick={(event) =>
-      toggleDisclosureFromBar(event, () => setProjectsOpen((open) => !open))
-    }
-    onContextMenu={(event) => {
-      event.preventDefault();
-      openContextMenu(
-        { kind: "projects" },
-        event.clientX,
-        event.clientY,
-        event.currentTarget,
-      );
-    }}
-    tabIndex={-1}
-  >
-    <button
-      aria-expanded={projectsOpen}
-      className="disclosure"
-      onClick={() => setProjectsOpen((open) => !open)}
-      type="button"
-    >
-      <UiIcon name={projectsOpen ? "chevronDown" : "chevronRight"} size={16} />
-      <span className="disclosureLabel">
-        <strong>次の一手</strong>
-      </span>
-    </button>
-    <span className="disclosureCount">{config.projects.length}件</span>
-    <span className="disclosureDescription">
-      迷ったときに戻る再開地点。プロジェクトごとに1つだけ設定。
-    </span>
-    <div className="disclosureHeaderActions">
-      <button
-        className="sectionGhostButton mainActionButton mainActionButton--neutral"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          openImportDialog("", null, event.currentTarget);
-        }}
-        {...tip("ChatGPTやClaudeに作ってもらった内容を、まとめて足します")}
-        type="button"
-      >
-        ＋ まとめて取り込む
-      </button>
-      <button
-        aria-label="プロジェクトを追加"
-        className="uiSmallButton sectionAddButton sectionAddButton--barHitTarget nextStepHeaderAdd nextStepHeaderAdd--project mainActionButton mainActionButton--neutral"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          openProjectAddDialog();
-        }}
-        type="button"
-      >
-        ＋ プロジェクト
-      </button>
-      <button
-        aria-label="次の一手の操作"
-        aria-haspopup="menu"
-        className="sectionMenuButton"
-        onClick={(event) => {
-          event.stopPropagation();
-          const rect = event.currentTarget.getBoundingClientRect();
-          openContextMenu(
-            { kind: "projects" },
-            rect.left,
-            rect.bottom,
-            event.currentTarget,
-          );
-        }}
-        onPointerDown={(event) => event.stopPropagation()}
-        {...tip("次の一手の操作")}
-        type="button"
-      >
-        <span aria-hidden="true">…</span>
-      </button>
-    </div>
-  </div>
-  {inboxPointerDrag?.nextStepEligible && (
-    <div
-      className={
-        inboxPointerDrag.nextStepTargetProjectId
-          ? "sourceReturnDropZone sourceReturnDropZone--active"
-          : "sourceReturnDropZone"
-      }
-    >
-      <span className="dropHintLabel">
-        <span aria-hidden="true">↓</span>
-        <span>ここにドロップして次の一手を設定する</span>
-      </span>
-    </div>
-  )}
   <SectionCollapse open={projectsOpen} dragActive={dragActive}>
     <div
       className={
@@ -255,7 +141,7 @@ export function NextStepsSection({
         </div>
       )}
       <div className="projectGrid">
-        {visibleProjects.map((project) => {
+        {visibleProjects.map((project, position) => {
           const projectSourceKey = `project:${project.id}`;
           const placeholderActionable =
             !project.nextStep?.text.trim() && !sourceEditBlocked(projectSourceKey);
@@ -287,6 +173,7 @@ export function NextStepsSection({
                 project.id,
                 project.colorId,
               )}
+              aria-posinset={position + 1}
               data-project-id={project.id}
               key={project.id}
               onContextMenu={(event) => {
@@ -299,7 +186,7 @@ export function NextStepsSection({
                 );
               }}
               onFocus={() => {
-                const index = config.projects.findIndex(
+                const index = visibleProjects.findIndex(
                   (item) => item.id === project.id,
                 );
                 projectListAnchorRef.current = { id: project.id, index };
@@ -532,22 +419,6 @@ export function NextStepsSection({
           );
         })}
       </div>
-      {config.projects.length > PROJECT_CARD_COMPACT_LIMIT && (
-        <div className="sourceListControls nextStepCardControls">
-          <button
-            className="mainActionButton mainActionButton--neutral"
-            onClick={() => {
-              projectListAnchorRef.current = null;
-              setProjectsListExpanded((expanded) => !expanded);
-            }}
-            type="button"
-          >
-            {projectsListExpanded
-              ? "− 折りたたむ"
-              : `＋ 残り${config.projects.length - PROJECT_CARD_COMPACT_LIMIT}件を表示`}
-          </button>
-        </div>
-      )}
       {projectPointerDrag?.targetIndicator && (
         <div
           aria-hidden="true"

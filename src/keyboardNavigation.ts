@@ -198,7 +198,7 @@ export function navigateAppArrow(event: KeyboardEvent, captureActive: boolean): 
 
   const sidebar = document.querySelector<HTMLElement>('.sidebar');
   const toolbar = document.querySelector<HTMLElement>('.topBar');
-  const main = document.querySelector<HTMLElement>('.mainScrollArea');
+  const main = document.querySelector<HTMLElement>('.dashboardViewport, .mainScrollArea');
   if (!sidebar || !toolbar || !main) return;
   if (current === document.body) {
     focus(available(sidebar)[0], event);

@@ -176,7 +176,7 @@ test("V165-PR3.8 1 タスクを初期化 asks for a backup folder first and stop
 test("V165-PR3.8 1 タスクを初期化 waits for a running timer to end", async ({ page }) => {
   await open(page, resetFixture(), "main");
   await page.locator(".doNowStartPrimary").click();
-  await expect(page.locator(".doNowActions .runningPauseButton")).toBeVisible();
+  await expect(page.locator(".timerDock .timerControls button:first-child")).toBeVisible();
   await page.getByRole("button", { name: "設定を開く" }).click();
   await page.getByRole("tab", { name: "メンテナンス" }).click();
   await page
@@ -354,8 +354,8 @@ test("V165-PR3.8 5 the main window sends the Do Now step and starts it from the 
 
   // A command for another Project (an old snapshot) does nothing.
   await qa(page, "mini-timer-command", { action: "startDoNow", projectId: "not-shown" });
-  await expect(page.locator(".doNowActions .runningPauseButton")).toHaveCount(0);
+  await expect(page.locator(".timerDock .timerControls button:first-child")).toHaveCount(0);
 
   await qa(page, "mini-timer-command", { action: "startDoNow", projectId: project.id });
-  await expect(page.locator(".doNowActions .runningPauseButton")).toBeVisible();
+  await expect(page.locator(".timerDock .timerControls button:first-child")).toBeVisible();
 });

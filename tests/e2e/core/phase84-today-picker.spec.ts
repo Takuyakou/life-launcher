@@ -518,6 +518,7 @@ test("Initially completed Today cards stay visible and offer a batch only when a
   const nextBatch = page.getByRole("button", { name: "次の3件を選ぶ" });
   await expect(nextBatch).toBeVisible();
   await expect(page.locator(".todayRow--justCompleted, .todayAllCompletionReward")).toHaveCount(0);
+  await page.locator(".todayRow").last().hover();
   await page.locator(".todayRemoveButton").last().click();
   await expect(page.locator(".todayRow--complete")).toHaveCount(2);
   await expect(page.locator(".todayCompletionSummary")).toHaveText("2 / 2 完了");

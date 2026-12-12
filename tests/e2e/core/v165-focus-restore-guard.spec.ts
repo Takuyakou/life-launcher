@@ -46,21 +46,17 @@ test("V165-PR0 a dialog opened while the previous dialog restores focus keeps th
   // return, and the next dialog mounts before those frames run.
   await page.evaluate(() => {
     const cancel = document.querySelector<HTMLButtonElement>(".dialogCancelButton");
-    const add = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (button) =>
-        (button.getAttribute("aria-label") ?? "").includes("やりたいことを追加") ||
-        (button.textContent ?? "").includes("やりたいことを追加"),
-    );
+    const add = document.querySelector<HTMLButtonElement>(".nextStepHeaderAdd--project");
     if (!cancel || !add) throw new Error("cancel or add button not found");
     cancel.click();
     add.click();
   });
 
-  const wishlistDialog = page.getByRole("dialog", { name: "やりたいことを追加" });
-  await expect(wishlistDialog).toBeVisible();
-  const wishlistInput = wishlistDialog.getByRole("textbox", { name: "やりたいこと" });
+  const projectDialog = page.getByRole("dialog", { name: /プロジェクトを追加/ });
+  await expect(projectDialog).toBeVisible();
+  const projectInput = projectDialog.getByRole("textbox").first();
   await twoFrames(page);
-  await expect(wishlistInput).toBeFocused();
+  await expect(projectInput).toBeFocused();
   await expect(nextStepDialog).toHaveCount(0);
 });
 

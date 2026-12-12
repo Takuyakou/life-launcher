@@ -15,8 +15,7 @@ async function prepare(page: Page, fixture: VisualQaFixture, width = 1280) {
   await page.goto("/");
   await waitForBundledFonts(page);
   await expect(page.locator(".nextStepCard").first()).toBeVisible();
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+
 }
 
 async function currentConfig(page: Page): Promise<AppConfig> {
@@ -98,6 +97,7 @@ test("P84 Wishlist selection swaps atomically and returns the previous NextStep"
   const previous = structuredClone(fixture.config.projects[0].nextStep!);
   await prepare(page, fixture);
 
+  await page.locator(".wishlistTab").click();
   const row = page.locator('[data-inbox-id="sample-weekend"]');
   await row.hover();
   await row.getByRole("button", { name: "週末に試すアイデアの次の一手にする" }).click();

@@ -16,8 +16,9 @@ type ExpandedTimerOverlayProps = {
   paused: boolean;
   progressPercent?: number | null;
   onClose: () => void;
-  onFinish: () => void;
-  onPause: () => void;
+  onStart?: () => void;
+  onFinish?: () => void;
+  onPause?: () => void;
   /** P10-08: "実行中" / "一時停止中" / "計測中". */
   status: string;
   /** P10-08: "N分のうち … ・ HH:MM に終わります" (paused keeps the pause note). */
@@ -37,6 +38,7 @@ export function ExpandedTimerOverlay({
   paused,
   progressPercent = null,
   onClose,
+  onStart,
   onFinish,
   onPause,
   status,
@@ -137,11 +139,11 @@ export function ExpandedTimerOverlay({
               </button>
             )}
             <button
-              aria-label="メイン画面に戻る（タイマーは続きます）"
+              aria-label={activeTimer ? "メイン画面に戻る（タイマーは続きます）" : "メイン画面に戻る"}
               className="expandedTimerClose"
               onClick={onClose}
               ref={closeRef}
-              {...tip("メイン画面に戻る（タイマーは続きます）")}
+              {...tip(activeTimer ? "メイン画面に戻る（タイマーは続きます）" : "メイン画面に戻る")}
               type="button"
             >
               <UiIcon name="collapse" size={16} />
@@ -166,7 +168,12 @@ export function ExpandedTimerOverlay({
               <span style={{ width: `${liveProgressPercent}%` }} />
             </div>
           )}
-          {!complete && <div className="expandedTimerActions">
+          {!activeTimer && onStart && <div className="expandedTimerActions">
+            <button className="mainActionButton mainActionButton--gold" onClick={onStart} type="button">
+              <UiIcon name="play" size={20} /> {clock}で開始
+            </button>
+          </div>}
+          {activeTimer && !complete && <div className="expandedTimerActions">
             <button className="secondaryButton" onClick={onPause} type="button">
               <UiIcon name={paused ? "play" : "pause"} size={20} />
               {paused ? "再開" : "一時停止"}
@@ -176,7 +183,7 @@ export function ExpandedTimerOverlay({
             </button>
           </div>}
         </div>
-        <p className="expandedTimerHint">Escで戻る（タイマーは継続します）</p>
+        <p className="expandedTimerHint">{activeTimer ? "Escで戻る（タイマーは継続します）" : "Escで戻る"}</p>
       </section>
     </div>
   );

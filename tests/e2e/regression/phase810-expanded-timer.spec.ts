@@ -34,7 +34,7 @@ test("P8.10 TX-01 manual expand shares timer state and Esc keeps it running", as
   fixture.config.today.items = [];
   await page.setViewportSize({ width: 1920, height: 1080 });
   await prepareFixture(page, fixture);
-  await expect(page.getByRole("button", { name: "タイマーを大きく表示" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "タイマーを大きく表示" })).toBeVisible();
   await page.locator(".doNowStartPrimary").click();
   await expect(page.getByRole("dialog", { name: "拡大タイマー" })).toHaveCount(0);
   const expand = page.getByRole("button", { name: "タイマーを大きく表示" });
@@ -177,6 +177,7 @@ test("P8.10 TX-02 early stop uses the existing Today confirmation", async ({ pag
   await page.goto("/");
   await waitForBundledFonts(page);
   await pauseClock(page);
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().getByRole("button", { name: "通常タイマー25分で開始" }).click();
   await page.clock.fastForward(180_000);
   await page.getByRole("button", { name: "タイマーを大きく表示" }).click();
@@ -226,6 +227,7 @@ test("P8.10 TX-03 Today picker snapshots the NextStep preference", async ({ page
       .__LIFE_LAUNCHER_VISUAL_QA__.currentConfig(),
   );
   expect(saved.today.items[0].expandTimerOnStart).toBe(true);
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().getByRole("button", { name: /短時間タイマー/ }).click();
   await expect(page.getByRole("dialog", { name: "拡大タイマー" })).toBeVisible();
 });
@@ -236,6 +238,7 @@ for (const [snapshot, source] of [[true, false], [false, true]] as const) {
     fixture.config.projects[0].nextStep!.expandTimerOnStart = source;
     fixture.config.today.items[0].expandTimerOnStart = snapshot;
     await prepareFixture(page, fixture);
+    await page.locator(".todayRow").first().hover();
     await page.locator(".todayRow").first().getByRole("button", { name: /短時間タイマー/ }).click();
     await expect(page.getByRole("dialog", { name: "拡大タイマー" })).toHaveCount(snapshot ? 1 : 0);
   });
@@ -251,6 +254,7 @@ test("P8.10 TX-03 Wishlist Today item never auto-expands", async ({ page }) => {
     expandTimerOnStart: true,
   };
   await prepareFixture(page, fixture);
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().getByRole("button", { name: /短時間タイマー/ }).click();
   await expect(page.getByRole("dialog", { name: "拡大タイマー" })).toHaveCount(0);
 });

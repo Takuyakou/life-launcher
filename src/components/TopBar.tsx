@@ -27,6 +27,7 @@ export type TopBarProps = {
   setActiveView: Dispatch<SetStateAction<ActiveView>>;
   shortcutRegistration: ShortcutRegistrationStatus | null;
   testProfile: TestProfileInfo | null;
+  autoStartBusy: boolean;
   toggleAutoStart: () => Promise<void>;
   topMenuBarRef: Dispatch<SetStateAction<HTMLElement | null>>;
   topMenuLabelLevel: number;
@@ -43,6 +44,7 @@ export function TopBar({
   setActiveView,
   shortcutRegistration,
   testProfile,
+  autoStartBusy,
   toggleAutoStart,
   topMenuBarRef,
   topMenuLabelLevel,
@@ -123,6 +125,8 @@ export function TopBar({
         >
           <button
             aria-label="Windows自動起動"
+            disabled={autoStartBusy}
+            aria-busy={autoStartBusy}
             aria-pressed={config.settings.autoStart === true}
             className={
               config.settings.autoStart

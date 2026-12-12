@@ -189,6 +189,7 @@ test("V163-B2 opens the import from the wishlist header, band, and menu", async 
   await prepare(page);
   const dialog = page.getByRole("dialog", { name: "まとめて取り込む" });
 
+  await page.locator(".wishlistTab").click();
   await page.locator("[data-inbox-header]").click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(2);
   await page.getByRole("menuitem", { name: "まとめて取り込む" }).click();
@@ -202,13 +203,13 @@ test("V163-B2 opens the import from the wishlist header, band, and menu", async 
   await dialog.getByRole("button", { name: "キャンセル" }).click();
 
   // The band itself (its padding above the header): not the header and not a row.
-  await page.locator(".inboxBand").click({ button: "right", position: { x: 8, y: 4 } });
+  await page.locator(".inboxBand").click({ button: "right", position: { x: 2, y: 1 } });
   await page.getByRole("menuitem", { name: "まとめて取り込む" }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "キャンセル" }).click();
 
-  const disclosure = page.locator(".inboxBand .disclosureHeader button[aria-expanded]").first();
-  if ((await disclosure.getAttribute("aria-expanded")) === "false") await disclosure.click();
+  const disclosure = page.locator(".wishlistTab").first();
+  if ((await disclosure.getAttribute("aria-selected")) === "false") await disclosure.click();
   await expect(page.locator(".inboxBody")).toBeVisible();
   // A wishlist row keeps its own menu (no section items).
   await page.locator(".inboxRow").first().click({ button: "right" });
