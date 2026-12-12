@@ -180,6 +180,13 @@ pub(super) fn x_article_markdown(body: &[ClipXArticleBlock]) -> String {
                     out.push_str(&format!("![{}](media/{file})\n\n", block.text));
                 }
             }
+            // v1.8.1 X4: a video of the body, as a post's video.
+            "video" => {
+                if let Some(video) = block.image.as_ref() {
+                    out.push_str(media_line(video).trim_start_matches('\n'));
+                    out.push('\n');
+                }
+            }
             _ => out.push_str(&format!("{}\n\n", block.text)),
         }
     }
@@ -250,6 +257,29 @@ mod tests {
         assert_eq!(
             x_article_markdown(&body),
             "### 見出し\n\n段落\n\n1. 一\n2. 二\n- 点\n> 引用1\n> 引用2\n\n```\nlet a = 1;\n```\n\n---\n\n![図](media/x-1-a-a1.jpg)\n\n知らない種類\n\n"
+        );
+
+        // v1.8.1 X4: a video of the body, saved or not.
+        let video = |file: Option<&str>, poster: Option<&str>| {
+            let mut video = block("video", "");
+            video.image = Some(ClipMedia {
+                kind: ClipMediaKind::Video,
+                file: file.map(str::to_string),
+                poster: poster.map(str::to_string),
+                width: 0,
+                height: 0,
+                bytes: 0,
+                remote_url: "https://video.twimg.com/v.mp4".to_string(),
+                remote_bytes: None,
+                poster_url: None,
+                alt: None,
+                duration_ms: None,
+            });
+            video
+        };
+        assert_eq!(
+            x_article_markdown(&[video(Some("x-1-5.mp4"), Some("x-1-5p.jpg")), video(None, Some("x-1-6p.jpg"))]),
+            "動画: media/x-1-5.mp4\n\n![](media/x-1-6p.jpg)\n(動画は保存していません: https://video.twimg.com/v.mp4)\n\n"
         );
     }
 

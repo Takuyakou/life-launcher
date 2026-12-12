@@ -17,6 +17,8 @@ import {
 const ROOT = "C:\\PublicDemo\\Instructions";
 const READING = `${ROOT}\\Reading.clips`;
 const NEW_POST = CLIP_POST_URL("kakiko_demo", "207");
+// v1.8.1 X4: an X article taken by its link, its body read from its post's page.
+const ARTICLE_LINK = "https://x.com/kakiko_demo/article/208";
 
 type QaWindow = Window & {
   __LIFE_LAUNCHER_VISUAL_QA__: {
@@ -59,6 +61,39 @@ function fixture(): VisualQaFixture {
           ...article.post!,
           id: "207",
           xArticle: { ...article.post!.xArticle!, url: "https://x.com/i/article/9207" },
+        },
+      },
+    },
+  };
+  const media = (kind: "photo" | "video", file?: string, poster?: string) => ({
+    kind,
+    ...(file ? { file } : {}),
+    ...(poster ? { poster } : {}),
+    width: 0,
+    height: 0,
+    bytes: 0,
+    remoteUrl: kind === "photo" ? "https://pbs.twimg.com/media/X4?format=jpg&name=large" : "https://video.twimg.com/a.mp4",
+  });
+  value.clipImports[ARTICLE_LINK] = {
+    status: "added",
+    skippedVideoBytes: 670 * 1024 * 1024,
+    item: {
+      ...article,
+      id: "x-208",
+      url: CLIP_POST_URL("kakiko_demo", "208"),
+      post: {
+        ...article.post!,
+        id: "208",
+        xArticle: {
+          ...article.post!.xArticle!,
+          url: "https://x.com/i/article/9208",
+          bodySavedAt: "2026-12-12T03:00:00Z",
+          body: [
+            { kind: "paragraph", text: "ページから読んだ記事の始めの段落。" },
+            { kind: "image", text: "譜面", image: media("photo", "x-208-a1.png") },
+            { kind: "video", image: media("video", undefined, "x-208-2p.png") },
+            { kind: "paragraph", text: "動画の後の段落。" },
+          ],
         },
       },
     },
@@ -385,4 +420,46 @@ test("v1.8.1 X2 a pasted whole text replaces a cut long post, and the card offer
   // Again: it is already whole.
   await paste(page, text);
   await expect(status(page)).toHaveText("このポストはもう全文を保存しています");
+});
+
+test("v1.8.1 X4 an X article's link brings its body, and its videos are asked about", async ({
+  page,
+}) => {
+  await openCollection(page);
+  await page.getByRole("textbox", { name: "ポストや記事のリンク" }).fill(ARTICLE_LINK);
+  await page.getByRole("textbox", { name: "ポストや記事のリンク" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "動画が合わせて 670.0 MB あります。保存しますか？" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "保存しない" }).click();
+  const article = card(page, "x-208");
+  await expect(article.getByRole("button", { name: "本文を取り込む" })).toHaveCount(0);
+  await expect(article.locator(".clipXArticleLead")).toContainText("ページから読んだ記事の始めの段落。");
+  await expect(article.locator(".clipXArticleLead")).not.toContainText("譜面");
+  await article.getByRole("button", { name: "全文を読む(約 1 分)" }).click();
+  const body = article.locator(".clipXArticleBody");
+  await expect(body.locator("p")).toHaveText(["ページから読んだ記事の始めの段落。", "動画の後の段落。"]);
+  await expect(body.getByRole("button", { name: "画像: 譜面" })).toBeVisible();
+  const video = body.locator(".clipXArticleVideo");
+  await expect(video).toContainText("動画は保存していません");
+  await expect(video.getByRole("button", { name: "元の記事で見る" })).toBeVisible();
+  await expect(video.locator("img")).toHaveAttribute("src", /x-208-2p\.png/);
+
+});
+
+test("v1.8.1 X4 an X article's videos saved when chosen play in its body", async ({ page }) => {
+  await openCollection(page);
+  await page.getByRole("textbox", { name: "ポストや記事のリンク" }).fill(ARTICLE_LINK);
+  await page.getByRole("textbox", { name: "ポストや記事のリンク" }).press("Enter");
+  await page
+    .getByRole("dialog", { name: "動画が合わせて 670.0 MB あります。保存しますか？" })
+    .getByRole("button", { name: "保存する" })
+    .click();
+  await expect(status(page)).toHaveText("動画を保存しました");
+  expect(await invokes(page, "save_clip_videos")).toEqual([{ path: READING, id: "x-208" }]);
+  const article = card(page, "x-208");
+  await article.getByRole("button", { name: "全文を読む(約 1 分)" }).click();
+  const video = article.locator(".clipXArticleBody .clipXArticleVideo");
+  await expect(video.locator("video")).toHaveAttribute("src", /x-208-saved\.mp4/);
+  await expect(video.locator("video")).toHaveAttribute("poster", /x-208-2p\.png/);
+  await expect(video.getByRole("button", { name: "元の記事で見る" })).toHaveCount(0);
 });

@@ -12,9 +12,19 @@
 //! with the class `whitespace-pre-wrap` (a `div dir="auto" lang="…"`), made of spans, `<a>` for
 //! @ (`/name`), # (`/hashtag/…`) and links (`https://t.co/…`, the real address in `title`); a text
 //! that is cut ends with a `<button>` (「さらに表示」). When X changes this, only this file changes.
+//!
+//! v1.8.1 X4 (利用者 2026-12-12、記事のリンクを渡して): the same page of a post that is an X article
+//! has the article's whole body (checked with a 61-block article: every paragraph, picture and
+//! video was there, no sign-in). It is the element with `data-article-part="body"`: paragraphs
+//! `<p>`, headings `<h1>`〜`<h6>`, lists `<ul>`/`<ol>` with `<li>`, `<blockquote>`, `<pre>`, `<hr>`,
+//! and `<figure>` with a picture (`<img src="https://pbs.twimg.com/media/…">`) or a video
+//! (`<video src="https://video.twimg.com/…" poster="…">`).
 
 use super::x;
-use super::xarticle::{clean_post_segments, ClipXPostDraftSegment};
+use super::xarticle::{
+    clean_post_segments, clean_text, is_article_picture, ClipXPostDraftSegment, BLOCKS_MAX,
+    BLOCK_MAX_CHARS, IMAGES_MAX, TEXT_MAX_CHARS,
+};
 use super::*;
 use std::time::Duration;
 
@@ -22,7 +32,10 @@ pub const PAGE_MAX: u64 = 4 * 1024 * 1024;
 pub const PAGE_TIMEOUT: Duration = Duration::from_secs(15);
 /// The letters (blanks left out) of the saved first part that the page's text must hold.
 const SAME_POST_LETTERS: usize = 24;
-const VOID: &[&str] = &["br", "img", "hr", "input", "wbr", "meta", "link"];
+const VOID: &[&str] = &[
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
+    "wbr",
+];
 
 enum Token<'a> {
     /// `tag` is what stands between `<` and `>`.
@@ -441,6 +454,249 @@ pub fn whole_text(html: &str, id: &str, known: &[ClipSegment]) -> Option<Vec<Cli
         .then_some(segments)
 }
 
+/// A picture of X's picture server at its large size (`…/media/<name>.jpg` or
+/// `…/media/<name>?format=jpg&name=medium` → `…/media/<name>?format=jpg&name=large`).
+fn large_picture(src: &str) -> Option<String> {
+    let mut url = reqwest::Url::parse(src).ok()?;
+    if !is_article_picture(src) || !url.path().starts_with("/media/") {
+        return None;
+    }
+    let mut format = url
+        .query_pairs()
+        .find(|(key, _)| key == "format")
+        .map(|(_, value)| value.into_owned());
+    if format.is_none() {
+        if let Some((stem, extension)) = url.path().to_string().rsplit_once('.') {
+            if !extension.is_empty() && !extension.contains('/') {
+                format = Some(extension.to_ascii_lowercase());
+                url.set_path(stem);
+            }
+        }
+    }
+    url.set_query(None);
+    url.query_pairs_mut()
+        .append_pair("format", format.as_deref().unwrap_or("jpg"))
+        .append_pair("name", "large");
+    Some(url.to_string())
+}
+
+/// A video of X's video server, over https.
+fn is_article_video(src: &str) -> bool {
+    reqwest::Url::parse(src).is_ok_and(|url| {
+        url.scheme() == "https" && url.host_str() == Some("video.twimg.com") && url.port().is_none()
+    })
+}
+
+fn article_media(kind: ClipMediaKind, remote_url: String, poster_url: Option<String>) -> ClipMedia {
+    ClipMedia {
+        kind,
+        file: None,
+        poster: None,
+        width: 0,
+        height: 0,
+        bytes: 0,
+        remote_url,
+        remote_bytes: None,
+        poster_url,
+        alt: None,
+        duration_ms: None,
+    }
+}
+
+/// The block being read: its kind, the depth it closes at and its text so far.
+struct OpenBlock {
+    kind: &'static str,
+    depth: usize,
+    text: String,
+    /// A `<figure>`: its pictures and videos (the text is its caption).
+    media: Vec<ClipMedia>,
+}
+
+/// The body of the X article on this page (its paragraphs, headings, lists, quotes, code, rules,
+/// pictures and videos, in order; the pictures and videos not saved yet), when the page has it and
+/// it is the article whose start is `preview` (the start of its text that the embed endpoint gave).
+pub fn article_body(html: &str, preview: &str) -> Option<Vec<ClipXArticleBlock>> {
+    let mut scanner = Scanner::new(html, 0, html.len());
+    // The body's element.
+    loop {
+        let (_, token) = scanner.next()?;
+        if let Token::Open { tag, .. } = token {
+            if attribute(tag, "data-article-part").as_deref() == Some("body") {
+                break;
+            }
+        }
+    }
+    let mut depth = 1usize;
+    let mut lists: Vec<(bool, usize)> = Vec::new();
+    let mut open: Option<OpenBlock> = None;
+    let mut blocks: Vec<ClipXArticleBlock> = Vec::new();
+    let mut total = 0usize;
+    let mut media_count = 0usize;
+    let mut finish = |block: OpenBlock, blocks: &mut Vec<ClipXArticleBlock>| {
+        let text = clean_text(&block.text, BLOCK_MAX_CHARS);
+        if block.kind == "figure" {
+            for (index, media) in block.media.into_iter().enumerate() {
+                if media_count >= IMAGES_MAX || blocks.len() >= BLOCKS_MAX {
+                    break;
+                }
+                media_count += 1;
+                let kind = if media.kind == ClipMediaKind::Photo {
+                    "image"
+                } else {
+                    "video"
+                };
+                blocks.push(ClipXArticleBlock {
+                    kind: kind.to_string(),
+                    text: if index == 0 {
+                        text.clone()
+                    } else {
+                        String::new()
+                    },
+                    image: Some(media),
+                });
+            }
+            return;
+        }
+        if text.is_empty() || blocks.len() >= BLOCKS_MAX || total >= TEXT_MAX_CHARS {
+            return;
+        }
+        total += text.chars().count();
+        blocks.push(ClipXArticleBlock {
+            kind: block.kind.to_string(),
+            text,
+            image: None,
+        });
+    };
+    while let Some((_, token)) = scanner.next() {
+        match token {
+            Token::Text(text) => {
+                if let Some(block) = open.as_mut() {
+                    block.text.push_str(&decode_entities(text));
+                }
+            }
+            Token::Open { name, tag } => {
+                let void = VOID.contains(&name.as_str());
+                if !void {
+                    depth += 1;
+                }
+                if let Some(block) = open.as_mut() {
+                    match name.as_str() {
+                        "br" => block.text.push('\n'),
+                        "img" if block.kind == "figure" => {
+                            if let Some(src) =
+                                attribute(tag, "src").and_then(|src| large_picture(&src))
+                            {
+                                let mut media = article_media(ClipMediaKind::Photo, src, None);
+                                media.alt = attribute(tag, "alt")
+                                    .map(|alt| clean_text(&alt, 300))
+                                    .filter(|alt| {
+                                        !alt.is_empty() && alt != "Image" && alt != "画像"
+                                    });
+                                block.media.push(media);
+                            }
+                        }
+                        "img" => block
+                            .text
+                            .push_str(&attribute(tag, "alt").unwrap_or_default()),
+                        "video" if block.kind == "figure" => {
+                            if let Some(src) =
+                                attribute(tag, "src").filter(|src| is_article_video(src))
+                            {
+                                let poster = attribute(tag, "poster")
+                                    .filter(|poster| is_article_picture(poster));
+                                block
+                                    .media
+                                    .push(article_media(ClipMediaKind::Video, src, poster));
+                            }
+                        }
+                        // A paragraph or an item inside a quote or a list item starts a new line.
+                        "p" | "li" | "div"
+                            if !block.text.is_empty() && !block.text.ends_with('\n') =>
+                        {
+                            block.text.push('\n')
+                        }
+                        _ => {}
+                    }
+                    continue;
+                }
+                let kind = match name.as_str() {
+                    "p" => "paragraph",
+                    "h1" | "h2" => "heading",
+                    "h3" | "h4" | "h5" | "h6" => "subheading",
+                    "li" => {
+                        if lists.last().is_some_and(|(numbered, _)| *numbered) {
+                            "numbered"
+                        } else {
+                            "item"
+                        }
+                    }
+                    "blockquote" => "quote",
+                    "pre" => "code",
+                    "figure" => "figure",
+                    "hr" => {
+                        blocks.push(ClipXArticleBlock {
+                            kind: "rule".to_string(),
+                            text: String::new(),
+                            image: None,
+                        });
+                        continue;
+                    }
+                    "ul" | "ol" => {
+                        lists.push((name == "ol", depth));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                if !void {
+                    open = Some(OpenBlock {
+                        kind,
+                        depth,
+                        text: String::new(),
+                        media: Vec::new(),
+                    });
+                }
+            }
+            Token::Close { name } => {
+                if VOID.contains(&name.as_str()) {
+                    continue;
+                }
+                if open.as_ref().is_some_and(|block| block.depth == depth) {
+                    let block = open.take().expect("open");
+                    finish(block, &mut blocks);
+                }
+                if lists.last().is_some_and(|(_, at)| *at == depth) {
+                    lists.pop();
+                }
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    if let Some(block) = open.take() {
+        finish(block, &mut blocks);
+    }
+    let text: Vec<ClipSegment> = blocks
+        .iter()
+        .filter(|block| block.image.is_none())
+        .map(|block| ClipSegment {
+            kind: ClipSegmentKind::Text,
+            text: block.text.clone(),
+            url: None,
+        })
+        .collect();
+    if text.is_empty() {
+        return None;
+    }
+    let preview = vec![ClipSegment {
+        kind: ClipSegmentKind::Text,
+        text: preview.to_string(),
+        url: None,
+    }];
+    same_post(&preview, &text).then_some(blocks)
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
@@ -623,6 +879,118 @@ pub(super) mod tests {
         // A page that is cut off in the middle of the text.
         let broken = &html[..html.find("続きの文").expect("the text")];
         assert!(whole_text(broken, "77", &known("長い文の始まり")).is_none());
+    }
+
+    /// One X article's page the way X writes it for a reader who is not signed in (2026-12).
+    pub fn article_page(body: &str) -> String {
+        format!(
+            r#"<!DOCTYPE html><html><body><main><article class="flex"><div data-article-part="cover"><img alt="" src="https://pbs.twimg.com/media/COVER?format=jpg&amp;name=medium"></div><div data-article-part="title"><h1>題名</h1></div><div data-article-part="byline"><a href="/author_demo">author_demo</a><p>12月11日</p></div><div class="mt-7" data-article-part="body"><div class="x-article-body break-words [&amp;>p]:mb-4"><div class="contents [&amp;>p]:mb-4" data-article-body-html="">{body}</div></div></div><div><p>この後ろは本文ではない</p><a href="/author_demo/status/77">16:06</a></div></article></main><script>var p = "<p>no</p>";</script></body></html>"#
+        )
+    }
+
+    pub fn article_body_html() -> String {
+        [
+            r#"<p class="font-article whitespace-pre-wrap" dir="auto"><span>はじめの段落です。この記事は音楽の話をします。</span></p>"#,
+            r#"<p class="font-article" dir="auto"><i><em class="italic">斜めの文 &amp; 記号</em></i></p>"#,
+            r#"<figure class="my-6 w-full"><div class="grid"><a href="/author_demo/article/77/media/1"><img alt="練習の様子" src="https://pbs.twimg.com/media/HZR6n3ZaYAAOPGD.jpg" width="1200" height="675"></a></div><figcaption>図の説明</figcaption></figure>"#,
+            r#"</div><div class="contents" data-article-body-html="">"#,
+            r#"<h2>見出し</h2><h3>小見出し</h3>"#,
+            r#"<ul><li>点一</li><li><p>点二</p><p>二行目</p></li></ul><ol><li>一</li><li>二</li></ol>"#,
+            r#"<blockquote><p>引用一</p><p>引用二</p></blockquote><pre><code>let a = 1;
+let b = 2;</code></pre><hr>"#,
+            r#"<figure class="my-6"><div><!--$!--><template data-dgst=""></template><video controls="" playsinline="" poster="https://pbs.twimg.com/amplify_video_thumb/1/img/a.jpg" preload="metadata" src="https://video.twimg.com/amplify_video/1/vid/avc1/1136x914/a.mp4?tag=29"></video><!--/$--></div></figure>"#,
+            r#"<figure><img alt="Image" src="https://example.com/not-x.jpg"><video src="http://video.twimg.com/plain.mp4"></video></figure>"#,
+            r#"<p dir="auto"><span>最後の段落 <a href="https://example.com/x" rel="noopener">リンク</a> 😀<img alt="🎹" src="https://abs-0.twimg.com/emoji/v2/svg/1f3b9.svg"></span><br>改行の後</p>"#,
+        ]
+        .join("")
+    }
+
+    /// v1.8.1 X4: an X article's body from its post's page.
+    #[test]
+    fn reads_an_x_article_s_body_from_its_page() {
+        let html = article_page(&article_body_html());
+        let body =
+            article_body(&html, "はじめの段落です。この記事は音楽の話を…").expect("the body");
+        let kinds: Vec<&str> = body.iter().map(|block| block.kind.as_str()).collect();
+        assert_eq!(
+            kinds,
+            [
+                "paragraph",
+                "paragraph",
+                "image",
+                "heading",
+                "subheading",
+                "item",
+                "item",
+                "numbered",
+                "numbered",
+                "quote",
+                "code",
+                "rule",
+                "video",
+                "paragraph"
+            ]
+        );
+        let texts: Vec<&str> = body.iter().map(|block| block.text.as_str()).collect();
+        assert_eq!(texts[1], "斜めの文 & 記号");
+        assert_eq!(texts[2], "図の説明");
+        assert_eq!(texts[6], "点二\n二行目");
+        assert_eq!(texts[9], "引用一\n引用二");
+        assert_eq!(texts[10], "let a = 1;\nlet b = 2;");
+        assert_eq!(texts[13], "最後の段落 リンク 😀🎹\n改行の後");
+        let picture = body[2].image.as_ref().expect("a picture");
+        assert_eq!(picture.kind, ClipMediaKind::Photo);
+        assert_eq!(
+            picture.remote_url,
+            "https://pbs.twimg.com/media/HZR6n3ZaYAAOPGD?format=jpg&name=large"
+        );
+        assert_eq!(picture.alt.as_deref(), Some("練習の様子"));
+        assert!(picture.file.is_none());
+        let video = body[12].image.as_ref().expect("a video");
+        assert_eq!(video.kind, ClipMediaKind::Video);
+        assert_eq!(
+            video.remote_url,
+            "https://video.twimg.com/amplify_video/1/vid/avc1/1136x914/a.mp4?tag=29"
+        );
+        assert_eq!(
+            video.poster_url.as_deref(),
+            Some("https://pbs.twimg.com/amplify_video_thumb/1/img/a.jpg")
+        );
+        // The cover, the title, the byline and what follows the body are not the body.
+        assert!(!texts
+            .iter()
+            .any(|text| text.contains("題名") || text.contains("本文ではない")));
+    }
+
+    #[test]
+    fn an_article_s_body_is_taken_only_when_it_is_that_article() {
+        let html = article_page(&article_body_html());
+        // Another article's start.
+        assert!(
+            article_body(&html, "まったく別の記事の書き出しです。これは違う文です。").is_none()
+        );
+        // No start to compare with: taken.
+        assert!(article_body(&html, "").is_some());
+        // No body on the page (a sign-in page), or a body without text.
+        assert!(article_body("<html><body><div id=\"root\"></div></body></html>", "").is_none());
+        assert!(article_body(
+            &article_page("<figure><img src=\"https://pbs.twimg.com/media/A.jpg\"></figure>"),
+            ""
+        )
+        .is_none());
+        // Pictures: X's picture server's media only, at the large size.
+        assert_eq!(
+            large_picture("https://pbs.twimg.com/media/A?format=png&name=small").as_deref(),
+            Some("https://pbs.twimg.com/media/A?format=png&name=large")
+        );
+        assert_eq!(
+            large_picture("https://pbs.twimg.com/profile_images/1/a.jpg"),
+            None
+        );
+        assert_eq!(large_picture("https://pbs.twimg.com:444/media/A.jpg"), None);
+        assert!(!is_article_video(
+            "https://video.twimg.com.evil.example/a.mp4"
+        ));
     }
 
     #[test]

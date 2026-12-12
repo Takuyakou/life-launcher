@@ -419,11 +419,15 @@ function PostBody({
 function XArticleBlocks({
   blocks,
   collectionPath,
+  articleUrl,
   onOpenPhotos,
+  onOpenUrl,
 }: {
   blocks: ClipXArticleBlock[];
   collectionPath: string;
+  articleUrl: string;
   onOpenPhotos: (photos: ClipMedia[], index: number) => void;
+  onOpenUrl: (url: string) => void;
 }) {
   const photos = blocks.flatMap((block) => (block.image?.file ? [block.image] : []));
   const out: ReactNode[] = [];
@@ -484,6 +488,43 @@ function XArticleBlocks({
         );
         break;
       }
+      case "video": {
+        // v1.8.1 X4: a video of the article (read from its post's page), as a post's video.
+        const video = block.image;
+        if (!video) break;
+        const poster = video.poster ? clipMediaUrl(collectionPath, video.poster) : undefined;
+        out.push(
+          video.file ? (
+            <div className="clipMediaTile clipMediaTile--video clipXArticleVideo" key={index}>
+              <video
+                aria-label={text ? `動画: ${text}` : "動画"}
+                className="clipVideo"
+                controls
+                poster={poster}
+                preload="metadata"
+                src={clipMediaUrl(collectionPath, video.file)}
+              />
+            </div>
+          ) : (
+            <div className="clipMediaTile clipMediaTile--video clipXArticleVideo" key={index}>
+              {poster ? <img alt="" loading="lazy" src={poster} /> : null}
+              <div className="clipVideoMissing">
+                <span>動画は保存していません</span>
+                <button
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpenUrl(articleUrl);
+                  }}
+                  type="button"
+                >
+                  元の記事で見る
+                </button>
+              </div>
+            </div>
+          ),
+        );
+        break;
+      }
       default:
         out.push(<p key={index}>{text}</p>);
     }
@@ -492,7 +533,8 @@ function XArticleBlocks({
 }
 
 /** v1.8.1 X1: an X article. Folded, its title and the start of its text; 「全文を読む」 opens the
-    whole text when it was brought by the bookmark. Without it, how to bring it. */
+    whole text when it was brought by the bookmark. Without it, how to bring it.
+    v1.8.1 X4: the body is read from the post's page when the post is taken. */
 function XArticleView({
   article,
   collectionPath,
@@ -507,7 +549,7 @@ function XArticleView({
   const [expanded, setExpanded] = useState(false);
   const body = article.body ?? [];
   const lead = body
-    .filter((block) => block.kind !== "image" && block.kind !== "rule" && block.text)
+    .filter((block) => !block.image && block.kind !== "rule" && block.text)
     .slice(0, 4)
     .map((block) => block.text)
     .join("\n");
@@ -538,9 +580,11 @@ function XArticleView({
       ) : expanded ? (
         <div className="clipArticleBody clipXArticleBody">
           <XArticleBlocks
+            articleUrl={article.url || sourceUrl}
             blocks={body}
             collectionPath={collectionPath}
             onOpenPhotos={actions.onOpenPhotos}
+            onOpenUrl={actions.onOpenUrl}
           />
         </div>
       ) : (

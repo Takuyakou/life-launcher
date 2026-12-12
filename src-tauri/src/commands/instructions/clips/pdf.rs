@@ -880,7 +880,8 @@ impl<'a> Writer<'a> {
                             self.text(&block.text, BODY_SIZE, Tone::Muted, indent + 12.0)
                         }
                         "rule" => self.gap(6.0),
-                        "image" => {
+                        // v1.8.1 X4: a video of the body as a post's video (its first frame).
+                        "image" | "video" => {
                             if let Some(image) = &block.image {
                                 self.media(image, media_dir, indent);
                             }
@@ -1238,7 +1239,13 @@ pub(super) struct WrittenClips {
 /// each one's file in `media`.
 fn saved_videos<'a>(items: &[&'a ClipItem]) -> Vec<&'a ClipMedia> {
     fn visit<'a>(post: &'a ClipPost, out: &mut Vec<&'a ClipMedia>) {
-        for media in &post.media {
+        let body = post
+            .x_article
+            .iter()
+            .flat_map(|article| article.body.iter())
+            .filter_map(|block| block.image.as_ref());
+        // v1.8.1 X4: an X article's videos too, after the post's own (the order of the PDF).
+        for media in post.media.iter().chain(body) {
             if media.kind != ClipMediaKind::Photo && media.file.is_some() {
                 out.push(media);
             }
@@ -1605,6 +1612,32 @@ mod tests {
             .filter_map(|media| media.file.as_deref())
             .collect();
         assert_eq!(found, ["x-1-1.mp4", "x-1-q.mp4", "x-2-1.mp4", "x-2-q.mp4"]);
+        // v1.8.1 X4: an X article's saved videos come after the post's own, before its quote's.
+        let mut article = video_item("x-3", "3", None);
+        let post = article.post.as_mut().expect("a post");
+        let mut body_video = post.media[1].clone();
+        body_video.file = Some("x-3-a.mp4".to_string());
+        let mut unsaved = body_video.clone();
+        unsaved.file = None;
+        use super::super::model::{ClipXArticle, ClipXArticleBlock};
+        let block = |media: ClipMedia| ClipXArticleBlock {
+            kind: "video".to_string(),
+            text: String::new(),
+            image: Some(media),
+        };
+        post.x_article = Some(ClipXArticle {
+            url: "https://x.com/i/article/3".to_string(),
+            title: "t".to_string(),
+            preview: String::new(),
+            cover: None,
+            body: vec![block(body_video), block(unsaved)],
+            body_saved_at: None,
+        });
+        let found: Vec<&str> = saved_videos(&[&article])
+            .into_iter()
+            .filter_map(|media| media.file.as_deref())
+            .collect();
+        assert_eq!(found, ["x-3-1.mp4", "x-3-a.mp4", "x-3-q.mp4"]);
         assert_eq!(video_length(42_400), "0:42");
         assert_eq!(video_length(62_000), "1:02");
         assert_eq!(video_length(3_723_000), "1:02:03");

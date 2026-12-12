@@ -263,13 +263,15 @@ export function formatStorage(bytes: number): string {
   return bytes >= gigabyte ? `${(bytes / gigabyte).toFixed(1)} GB` : formatMegabytes(bytes);
 }
 
-/** v1.8.0 C6: the saved videos (and GIFs) of a clip and its quoted post, with their size. */
+/** v1.8.0 C6: the saved videos (and GIFs) of a clip and its quoted post, with their size.
+    v1.8.1 X4: an X article's videos too. */
 export function savedVideos(item: ClipItem): { count: number; bytes: number } {
   let count = 0;
   let bytes = 0;
   const visit = (post: ClipPost | undefined) => {
     if (!post) return;
-    for (const media of post.media) {
+    const body = (post.xArticle?.body ?? []).flatMap((block) => (block.image ? [block.image] : []));
+    for (const media of [...post.media, ...body]) {
       if (media.kind !== "photo" && media.file) {
         count += 1;
         bytes += media.bytes;
@@ -286,9 +288,11 @@ export function clipsMarkdown(items: ClipItem[]): string {
   return items.map(clipMarkdown).join("\n---\n\n");
 }
 
-/** v1.8.0 C4: an X post link goes to the X import; every other link is read as an article. */
+/** v1.8.0 C4: an X post link goes to the X import; every other link is read as an article.
+    v1.8.1 X4: an X article's page under its writer (`/<name>/article/<the post's id>`) too; its
+    body is read from the post's page. (`/i/article/<id>` has the article's own number.) */
 export function isXPostLink(link: string): boolean {
-  return /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:i\/web\/status|i\/status|[^/?#]+\/status(?:es)?)\/\d+/i.test(
+  return /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:i\/web\/status|i\/status|[^/?#]+\/status(?:es)?|(?!i\/)[^/?#]+\/article)\/\d+/i.test(
     link.trim(),
   );
 }
@@ -501,6 +505,9 @@ export function xArticleMarkdown(body: ClipXArticleBlock[]): string[] {
         break;
       case "image":
         if (text) lines.push(`(画像: ${text})`, "");
+        break;
+      case "video":
+        lines.push(text ? `(動画: ${text})` : "(動画)", "");
         break;
       default:
         lines.push(text, "");

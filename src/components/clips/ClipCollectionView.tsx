@@ -388,8 +388,11 @@ export function ClipCollectionView({
     onStatus("記事の本文を取り込んでいます…");
     try {
       let result = await saveClipXArticle(collection.path, draft);
-      if (result.status === "notFound" && draft.postUrl && isXPostLink(draft.postUrl)) {
-        const post = await importClip(collection.path, draft.postUrl);
+      // v1.8.1 X4: an article's page under its writer is its post's link, too.
+      const postLink =
+        draft.postUrl && isXPostLink(draft.postUrl) ? draft.postUrl : isXPostLink(draft.url) ? draft.url : "";
+      if (result.status === "notFound" && postLink) {
+        const post = await importClip(collection.path, postLink);
         onCollectionChange(post.collection);
         if (post.status === "added" || post.status === "duplicate" || post.status === "updated") {
           result = await saveClipXArticle(collection.path, draft);

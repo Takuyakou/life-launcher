@@ -14,6 +14,8 @@ import type { XArticleDraft, XPostDraft } from "../../types";
 // the text is the element with the class `whitespace-pre-wrap`, a link's real address is in its
 // `title`), so the post's text is found that way, too. Since X3 Life Launcher reads that public
 // page itself when a long post is taken; this bookmark is for when that does not give the text.
+// v1.8.1 X4: an article on that page (on its post's page too) is the element with
+// `data-article-part="body"`; Life Launcher reads it itself when the post is taken, too.
 
 /** The first line of what the bookmark copies (an article / a post). */
 export const X_ARTICLE_MARK = "LIFE-LAUNCHER-X-ARTICLE v1";
@@ -50,7 +52,8 @@ const SOURCE = String.raw`(() => {
     }
   };
   const status = location.href.match(STATUS);
-  if (!ARTICLE.test(location.href) && status) {
+  const articleBody = document.querySelector('[data-article-part="body"]');
+  if (!ARTICLE.test(location.href) && status && !articleBody) {
     const id = status[2];
     const posts = [...column.querySelectorAll('article[data-testid="tweet"]')];
     const own = (post) => [...post.querySelectorAll('a[href*="/status/"]')].some((a) => a.querySelector("time") && (a.href.match(STATUS) || [])[2] === id);
@@ -92,7 +95,7 @@ const SOURCE = String.raw`(() => {
     copy(POST_MARK + "\n" + JSON.stringify({ url: "https://x.com/" + status[1] + "/status/" + id, segments }), "Life Launcher: ポストの全文(" + text.length + " 字)");
     return;
   }
-  if (!ARTICLE.test(location.href)) { note("Life Launcher: X の記事か、長いポストを開いてから押してください"); return; }
+  if (!ARTICLE.test(location.href) && !articleBody) { note("Life Launcher: X の記事か、長いポストを開いてから押してください"); return; }
   const textOf = (el) => (el.innerText || el.textContent || "").replace(/\u00a0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
   const large = (src) => /[?&]name=/.test(src) ? src.replace(/([?&]name=)[^&]*/, "$1large") : src + (src.includes("?") ? "&" : "?") + "name=large";
   const PICTURE = 'img[src*="pbs.twimg.com/media/"]';
@@ -117,7 +120,7 @@ const SOURCE = String.raw`(() => {
   let nodes = [...column.querySelectorAll('[data-block="true"], ' + PICTURE + ", hr")].filter((el) => !skip(el));
   const drafted = nodes.some((el) => el.matches('[data-block="true"]'));
   if (!drafted) {
-    nodes = [...column.querySelectorAll("h1, h2, h3, h4, p, li, blockquote, pre, hr, " + PICTURE)].filter((el) => !skip(el) && !el.parentElement.closest("li, blockquote, pre"));
+    nodes = [...(articleBody || column).querySelectorAll("h1, h2, h3, h4, p, li, blockquote, pre, hr, " + PICTURE)].filter((el) => !skip(el) && !el.parentElement.closest("li, blockquote, pre"));
   }
   for (const el of nodes) {
     if (el.matches(PICTURE)) {
@@ -136,7 +139,7 @@ const SOURCE = String.raw`(() => {
   }
   const paragraphs = blocks.filter((b) => b.kind !== "image" && b.kind !== "rule").length;
   if (!paragraphs) { note("Life Launcher: 記事の本文が見つかりません。記事を開いて表示されてから、もう一度押してください", 6000); return; }
-  const titleEl = column.querySelector('[data-testid="twitter-article-title"]') || column.querySelector("h1");
+  const titleEl = column.querySelector('[data-testid="twitter-article-title"]') || document.querySelector('[data-article-part="title"]') || column.querySelector("h1");
   const title = (titleEl ? textOf(titleEl) : document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*\/\s*X\s*$/, "")).slice(0, 300);
   const postLink = [...column.querySelectorAll('a[href*="/status/"]')].find((a) => a.querySelector("time") && /\/status\/\d+/.test(a.href));
   const payload = { url: location.href, title, postUrl: postLink ? postLink.href : "", blocks };
@@ -155,7 +158,7 @@ export function xArticleBookmarkletUrl(): string {
 
 export const X_ARTICLE_BOOKMARKLET_TITLE = "X の記事・長いポストの全文を取り込む(ブックマーク)";
 export const X_ARTICLE_BOOKMARKLET_HELP =
-  "X の記事は、そのままでは書き出しだけを保存します。長いポストは全文を取り込みますが、取れなかった時は始めの部分だけになります。どちらも、全文はブラウザのブックマークから取り込めます。① 「ブックマーク用にコピー」を押す。② いつものブラウザで新しいブックマークを作り、URL の欄に貼って保存する(1 回だけ)。③ X で記事か長いポストを開き、そのブックマークを押す。④ 全文がコピーされるので、クリップ集のリンクの欄に貼る(そのポストがまだ無ければ、一緒に取り込みます)。Life Launcher はブラウザやログインには触れません。";
+  "X の記事と長いポストは、取り込む時に全文を読みます。読めなかった時は、記事は書き出しだけ、長いポストは始めの部分だけになります。その時は、全文をブラウザのブックマークから取り込めます。① 「ブックマーク用にコピー」を押す。② いつものブラウザで新しいブックマークを作り、URL の欄に貼って保存する(1 回だけ)。③ X で記事か長いポストを開き、そのブックマークを押す。④ 全文がコピーされるので、クリップ集のリンクの欄に貼る(そのポストがまだ無ければ、一緒に取り込みます)。Life Launcher はブラウザやログインには触れません。";
 
 const BLOCKS_MAX = 3_000;
 const DraftSchema = z.object({

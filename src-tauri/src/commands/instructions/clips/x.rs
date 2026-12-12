@@ -17,7 +17,8 @@ const FEATURES: &str = "tfw_timeline_list:;tfw_follower_count_sunset:true;tfw_tw
 const VIDEO_MAX_SIDE: u32 = 720;
 
 /// The post id of an X post link: x.com / twitter.com / mobile. / www., `/status/` or `/statuses/`,
-/// with or without `?s=…`, `/photo/1`, `/video/1`. `/i/web/status/<id>` too.
+/// with or without `?s=…`, `/photo/1`, `/video/1`. `/i/web/status/<id>` too. v1.8.1 X4: an X
+/// article's page `/<name>/article/<id>` (the id is its post's).
 pub fn post_id_from_url(value: &str) -> Option<String> {
     let url = reqwest::Url::parse(value.trim()).ok()?;
     if !matches!(url.scheme(), "http" | "https") {
@@ -39,6 +40,9 @@ pub fn post_id_from_url(value: &str) -> Option<String> {
         ["i", "web", "status", id, ..] => *id,
         ["i", "status", id, ..] => *id,
         [_, "status" | "statuses", id, ..] => *id,
+        // v1.8.1 X4: an X article's page under its writer (`/<name>/article/<the post's id>`).
+        // `/i/article/<id>` has the article's own number, not the post's, so it is not one.
+        [name, "article", id, ..] if *name != "i" => *id,
         _ => return None,
     };
     (!id.is_empty() && id.len() <= 20 && id.bytes().all(|byte| byte.is_ascii_digit()))
@@ -690,6 +694,11 @@ mod tests {
             ("http://www.twitter.com/demo/statuses/456/video/1", "456"),
             ("https://x.com/i/web/status/789", "789"),
             ("https://X.COM/demo/status/42#top", "42"),
+            (
+                "https://x.com/demo/article/2131466762399162531",
+                "2131466762399162531",
+            ),
+            ("https://x.com/demo/article/77/media/88", "77"),
         ] {
             assert_eq!(post_id_from_url(link).as_deref(), Some(id), "{link}");
         }
@@ -700,6 +709,7 @@ mod tests {
             "https://x.com.evil.example/demo/status/1",
             "ftp://x.com/demo/status/1",
             "https://x.com/demo/status/123456789012345678901",
+            "https://x.com/i/article/2131455583412965376",
         ] {
             assert_eq!(post_id_from_url(link), None, "{link}");
         }

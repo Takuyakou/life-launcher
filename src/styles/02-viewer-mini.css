@@ -3171,6 +3171,18 @@ button.clipMediaTile {
   cursor: zoom-in;
 }
 
+/* v1.8.1 X4: a video of an X article, at its own height (as one post video). */
+.clipXArticleVideo {
+  border-radius: var(--radius);
+}
+
+.clipXArticleVideo img,
+.clipXArticleVideo .clipVideo {
+  height: auto;
+  max-height: 480px;
+  object-fit: contain;
+}
+
 .clipXArticlePicture img {
   display: block;
   max-width: 100%;
