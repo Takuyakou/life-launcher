@@ -184,7 +184,7 @@ export function useDropRegister({
         .split(/[\\/]/)
         .pop() ?? "";
     // v1.8.0 D2: a folder keeps its whole name; a file loses only a real extension (1 to 10
-    // letters or digits), so `12.ラノベ - novel` is not cut to `12`.
+    // letters or digits), so `01.資料 - docs` is not cut to `01`.
     let suggestion =
       builderKind === "folder" ? basename : basename.replace(/(.)\.[A-Za-z0-9]{1,10}$/, "$1");
     if (builderKind === "url") {
