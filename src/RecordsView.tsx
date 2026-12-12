@@ -29,6 +29,7 @@ type RecordsDateScope = "today" | "week" | "all";
 type RecordsViewProps = {
   config: AppConfig;
   sessionSummary: SessionSummaryResponse | null;
+  reviewFailed: boolean;
   weeklyReview: WeeklyReviewResponse | null;
   staleNextStepProjects: LauncherProject[];
   staleNextStepDays: Map<string, number>;
@@ -88,6 +89,7 @@ export function RecordsView({
   config,
   sessionSummary,
   weeklyReview,
+  reviewFailed,
   staleNextStepProjects,
   staleNextStepDays,
   filteredSessions,
@@ -318,6 +320,7 @@ export function RecordsView({
             reviewingProjectId={reviewingProjectId}
             staleNextStepDays={staleNextStepDays}
             staleNextStepProjects={staleNextStepProjects}
+            reviewFailed={reviewFailed}
             weeklyReview={weeklyReview}
           />
         </div>

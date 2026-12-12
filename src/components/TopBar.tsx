@@ -72,25 +72,40 @@ export function TopBar({
     >
       <div
         className="topBrand"
-        data-tauri-drag-region=""
+        data-tauri-drag-region={activeView === "records" ? undefined : ""}
         onContextMenu={(event) => {
           event.preventDefault();
-          openContextMenu(
-            { kind: "sidebar" },
-            event.clientX,
-            event.clientY,
-            event.currentTarget,
-          );
+          openContextMenu({ kind: "sidebar" }, event.clientX, event.clientY, event.currentTarget);
         }}
       >
-        <span className="topBrandIcon" aria-hidden="true" data-tauri-drag-region="">
-          <img alt="" draggable={false} src="/life-launcher-icon.svg" />
-        </span>
-        <span className="topBrandName" data-tauri-drag-region="">
-          Life Launcher
-        </span>
+        {activeView === "records" ? (
+          <button
+            className="brandHome"
+            type="button"
+            aria-label="メインに戻る"
+            {...tip("メインに戻る")}
+            onClick={() => setActiveView("main")}
+          >
+            <span className="topBrandIcon" aria-hidden="true">
+              <img alt="" draggable={false} src="/life-launcher-icon.svg" />
+            </span>
+            <span className="topBrandName">Life Launcher</span>
+          </button>
+        ) : (
+          <>
+            <span className="topBrandIcon" aria-hidden="true" data-tauri-drag-region="">
+              <img alt="" draggable={false} src="/life-launcher-icon.svg" />
+            </span>
+            <span className="topBrandName" data-tauri-drag-region="">
+              Life Launcher
+            </span>
+          </>
+        )}
         {testProfile?.testProfile && (
-          <span className="uiPill testProfileBadge" {...tip("テスト用の起動（普段のデータとは別）")}>
+          <span
+            className="uiPill testProfileBadge"
+            {...tip("テスト用の起動（普段のデータとは別）")}
+          >
             テスト
           </span>
         )}
@@ -138,9 +153,7 @@ export function TopBar({
             type="button"
           >
             <UiIcon name="power" size={18} />
-            {config.settings.autoStart && (
-              <span aria-hidden="true" className="autoStartDot" />
-            )}
+            {config.settings.autoStart && <span aria-hidden="true" className="autoStartDot" />}
           </button>
         </div>
         <span aria-hidden="true" className="topPillsDivider" />
@@ -173,9 +186,7 @@ export function TopBar({
             type="button"
           >
             <UiIcon name="book" size={18} />
-            <span className="viewToggleButtonLabel">
-              {TOP_MENU_LABELS.instructions}
-            </span>
+            <span className="viewToggleButtonLabel">{TOP_MENU_LABELS.instructions}</span>
           </button>
           <button
             className="viewToggleButton"

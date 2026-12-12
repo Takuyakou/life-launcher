@@ -389,6 +389,7 @@ function DashboardApp() {
   const [, setNotesSaveStatus] = useState<NotesSaveStatus>("saved");
   const [buttonIconSources, setButtonIconSources] = useState<Record<string, string>>({});
   const [sessionSummary, setSessionSummary] = useState<SessionSummaryResponse | null>(null);
+  const [reviewFailed, setReviewFailed] = useState(false);
   const [weeklyReview, setWeeklyReview] = useState<WeeklyReviewResponse | null>(null);
   const [staleNextStepProjectIds, setStaleNextStepProjectIds] = useState<string[]>([]);
   const [missingButtonIds, setMissingButtonIds] = useState<Set<string>>(() => new Set());
@@ -1085,6 +1086,7 @@ function DashboardApp() {
   }, [showToast]);
 
   const applyWeeklyReview = useCallback((response: WeeklyReviewResponse) => {
+    setReviewFailed(false);
     setWeeklyReview(response);
   }, []);
 
@@ -1094,6 +1096,7 @@ function DashboardApp() {
       applyWeeklyReview(review);
       setStaleNextStepProjectIds(freshness.staleProjectIds);
     } catch (error) {
+      setReviewFailed(true);
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `先週のふりかえりを読めません: ${message}`);
     }
@@ -1126,6 +1129,7 @@ function DashboardApp() {
         showToast("warn", entries.warning);
       }
     } catch (error) {
+      setReviewFailed(true);
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `記録を読めません: ${message}`);
     }
@@ -3429,6 +3433,7 @@ function DashboardApp() {
                 todayActivityCount={todayActivityCount}
                 todayActivityEntries={todayActivityEntries}
                 weekSessions={recordsWeekSessions}
+                reviewFailed={reviewFailed}
                 weeklyReview={weeklyReview}
               />
             ) : firstRunVisible ? (
