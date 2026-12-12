@@ -261,6 +261,10 @@ export function ClipCollectionView({
     }
   };
 
+  /** v1.8.1 X6: what a clip's 「元の…」 link opens: an X article's clip opens the article. */
+  const sourceWord = (id: string) =>
+    collection.items.find((item) => item.id === id)?.post?.xArticle ? "記事" : "ポスト";
+
   /** Shows a clip: scrolls to it and lights it up for a moment. */
   const showCard = (id: string) => {
     setFlashId(id);
@@ -1559,7 +1563,7 @@ export function ClipCollectionView({
         confirmLabel="動画を消す"
         message={
           droppingVideo
-            ? `動画ファイル(${formatMegabytes(savedVideos(droppingVideo).bytes)})をごみ箱へ移し、静止画と元のポストへのリンクを残します。あとで「もう一度取り込む」で取り直せます。`
+            ? `動画ファイル(${formatMegabytes(savedVideos(droppingVideo).bytes)})をごみ箱へ移し、静止画と元の${sourceWord(droppingVideo.id)}へのリンクを残します。あとで「もう一度取り込む」で取り直せます。`
             : ""
         }
         onCancel={() => setDroppingVideo(null)}
@@ -1574,12 +1578,14 @@ export function ClipCollectionView({
         open={Boolean(droppingVideo)}
         subject={droppingVideo ? clipLabel(droppingVideo) : undefined}
         title="動画を消して静止画だけ残しますか？"
+        // v1.8.1 X6: files go to the recycle bin, as 「クリップ集から消す」.
+        tone="danger"
       />
 
       <ConfirmDialog
         cancelLabel="閉じる"
         confirmLabel="ブックマーク用にコピー"
-        message={bookmarklet === "article" ? X_ARTICLE_BOOKMARKLET_HELP : BOOKMARKLET_HELP}
+        {...(bookmarklet === "article" ? X_ARTICLE_BOOKMARKLET_HELP : BOOKMARKLET_HELP)}
         onCancel={() => setBookmarklet(null)}
         onConfirm={async () => {
           if (!navigator.clipboard?.writeText) throw new Error("clipboard API is not available");
@@ -1597,7 +1603,13 @@ export function ClipCollectionView({
       <ConfirmDialog
         cancelLabel="保存しない"
         confirmLabel="保存する"
-        message="保存しない時は、静止画と元のポストへのリンクだけを残します。"
+        // v1.8.1 X6 (利用者 2026-12-12「題が言葉の途中で折れる」): the question is the title, the size
+        // goes in the message; an X article's clip says 「元の記事」.
+        message={
+          largeVideo
+            ? `動画は合わせて ${formatMegabytes(largeVideo.bytes)} あります。保存しない時は、静止画と元の${sourceWord(largeVideo.id)}へのリンクだけを残します。`
+            : ""
+        }
         onCancel={() => {
           setLargeVideo(null);
           if (videosChosenRef.current) {
@@ -1609,11 +1621,7 @@ export function ClipCollectionView({
         onConfirm={saveLargeVideos}
         open={Boolean(largeVideo)}
         processingLabel="保存しています…"
-        title={
-          largeVideo
-            ? `動画が合わせて ${formatMegabytes(largeVideo.bytes)} あります。保存しますか？`
-            : ""
-        }
+        title="動画を保存しますか？"
       />
 
       <ConfirmDialog

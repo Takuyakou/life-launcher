@@ -183,6 +183,8 @@ test("v1.8.0 C6 a saved video can be dropped, keeping its first frame", async ({
   await menu.getByRole("menuitem", { name: "動画を消して静止画だけ残す" }).click();
   const dialog = page.getByRole("dialog", { name: "動画を消して静止画だけ残しますか？" });
   await expect(dialog).toContainText("ごみ箱へ移し、静止画と元のポストへのリンクを残します");
+  // v1.8.1 X6: files go to the recycle bin, so it is drawn as 「クリップ集から消す」.
+  await expect(dialog.getByRole("button", { name: "動画を消す" })).toHaveClass(/confirmDialogButton--danger/);
   await dialog.getByRole("button", { name: "動画を消す" }).click();
   await expect(status(page)).toHaveText("動画を消して、静止画を残しました");
   expect(await invokes(page, "edit_clip_collection")).toEqual([

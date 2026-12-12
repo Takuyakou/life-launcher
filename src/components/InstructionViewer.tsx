@@ -59,6 +59,7 @@ import { formatStorage } from "./clips/clipUtils";
 import { InstructionUnsavedDialog } from "./InstructionUnsavedDialog";
 import { ToastStack } from "./ToastStack";
 import { useToasts } from "../hooks/useToasts";
+import { CLIP_IMPORTED_TOAST_MS } from "../constants";
 import { useHoverSuppressionAfterResize } from "../hoverSuppression";
 import { tip } from "../tooltip/tooltip";
 
@@ -209,7 +210,11 @@ export function InstructionViewer() {
       return;
     }
     setStatus(null);
-    showToast(tone === "error" ? "error" : "ok", message);
+    showToast(
+      tone === "error" ? "error" : "ok",
+      message,
+      message === "取り込みました" ? { durationMs: CLIP_IMPORTED_TOAST_MS } : {},
+    );
   };
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");

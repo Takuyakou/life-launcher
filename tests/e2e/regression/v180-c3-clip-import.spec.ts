@@ -148,8 +148,14 @@ test("v1.8.0 C3 videos over 100MB are asked about, and saved only when chosen", 
   await openCollection(page);
   await field(page).fill(BIG_VIDEO_LINK);
   await field(page).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "動画が合わせて 150.0 MB あります。保存しますか？" });
-  await expect(dialog).toBeVisible();
+  // v1.8.1 X6: the question is the title; the size and what is kept are in the message.
+  const dialog = page.getByRole("dialog", { name: "動画を保存しますか？" });
+  await expect(dialog).toContainText(
+    "動画は合わせて 150.0 MB あります。保存しない時は、静止画と元のポストへのリンクだけを残します。",
+  );
+  // v1.8.1 X6 (利用者 2026-12-12「このアプリの色と合ってない」): the app's green for the choice.
+  await expect(dialog.getByRole("button", { name: "保存する" })).toHaveClass(/confirmDialogButton--normal/);
+  await expect(dialog.getByRole("button", { name: "保存する" })).toHaveCSS("color", "rgb(111, 207, 151)");
   const card = page.locator('.clipCard[data-clip-id="x-202"]');
   await expect(card.getByRole("button", { name: "元のポストで見る" })).toBeVisible();
   await dialog.getByRole("button", { name: "保存する" }).click();

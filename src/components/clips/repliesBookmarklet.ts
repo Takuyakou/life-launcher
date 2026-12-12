@@ -71,6 +71,16 @@ export function repliesBookmarkletUrl(): string {
 
 /** v1.8.0 C6: the dialog that hands the bookmark over (the tree's menu and the collection's 「…」). */
 export const BOOKMARKLET_TITLE = "返信をまとめて取り込む(ブックマーク)";
-export const BOOKMARKLET_HELP =
-  "X のポストに付いた返信を、ブラウザのブックマークから一度にクリップ集へ取り込めます。① 「ブックマーク用にコピー」を押す。② いつものブラウザで新しいブックマークを作り、URL の欄に貼って保存する。③ X でポストを開いて返信を表示し、そのブックマークを押す。返信のリンクがコピーされるので、クリップ集のリンクの欄に貼る。画面に表示されている返信だけが対象です(もっと取り込む時は、下へスクロールしてからもう一度押してください)。Life Launcher はブラウザやログインには触れません。";
+/** v1.8.1 X6 (利用者 2026-12-12「文字ズラズラで分かりにくい」): a short lead, the steps one by one,
+    and a small note. */
+export const BOOKMARKLET_HELP = {
+  message: "ポストに付いた返信を、まとめてクリップ集に取り込みます。",
+  steps: [
+    "下の「ブックマーク用にコピー」を押す",
+    "ブラウザで新しいブックマークを作り、URL の欄に貼って保存する(はじめの 1 回だけ)",
+    "X でポストを開いて返信を出し、そのブックマークを押す",
+    "クリップ集のリンクの欄に貼る",
+  ],
+  note: "画面に出ている返信だけが対象です。もっと取り込む時は、下へスクロールしてからもう一度押してください。Life Launcher はブラウザやログインには触れません。",
+};
 export const BOOKMARKLET_COPIED = "コピーしました。ブラウザで新しいブックマークを作り、URL の欄に貼ってください";
