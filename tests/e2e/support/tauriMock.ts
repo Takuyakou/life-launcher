@@ -1245,7 +1245,11 @@ export async function installTauriMock(
                 if (command === "save_clip_videos") {
                   const id = String(args.id ?? "");
                   const item = items.find((entry) => entry.id === id);
-                  for (const media of item?.post?.media ?? []) {
+                  // v1.8.1 X4: an X article's videos too.
+                  const body = (item?.post?.xArticle?.body ?? []).flatMap((block) =>
+                    block.image ? [block.image] : [],
+                  );
+                  for (const media of [...(item?.post?.media ?? []), ...body]) {
                     if (media.kind !== "photo" && !media.file) media.file = `${id}-saved.mp4`;
                   }
                   stored.modifiedAt = (stored.modifiedAt ?? 1) + 1;

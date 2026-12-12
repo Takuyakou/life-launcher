@@ -209,7 +209,8 @@ pub(super) fn import_clip_for_roots(
             // of G1: 275 -> 276 letters, still cut), so it is not asked any more.
             // v1.8.1 X3: the whole text comes from the post's own public page; when that does not
             // give it, from the bookmark (save_clip_x_post_text).
-            fill_long_post(&fetcher, &mut post);
+            // v1.8.1 X4: an X article's body too, from the same page.
+            fill_from_page(&fetcher, &mut post);
             (
                 ClipItem {
                     id: id.clone(),
@@ -281,22 +282,41 @@ enum Committed {
 }
 
 /// v1.8.1 X3: a long post (`truncated`) takes its whole text from its own public page (`xpage`).
-/// Anything that goes wrong leaves the post as it was (the first part and 「続きは元のポストで」).
-fn fill_long_post(fetcher: &Fetcher, post: &mut ClipPost) {
-    if post.truncated {
+/// v1.8.1 X4: a post that is an X article takes the article's body from the same page (its
+/// pictures and videos are then saved with the post's media). The page is read once, only for
+/// these two. Anything that goes wrong leaves the post as it was (the first part and 「続きは元の
+/// ポストで」, the article's start and 「本文を取り込む」).
+fn fill_from_page(fetcher: &Fetcher, post: &mut ClipPost) {
+    let wants_article = post
+        .x_article
+        .as_ref()
+        .is_some_and(|article| article.body.is_empty());
+    if post.truncated || wants_article {
         let url = x::post_url(&post.author.screen_name, &post.id);
-        fill_long_post_from(fetcher, post, &url);
+        fill_from_page_at(fetcher, post, &url);
     }
 }
 
-fn fill_long_post_from(fetcher: &Fetcher, post: &mut ClipPost, url: &str) {
+fn fill_from_page_at(fetcher: &Fetcher, post: &mut ClipPost, url: &str) {
     let Ok(fetched) = fetcher.get(url, xpage::PAGE_MAX, xpage::PAGE_TIMEOUT) else {
         return;
     };
     let html = String::from_utf8_lossy(&fetched.bytes);
-    if let Some(segments) = xpage::whole_text(&html, &post.id, &post.segments) {
-        post.segments = segments;
-        post.truncated = false;
+    if post.truncated {
+        if let Some(segments) = xpage::whole_text(&html, &post.id, &post.segments) {
+            post.segments = segments;
+            post.truncated = false;
+        }
+    }
+    if let Some(article) = post
+        .x_article
+        .as_mut()
+        .filter(|article| article.body.is_empty())
+    {
+        if let Some(body) = xpage::article_body(&html, &article.preview) {
+            article.body = body;
+            article.body_saved_at = Some(now_rfc3339());
+        }
     }
 }
 
@@ -407,8 +427,15 @@ fn collect_media<'a>(post: &'a mut ClipPost, out: &mut Vec<&'a mut ClipMedia>) {
         if let Some(cover) = article.cover.as_mut() {
             out.push(cover);
         }
-        // v1.8.1 X1: the body's pictures are already saved (they come with the body), so they
-        // are not fetched again with the post's media.
+        // v1.8.1 X4: the body's pictures and videos (read from the post's page) are saved with
+        // the post's media; the videos count toward the post's 100MB. (A body brought by the
+        // bookmark is put into the clip after this, with its pictures already saved.)
+        out.extend(
+            article
+                .body
+                .iter_mut()
+                .filter_map(|block| block.image.as_mut()),
+        );
     }
     if let Some(quoted) = post.quoted.as_mut() {
         collect_media(quoted, out);
@@ -814,7 +841,7 @@ mod tests {
         let url = format!("{base}/author_demo/status/77");
 
         let mut post = long_post(first_part);
-        fill_long_post_from(&fetcher, &mut post, &url);
+        fill_from_page_at(&fetcher, &mut post, &url);
         assert!(!post.truncated);
         assert_eq!(post.segments.len(), 7);
         assert_eq!(
@@ -824,7 +851,7 @@ mod tests {
 
         for _ in 0..3 {
             let mut post = long_post(first_part);
-            fill_long_post_from(&fetcher, &mut post, &url);
+            fill_from_page_at(&fetcher, &mut post, &url);
             assert!(post.truncated);
             assert_eq!(post.segments.len(), 1);
             assert_eq!(post.segments[0].text, first_part);
@@ -834,8 +861,52 @@ mod tests {
         // A post that is not cut does not ask for its page at all.
         let mut post = long_post("短いポスト");
         post.truncated = false;
-        fill_long_post(&fetcher, &mut post);
+        fill_from_page(&fetcher, &mut post);
         assert_eq!(post.segments[0].text, "短いポスト");
+    }
+
+    /// v1.8.1 X4: a post that is an X article takes its body from the same page; the body's
+    /// pictures and videos are then saved with the post's media.
+    #[test]
+    fn an_x_article_takes_its_body_from_its_post_s_page() {
+        use xpage::tests::{article_body_html, article_page};
+        let page = article_page(&article_body_html());
+        let (base, server) = serve(vec![format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
+            page.len()
+        )]);
+        let mut post = long_post("記事へのリンク");
+        post.truncated = false;
+        post.x_article = Some(ClipXArticle {
+            url: "https://x.com/i/article/5".into(),
+            title: "題名".into(),
+            preview: "はじめの段落です。この記事は".into(),
+            cover: None,
+            body: Vec::new(),
+            body_saved_at: None,
+        });
+        fill_from_page_at(
+            &Fetcher::for_local_tests(),
+            &mut post,
+            &format!("{base}/author_demo/status/77"),
+        );
+        server.join().expect("server");
+        // The post's own text is not touched (it was not cut).
+        assert_eq!(post.segments[0].text, "記事へのリンク");
+        let article = post.x_article.as_mut().expect("the article");
+        assert_eq!(article.body.len(), 14);
+        assert!(article.body_saved_at.is_some());
+        // The body's picture and video are among the post's media to save.
+        let mut all = Vec::new();
+        collect_media(&mut post, &mut all);
+        let urls: Vec<&str> = all.iter().map(|media| media.remote_url.as_str()).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://pbs.twimg.com/media/HZR6n3ZaYAAOPGD?format=jpg&name=large",
+                "https://video.twimg.com/amplify_video/1/vid/avc1/1136x914/a.mp4?tag=29"
+            ]
+        );
     }
 
     /// v1.8.1 X3: the real check of a long post (it goes to X, so it only runs when asked):
@@ -857,7 +928,7 @@ mod tests {
         let mut post = x::parse_post(&value, true).expect("a post");
         let before = x::segments_length(&post.segments);
         let was_cut = post.truncated;
-        fill_long_post(&fetcher, &mut post);
+        fill_from_page(&fetcher, &mut post);
         let after = x::segments_length(&post.segments);
         println!(
             "long post: cut by the embed endpoint {was_cut}, {before} -> {after} letters, still cut {}",
@@ -871,6 +942,41 @@ mod tests {
             !post.truncated && after > before,
             "the page did not give the whole text"
         );
+    }
+
+    /// v1.8.1 X4: the real check of an X article (it goes to X, so it only runs when asked):
+    /// `LL_X_ARTICLE_URL=<an article's post> cargo test --manifest-path src-tauri/Cargo.toml
+    /// reads_a_real_x_article -- --ignored --nocapture`. It prints counts only, not the text, and
+    /// saves nothing (the pictures and videos are not fetched).
+    #[test]
+    #[ignore]
+    fn reads_a_real_x_article() {
+        let url = std::env::var("LL_X_ARTICLE_URL").expect("LL_X_ARTICLE_URL");
+        let id = x::post_id_from_url(&url).expect("a post link");
+        let fetcher = Fetcher::new();
+        let value: Value = serde_json::from_slice(
+            &fetcher
+                .get(&x::syndication_url(&id), POST_JSON_MAX, JSON_TIMEOUT)
+                .expect("the embed endpoint")
+                .bytes,
+        )
+        .expect("json");
+        let mut post = x::parse_post(&value, true).expect("a post");
+        assert!(post.x_article.is_some(), "this post is not an X article");
+        fill_from_page(&fetcher, &mut post);
+        let body = &post.x_article.as_ref().expect("the article").body;
+        let count = |kind: &str| body.iter().filter(|block| block.kind == kind).count();
+        let letters: usize = body.iter().map(|block| block.text.chars().count()).sum();
+        println!(
+            "x article: {} blocks, {} paragraphs, {} headings, {} list items, {} pictures, {} videos, {letters} letters",
+            body.len(),
+            count("paragraph"),
+            count("heading") + count("subheading"),
+            count("item") + count("numbered"),
+            count("image"),
+            count("video"),
+        );
+        assert!(!body.is_empty(), "the page did not give the body");
     }
 
     /// v1.8.1 X3: what X answers for the page of `LL_LONG_POST_URL`, when the check above fails

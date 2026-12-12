@@ -294,8 +294,14 @@ pub(super) fn apply_clip_edit(
 }
 
 /// Forgets the saved video files of a post and of the post it quotes (the first frames stay).
+/// v1.8.1 X4: an X article's videos too.
 fn drop_post_videos(post: &mut ClipPost, media_dir: &Path, dropped: &mut Vec<String>) {
-    for media in &mut post.media {
+    let body = post
+        .x_article
+        .iter_mut()
+        .flat_map(|article| article.body.iter_mut())
+        .filter_map(|block| block.image.as_mut());
+    for media in post.media.iter_mut().chain(body) {
         if media.kind == ClipMediaKind::Photo {
             continue;
         }

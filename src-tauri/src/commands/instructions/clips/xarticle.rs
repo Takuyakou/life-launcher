@@ -22,10 +22,10 @@ use std::time::Duration;
 const IMAGE_MAX: u64 = 20 * 1024 * 1024;
 const IMAGE_TIMEOUT: Duration = Duration::from_secs(60);
 const TITLE_MAX_CHARS: usize = 300;
-const BLOCK_MAX_CHARS: usize = 20_000;
-const BLOCKS_MAX: usize = 3_000;
-const IMAGES_MAX: usize = 80;
-const TEXT_MAX_CHARS: usize = 1_000_000;
+pub(super) const BLOCK_MAX_CHARS: usize = 20_000;
+pub(super) const BLOCKS_MAX: usize = 3_000;
+pub(super) const IMAGES_MAX: usize = 80;
+pub(super) const TEXT_MAX_CHARS: usize = 1_000_000;
 const KINDS: &[&str] = &[
     "heading",
     "subheading",
@@ -115,7 +115,7 @@ fn is_article_clip(item: &ClipItem, ids: &BTreeSet<String>) -> bool {
     })
 }
 
-fn clean_text(value: &str, max_chars: usize) -> String {
+pub(super) fn clean_text(value: &str, max_chars: usize) -> String {
     let text: String = value
         .chars()
         .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
@@ -129,7 +129,7 @@ fn clean_text(value: &str, max_chars: usize) -> String {
 }
 
 /// Only X's picture server (the article's pictures are there), over https.
-fn is_article_picture(src: &str) -> bool {
+pub(super) fn is_article_picture(src: &str) -> bool {
     reqwest::Url::parse(src).is_ok_and(|url| {
         url.scheme() == "https" && url.host_str() == Some("pbs.twimg.com") && url.port().is_none()
     })

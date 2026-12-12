@@ -4,7 +4,13 @@ import {
   parseXArticlePayload,
   xArticleBookmarkletUrl,
 } from "../../src/components/clips/xArticleBookmarklet";
-import { clipSearchText, xArticleMarkdown, xArticleReadingMinutes } from "../../src/components/clips/clipUtils";
+import {
+  clipSearchText,
+  isXPostLink,
+  savedVideos,
+  xArticleMarkdown,
+  xArticleReadingMinutes,
+} from "../../src/components/clips/clipUtils";
 import { sampleClips } from "../e2e/support/clipFixtures";
 
 // v1.8.1 X1: what the X article's bookmark copies, and the article's body as text.
@@ -79,5 +85,36 @@ describe("an X article's body", () => {
     const item = sampleClips().find((entry) => entry.id === "x-105")!;
     item.post!.xArticle!.body = [{ kind: "paragraph", text: "メトロノームを止める" }];
     expect(clipSearchText(item)).toContain("メトロノームを止める");
+  });
+});
+
+// v1.8.1 X4: an X article's page is taken as its post; its videos count as the clip's videos.
+describe("an X article taken by its link", () => {
+  test("its page under its writer is an X post link, the article's own number is not", () => {
+    expect(isXPostLink("https://x.com/writer_demo/article/2131466762399162531")).toBe(true);
+    expect(isXPostLink("https://x.com/writer_demo/article/77/media/88")).toBe(true);
+    expect(isXPostLink("https://x.com/i/article/2131455583412965376")).toBe(false);
+    expect(isXPostLink("https://x.com/writer_demo/status/5")).toBe(true);
+    expect(isXPostLink("https://example.com/writer_demo/article/5")).toBe(false);
+  });
+
+  test("its saved videos are counted and written as videos", () => {
+    const item = structuredClone(sampleClips().find((entry) => entry.id === "x-105")!);
+    const video = (file?: string) => ({
+      kind: "video" as const,
+      ...(file ? { file } : {}),
+      width: 0,
+      height: 0,
+      bytes: file ? 5 : 0,
+      remoteUrl: "https://video.twimg.com/a.mp4",
+    });
+    item.post!.xArticle!.body = [
+      { kind: "paragraph", text: "段落" },
+      { kind: "video", image: video("x-105-1.mp4") },
+      { kind: "video", text: "説明", image: video() },
+    ];
+    const before = savedVideos({ ...item, post: { ...item.post!, xArticle: { ...item.post!.xArticle!, body: [] } } });
+    expect(savedVideos(item)).toEqual({ count: before.count + 1, bytes: before.bytes + 5 });
+    expect(xArticleMarkdown(item.post!.xArticle!.body!)).toEqual(["段落", "", "(動画)", "", "(動画: 説明)"]);
   });
 });
