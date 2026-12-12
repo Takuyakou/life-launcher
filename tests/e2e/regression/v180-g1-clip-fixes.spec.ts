@@ -216,5 +216,6 @@ test("v1.8.0 G1 a wide window gives the cards a wider column and a larger text",
 
 test("v1.8.0 G1 a new clip collection is not told again, and only errors stay", async ({ page }) => {
   await openCollection(page);
-  await expect(page.locator(".instructionTreeStatus")).toHaveCount(0);
+  // v1.8.0 T1: the tree's box is gone; nothing is told.
+  await expect(page.locator(".toastStack .toast")).toHaveCount(0);
 });

@@ -58,7 +58,8 @@ export function useToasts() {
         documentHidden: document.hidden,
       };
       // P10-12 (D15): failures stay until their × is pressed; they never lose a time line.
-      const sticky = toast.tone === "error";
+      // v1.8.0 T1: so does a step that is still running, until its result replaces it.
+      const sticky = toast.tone === "error" || Boolean(toast.sticky);
       timerState.sticky = sticky;
       if (!document.hidden && !sticky) {
         timerState.dismissTimer = window.setTimeout(() => dismissToast(toast.id), toast.durationMs);
@@ -129,7 +130,35 @@ export function useToasts() {
       options.durationMs ??
       (options.onAction ? TOAST_UNDO_TIMEOUT_MS : tone === "error" ? 8000 : TOAST_TIMEOUT_MS);
     setToasts((current) => {
+      // v1.8.0 T1 (利用者 2026-12-12「手順書の知らせをトーストで統一」): a toast with a key replaces
+      // the one shown with the same key in place (「取り込んでいます…」 becomes 「取り込みました」),
+      // and its time starts again.
+      const keyed = options.key
+        ? current.find((toast) => toast.key === options.key && !toast.leaving)
+        : undefined;
+      if (keyed) {
+        const timers = toastTimersRef.current.get(keyed.id);
+        if (timers?.dismissTimer !== null && timers?.dismissTimer !== undefined) {
+          window.clearTimeout(timers.dismissTimer);
+        }
+        toastTimersRef.current.delete(keyed.id);
+        return current.map((toast) =>
+          toast.id === keyed.id
+            ? {
+                ...toast,
+                tone,
+                message,
+                detail: options.detail,
+                durationMs,
+                sticky: options.sticky,
+                paused: false,
+                revision: (toast.revision ?? 0) + 1,
+              }
+            : toast,
+        );
+      }
       if (
+        !options.key &&
         !options.onAction &&
         current.some(
           (toast) =>
@@ -151,6 +180,8 @@ export function useToasts() {
         queued: visibleCount >= 3,
         paused: false,
         leaving: false,
+        key: options.key,
+        sticky: options.sticky,
       };
       const combined = [...current, next];
       if (combined.length <= 24) return combined;
@@ -230,5 +261,14 @@ export function useToasts() {
     return () => document.removeEventListener("keydown", onUndoKey);
   }, [runToastAction]);
 
-  return { toasts, showToast, dismissToast, pauseToast, runToastAction };
+  /** v1.8.0 T1: takes away the toast shown with this key (a running step that ended silently). */
+  const dismissToastByKey = useCallback(
+    (key: string) => {
+      const keyed = toastsRef.current.find((toast) => toast.key === key && !toast.leaving);
+      if (keyed) dismissToast(keyed.id);
+    },
+    [dismissToast],
+  );
+
+  return { toasts, showToast, dismissToast, dismissToastByKey, pauseToast, runToastAction };
 }

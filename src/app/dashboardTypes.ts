@@ -37,6 +37,12 @@ export type Toast = {
   queued: boolean;
   paused: boolean;
   leaving: boolean;
+  /** v1.8.0 T1: a toast that a later one with the same key replaces in place. */
+  key?: string;
+  /** v1.8.0 T1: stays until it is replaced or its × is pressed (a step that is still running). */
+  sticky?: boolean;
+  /** v1.8.0 T1: counts the replacements (its time line starts again). */
+  revision?: number;
 };
 
 export type ToastOptions = {
@@ -44,6 +50,10 @@ export type ToastOptions = {
   actionLabel?: string;
   onAction?: () => Promise<boolean>;
   durationMs?: number;
+  /** v1.8.0 T1: replaces the toast shown with the same key (a running step and then its result). */
+  key?: string;
+  /** v1.8.0 T1: no time limit (a step that is still running). */
+  sticky?: boolean;
 };
 
 export type ToastTimerState = {

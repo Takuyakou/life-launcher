@@ -132,7 +132,13 @@ export function ToastStack({ toasts, onPause, onDismiss, onAction }: ToastStackP
         >
           <UiIcon name="close" size={16} />
         </button>
-        <span aria-hidden="true" className="toastLifetime" hidden={toast.tone === "error"} />
+        {/* v1.8.0 T1: a running step has no time line; a replaced toast starts its line again. */}
+        <span
+          aria-hidden="true"
+          className="toastLifetime"
+          hidden={toast.tone === "error" || Boolean(toast.sticky)}
+          key={`lifetime-${toast.revision ?? 0}`}
+        />
       </div>
     );
   }

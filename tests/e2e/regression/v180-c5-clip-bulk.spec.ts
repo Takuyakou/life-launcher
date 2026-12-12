@@ -253,5 +253,4 @@ test("v1.8.0 C5 the tree's menu copies the replies bookmarklet", async ({ page }
   expect(decodeURIComponent(copied[0] ?? "")).toContain('[data-testid="primaryColumn"]');
   // v1.8.0 G3: told as the app's toast (it goes away by itself), not in the tree.
   await expect(status(page)).toContainText("コピーしました。ブラウザで新しいブックマーク");
-  await expect(page.locator(".instructionTreeStatus")).toHaveCount(0);
 });

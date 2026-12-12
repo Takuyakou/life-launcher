@@ -1219,6 +1219,10 @@ export async function installTauriMock(
               case "import_clip":
               case "save_clip_videos": {
                 const path = String(args.path ?? "");
+                // v1.8.0 T1: an import that takes a while (on the page's clock).
+                if (command === "import_clip" && fixture.clipImportDelayMs) {
+                  await new Promise((resolve) => window.setTimeout(resolve, fixture.clipImportDelayMs)); // simulated-latency
+                }
                 const collections = fixture.clipCollections ?? {};
                 const key = Object.keys(collections).find(
                   (item) => item.toLocaleLowerCase() === path.toLocaleLowerCase(),
@@ -1451,6 +1455,14 @@ export async function installTauriMock(
                   ...fixture.instructionBookState?.[path],
                   ...stored,
                 };
+              }
+              // v1.8.0 T1: saving an instruction (text kept, a newer time returned).
+              case "write_instruction": {
+                const content = String(args.content ?? "");
+                if (fixture.instructionWriteFailure && content.includes(fixture.instructionWriteFailure)) {
+                  throw new Error("手順書を保存できません: 書き込めませんでした");
+                }
+                return { modifiedAt: Number(args.expectedModifiedAt ?? 0) + 1, size: content.length };
               }
               case "save_instruction_book_state": {
                 const path = String(args.path ?? "");
