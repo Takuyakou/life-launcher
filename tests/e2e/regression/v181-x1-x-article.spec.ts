@@ -428,8 +428,11 @@ test("v1.8.1 X4 an X article's link brings its body, and its videos are asked ab
   await openCollection(page);
   await page.getByRole("textbox", { name: "ポストや記事のリンク" }).fill(ARTICLE_LINK);
   await page.getByRole("textbox", { name: "ポストや記事のリンク" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "動画が合わせて 670.0 MB あります。保存しますか？" });
-  await expect(dialog).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "動画を保存しますか？" });
+  // v1.8.1 X6: an X article's clip says 「元の記事」.
+  await expect(dialog).toContainText(
+    "動画は合わせて 670.0 MB あります。保存しない時は、静止画と元の記事へのリンクだけを残します。",
+  );
   await dialog.getByRole("button", { name: "保存しない" }).click();
   const article = card(page, "x-208");
   await expect(article.getByRole("button", { name: "本文を取り込む" })).toHaveCount(0);
@@ -451,7 +454,7 @@ test("v1.8.1 X4 an X article's videos saved when chosen play in its body", async
   await page.getByRole("textbox", { name: "ポストや記事のリンク" }).fill(ARTICLE_LINK);
   await page.getByRole("textbox", { name: "ポストや記事のリンク" }).press("Enter");
   await page
-    .getByRole("dialog", { name: "動画が合わせて 670.0 MB あります。保存しますか？" })
+    .getByRole("dialog", { name: "動画を保存しますか？" })
     .getByRole("button", { name: "保存する" })
     .click();
   await expect(status(page)).toHaveText("動画を保存しました");
@@ -462,4 +465,47 @@ test("v1.8.1 X4 an X article's videos saved when chosen play in its body", async
   await expect(video.locator("video")).toHaveAttribute("src", /x-208-saved\.mp4/);
   await expect(video.locator("video")).toHaveAttribute("poster", /x-208-2p\.png/);
   await expect(video.getByRole("button", { name: "元の記事で見る" })).toHaveCount(0);
+});
+
+// v1.8.1 X6 (利用者 2026-12-12): 「取り込みました」 goes 1 秒早く (3 秒), and the bookmark's help is
+// a lead, numbered steps and a note.
+
+test("v1.8.1 X6 「取り込みました」 goes after 3 seconds", async ({ page }) => {
+  await openCollection(page);
+  await page.getByRole("textbox", { name: "ポストや記事のリンク" }).fill(NEW_POST);
+  await page.getByRole("textbox", { name: "ポストや記事のリンク" }).press("Enter");
+  const toast = page.locator(".toastStack .toast", { hasText: "取り込みました" });
+  await expect(toast).toBeVisible();
+  await page.clock.runFor(2_700);
+  await expect(toast).toBeVisible();
+  await page.clock.runFor(600);
+  await expect(toast).toHaveCount(0);
+});
+
+test("v1.8.1 X6 the bookmark's help shows its steps one by one", async ({ page }) => {
+  await openCollection(page);
+  await page.getByRole("button", { name: "クリップ集の操作" }).click();
+  await page.getByRole("menuitem", { name: "X の記事・長いポストの全文を取り込む(ブックマーク)" }).click();
+  const dialog = page.getByRole("dialog", { name: "X の記事・長いポストの全文を取り込む(ブックマーク)" });
+  await expect(dialog.locator(".confirmDialogBody > p").first()).toHaveText(
+    "記事や長いポストが途中までしか取り込めなかった時に使います。",
+  );
+  await expect(dialog.locator(".confirmDialogSteps > li")).toHaveText([
+    "下の「ブックマーク用にコピー」を押す",
+    "ブラウザで新しいブックマークを作り、URL の欄に貼って保存する(はじめの 1 回だけ)",
+    "X で記事か長いポストを開き、そのブックマークを押す",
+    "クリップ集のリンクの欄に貼る",
+  ]);
+  await expect(dialog.locator(".confirmDialogNote")).toContainText("Life Launcher はブラウザやログインには触れません");
+  await expect(dialog.getByRole("button", { name: "ブックマーク用にコピー" })).toHaveCSS("color", "rgb(111, 207, 151)");
+  await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole("button", { name: "クリップ集の操作" }).click();
+  await page.getByRole("menuitem", { name: "返信をまとめて取り込む(ブックマーク)" }).click();
+  const replies = page.getByRole("dialog", { name: "返信をまとめて取り込む(ブックマーク)" });
+  await expect(replies.locator(".confirmDialogSteps > li")).toHaveCount(4);
+  await expect(replies.locator(".confirmDialogSteps > li").nth(2)).toHaveText(
+    "X でポストを開いて返信を出し、そのブックマークを押す",
+  );
 });

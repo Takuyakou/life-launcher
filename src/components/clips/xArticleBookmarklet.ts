@@ -157,8 +157,18 @@ export function xArticleBookmarkletUrl(): string {
 }
 
 export const X_ARTICLE_BOOKMARKLET_TITLE = "X の記事・長いポストの全文を取り込む(ブックマーク)";
-export const X_ARTICLE_BOOKMARKLET_HELP =
-  "X の記事と長いポストは、取り込む時に全文を読みます。読めなかった時は、記事は書き出しだけ、長いポストは始めの部分だけになります。その時は、全文をブラウザのブックマークから取り込めます。① 「ブックマーク用にコピー」を押す。② いつものブラウザで新しいブックマークを作り、URL の欄に貼って保存する(1 回だけ)。③ X で記事か長いポストを開き、そのブックマークを押す。④ 全文がコピーされるので、クリップ集のリンクの欄に貼る(そのポストがまだ無ければ、一緒に取り込みます)。Life Launcher はブラウザやログインには触れません。";
+/** v1.8.1 X6 (利用者 2026-12-12「文字ズラズラで分かりにくい」): a short lead, the steps one by one,
+    and a small note. */
+export const X_ARTICLE_BOOKMARKLET_HELP = {
+  message: "記事や長いポストが途中までしか取り込めなかった時に使います。",
+  steps: [
+    "下の「ブックマーク用にコピー」を押す",
+    "ブラウザで新しいブックマークを作り、URL の欄に貼って保存する(はじめの 1 回だけ)",
+    "X で記事か長いポストを開き、そのブックマークを押す",
+    "クリップ集のリンクの欄に貼る",
+  ],
+  note: "ブックマークは開いているページの文を写すだけです。Life Launcher はブラウザやログインには触れません。",
+};
 
 const BLOCKS_MAX = 3_000;
 const DraftSchema = z.object({

@@ -1922,6 +1922,9 @@
   margin: 0;
   font-size: 20px;
   line-height: 1.35;
+  /* v1.8.1 X6 (利用者 2026-12-12): a Japanese title breaks between phrases, not inside a word
+     (「保 / 存しますか？」). */
+  word-break: auto-phrase;
 }
 
 .confirmDialogClose {
@@ -1948,29 +1951,25 @@
   box-shadow: var(--control-neutral-press-shadow);
 }
 
-.confirmDialogButton--normal:hover:not(:disabled) {
-  border-color: var(--control-primary-hover-border);
-  background: var(--control-primary-hover-bg);
-}
-
-.confirmDialogButton--normal:active:not(:disabled) {
-  border-color: var(--control-primary-active-border);
-  background: var(--control-primary-active-bg);
-  box-shadow: var(--control-primary-active-shadow);
-}
-
+/* v1.8.1 X6 (利用者 2026-12-12「このアプリの色と合ってない」): the normal tone is drawn as the
+   positive one, as the app's other two-choice dialogs (決定・続ける are green); the light primary
+   fill of the old buttons is not used in a confirm any more. */
+.confirmDialogButton--normal,
 .confirmDialogButton--positive {
   border-color: rgba(111, 207, 151, 0.45);
   background: var(--control-positive-bg);
   color: var(--good);
 }
 
+.confirmDialogButton--normal:hover:not(:disabled),
+.confirmDialogButton--normal:focus-visible,
 .confirmDialogButton--positive:hover:not(:disabled),
 .confirmDialogButton--positive:focus-visible {
   border-color: var(--control-positive-hover-border);
   background: var(--control-positive-hover-bg);
 }
 
+.confirmDialogButton--normal:active:not(:disabled),
 .confirmDialogButton--positive:active:not(:disabled) {
   border-color: var(--control-positive-active-border);
   background: var(--control-positive-active-bg);
@@ -2006,6 +2005,51 @@
   font-size: 14px;
   line-height: 1.6;
   white-space: pre-line;
+  /* v1.8.1 X6: the message breaks between phrases too (「1回だ / け」). */
+  word-break: auto-phrase;
+}
+
+/* v1.8.1 X6 (利用者 2026-12-12「文字ズラズラで分かりにくい」): a how-to dialog's steps, one per
+   line with its number, in the text colour; the note under them is small. */
+.confirmDialogSteps {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  counter-reset: confirm-step;
+}
+
+.confirmDialogSteps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: auto-phrase;
+  counter-increment: confirm-step;
+}
+
+.confirmDialogSteps li::before {
+  content: counter(confirm-step);
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  align-self: start;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.confirmDialogBody .confirmDialogNote {
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 .confirmDialogSubject {
@@ -2038,11 +2082,6 @@
   font-weight: 700;
 }
 
-.confirmDialogButton--normal {
-  background: var(--control-primary-bg);
-  color: var(--control-primary-text);
-}
-
 .confirmDialogButton--warning {
   border-color: var(--warn);
   background: rgba(242, 166, 90, 0.13);
@@ -2062,9 +2101,18 @@
   opacity: 0.58;
 }
 
+/* v1.8.1 X6: the focus ring takes the button's own colour (green, red, orange or grey), not a
+   white ring that stands out from the app. */
 .confirmDialog button:focus-visible {
-  outline: 2px solid var(--text);
+  outline: 2px solid color-mix(in srgb, currentColor 60%, transparent);
   outline-offset: 2px;
+}
+
+/* The plain button (キャンセル・保存しない) keeps its grey: the ring and the text do not turn white. */
+.confirmDialog .secondaryButton.settingsButton--neutral:focus-visible {
+  outline-color: color-mix(in srgb, var(--muted) 55%, transparent);
+  border-color: var(--line);
+  color: var(--muted);
 }
 
 .editDialog {

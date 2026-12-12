@@ -1192,7 +1192,7 @@ export function InstructionTree({
       <ConfirmDialog
         cancelLabel="閉じる"
         confirmLabel="ブックマーク用にコピー"
-        message={bookmarklet === "article" ? X_ARTICLE_BOOKMARKLET_HELP : BOOKMARKLET_HELP}
+        {...(bookmarklet === "article" ? X_ARTICLE_BOOKMARKLET_HELP : BOOKMARKLET_HELP)}
         onCancel={() => setBookmarklet(null)}
         onConfirm={async () => {
           if (!navigator.clipboard?.writeText) throw new Error("clipboard API is not available");

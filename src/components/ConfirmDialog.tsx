@@ -9,6 +9,10 @@ export type ConfirmDialogTone = "normal" | "positive" | "warning" | "danger";
 export type ConfirmDialogRequest = {
   title: string;
   message?: string;
+  /** v1.8.1 X6: an ordered list of steps under the message (a how-to dialog). */
+  steps?: string[];
+  /** v1.8.1 X6: a small note under the steps. */
+  note?: string;
   subject?: string;
   confirmLabel: string;
   alternateLabel?: string;
@@ -35,6 +39,8 @@ export function ConfirmDialog({
   open,
   title,
   message,
+  steps,
+  note,
   subject,
   confirmLabel,
   alternateLabel,
@@ -166,7 +172,8 @@ export function ConfirmDialog({
     }
   };
 
-  const descriptionIds = message || subject || errorMessage ? descriptionId : undefined;
+  const descriptionIds =
+    message || subject || errorMessage || steps?.length || note ? descriptionId : undefined;
 
   return (
     <div className="modalBackdrop confirmBackdrop" role="presentation" {...exitProps}>
@@ -197,6 +204,14 @@ export function ConfirmDialog({
         <div className="confirmDialogBody" id={descriptionId}>
           {subject && <strong className="confirmDialogSubject">{subject}</strong>}
           {message && <p>{message}</p>}
+          {steps && steps.length > 0 ? (
+            <ol className="confirmDialogSteps">
+              {steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          ) : null}
+          {note && <p className="confirmDialogNote">{note}</p>}
           {errorMessage && (
             <p className="confirmDialogError" role="alert">
               {errorMessage}
