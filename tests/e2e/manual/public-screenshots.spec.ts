@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createPublicFixture, FIXTURE_NOW, syntheticPhotoPng } from "../support/fixtures";
-import { sampleClips } from "../support/clipFixtures";
+import { PUBLIC_CLIPS_NAME, publicClips } from "../support/publicClipFixtures";
 import { installTauriMock } from "../support/tauriMock";
 
 // V165 PR 3 (§3-2): PR 3 verification must not overwrite the published screenshots, so the output
@@ -151,7 +151,8 @@ test("@manual capture public weekly planning", async ({ page }) => {
 test("@manual capture public clip collection", async ({ page }) => {
   // v1.8.0 DOCS: a clip collection with made-up posts and an article (no real person or post);
   // the saved pictures are drawn here (syntheticPhotoPng), never fetched.
-  const path = "C:\\PublicDemo\\Instructions\\音作りのメモ.clips";
+  // v1.8.0 (利用者 2026-12-12「音楽に寄っていて一般的じゃない」): everyday topics (publicClips).
+  const path = `C:\\PublicDemo\\Instructions\\${PUBLIC_CLIPS_NAME}`;
   const pictures = new Map<string, Buffer>();
   const missing: string[] = [];
   page.on("response", (response) => {
@@ -175,26 +176,17 @@ test("@manual capture public clip collection", async ({ page }) => {
     { width: 1080, height: 800 },
     (fixture) => {
       fixture.instructionExtraEntries = [
-        { name: "音作りのメモ.clips", path, kind: "file", extension: "clips", modifiedAt: 1, readOnly: false },
+        { name: PUBLIC_CLIPS_NAME, path, kind: "file", extension: "clips", modifiedAt: 1, readOnly: false },
       ];
-      // Sizes like real saved pictures and videos (the eyebrow shows their total).
-      const items = sampleClips().map((item) => {
-        const resize = (post: NonNullable<typeof item.post>) => {
-          for (const media of post.media) media.bytes = media.kind === "photo" ? 420_000 : 6_800_000;
-          if (post.quoted) resize(post.quoted);
-        };
-        if (item.post) resize(item.post);
-        return item;
-      });
-      // The first post's link card without its picture, so the next card shows too.
-      if (items[0].post?.card) items[0].post.card.image = undefined;
-      fixture.clipCollections = { [path]: { items, modifiedAt: 1 } };
+      // Sizes like real saved pictures and videos (the eyebrow shows their total); the first post's
+      // link card has no picture, so the next card shows too.
+      fixture.clipCollections = { [path]: { items: publicClips(), modifiedAt: 1 } };
     },
   );
   const root = page.locator('.instructionTreeRow[aria-level="1"]').first();
   await root.getByRole("button", { name: "Instructionsを展開する" }).click();
   await expect(
-    page.locator('.instructionTreeRow[aria-level="2"]').filter({ hasText: "音作りのメモ.clips" }),
+    page.locator('.instructionTreeRow[aria-level="2"]').filter({ hasText: PUBLIC_CLIPS_NAME }),
   ).toBeVisible();
   await expect(page.locator(".clipCard").first()).toBeVisible();
   await page.mouse.move(1070, 790);
