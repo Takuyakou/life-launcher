@@ -1,3 +1,5 @@
+import { useTodayRest, useRestReward } from "./hooks/useTodayRest";
+import { TodayAdoptions } from "./todayAdoptions";
 import { DashboardList } from "./components/DashboardList";
 import { UiIcon } from "./components/UiIcon";
 import { tip } from "./tooltip/tooltip";
@@ -226,6 +228,7 @@ function DashboardApp() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [shortcutRegistration, setShortcutRegistration] = useState<ShortcutRegistrationStatus | null>(null);
   const configRef = useRef<AppConfig | null>(null);
+  const adoptions = useRef(new TodayAdoptions()).current;
 
   const [projectNextStepSuggestions, setProjectNextStepSuggestions] = useState<string[]>([]);
   const [projectEditDraft, setProjectEditDraft] = useState<ProjectEditDraft | null>(null);
@@ -269,6 +272,14 @@ function DashboardApp() {
   const [activeView, setActiveView] = useState<ActiveView>("main");
   const [pendingActionId, setPendingActionId] = useState<string | null>(null);
   const { toasts, showToast, dismissToast, pauseToast, runToastAction } = useToasts();
+  const [completionEpoch, setCompletionEpoch] = useState(0);
+  const { state: rest, reward, setReward, observe: observeRest, completed: markRest,
+    clear: clearRest, resume: resumeAfterRest } = useTodayRest(showToast);
+  const clearCompletionState = useCallback(() => {
+    adoptions.reset();
+    clearRest();
+    setCompletionEpoch(epoch => epoch + 1);
+  }, [adoptions, clearRest]);
   const [todayTriggerEditingIndex, setTodayTriggerEditingIndex] = useState<number | null>(null);
   const [todayTriggerDraft, setTodayTriggerDraft] = useState("");
   // テスト用の起動（普段のデータから切り離した起動）かどうか。
@@ -1158,6 +1169,8 @@ function DashboardApp() {
         configSaveBlockedRef.current = response.saveBlocked;
         setConfigSaveBlocked(response.saveBlocked);
         setShortcutRegistration(registration);
+        adoptions.observe(response.config);
+        if (!response.saveBlocked) observeRest(response.config, true);
         configSaverRef.current?.noteCommitted(response.config);
         configRef.current = response.config;
         setConfig(response.config);
@@ -1186,7 +1199,7 @@ function DashboardApp() {
         setLoading(false);
       }
     },
-    [refreshSessions, refreshTodayActivity, showToast],
+    [adoptions, observeRest, refreshSessions, refreshTodayActivity, showToast],
   );
 
   const configuredDayStartHour = config?.settings.dayStartHour;
@@ -1376,7 +1389,9 @@ function DashboardApp() {
       onApplied: () => {
         lastSettingsApplyErrorRef.current = null;
       },
-      onCommitted: () => {
+      onCommitted: (saved) => {
+        adoptions.observe(saved);
+        observeRest(saved);
         setBanner(null);
         // V163-C8: the Dictionary window keeps its own copy, so it is told about every save here.
         void notifyDictionaryConfigChanged();
@@ -1420,9 +1435,11 @@ function DashboardApp() {
   // restore / reload). They are committed configs too, so the queue's fallback target stays exact.
   const commitServerConfig = useCallback((next: AppConfig) => {
     configRef.current = next;
+    adoptions.observe(next);
+    observeRest(next, true);
     configSaverRef.current?.noteCommitted(next);
     setConfig(next);
-  }, []);
+  }, [adoptions, observeRest]);
 
   // The settings screen's compensation write after a failed apply, through the same queue.
   const rollbackSettingsSave = useCallback(
@@ -1556,6 +1573,7 @@ function DashboardApp() {
     startNumberInputDrag,
     updateNumberInputDrag,
   } = useSettingsAndMaintenance({
+    clearRest: clearCompletionState,
     autoStartPending, setAutoStartBusy,
     actions: {
       commitServerConfig,
@@ -1596,7 +1614,6 @@ function DashboardApp() {
       setBanner,
       setButtonEditDraft,
       setButtonIconSources,
-      setCompletionExtendDraft,
       setCompletionPrompt,
       setConfig,
       setConfigSaveBlocked,
@@ -2408,6 +2425,7 @@ function DashboardApp() {
   const { recordTimerSession, finishTimer, startTimer, finishActiveTimer, togglePause } =
     useTimerRuntime({
       persistConfig, activeTimerRef, config, configRef,
+      adoptions,
       finishCompletedTimer: () => finishCompletedTimerRef.current(),
       finishingTimerRef, plannedCommitRef, setActiveTimer,
       setCompletionPrompt, setExpandedTimerOpen, setNow: publishTimerNow, showToast, setTodaySessionDate,
@@ -2710,10 +2728,26 @@ function DashboardApp() {
   );
 
   const {
-    resolveEarlyStop,
+    retries, retry, retrying, waiting, resolveEarlyStop,
     completionExtendMinutes, continueCompletedTimer, finishCompletedTimer,
     submitCompletedTimer, markNextStepReviewed,
   } = useTimerCompletion({
+    // A config-changed notification from the dictionary can lag behind its write.
+    // Read through the save queue, and never replace a new local edit during the read.
+    refreshForRetry: async () => {
+      const saver = configSaverRef.current!;
+      return saver.reload(async () => {
+        const before = configRef.current;
+        const generation = writeGenerationRef.current;
+        if (resetInProgressRef.current || before !== saver.committedConfig) return false;
+        const result = await loadConfig();
+        if (result.saveBlocked || resetInProgressRef.current ||
+            generation !== writeGenerationRef.current || before !== configRef.current) return false;
+        commitServerConfig(result.config);
+        return true;
+      }).catch(() => false);
+    },
+    completionEpoch, adoptions, markRest, blocked: Object.values(dialogOpen).some(Boolean),
     activeTimer, activeTimerRef, config, configRef, earlyStopRef, finishingTimerRef,
     plannedCommitRef, setActiveTimer, setCompletionPrompt, setCompletionFollowup,
     setCompletionResumeSaving, setEarlyStop, setDoNowCompletionHold,
@@ -2726,6 +2760,10 @@ function DashboardApp() {
     nextStepReviewBusy, setNextStepReviewBusy, setStaleNextStepProjectIds,
   });
   finishCompletedTimerRef.current = finishCompletedTimer;
+  const resting = !!config && !configSaveBlocked && rest?.date === config.today.date &&
+    rest.phase === "rest" && !config.today.items.some(item => !item.done);
+  useRestReward(resting && !activeTimer && !expandedTimerOpen && activeView === "main" &&
+    !waiting && !Object.values(dialogOpen).some(Boolean), reward, setReward, showCompletionFeedback);
 
   if (loading) {
     return (
@@ -2965,22 +3003,27 @@ function DashboardApp() {
 
   const nextStepSetupProject =
     config.projects.find((project) => !project.nextStep?.text.trim()) ?? config.projects[0];
+  const candidateIds = new Set<string>();
   const doNowCandidates = (doNowResponse?.candidates ?? [])
     .filter((candidate) => candidate.projectId !== doNowExcludedProjectId)
     .flatMap((candidate) => {
       const project = config.projects.find((item) => item.id === candidate.projectId);
-      return project ? [{ candidate, project }] : [];
+      if (!project?.nextStep?.text.trim() || candidateIds.has(project.id)) return [];
+      if (config.today.items.some(item => item.done && item.sourceKey === "project:" + project.id &&
+        item.sourceGenerationId === project.nextStep?.generationId)) return [];
+      candidateIds.add(project.id);
+      return [{candidate, project}];
     });
   const doNowOnlyExcluded =
     doNowExcludedProjectId !== null &&
-    (doNowResponse?.candidates.length ?? 0) > 0 &&
+    !!config.projects.find(project => project.id === doNowExcludedProjectId)?.nextStep?.text.trim() &&
     doNowCandidates.length === 0;
   const doNowPickedIndex =
     doNowPickedProjectId === null
       ? -1
       : doNowCandidates.findIndex(({ project }) => project.id === doNowPickedProjectId);
   const doNowCandidateIndex = Math.max(0, doNowPickedIndex);
-  const doNowSelection = doNowCandidates[doNowCandidateIndex];
+  const doNowSelection = resting ? undefined : doNowCandidates[doNowCandidateIndex];
   const doNowCopyKey = doNowSelection
     ? `${doNowSelection.project.id}:${doNowSelection.project.nextStep?.generationId ?? ""}`
     : null;
@@ -3067,11 +3110,12 @@ function DashboardApp() {
   isTimerOnTodayItemRef.current = isTimerOnTodayItem;
 
   const showNextDoNowCandidate = (direction = 1) => {
-    if (activeTimerRef.current || completionPrompt || doNowCompletionHold) return;
+    if (activeTimerRef.current || resting || Object.values(dialogOpen).some(Boolean) || doNowCompletionHold) return;
     if (doNowCandidates.length <= 1) {
       showToast("neutral", "今は他の一手がありません");
       return;
     }
+    doNowInitialCopyKeyRef.current = doNowCopyKey;
     setCycleDirection(direction);
     const next = doNowCandidates[(doNowCandidateIndex + direction + doNowCandidates.length) % doNowCandidates.length];
     if (!next) return;
@@ -3408,6 +3452,7 @@ function DashboardApp() {
               />
             ) : (
               <DashboardList
+                hideToday={hideToday}
                 scrollRef={mainScrollAreaRef}
                 showMenu={(wishlist, x, y, opener) =>
                   openContextMenu(wishlist ? { kind: "inboxes" } : { kind: "projects" }, x, y, opener)}
@@ -3564,6 +3609,13 @@ function DashboardApp() {
 
                     <div className="launchDeck">
                       <DoNowBand
+                        onResumeToday={resting ? () => {
+                          setDoNowCompletionHold(null);
+                          setDoNowPickedProjectId(null);
+                          setDoNowExcludedProjectId(null);
+                          resumeAfterRest();
+                          requestAnimationFrame(() => document.querySelector<HTMLElement>(".doNowBand")?.focus({preventScroll:true}));
+                        } : undefined}
                         timer={runningPanel}
                         tools={timerTools}
                         minutes={normalMinutes}
@@ -3604,6 +3656,15 @@ function DashboardApp() {
                       />
 
                       <TodayThreeSection
+                        recovery={retries.map(attempt => (
+                          <div className="todayRetry" role="status" key={attempt.timer.instanceId}>
+                            <strong>{attempt.text}</strong>
+                            <span>記録は保存しました。今日の完了を保存できませんでした</span>
+                            <button type="button" className="secondaryButton" disabled={retrying !== null}
+                              aria-busy={retrying === attempt.timer.instanceId}
+                              onClick={() => void retry(attempt)}>もう一度</button>
+                          </div>
+                        ))}
                         actions={{
                           beginTodayTriggerEdit,
                           cancelTodayPointerDrag,
@@ -3621,7 +3682,9 @@ function DashboardApp() {
                           setTodayOpen,
                           setTodayTriggerDraft,
                           showToast,
-                          startNextTodayBatch,
+                          startNextTodayBatch: async () => {
+                            if (await startNextTodayBatch()) clearRest();
+                          },
                           startTimer,
                           startTodayItemShort,
                           startTodayPointerDrag,

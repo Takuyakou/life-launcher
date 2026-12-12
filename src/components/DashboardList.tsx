@@ -1,3 +1,4 @@
+import { useDashboardMotion } from "../hooks/useDashboardMotion";
 import {
   useEffect,
   useLayoutEffect,
@@ -22,6 +23,7 @@ type Props = {
   open: boolean;
   expanded: boolean;
   running: boolean;
+  hideToday: boolean;
   showMenu: (wishlist: boolean, x: number, y: number, opener: HTMLElement) => void;
   toggleOpen: () => void;
   select: (inbox: boolean) => void;
@@ -40,6 +42,7 @@ export function DashboardList({
   open,
   expanded,
   running,
+  hideToday,
   transfer,
   toggleOpen,
   select,
@@ -49,6 +52,7 @@ export function DashboardList({
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
+  const captureFilter = useDashboardMotion(root, scrollRef, hideToday, compact);
   const [range, setRange] = useState("");
   const [pastTop, setPastTop] = useState(false);
   const showBar = open && !inbox && total > PROJECT_CARD_COMPACT_LIMIT;
@@ -222,7 +226,9 @@ export function DashboardList({
           })}
         </div>
         {inbox && !open && summary}
-        <div className="disclosureHeaderActions">{actions}</div>
+        <div className="disclosureHeaderActions" onClickCapture={event => {
+          if ((event.target as Element).closest(".hideToday")) captureFilter();
+        }}>{actions}</div>
       </div>
       <div
         className="mainScrollArea app-scrollbar"

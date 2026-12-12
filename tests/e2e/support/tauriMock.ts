@@ -559,6 +559,8 @@ export async function installTauriMock(
                   mini: Boolean(currentConfig.settings.miniHotkey) && !failReapplyDashboardSettings,
                   instruction: Boolean(currentConfig.settings.instructionHotkey) && !failReapplyDashboardSettings,
                 };
+              case "set_today_retry_pending":
+                return;
               case "save_config":
                 if (failSaveConfig) throw new Error("Public demo mock: config save failed");
                 if (saveConfigDelayMs > 0) {

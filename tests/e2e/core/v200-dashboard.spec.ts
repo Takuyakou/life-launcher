@@ -229,3 +229,41 @@ test("the 9 to 6 filter boundary preserves the user's choice to expand", async (
   }
   expect((await current()).writes).toBe(0);
 });
+
+test("filter movement reverses from the current position and removes hit targets immediately", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await prepare(page, true, 20);
+  const toggle = page.locator(".hideToday");
+  const positions = await toggle.evaluate((button: HTMLButtonElement) => {
+    const rows = document.querySelectorAll<HTMLElement>(".projectGrid .nextStepCard");
+    const first = rows[0]!;
+    const second = rows[1]!;
+    const initial = second.getBoundingClientRect().top;
+    button.click();
+    return new Promise<number[]>((resolve) =>
+      requestAnimationFrame(() => {
+        const midway = second.getAnimations().find((a) => a.effect?.getTiming().duration === 240);
+        if (midway) {
+          midway.pause();
+          midway.currentTime = 80;
+        }
+        const y = second.getBoundingClientRect().top;
+        const removed =
+          !first.isConnected && document.querySelector("[data-leaving]")?.hasAttribute("inert");
+        button.click();
+        queueMicrotask(() =>
+          resolve([initial, y, second.getBoundingClientRect().top, Number(removed)]),
+        );
+      }),
+    );
+  });
+  expect(positions[1]).toBeLessThan(positions[0]!);
+  expect(Math.abs(positions[1]! - positions[2]!)).toBeLessThan(3);
+  expect(positions[3]).toBe(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await toggle.click();
+  await expect(page.locator("[data-leaving]")).toHaveCount(0);
+  await expect(page.locator(".nextStepCard")).toHaveCount(6);
+});

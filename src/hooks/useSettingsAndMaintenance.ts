@@ -70,6 +70,7 @@ import type { PersistResult } from "../app/saveQueue";
 // The effects that drive them stay in App.tsx, in their original order.
 
 export type SettingsMaintenanceDeps = {
+  clearRest: () => void;
   autoStartPending: { current: boolean };
   setAutoStartBusy: (busy: boolean) => void;
   actions: {
@@ -125,7 +126,6 @@ export type SettingsMaintenanceDeps = {
     setBanner: Dispatch<SetStateAction<string | null>>;
     setButtonEditDraft: Dispatch<SetStateAction<ButtonEditDraft | null>>;
     setButtonIconSources: Dispatch<SetStateAction<Record<string, string>>>;
-    setCompletionExtendDraft: Dispatch<SetStateAction<string>>;
     setCompletionPrompt: Dispatch<SetStateAction<TimerCompletionPrompt | null>>;
     setConfig: Dispatch<SetStateAction<AppConfig | null>>;
     setConfigSaveBlocked: Dispatch<SetStateAction<boolean>>;
@@ -160,7 +160,7 @@ export type SettingsMaintenanceDeps = {
 };
 
 export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
-  const { actions, refs, setters, state, autoStartPending, setAutoStartBusy } = deps;
+  const { actions, refs, setters, state, clearRest, autoStartPending, setAutoStartBusy } = deps;
   const {
     commitServerConfig,
     persistConfig,
@@ -200,7 +200,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     setBanner,
     setButtonEditDraft,
     setButtonIconSources,
-    setCompletionExtendDraft,
     setCompletionPrompt,
     setConfigSaveBlocked,
     setContextMenu,
@@ -327,10 +326,6 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   }, [config, requestDiscardConfirmation, setSettingsDraft, settingsDraftNow]);
 
   const setNumberDragValue = (field: NumberInputDragField, value: number) => {
-    if (field === "completionExtend") {
-      setCompletionExtendDraft(String(value));
-      return;
-    }
     if (field === "projectDefault" || field === "projectShort") {
       // V170 A5: the next step dialog holds the draft; change it there.
       const live = nextStepEditLiveRef.current;
@@ -824,6 +819,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       { errorToastMessage: "タスクを初期化できませんでした" },
     );
     if (saved !== "ok") throw new Error("タスクを初期化できませんでした");
+    clearRest();
     TASK_RESET_STORAGE_KEYS.forEach((key) => window.localStorage.removeItem(key));
     // V165 PR 3.9: the open settings still held this week's focus of the Projects just removed,
     // so closing them asked 「入力内容を破棄して閉じますか？」 for a change nobody made.
@@ -832,6 +828,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     return true;
   }, [
     changeSettingsDraft,
+    clearRest,
     configRef,
     persistConfig,
     rejectTaskResetForTimer,
@@ -1096,6 +1093,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     iconRefreshGenerationRef.current += 1;
     iconRequestIdsRef.current.clear();
     setButtonIconSources({});
+    clearRest();
     commitServerConfig(response.config);
     setBackupPath(response.backupPath);
     setBanner(response.error ?? null);

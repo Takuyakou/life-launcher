@@ -70,6 +70,8 @@ export type ToastTimerState = {
 
 export type ActiveTimer = {
   instanceId: number;
+  todayDate?: string;
+  adoptionId?: number;
   sourceId: string;
   sourceGenerationId?: string;
   projectId: string | null;
@@ -573,7 +575,6 @@ export type NumberInputDragField =
   | "settingsShort"
   | "settingsExtend"
   | "settingsDayStart"
-  | "completionExtend"
   | "projectDefault"
   | "projectShort";
 

@@ -1,3 +1,4 @@
+import type { TodayAdoptions } from "../todayAdoptions";
 import { invalidateSwaps } from "../todaySwap";
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ActiveTimer } from "../app/dashboardTypes";
@@ -39,6 +40,7 @@ export interface TimerRuntimeDeps
     | "showToast"
     | "sourceEditBusyRef"
   > {
+  adoptions: TodayAdoptions;
   finishCompletedTimer: () => void;
   runActions: (id: string, actions: LauncherAction[]) => Promise<void>;
   setExpandedTimerOpen: Dispatch<SetStateAction<boolean>>;
@@ -49,7 +51,7 @@ export interface TimerRuntimeDeps
 
 export function useTimerRuntime(deps: TimerRuntimeDeps) {
   const {
-    persistConfig, activeTimerRef, config, configRef, finishCompletedTimer,
+    adoptions, persistConfig, activeTimerRef, config, configRef, finishCompletedTimer,
     finishingTimerRef, plannedCommitRef, setActiveTimer, setCompletionPrompt,
     setExpandedTimerOpen, setNow, showToast, setTodaySessionDate, setTodaySessionMinutes,
     refreshDoNow, refreshTodayActivity, refreshRecords, earlyStopRef, setEarlyStop,
@@ -145,7 +147,7 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
         return false;
       }
       const item =
-        reason === "manual"
+        reason === "manual" && configRef.current && adoptions.match(configRef.current, timer)
           ? earlyCompletionItem(configRef.current?.today.items ?? [], timer, metrics.elapsedSeconds)
           : undefined;
       if (item?.sourceKey) {
@@ -177,6 +179,7 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
       recordTimerSession,
       activeTimerRef,
       configRef,
+      adoptions,
       earlyStopRef,
       finishingTimerRef,
       plannedCommitRef,
@@ -257,6 +260,8 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
       setNow(start.getTime());
       const nextTimer: ActiveTimer = {
         instanceId: requestId,
+        todayDate: timerConfig.today.date,
+        adoptionId: adoptions.identity({ sourceId, projectId, sourceGenerationId }),
         sourceId,
         ...(sourceGenerationId ? { sourceGenerationId } : {}),
         projectId,
@@ -319,6 +324,7 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
       sourceEditBusyRef,
       activeTimerRef,
       configRef,
+      adoptions,
       earlyStopRef,
       finishingTimerRef,
       plannedCommitRef,
@@ -335,7 +341,8 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
 
   const finishActiveTimer = (timer: ActiveTimer) => {
     if (activeTimerRef.current?.instanceId !== timer.instanceId) return;
-    if (timer.continuedAfterCompletion && timer.doNowSnapshot) finishCompletedTimer();
+    const due = (timerMetrics(timer, Date.now()).remainingSeconds ?? Infinity) <= 0;
+    if (!due && timer.continuedAfterCompletion && timer.doNowSnapshot) finishCompletedTimer();
     else void finishTimer(timer);
   };
 

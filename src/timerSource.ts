@@ -28,13 +28,13 @@ export function findTodayEntryForTimer<T extends TodayEntry>(
   timer: TimerSourceRef,
 ): T | undefined {
   const key = timerTodaySourceKey(timer);
-  return entries.find(
+  const matches = entries.filter(
     ({ item, sourceKey }) =>
-      !item.done &&
       key !== null &&
       sourceKey === key &&
       sameSourceGeneration(item.sourceGenerationId, timer.sourceGenerationId),
   );
+  return matches.length === 1 && !matches[0]?.item.done ? matches[0] : undefined;
 }
 
 /**

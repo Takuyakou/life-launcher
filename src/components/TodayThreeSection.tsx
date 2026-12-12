@@ -32,6 +32,7 @@ import { probeRender } from "../app/renderProbe";
 // V164-A3: the 「今日の3件」 band, moved out of App.tsx (same DOM, text and handlers).
 
 export type TodayThreeSectionProps = {
+  recovery: React.ReactNode;
   actions: {
     beginTodayTriggerEdit: (index: number) => void;
     cancelTodayPointerDrag: () => void;
@@ -107,7 +108,7 @@ export type TodayThreeSectionProps = {
   dragActive: boolean;
 };
 
-export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThreeSectionProps) {
+export function TodayThreeSection({ recovery, actions, data, drag, dragActive }: TodayThreeSectionProps) {
   probeRender("TodayThreeSection");
   const {
     beginTodayTriggerEdit,
@@ -183,6 +184,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
       今日やると決めたもの。タイマーから開始します。
     </span>
   </div>
+  {recovery}
   <SectionCollapse open={todayOpen} dragActive={dragActive}>
     <>
       <div className="todayGridRegion">

@@ -50,71 +50,36 @@ test("V151-S6 T1 the completion dialog leads with what happened, then what the t
   await open(page, oneMinuteFixture());
   const dialog = await expireDoNowTimer(page);
 
-  // 1. The title says what happened; the old English eyebrow is gone.
-  await expect(dialog.getByRole("heading", { level: 2 })).toHaveText("予定時間になりました");
-  await expect(dialog.locator(".timerCompleteHeader .eyebrow")).toHaveText("Timer");
+  await expect(dialog.getByRole("heading", { level: 2 })).toHaveText("おつかれさまでした");
   await expect(dialog).not.toContainText("Timer Complete");
-
-  // 2. The subject band holds the project, the planned minutes and the action.
   const subject = dialog.locator(".timerCompleteSubject");
   await expect(subject.locator(".projectIdentity")).toContainText(PROJECT);
-  await expect(subject.locator(".timerCompleteMinutes")).toHaveText("予定 1分");
+  await expect(dialog.locator(".timerCompleteMinutes")).toHaveText("予定 1分");
   await expect(subject.locator(".timerCompleteHeading")).toHaveText(NEXT_STEP);
-
   const s = ".timerCompleteDialog";
   const rects = await waitForStableRects(page, [
-    s,
-    `${s} .timerCompleteMark`,
-    `${s} .timerCompleteHeader > div`,
-    `${s} .timerCompleteHeader .eyebrow`,
-    `${s} .timerCompleteText`,
-    `${s} .timerCompleteSubject`,
-    `${s} .timerCompleteSubject .projectIdentity`,
-    `${s} .timerCompleteMinutes`,
-    `${s} .timerCompleteHeading`,
+    s, s + " .timerCompleteHeader", s + " .timerCompleteMinutes", s + " .timerCompleteText",
+    s + " .timerCompleteSubject", s + " .projectIdentity", s + " .timerCompleteHeading",
+    s + " .extensionChoices", s + " .confirmDialogButton", s + " .secondaryButton--finish",
   ]);
-  const dialogBox = rects[s];
-  const mark = rects[`${s} .timerCompleteMark`];
-  const titleBox = rects[`${s} .timerCompleteHeader > div`];
-  const eyebrow = rects[`${s} .timerCompleteHeader .eyebrow`];
-  const title = rects[`${s} .timerCompleteText`];
-  const band = rects[`${s} .timerCompleteSubject`];
-  const identity = rects[`${s} .timerCompleteSubject .projectIdentity`];
-  const minutes = rects[`${s} .timerCompleteMinutes`];
-  const action = rects[`${s} .timerCompleteHeading`];
-
-  expect(dialogBox.width).toBe(440);
-
-  // Header: the round mark, 14px, then one box with "Timer" above the title.
-  expect(Math.abs(titleBox.left - mark.right - 14)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(eyebrow.left - title.left)).toBeLessThanOrEqual(0.5);
-  expect(eyebrow.bottom).toBeLessThanOrEqual(title.top + 0.5);
-  expect(eyebrow.top).toBeGreaterThanOrEqual(titleBox.top - 0.5);
-  expect(title.bottom).toBeLessThanOrEqual(titleBox.bottom + 0.5);
-
-  // 3. "予定 N分" on the project's row at the right end; the action below across the band.
-  const contentLeft = band.left + 1 + 14;
-  const contentRight = band.right - 1 - 14;
-  expect(Math.abs(minutes.right - contentRight)).toBeLessThanOrEqual(0.5);
-  expect(minutes.left).toBeGreaterThan(identity.right);
-  const identityMid = (identity.top + identity.bottom) / 2;
-  const minutesMid = (minutes.top + minutes.bottom) / 2;
-  expect(Math.abs(identityMid - minutesMid)).toBeLessThanOrEqual(1);
-  expect(action.top).toBeGreaterThanOrEqual(Math.max(identity.bottom, minutes.bottom) - 0.5);
-  expect(Math.abs(action.left - contentLeft)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(action.right - contentRight)).toBeLessThanOrEqual(0.5);
-
-  // 4. The mark is a 40px circle in the timer yellow.
-  expect(mark.width).toBe(40);
-  expect(mark.height).toBe(40);
-  await expect(dialog.locator(".timerCompleteMark")).toHaveCSS("color", "rgb(255, 206, 91)");
-  await expect(dialog.locator(".timerCompleteMark")).toHaveCSS("border-radius", "50%");
+  const rect = (selector: string) => rects[s + " ." + selector];
+  expect(rects[s].width).toBe(472);
+  expect(rect("timerCompleteHeader").top).toBeLessThanOrEqual(rect("timerCompleteMinutes").top);
+  expect(rect("timerCompleteMinutes").bottom).toBeLessThanOrEqual(rect("timerCompleteText").top);
+  expect(rect("timerCompleteText").bottom).toBeLessThanOrEqual(rect("timerCompleteSubject").top);
+  expect(rect("projectIdentity").bottom).toBeLessThanOrEqual(rect("timerCompleteHeading").top);
+  expect(rect("timerCompleteHeading").bottom).toBeLessThanOrEqual(rect("extensionChoices").top);
+  expect(rect("extensionChoices").bottom).toBeLessThanOrEqual(rect("confirmDialogButton").top);
+  expect(rect("confirmDialogButton").width).toBeCloseTo(rect("secondaryButton--finish").width, 0);
+  expect(rect("confirmDialogButton").right).toBeLessThan(rect("secondaryButton--finish").left);
+  await expect(dialog.locator(".extensionChoices button")).toHaveText(["5分", "10分", "15分", "25分"]);
+  await expect(dialog.locator(".timerCompleteHeader svg")).toBeVisible();
 
   // Focus and buttons are unchanged.
   await expect(dialog.getByRole("button", { name: "続ける(+15分)" })).toBeFocused();
-  // V163-B4: the extend stepper adds − / ＋ buttons, so look at the action row only.
+  // V163-B4: the extension presets add buttons, so look at the action row only.
   await expect(dialog.locator(".dialogActions").getByRole("button")).toHaveText([
-    "続ける(+15分)",
+    "続ける",
     "終わる",
   ]);
 });
@@ -152,8 +117,8 @@ test("V151-S6 T1 a long action and project name stay inside the dialog at the mi
   expect(dialogBox.top).toBeGreaterThanOrEqual(0);
   expect(dialogBox.bottom).toBeLessThanOrEqual(560);
   expect(rects[`${s} .timerCompleteSubject`].right).toBeLessThanOrEqual(dialogBox.right);
-  expect(rects[`${s} .timerCompleteSubject .projectIdentity`].right).toBeLessThanOrEqual(
-    rects[`${s} .timerCompleteMinutes`].left,
+  expect(rects[`${s} .timerCompleteSubject .projectIdentity`].top).toBeGreaterThanOrEqual(
+    rects[`${s} .timerCompleteMinutes`].bottom,
   );
   expect(rects[`${s} .timerCompleteHeading`].bottom).toBeLessThanOrEqual(
     rects[`${s} .secondaryButton--finish`].top,
@@ -317,24 +282,26 @@ test("V165-PR2.6 the heading + opens the builder for that group, without collaps
 });
 
 // T2b / T2c. Do Now running buttons -------------------------------------------------------
-const pause = (page: Page) => page.locator(".doNowActions .runningPauseButton");
-const stop = (page: Page) => page.locator(".doNowActions .runningStopButton");
+const pause = (page: Page) => page.locator(".launchDeck .timerControls button:first-child");
+const stop = (page: Page) => page.locator(".launchDeck .timerControls button:last-child");
 
-/** P10-14e (1): the play glyph sits left of the label and shares its centre line. */
+/** Short start combines the glyph and label. Normal start follows its separate minute control. */
 async function expectStartIconAligned(page: Page) {
-  for (const selector of [".doNowStartPrimary", ".doNowStartSecondary"]) {
-    const button = page.locator(selector);
-    if ((await button.count()) === 0) continue;
-    const glyph = await button.locator(".timerStartHoverGlyph").boundingBox();
-    const label = await button.locator(".timerStartDuration").boundingBox();
-    expect(glyph, selector).not.toBeNull();
-    expect(label, selector).not.toBeNull();
-    expect(glyph!.x + glyph!.width, selector).toBeLessThanOrEqual(label!.x);
-    expect(
-      Math.abs(glyph!.y + glyph!.height / 2 - (label!.y + label!.height / 2)),
-      selector,
-    ).toBeLessThanOrEqual(2);
-  }
+  const primary = page.locator(".doNowStartPrimary");
+  const layout = await primary.evaluate(button => {
+    const icon = button.querySelector("svg")!.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(Array.from(button.querySelector(".timerStartDuration")!.childNodes).find(child=>child.nodeType === 3 && child.textContent?.trim())!);
+    const label = range.getBoundingClientRect();
+    return {gap: label.left - icon.right, dy: (label.top+label.bottom-icon.top-icon.bottom)/2};
+  });
+  expect(layout.gap).toBeGreaterThanOrEqual(0);
+  expect(Math.abs(layout.dy)).toBeLessThanOrEqual(2);
+  const normal = page.locator(".doNowStartSecondary");
+  const icon = (await normal.locator("svg").boundingBox())!;
+  const button = (await normal.boundingBox())!;
+  expect(Math.abs(icon.x + icon.width/2 - button.x - button.width/2)).toBeLessThanOrEqual(2);
+  expect(Math.abs(icon.y + icon.height/2 - button.y - button.height/2)).toBeLessThanOrEqual(2);
 }
 
 async function startDoNow(page: Page) {
@@ -377,19 +344,20 @@ test("V151-S6 T2b the running buttons fit their labels and 再開 keeps the row 
     expect(padding.left, JSON.stringify(padding)).toBeGreaterThanOrEqual(16);
     expect(padding.right, JSON.stringify(padding)).toBeGreaterThanOrEqual(16);
   }
-  const s = ".doNowActions";
-  const running = await waitForStableRects(page, [`${s} .runningPauseButton`, `${s} .runningStopButton`]);
-  expect(running[`${s} .runningPauseButton`].width).toBe(128);
+  const s = ".launchDeck .timerControls";
+  const running = await waitForStableRects(page, [`${s} button:first-child`, `${s} button:last-child`]);
+  expect(running[`${s} button:first-child`].width).toBeGreaterThanOrEqual(128);
+  expect(running[`${s} button:first-child`].width).toBe(running[`${s} button:last-child`].width);
   // V165 PR 3.7: the Do Now buttons are 42px at 標準 (was 48px).
-  expect(running[`${s} .runningPauseButton`].height).toBe(42);
+  expect(running[`${s} button:first-child`].height).toBe(42);
 
   await pause(page).click();
   await expect(pause(page)).toContainText("再開");
   await page.mouse.move(0, 0);
-  const paused = await waitForStableRects(page, [`${s} .runningPauseButton`, `${s} .runningStopButton`]);
-  expect(paused[`${s} .runningPauseButton`].width).toBe(128);
+  const paused = await waitForStableRects(page, [`${s} button:first-child`, `${s} button:last-child`]);
+  expect(paused[`${s} button:first-child`].width).toBe(running[`${s} button:first-child`].width);
   expect(
-    Math.abs(paused[`${s} .runningStopButton`].left - running[`${s} .runningStopButton`].left),
+    Math.abs(paused[`${s} button:last-child`].left - running[`${s} button:last-child`].left),
   ).toBeLessThanOrEqual(0.5);
 });
 

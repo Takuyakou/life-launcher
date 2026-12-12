@@ -121,10 +121,16 @@ impl Fixture {
         SoftwareResetInput {
             create_user_backup: false,
             timer_state: None,
-            local_storage_snapshot: BTreeMap::from([(
-                LOCAL_STORAGE_KEYS[0].to_string(),
-                Some("old".to_string()),
-            )]),
+            local_storage_snapshot: BTreeMap::from([
+                (
+                    "life-launcher-v2-display-v1".to_string(),
+                    Some("old".to_string()),
+                ),
+                (
+                    "life-launcher-v2-rest-v1".to_string(),
+                    Some("rest".to_string()),
+                ),
+            ]),
             local_storage_cleared: true,
         }
     }

@@ -790,7 +790,6 @@ export function DashboardModals(props: Props) {
             {(_exiting, exitProps) => (
               <CompletionFollowupDialog
                 exitProps={exitProps}
-                config={config}
                 completionPrompt={completionPrompt}
                 completionProject={completionProject}
                 completionCanEditResume={completionCanEditResume}
@@ -798,13 +797,8 @@ export function DashboardModals(props: Props) {
                 completionExtendMinutes={completionExtendMinutes}
                 completionResumeSaving={completionResumeSaving}
                 timerResumeDraft={timerResumeDraft}
-                numberInputDragging={numberInputDragging}
                 setCompletionExtendDraft={setCompletionExtendDraft}
                 setTimerResumeDraft={setTimerResumeDraft}
-                cancelNumberInputDrag={cancelNumberInputDrag}
-                finishNumberInputDrag={finishNumberInputDrag}
-                updateNumberInputDrag={updateNumberInputDrag}
-                startNumberInputDrag={startNumberInputDrag}
                 continueCompletedTimer={continueCompletedTimer}
                 submitCompletedTimer={submitCompletedTimer}
               />
@@ -897,6 +891,8 @@ export function DashboardModals(props: Props) {
                 open
                 title="今日の分は完了にしますか？"
                 message="ここまでの実行は記録されます。"
+                note="Esc で閉じると未完了のまま終了します。"
+                finishOnCancel
                 confirmLabel="今日の分は完了"
                 cancelLabel="未完了のまま終了"
                 tone="positive"

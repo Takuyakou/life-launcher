@@ -2,6 +2,8 @@
 // tests/e2e/regression/phase7-early-completion.spec.ts moved to Vitest unchanged.
 import { expect, test } from "vitest";
 import { earlyCompletionItem, earlyCompletionThresholdSeconds } from "../../src/earlyCompletion";
+import { findTodayEntryForTimer } from "../../src/timerSource";
+import { todayEntries } from "../../src/app/helpers";
 import { createPublicFixture } from "../e2e/support/fixtures";
 
 function fixtureForEarly(completed = 0) {
@@ -66,4 +68,15 @@ test("threshold uses validated snapshot minutes and defensive fallback, never a 
   ).toBeUndefined();
   expect(earlyCompletionItem([{ ...items[0], done: true }], timer, 600)).toBeUndefined();
   expect(earlyCompletionItem([items[0], items[0]], timer, 600)).toBeUndefined();
+});
+
+test("planned completion also rejects ambiguous matches, including already done duplicates", () => {
+  const { config } = fixtureForEarly();
+  const row = config.today.items[0]!;
+  const timer = { sourceId: "today:" + row.sourceKey, projectId: row.projectId! };
+  expect(findTodayEntryForTimer(todayEntries([row]), timer)?.item).toBe(row);
+  expect(findTodayEntryForTimer(todayEntries([row, row]), timer)).toBeUndefined();
+  expect(
+    findTodayEntryForTimer(todayEntries([row, { ...row, done: true }]), timer),
+  ).toBeUndefined();
 });

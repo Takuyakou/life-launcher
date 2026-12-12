@@ -692,6 +692,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     });
     if (saved !== "ok") return;
     showToast("ok", "次の3件を選べます");
+    return true;
   };
 
   return {

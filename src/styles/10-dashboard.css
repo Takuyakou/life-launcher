@@ -576,3 +576,58 @@ body:has(.dashboardList .nextStepCardControls) .toastStack:not(.toastStack--top)
   font-size: 12px;
   pointer-events: none;
 }
+
+.launchDeck .doNowBand .todayRest {
+  --project-color: var(--good);
+  justify-content: center;
+  align-items: flex-start;
+  gap: 26px;
+  background: radial-gradient(ellipse at 15% 0%, #84d49c1c, transparent 80%), var(--surface);
+}
+.todayRest .dayAward {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--good);
+  font-size: 14px;
+  font-weight: 600;
+}
+.todayRest .dayAward svg {
+  border-radius: 50%;
+  padding: 3px;
+  width: 24px;
+  height: 24px;
+  background: var(--control-positive-bg);
+  border: 1px solid var(--control-positive-hover-border);
+}
+.launchDeck .todayRest h2 { margin: 16px 0 6px; font-size: clamp(20px, 2vw, 29px); color: var(--text); }
+.todayRest p { margin: 0; font-size: 14px; color: var(--muted); }
+.todayRest button { padding-inline: 18px; }
+.dashboardList[data-compact="true"] .todayRest h2 { margin-block: 4px; font-size: 20px; }
+.todayRetry {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 3px 10px;
+  align-items: center;
+  margin-block: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--control-danger-bg);
+  color: var(--error);
+  font-size: 12px;
+}
+.todayRetry strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todayRetry button { grid-column: 2; grid-row: 1 / 3; }
+
+.dashboardList .mainScrollArea { position: relative; }
+.dashboardList [data-leaving] {
+  position: absolute;
+  pointer-events: none;
+  overflow: clip;
+  contain: paint;
+  padding-inline: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dashboardList .listToolbar { transition: margin-top 190ms, min-height 190ms; }
+
+}

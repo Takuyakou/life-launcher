@@ -20,6 +20,7 @@ import { probeRender } from "../app/renderProbe";
 // V164-A2: the 「今やる一手」 band, moved out of App.tsx (same DOM, text and handlers).
 
 export type DoNowBandProps = {
+  onResumeToday?: () => void;
   timer: ReactNode;
   tools: ReactNode;
   minutes: ReactNode;
@@ -70,7 +71,7 @@ export type DoNowBandProps = {
   };
 };
 
-export function DoNowBand({ actions, data, timer, tools, minutes, direction, activeProject }: DoNowBandProps) {
+export function DoNowBand({ onResumeToday, actions, data, timer, tools, minutes, direction, activeProject }: DoNowBandProps) {
   probeRender("DoNowBand");
   const {
     acknowledgeDoNowCompletion,
@@ -144,12 +145,21 @@ export function DoNowBand({ actions, data, timer, tools, minutes, direction, act
   data-skip-target="main"
   tabIndex={-1}
 >
-  {!activeTimer && tools}
+  {!activeTimer && !onResumeToday && tools}
   {activeTimer ? (
     <div className="doNowContent doNowContent--running"
       data-project-color={activeProject && resolveProjectColorId(activeProject.id, activeProject.colorId)}>
       <h2 id="do-now-title">今やる一手</h2>
       {timer}
+    </div>
+  ) : onResumeToday ? (
+    <div className="doNowContent todayRest">
+      <div role="status">
+        <div className="dayAward"><UiIcon name="check" size={18} /> 今日の3件を終えました</div>
+        <h2 id="do-now-title">おつかれさまでした。</h2>
+        <p>今日はここまでで大丈夫です。</p>
+      </div>
+      <button className="secondaryButton" type="button" onClick={onResumeToday}>もう少しやる</button>
     </div>
   ) : doNowCompletionHold ? (
     <div

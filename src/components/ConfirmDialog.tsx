@@ -17,6 +17,7 @@ export type ConfirmDialogRequest = {
   confirmLabel: string;
   alternateLabel?: string;
   cancelLabel?: string;
+  finishOnCancel?: boolean;
   processingLabel?: string;
   alternateProcessingLabel?: string;
   alternateTone?: ConfirmDialogTone;
@@ -45,6 +46,7 @@ export function ConfirmDialog({
   confirmLabel,
   alternateLabel,
   cancelLabel = "キャンセル",
+  finishOnCancel,
   processingLabel = "処理中…",
   alternateProcessingLabel = "処理中…",
   alternateTone = "warning",
@@ -240,7 +242,7 @@ export function ConfirmDialog({
             </button>
           ) : null}
           <button
-            className="secondaryButton settingsButton--neutral"
+            className={finishOnCancel ? "secondaryButton secondaryButton--finish" : "secondaryButton settingsButton--neutral"}
             disabled={processing}
             onClick={onCancel}
             ref={cancelRef}

@@ -140,6 +140,7 @@ export function NextStepsSection({
           </div>
         </div>
       )}
+      {!visibleProjects.length && config.projects.length > 0 && <p>今日の3件を隠しています</p>}
       <div className="projectGrid">
         {visibleProjects.map((project, position) => {
           const projectSourceKey = `project:${project.id}`;

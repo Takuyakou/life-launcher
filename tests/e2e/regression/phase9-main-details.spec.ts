@@ -258,9 +258,9 @@ async function expectCompleteHeading(page: Page) {
   expect(identityBox.bottom).toBeLessThanOrEqual(headingBox.top + 1);
   expect(identityBox.height).toBeLessThan(headingBox.height);
   // Buttons and behaviour are unchanged.
-  // V163-B4: the extend stepper adds − / ＋ buttons, so look at the action row only.
+  // V163-B4: the extension presets add buttons, so look at the action row only.
   await expect(dialog.locator(".dialogActions").getByRole("button")).toHaveText([
-    "続ける(+15分)",
+    "続ける",
     "終わる",
   ]);
   return dialog;

@@ -685,3 +685,7 @@ export function loadDictionaryShortcutStatus(): Promise<DictionaryShortcutStatus
 export function createDictionaryShortcut(): Promise<void> {
   return invoke<void>("create_dictionary_shortcut");
 }
+
+export function setTodayRetryPending(pending: boolean) {
+  return invoke<void>("set_today_retry_pending", {pending});
+}

@@ -52,29 +52,29 @@ async function recordedMinutes(page: Page) {
 test("V163-B4 1 the prompt starts at 15 minutes with 続ける(+15分) focused", async ({ page }) => {
   await open(page);
   await startAndExpire(page);
-  await expect(extendInput(page)).toHaveValue("15");
+  await expect(dialogOf(page).getByRole("button", { name: "15分", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(dialogOf(page).getByRole("button", { name: "続ける(+15分)" })).toBeFocused();
   await expect(dialogOf(page).locator(".dialogActions").getByRole("button")).toHaveText([
-    "続ける(+15分)",
+    "続ける",
     "終わる",
   ]);
 });
 
-test("V163-B4 2 − / ＋ move by 5 and a typed value extends by that many minutes", async ({
+test("V163-B4 2 Shift + arrows move by 5 and a typed value extends by that many minutes", async ({
   page,
 }) => {
   await open(page);
   await startAndExpire(page);
   const dialog = dialogOf(page);
-  await dialog.getByRole("button", { name: "延長タイマーを5分増やす" }).click();
+  await extendInput(page).press("Shift+ArrowUp");
   await expect(extendInput(page)).toHaveValue("20");
   await expect(dialog.getByRole("button", { name: "続ける(+20分)" })).toBeVisible();
-  await dialog.getByRole("button", { name: "延長タイマーを5分減らす" }).click();
-  await dialog.getByRole("button", { name: "延長タイマーを5分減らす" }).click();
+  await extendInput(page).press("Shift+ArrowDown");
+  await extendInput(page).press("Shift+ArrowDown");
   await expect(extendInput(page)).toHaveValue("10");
 
   await extendInput(page).fill("13");
-  await dialog.getByRole("button", { name: "延長タイマーを5分増やす" }).click();
+  await extendInput(page).press("Shift+ArrowUp");
   // No rounding to the step: 13 + 5 = 18.
   await expect(extendInput(page)).toHaveValue("18");
   await extendInput(page).fill("10");
@@ -117,7 +117,7 @@ test("V163-B4 3 the default from Settings > 基本 is used the next time the pro
   await page.reload();
   await expect(page.locator(".doNowBand")).toBeVisible();
   await startAndExpire(page);
-  await expect(extendInput(page)).toHaveValue("25");
+  await expect(dialogOf(page).getByRole("button", { name: "25分", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(dialogOf(page).getByRole("button", { name: "続ける(+25分)" })).toBeFocused();
 });
 
@@ -125,23 +125,24 @@ test("V163-B4 4 an empty, 0 or 999 entry falls back safely", async ({ page }) =>
   await open(page);
   await startAndExpire(page);
   const dialog = dialogOf(page);
-  await extendInput(page).fill("");
-  await expect(dialog.getByRole("button", { name: "続ける(+15分)" })).toBeVisible();
-  await extendInput(page).fill("0");
-  await expect(dialog.getByRole("button", { name: "続ける(+15分)" })).toBeVisible();
-  await extendInput(page).fill("999");
-  await expect(dialog.getByRole("button", { name: "続ける(+240分)" })).toBeVisible();
-  // On blur the field shows the value that will be used.
-  await extendInput(page).blur();
-  await expect(extendInput(page)).toHaveValue("240");
-  await extendInput(page).fill("0");
-  await extendInput(page).blur();
-  await expect(extendInput(page)).toHaveValue("15");
-  await dialog.getByRole("button", { name: "延長タイマーを5分減らす" }).click();
-  await expect(extendInput(page)).toHaveValue("10");
-  await extendInput(page).fill("3");
-  await dialog.getByRole("button", { name: "延長タイマーを5分減らす" }).click();
-  await expect(extendInput(page)).toHaveValue("1");
+  const input = extendInput(page);
+  for (const value of ["", "0", "999", "1.5"]) {
+    await input.fill(value);
+    await expect(dialog.locator("[data-initial-focus]")).toBeDisabled();
+    await input.press("Enter");
+    await expect(dialog).toBeVisible();
+    await input.press("Escape");
+    await expect(dialog.getByRole("button", { name: "続ける(+15分)" })).toBeEnabled();
+  }
+  await input.fill("3");
+  await input.press("Shift+ArrowDown");
+  await expect(input).toHaveValue("1");
+  await input.fill("239");
+  await input.press("Shift+ArrowUp");
+  await expect(input).toHaveValue("240");
+  await dialog.getByRole("button", { name: "5分", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "続ける(+5分)" })).toBeVisible();
+  await expect(input).toHaveAttribute("placeholder", "指定");
 });
 
 test("V163-B4 5 the Next step edit steppers still move by 1 minute", async ({ page }) => {
@@ -286,20 +287,18 @@ test("V163-C11 10 the extend minutes in the timer prompt behave the same", async
   await open(page);
   await startAndExpire(page);
   const dialog = dialogOf(page);
-  const stepper = dialog.locator(".nextStepTimerStepper").first();
   const input = extendInput(page);
-  const before = Number(await input.inputValue());
-
   await dragMinutes(page, input);
   await page.clock.runFor(10);
-
-  expect(Number(await input.inputValue())).not.toBe(before);
+  await expect(input).toHaveValue("19");
   await expect(input).not.toBeFocused();
-
   await input.click();
   await expect(input).toBeFocused();
-  expect(await frameOf(stepper)).toEqual(ACTION_FRAME);
-  expect(
-    await input.evaluate((element) => getComputedStyle(element).outlineStyle),
-  ).toBe(OUTLINE_NONE);
+  await input.fill("17");
+  await input.press("Enter");
+  await expect(dialog.getByRole("button", { name: "続ける(+17分)" })).toBeVisible();
+  await input.hover();
+  await page.mouse.wheel(0, -100);
+  await expect(input).toHaveValue("22");
+  await expect(dialog).toBeVisible();
 });

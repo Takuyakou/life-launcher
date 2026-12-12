@@ -415,8 +415,7 @@
 
 /* V151: the running buttons move like the start buttons — lift, shadow, the bottom line, and the
    small press. Only in the Do Now band; the Today card's small buttons keep their own look. */
-.doNowActions .runningPauseButton,
-.doNowActions .runningStopButton {
+.launchDeck .timerControls button {
   position: relative;
   overflow: hidden;
   transition:
@@ -426,8 +425,7 @@
     box-shadow 130ms ease;
 }
 
-.doNowActions .runningPauseButton::after,
-.doNowActions .runningStopButton::after {
+.launchDeck .timerControls button::after {
   position: absolute;
   right: 12px;
   bottom: 0;
@@ -440,43 +438,29 @@
   transition: transform 150ms ease;
 }
 
-.doNowActions .runningPauseButton:hover:not(:disabled),
-.doNowActions .runningPauseButton:focus-visible,
-.doNowActions .runningStopButton:hover:not(:disabled),
-.doNowActions .runningStopButton:focus-visible {
+.launchDeck .timerControls button:is(:hover,:focus-visible):not(:disabled) {
   transform: translateY(-1px);
   box-shadow:
     0 7px 16px rgba(0, 0, 0, 0.22),
     inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
-.doNowActions .runningPauseButton:hover:not(:disabled)::after,
-.doNowActions .runningPauseButton:focus-visible::after,
-.doNowActions .runningStopButton:hover:not(:disabled)::after,
-.doNowActions .runningStopButton:focus-visible::after {
+.launchDeck .timerControls button:is(:hover,:focus-visible):not(:disabled)::after {
   transform: scaleX(1);
 }
 
-.doNowActions .runningPauseButton:active:not(:disabled),
-.doNowActions .runningStopButton:active:not(:disabled) {
+.launchDeck .timerControls button:active:not(:disabled) {
   transform: translateY(0) scale(0.985);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .doNowActions .runningPauseButton,
-  .doNowActions .runningStopButton,
-  .doNowActions .runningPauseButton::after,
-  .doNowActions .runningStopButton::after {
+  .launchDeck .timerControls button,
+  .launchDeck .timerControls button::after {
     transition: none !important;
   }
 
-  .doNowActions .runningPauseButton:hover:not(:disabled),
-  .doNowActions .runningPauseButton:focus-visible,
-  .doNowActions .runningStopButton:hover:not(:disabled),
-  .doNowActions .runningStopButton:focus-visible,
-  .doNowActions .runningPauseButton:active:not(:disabled),
-  .doNowActions .runningStopButton:active:not(:disabled) {
+  .launchDeck .timerControls button:is(:hover,:focus-visible,:active):not(:disabled) {
     transform: none;
   }
 }

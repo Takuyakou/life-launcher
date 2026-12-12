@@ -315,17 +315,14 @@ test("P10-18 O1 initial focus lands on Continue (+15 min) with or without resume
   const input = dialogWithInput.getByLabel("次はここから(任意)");
   await expect(continueButton).toBeFocused();
 
-  // V163-B4: the extend minutes sit right before Continue. Shift+Tab goes to its ＋ first,
-  // then three more (the number, −) reach the resume input.
+  // The custom value and four presets precede Continue.
   await page.keyboard.press("Shift+Tab");
-  await expect(dialogWithInput.getByRole("button", { name: "延長タイマーを5分増やす" })).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
+  await expect(dialogWithInput.getByRole("spinbutton", { name: "延長タイマー分数" })).toBeFocused();
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press("Shift+Tab");
   await expect(input).toBeFocused();
 
   // Tab goes forward again to Continue (+15 min), and pressing Enter extends the timer by +15 min.
-  for (let step = 0; step < 4; step += 1) await page.keyboard.press("Tab");
+  for (let step = 0; step < 6; step += 1) await page.keyboard.press("Tab");
   await expect(continueButton).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialogWithInput).toHaveCount(0);
