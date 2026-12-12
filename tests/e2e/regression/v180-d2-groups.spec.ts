@@ -5,7 +5,7 @@ import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 
 // v1.8.0 D2: sidebar groups and dictionary pages, as the owner asked (2026-12-10 22:09).
-// 1 A folder named like `12.ラノベ - novel` keeps its whole name as the label.
+// 1 A folder named like `01.資料 - docs` keeps its whole name as the label.
 // 2 「グループを追加」 can also make the dictionary page of the same name (on by default).
 // 3 An item put in a group lands on the dictionary page of the same name.
 
@@ -51,15 +51,15 @@ test("v1.8.0 D2 a folder keeps its whole name; a file loses only a real extensio
   await dialog.getByRole("button", { name: "フォルダ" }).click();
   await dialog
     .getByRole("textbox", { name: "フォルダ", exact: true })
-    .fill("X:\\books\\12.ラノベ - novel");
-  await expect(dialog.getByRole("textbox", { name: "ラベル" })).toHaveValue("12.ラノベ - novel");
+    .fill("X:\\books\\01.資料 - docs");
+  await expect(dialog.getByRole("textbox", { name: "ラベル" })).toHaveValue("01.資料 - docs");
 
   await dialog.getByRole("button", { name: "ファイル" }).click();
   const file = dialog.getByRole("textbox", { name: "ファイル", exact: true });
-  await file.fill("X:\\books\\12.ラノベ - novel.txt");
-  await expect(dialog.getByRole("textbox", { name: "ラベル" })).toHaveValue("12.ラノベ - novel");
-  await file.fill("X:\\books\\12.ラノベ - novel");
-  await expect(dialog.getByRole("textbox", { name: "ラベル" })).toHaveValue("12.ラノベ - novel");
+  await file.fill("X:\\books\\01.資料 - docs.txt");
+  await expect(dialog.getByRole("textbox", { name: "ラベル" })).toHaveValue("01.資料 - docs");
+  await file.fill("X:\\books\\01.資料 - docs");
+  await expect(dialog.getByRole("textbox", { name: "ラベル" })).toHaveValue("01.資料 - docs");
   await file.fill("X:\\books\\report.pdf");
   await expect(dialog.getByRole("textbox", { name: "ラベル" })).toHaveValue("report");
 });

@@ -416,7 +416,7 @@ fn split_windows_args(raw: &str) -> Vec<String> {
 }
 
 /// v1.8.0 D2: a folder keeps its whole name; a file loses only a real extension, so a name such as
-/// `12.ラノベ - novel` is not cut to `12`.
+/// `01.資料 - docs` is not cut to `01`.
 fn path_label(path: &Path) -> String {
     let name = path
         .file_name()
@@ -476,13 +476,10 @@ mod tests {
     #[test]
     fn a_label_loses_only_a_real_extension() {
         assert_eq!(label_without_extension("report.pdf"), "report");
+        assert_eq!(label_without_extension("01.資料 - docs"), "01.資料 - docs");
         assert_eq!(
-            label_without_extension("12.ラノベ - novel"),
-            "12.ラノベ - novel"
-        );
-        assert_eq!(
-            label_without_extension("12.ラノベ - novel.txt"),
-            "12.ラノベ - novel"
+            label_without_extension("01.資料 - docs.txt"),
+            "01.資料 - docs"
         );
         assert_eq!(label_without_extension("archive.tar.gz"), "archive.tar");
         assert_eq!(label_without_extension(".gitignore"), ".gitignore");
@@ -494,11 +491,11 @@ mod tests {
     fn a_folder_keeps_its_whole_name() {
         let root =
             std::env::temp_dir().join(format!("life-launcher-drop-label-{}", std::process::id()));
-        let folder = root.join("12.ラノベ - novel");
+        let folder = root.join("01.資料 - docs");
         std::fs::create_dir_all(&folder).expect("create folder");
         let file = root.join("memo.md");
         std::fs::write(&file, "x").expect("write file");
-        assert_eq!(path_label(&folder), "12.ラノベ - novel");
+        assert_eq!(path_label(&folder), "01.資料 - docs");
         assert_eq!(path_label(&file), "memo");
         let _ = std::fs::remove_dir_all(&root);
     }
