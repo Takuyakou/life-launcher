@@ -10,6 +10,10 @@ import type { XArticleDraft, XPostDraft } from "../../types";
 // article with Draft.js blocks (`data-block`); when X changes its page, only this text is changed.
 // v1.8.1 X2 (利用者 2026-12-12): on a post's page the same bookmark copies the post's whole text
 // (X's public endpoints give a long post's first part only), to replace that first part.
+// v1.8.1 X3: X draws the page for a reader who is not signed in another way (no `data-testid`;
+// the text is the element with the class `whitespace-pre-wrap`, a link's real address is in its
+// `title`), so the post's text is found that way, too. Since X3 Life Launcher reads that public
+// page itself when a long post is taken; this bookmark is for when that does not give the text.
 
 /** The first line of what the bookmark copies (an article / a post). */
 export const X_ARTICLE_MARK = "LIFE-LAUNCHER-X-ARTICLE v1";
@@ -50,10 +54,19 @@ const SOURCE = String.raw`(() => {
     const id = status[2];
     const posts = [...column.querySelectorAll('article[data-testid="tweet"]')];
     const own = (post) => [...post.querySelectorAll('a[href*="/status/"]')].some((a) => a.querySelector("time") && (a.href.match(STATUS) || [])[2] === id);
-    const post = posts.find(own) || posts.find((p) => p.getAttribute("tabindex") === "-1");
-    const body = post && post.querySelector('[data-testid="tweetText"]');
+    let post = posts.find(own) || posts.find((p) => p.getAttribute("tabindex") === "-1");
+    let body = post && post.querySelector('[data-testid="tweetText"]');
+    let cut = post && post.querySelector('[data-testid="tweet-text-show-more-link"]');
+    if (!body) {
+      const mine = (a, el) => el.closest("article") === a;
+      const hasId = (a) => (a.href.match(STATUS) || [])[2] === id;
+      const links = (a) => [...a.querySelectorAll('a[href*="/status/"]')].filter(hasId);
+      post = [...document.querySelectorAll("article")].find((a) => !a.parentElement.closest("article") && links(a).length && links(a).every((l) => mine(a, l)));
+      body = post && [...post.querySelectorAll('[class~="whitespace-pre-wrap"], div[dir="auto"][lang]')].find((el) => mine(post, el));
+      cut = body && body.querySelector("button");
+    }
     if (!body) { note("Life Launcher: ポストの本文が見つかりません。ポストを開いてから押してください", 6000); return; }
-    if (post.querySelector('[data-testid="tweet-text-show-more-link"]')) { note("Life Launcher: 「さらに表示」を押して全文を出してから、もう一度押してください", 6000); return; }
+    if (cut) { note("Life Launcher: 「さらに表示」を押して全文を出してから、もう一度押してください", 6000); return; }
     const segments = [];
     const add = (kind, text, url) => { if (text) segments.push(url ? { kind, text, url } : { kind, text }); };
     const walk = (node) => {
@@ -62,9 +75,10 @@ const SOURCE = String.raw`(() => {
       const tag = node.tagName.toLowerCase();
       if (tag === "br") { add("text", "\n"); return; }
       if (tag === "img") { add("text", node.getAttribute("alt") || ""); return; }
+      if (tag === "button") return;
       if (tag === "a") {
         const text = (node.innerText || node.textContent || "").trim();
-        const href = node.href || "";
+        const href = /^https?:\/\//.test(node.title || "") ? node.title : node.href || "";
         if (/\/hashtag\//.test(href) || /^[#＃]/.test(text)) add("hashtag", text, href);
         else if (/^[@＠]/.test(text)) add("mention", text, href);
         else add("link", text, href);
@@ -141,7 +155,7 @@ export function xArticleBookmarkletUrl(): string {
 
 export const X_ARTICLE_BOOKMARKLET_TITLE = "X の記事・長いポストの全文を取り込む(ブックマーク)";
 export const X_ARTICLE_BOOKMARKLET_HELP =
-  "X の記事と長いポストは、そのままでは始めの部分だけを保存します。全文はブラウザのブックマークから取り込めます。① 「ブックマーク用にコピー」を押す。② いつものブラウザで新しいブックマークを作り、URL の欄に貼って保存する(1 回だけ)。③ X で記事か長いポストを開き、そのブックマークを押す。④ 全文がコピーされるので、クリップ集のリンクの欄に貼る(そのポストがまだ無ければ、一緒に取り込みます)。Life Launcher はブラウザやログインには触れません。";
+  "X の記事は、そのままでは書き出しだけを保存します。長いポストは全文を取り込みますが、取れなかった時は始めの部分だけになります。どちらも、全文はブラウザのブックマークから取り込めます。① 「ブックマーク用にコピー」を押す。② いつものブラウザで新しいブックマークを作り、URL の欄に貼って保存する(1 回だけ)。③ X で記事か長いポストを開き、そのブックマークを押す。④ 全文がコピーされるので、クリップ集のリンクの欄に貼る(そのポストがまだ無ければ、一緒に取り込みます)。Life Launcher はブラウザやログインには触れません。";
 
 const BLOCKS_MAX = 3_000;
 const DraftSchema = z.object({

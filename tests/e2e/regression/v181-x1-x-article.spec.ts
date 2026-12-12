@@ -293,6 +293,72 @@ test("v1.8.1 X2 the bookmark on a post's page copies the post's whole text, piec
   await expect(page.locator("body")).toContainText("ポストの全文(45 字)をコピーしました");
 });
 
+// v1.8.1 X3: X draws the page for a reader who is not signed in another way (no data-testid).
+
+test("v1.8.1 X3 the bookmark reads a post on the page X shows without sign-in", async ({ page }) => {
+  const TEXT_CLASS = "max-w-full text-lead whitespace-pre-wrap letterforms-chirp";
+  const post = (name: string, id: string, text: string, quoted = "") =>
+    `<article class="flex flex-col gap-1"><div><a href="/${name}"><div dir="auto">${name}</div></a>
+      <div class="${TEXT_CLASS}" dir="auto" lang="ja">${text}</div>${quoted}
+      <div><span><a href="/${name}/status/${id}">16:06 · 2025年7月9日</a></span><a href="/${name}/status/${id}"><div>8.8万</div></a></div></div></article>`;
+  const quoted = `<div role="link"><a href="/quoted_demo/status/5" aria-hidden="true"></a>${post("quoted_demo", "5", "<span>引用されたポストの文</span>")}</div>`;
+  await page.route("https://x.com/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><html><body><main>
+        ${post("first_demo", "10", '<span><span>元のポストの始め</span></span> <button type="button">さらに表示</button>')}
+        ${post(
+          "neiro_memo_demo",
+          "1904000000000000101",
+          '<span>一行目の長い文\n二行目 </span><span><a href="/hashtag/%E9%9F%B3%E4%BD%9C%E3%82%8A?src=hashtag_click">#音作り</a></span><span> </span><span><a href="/demo_user">@demo_user</a></span><span> </span><span><a href="https://t.co/abc" title="https://notes.example/a/long/path">notes.example/a/lo…</a></span><span> 🎹</span>',
+          quoted,
+        )}
+        ${post("other_demo", "30", "<span>返信の文</span>")}
+      </main></body></html>`,
+    }),
+  );
+  await page.addInitScript(() => {
+    const target = window as unknown as { __copied: string[] };
+    target.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void target.__copied.push(text) },
+    });
+  });
+  const script = decodeURIComponent(xArticleBookmarkletUrl().slice("javascript:".length));
+  await page.goto("https://x.com/neiro_memo_demo/status/1904000000000000101");
+  await page.evaluate((code) => new Function(code)(), script);
+  await expect.poll(() => page.evaluate(() => (window as unknown as QaWindow).__copied?.length ?? 0)).toBe(1);
+  const copied = await page.evaluate(() => (window as unknown as QaWindow).__copied![0]!);
+  expect(parseXPostPayload(copied)).toEqual({
+    url: "https://x.com/neiro_memo_demo/status/1904000000000000101",
+    segments: [
+      { kind: "text", text: "一行目の長い文\n二行目 " },
+      {
+        kind: "hashtag",
+        text: "#音作り",
+        url: "https://x.com/hashtag/%E9%9F%B3%E4%BD%9C%E3%82%8A?src=hashtag_click",
+      },
+      { kind: "text", text: " " },
+      { kind: "mention", text: "@demo_user", url: "https://x.com/demo_user" },
+      { kind: "text", text: " " },
+      { kind: "link", text: "notes.example/a/lo…", url: "https://notes.example/a/long/path" },
+      { kind: "text", text: " 🎹" },
+    ],
+  });
+
+  // The quoted post is not read through the post that quotes it; a text that the page has cut
+  // asks for 「さらに表示」 first.
+  await page.goto("https://x.com/quoted_demo/status/5");
+  await page.evaluate((code) => new Function(code)(), script);
+  await expect(page.locator("body")).toContainText("ポストの本文が見つかりません");
+  await page.goto("https://x.com/first_demo/status/10");
+  await page.evaluate((code) => new Function(code)(), script);
+  await expect(page.locator("body")).toContainText("「さらに表示」を押して全文を出してから");
+  expect(await page.evaluate(() => (window as unknown as QaWindow).__copied?.length ?? 0)).toBe(0);
+});
+
 test("v1.8.1 X2 a pasted whole text replaces a cut long post, and the card offers it", async ({
   page,
 }) => {

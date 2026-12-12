@@ -8,6 +8,9 @@
 //! v1.8.1 X2: the same bookmark on a post's page copies the post's whole text (a long post, which
 //! X's public endpoints and its oEmbed give only the first part of); pasted, it replaces the
 //! first part in the clip of that post.
+//!
+//! v1.8.1 X3: Life Launcher now reads a long post's whole text from the post's own public page
+//! when it takes the post (`xpage`); the bookmark is the other way, for when that does not give it.
 
 use super::import::{fetch_file, media_dir, now_rfc3339, remove_files, unique_stamp};
 use super::net::{FetchError, Fetcher};

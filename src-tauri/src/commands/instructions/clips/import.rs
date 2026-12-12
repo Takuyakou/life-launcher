@@ -3,6 +3,7 @@
 
 use super::net::{FetchError, Fetcher};
 use super::x;
+use super::xpage;
 use super::*;
 use std::time::Duration;
 
@@ -203,10 +204,12 @@ pub(super) fn import_clip_for_roots(
             },
             Some(error.to_string()),
         ),
-        Ok(post) => {
+        Ok(mut post) => {
             // v1.8.1 X2: the oEmbed of G1 gave the same first part of a long post (the real check
-            // of G1: 275 -> 276 letters, still cut), so it is not asked any more. The whole text
-            // comes from the bookmark (save_clip_x_post_text).
+            // of G1: 275 -> 276 letters, still cut), so it is not asked any more.
+            // v1.8.1 X3: the whole text comes from the post's own public page; when that does not
+            // give it, from the bookmark (save_clip_x_post_text).
+            fill_long_post(&fetcher, &mut post);
             (
                 ClipItem {
                     id: id.clone(),
@@ -275,6 +278,26 @@ enum Committed {
     Added,
     Replaced,
     Duplicate,
+}
+
+/// v1.8.1 X3: a long post (`truncated`) takes its whole text from its own public page (`xpage`).
+/// Anything that goes wrong leaves the post as it was (the first part and 「続きは元のポストで」).
+fn fill_long_post(fetcher: &Fetcher, post: &mut ClipPost) {
+    if post.truncated {
+        let url = x::post_url(&post.author.screen_name, &post.id);
+        fill_long_post_from(fetcher, post, &url);
+    }
+}
+
+fn fill_long_post_from(fetcher: &Fetcher, post: &mut ClipPost, url: &str) {
+    let Ok(fetched) = fetcher.get(url, xpage::PAGE_MAX, xpage::PAGE_TIMEOUT) else {
+        return;
+    };
+    let html = String::from_utf8_lossy(&fetched.bytes);
+    if let Some(segments) = xpage::whole_text(&html, &post.id, &post.segments) {
+        post.segments = segments;
+        post.truncated = false;
+    }
 }
 
 /// `commit_item` for the other kinds of clip: `added`, `updated` or `duplicate`.
@@ -746,6 +769,136 @@ mod tests {
         carry_x_article_body(&mut old, &mut other);
         assert!(other.post.unwrap().x_article.unwrap().body.is_empty());
         assert_eq!(old.media_files(), ["x-5-a1.jpg"]);
+    }
+
+    fn long_post(first_part: &str) -> ClipPost {
+        let mut item = post_with(Vec::new());
+        let mut post = item.post.take().expect("a post");
+        post.id = "77".into();
+        post.author.screen_name = "author_demo".into();
+        post.segments = vec![ClipSegment {
+            kind: ClipSegmentKind::Text,
+            text: first_part.into(),
+            url: None,
+        }];
+        post.truncated = true;
+        post
+    }
+
+    /// v1.8.1 X3: a long post takes its whole text from its own page; a page that does not give
+    /// it (an error, a page without the post, a text that is cut there too) leaves the first part.
+    #[test]
+    fn a_long_post_takes_its_whole_text_from_its_page() {
+        use xpage::tests::{long_text, page_html, post_html};
+        let answer = |body: &str| {
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        let first_part = "長い文の始まりです。ここまでが、はじめの部分。…";
+        let whole = page_html(&[post_html("author_demo", "77", &long_text(), "")]);
+        let cut = page_html(&[post_html(
+            "author_demo",
+            "77",
+            "<span>長い文の始まりです。ここまでが、はじめの部分。まだ続きが</span> <button type=\"button\">さらに表示</button>",
+            "",
+        )]);
+        let (base, server) = serve(vec![
+            answer(&whole),
+            "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+            answer("<html><body><div id=\"root\"></div></body></html>"),
+            answer(&cut),
+        ]);
+        let fetcher = Fetcher::for_local_tests();
+        let url = format!("{base}/author_demo/status/77");
+
+        let mut post = long_post(first_part);
+        fill_long_post_from(&fetcher, &mut post, &url);
+        assert!(!post.truncated);
+        assert_eq!(post.segments.len(), 7);
+        assert_eq!(
+            post.segments.last().expect("a piece").text,
+            " 🚀 最後の一文まで。"
+        );
+
+        for _ in 0..3 {
+            let mut post = long_post(first_part);
+            fill_long_post_from(&fetcher, &mut post, &url);
+            assert!(post.truncated);
+            assert_eq!(post.segments.len(), 1);
+            assert_eq!(post.segments[0].text, first_part);
+        }
+        server.join().expect("server");
+
+        // A post that is not cut does not ask for its page at all.
+        let mut post = long_post("短いポスト");
+        post.truncated = false;
+        fill_long_post(&fetcher, &mut post);
+        assert_eq!(post.segments[0].text, "短いポスト");
+    }
+
+    /// v1.8.1 X3: the real check of a long post (it goes to X, so it only runs when asked):
+    /// `LL_LONG_POST_URL=<a long post> cargo test --manifest-path src-tauri/Cargo.toml
+    /// reads_a_real_long_post -- --ignored --nocapture`. It prints the lengths only, not the text.
+    #[test]
+    #[ignore]
+    fn reads_a_real_long_post() {
+        let url = std::env::var("LL_LONG_POST_URL").expect("LL_LONG_POST_URL");
+        let id = x::post_id_from_url(&url).expect("a post link");
+        let fetcher = Fetcher::new();
+        let value: Value = serde_json::from_slice(
+            &fetcher
+                .get(&x::syndication_url(&id), POST_JSON_MAX, JSON_TIMEOUT)
+                .expect("the embed endpoint")
+                .bytes,
+        )
+        .expect("json");
+        let mut post = x::parse_post(&value, true).expect("a post");
+        let before = x::segments_length(&post.segments);
+        let was_cut = post.truncated;
+        fill_long_post(&fetcher, &mut post);
+        let after = x::segments_length(&post.segments);
+        println!(
+            "long post: cut by the embed endpoint {was_cut}, {before} -> {after} letters, still cut {}",
+            post.truncated
+        );
+        assert!(
+            was_cut,
+            "the embed endpoint did not cut this post; choose a longer one"
+        );
+        assert!(
+            !post.truncated && after > before,
+            "the page did not give the whole text"
+        );
+    }
+
+    /// v1.8.1 X3: what X answers for the page of `LL_LONG_POST_URL`, when the check above fails
+    /// (numbers and yes/no only, nothing of the page): `cargo test --manifest-path
+    /// src-tauri/Cargo.toml reports_a_real_post_page -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn reports_a_real_post_page() {
+        let url = std::env::var("LL_LONG_POST_URL").expect("LL_LONG_POST_URL");
+        let id = x::post_id_from_url(&url).expect("a post link");
+        match Fetcher::new().get(&url, xpage::PAGE_MAX, xpage::PAGE_TIMEOUT) {
+            Err(error) => println!("post page: failed ({error})"),
+            Ok(fetched) => {
+                let html = String::from_utf8_lossy(&fetched.bytes);
+                println!(
+                    "post page: host {:?}, {} bytes, type {:?}, <article {}, text class {}, id links {}, 「さらに表示」 buttons {}, sign-in page {}, whole text {}",
+                    fetched.url.host_str(),
+                    fetched.bytes.len(),
+                    fetched.content_type,
+                    html.matches("<article").count(),
+                    html.matches("whitespace-pre-wrap").count(),
+                    html.matches(&format!("/status/{id}\"")).count(),
+                    html.matches("</button>").count(),
+                    fetched.url.path().contains("/flow/") || fetched.url.path().contains("login"),
+                    xpage::whole_text(&html, &id, &[]).map_or(0, |segments| x::segments_length(&segments)),
+                );
+            }
+        }
     }
 
     #[test]

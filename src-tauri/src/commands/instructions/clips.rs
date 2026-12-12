@@ -15,6 +15,7 @@ mod pdf;
 mod web;
 mod x;
 mod xarticle;
+mod xpage;
 
 pub use import::*;
 pub use model::*;
