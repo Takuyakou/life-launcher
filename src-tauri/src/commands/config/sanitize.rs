@@ -658,6 +658,15 @@ pub(super) fn trim_empty_projects(
             }
         }
 
+        if project
+            .icon_id
+            .as_deref()
+            .is_some_and(|id| !crate::models::PROJECT_ICON_IDS.contains(&id))
+        {
+            project.icon_id = None;
+            *changed = true;
+            warnings.push("projects: removed an invalid iconId".to_string());
+        }
         if project.color_id.as_deref().is_some_and(|color_id| {
             !matches!(
                 color_id,

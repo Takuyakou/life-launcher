@@ -223,9 +223,10 @@ test("Phase 8.4 NextStep menu offers edit, change and unset without legacy regis
 
   await row.getByRole("button", { name: "サンプル学習の次の一手の操作" }).click();
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  await expect(menu.getByRole("menuitem")).toHaveCount(7);
   for (const name of [
     /プロジェクトを編集/,
+    /色とアイコン/,
     /次の一手を編集/,
     /別の行動に入れ替える/,
     /次の一手を未設定にする/,

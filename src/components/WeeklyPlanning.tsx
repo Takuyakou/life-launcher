@@ -1,3 +1,4 @@
+import { ProjectIcon } from "./ProjectIcon";
 import { useEffect, useState } from "react";
 import { animate, useReducedMotion } from "motion/react";
 import type { LauncherProject, AppConfig, WeeklyReviewResponse } from "../types";
@@ -143,14 +144,14 @@ export function WeeklyPlanning({
                   }
                   key={project.key}
                 >
-                  <span
+                  {project.project?.iconId ? <ProjectIcon iconId={project.project.iconId} /> : <span
                     aria-hidden="true"
                     className={
                       project.project
                         ? "weeklyPlanningDot"
                         : "weeklyPlanningDot weeklyPlanningDot--missing"
                     }
-                  />
+                  />}
                   <span className="weeklyPlanningProjectName" {...tip(project.label, { overflow: true })}>
                     {project.label}
                   </span>
@@ -202,7 +203,7 @@ export function WeeklyPlanning({
                     onClick={() => onWeeklyFocusChange(project.id, project.weeklyFocus !== true)}
                     type="button"
                   >
-                    <span aria-hidden="true" className="weeklyPlanningDot" />
+                    {project?.iconId ? <ProjectIcon iconId={project.iconId} /> : <span aria-hidden="true" className="weeklyPlanningDot" />}
                     {project.name}
                   </button>
                 ))}
@@ -220,7 +221,7 @@ export function WeeklyPlanning({
                     data-project-color={resolveProjectColorId(project.id, project.colorId)}
                     key={project.id}
                   >
-                    <span aria-hidden="true" className="weeklyPlanningDot" />
+                    {project?.iconId ? <ProjectIcon iconId={project.iconId} /> : <span aria-hidden="true" className="weeklyPlanningDot" />}
                     <div className="weeklyPlanningStaleCopy">
                       <strong>{project.name}</strong>
                       <span>
@@ -254,7 +255,7 @@ export function WeeklyPlanning({
             <div className="weeklyPlanningAiIntro">
               <h3>AIと相談して、今週の一手を足す</h3>
               <p>
-                コピーされるのは、プロジェクト(名前・色・目標)・次の一手・やりたいこと・今週の重点・先週の時間と完了した項目だけです。アプリから外へは何も送りません。
+                コピーされるのは、プロジェクト(名前・色・アイコン・目標)・次の一手・やりたいこと・今週の重点・先週の時間と完了した項目だけです。アプリから外へは何も送りません。
               </p>
             </div>
             <div className="weeklyPlanningAiStep">

@@ -385,6 +385,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                       <span className="todayProjectIdentity">
                         <ProjectIdentity
                           colorId={projectsById.get(item.projectId)?.colorId}
+                          iconId={projectsById.get(item.projectId)?.iconId}
                           compact
                           name={projectsById.get(item.projectId)?.name ?? ""}
                           projectId={item.projectId}
@@ -684,6 +685,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                     <span className="todayProjectIdentity">
                       <ProjectIdentity
                         colorId={draggedProject.colorId}
+                        iconId={draggedProject.iconId}
                         compact
                         name={draggedProject.name}
                         projectId={draggedProject.id}

@@ -54,6 +54,7 @@ export type NextStepsSectionProps = {
     ) => void;
     openNextStepEditor: (project: LauncherProject, options?: NextStepEditorOptions) => void;
     openProjectAddDialog: () => void;
+    openAppearance: (project: LauncherProject) => void;
     setProjectsListExpanded: Dispatch<SetStateAction<boolean>>;
     setProjectsOpen: Dispatch<SetStateAction<boolean>>;
     sourceEditBlockReason: (key: string, allowTodaySourceSync?: boolean) => string | null;
@@ -104,6 +105,7 @@ export function NextStepsSection({
     openImportDialog,
     openNextStepEditor,
     openProjectAddDialog,
+    openAppearance,
     setProjectsListExpanded,
     setProjectsOpen,
     sourceEditBlockReason,
@@ -346,8 +348,10 @@ export function NextStepsSection({
               >
                 <h3>
                   <ProjectIdentity
+                    onEditAppearance={() => openAppearance(project)}
                     compact
                     colorId={project.colorId}
+                    iconId={project.iconId}
                     name={project.name}
                     projectId={project.id}
                   />
@@ -581,6 +585,7 @@ export function NextStepsSection({
               <>
                 <ProjectIdentity
                   colorId={project.colorId}
+                  iconId={project.iconId}
                   compact
                   name={project.name}
                   projectId={project.id}

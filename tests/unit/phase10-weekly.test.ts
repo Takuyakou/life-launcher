@@ -15,7 +15,7 @@ test("P10-15 10 the repeated import prompt contains the JSON format", () => {
   expect(IMPORT_PROMPT_FIRST).not.toContain("(はじめて用と同じ");
   expect(
     IMPORT_PROMPT_FIRST.startsWith(
-      "あなたは、私の人生・目標・やりたいことを前に進めるための行動設計パートナーです。",
+      "Life Launcherを開いたときに、私が迷わず始められる「次の一手」を提案してください。",
     ),
   ).toBe(true);
   // V163-B2: no fill-in section at the end; the prompt is sent as it is.

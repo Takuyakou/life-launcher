@@ -260,6 +260,7 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
             projectId: doNowProject.id,
             projectName: doNowProject.name,
             colorId: doNowProject.colorId,
+            iconId: doNowProject.iconId,
             taskText: doNowProject.nextStep?.text.trim() || note,
           },
         }),

@@ -163,6 +163,19 @@ impl NextStepExecutionSettingsV3 {
     }
 }
 
+pub const PROJECT_ICON_IDS: [&str; 18] = [
+    "code", "terminal", "pen", "book", "music", "brush", "caseWork", "folder", "box", "camera",
+    "mountain", "coffee", "home", "heart", "plant", "cup", "spark", "sun",
+];
+
+// Let normalization report malformed optional values without losing the project.
+fn deserialize_project_icon<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(Some(value.as_str().unwrap_or_default().to_owned()))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectV3 {
@@ -174,6 +187,12 @@ pub struct ProjectV3 {
     pub weekly_focus: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_id: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_project_icon",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub icon_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_step: Option<NextStepV3>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -241,6 +260,7 @@ impl From<LegacyProjectV2> for ProjectV3 {
             north_star,
             weekly_focus,
             color_id,
+            icon_id: None,
             next_step,
             legacy_next_step_settings,
         }
@@ -610,6 +630,7 @@ pub fn sample_config() -> AppConfig {
                 north_star: None,
                 weekly_focus: None,
                 color_id: None,
+                icon_id: None,
                 next_step: Some(NextStepV3 {
                     text: "資料を1ページ読む".to_string(),
                     generation_id: None,
@@ -634,6 +655,7 @@ pub fn sample_config() -> AppConfig {
                 north_star: None,
                 weekly_focus: None,
                 color_id: None,
+                icon_id: None,
                 next_step: Some(NextStepV3 {
                     text: "サンプルフォルダを開く".to_string(),
                     generation_id: None,

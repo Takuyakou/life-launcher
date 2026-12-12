@@ -128,6 +128,7 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
           <span className="uiPill doNowProjectChip">
             <ProjectIdentity
               colorId={doNowCompletionHold.colorId}
+              iconId={doNowCompletionHold.iconId}
               compact
               name={doNowCompletionHold.projectName}
               projectId={doNowCompletionHold.projectId}
@@ -190,6 +191,7 @@ export function DoNowBand({ actions, data }: DoNowBandProps) {
           <span className="uiPill doNowProjectChip">
             <ProjectIdentity
               colorId={doNowSelection.project.colorId}
+              iconId={doNowSelection.project.iconId}
               compact
               name={doNowSelection.project.name}
               projectId={doNowSelection.project.id}

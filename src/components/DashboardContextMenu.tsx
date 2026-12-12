@@ -58,6 +58,7 @@ export type DashboardContextMenuProps = {
     openProjectEditDialog: (
       project: LauncherProject,
       origin?: "source" | "today" | "builder",
+      appearanceOnly?: boolean,
     ) => void;
     openProjectManagement: () => void;
     openSessionEditDialog: (session: SessionEntryRow) => void;
@@ -416,6 +417,12 @@ export function DashboardContextMenu({
               >
                 プロジェクトを編集
               </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => openProjectEditDialog(contextMenu.project, "source", true)}
+                type="button"
+              >
+                色とアイコン
+              </ContextMenuItem>
               {contextMenu.project.nextStep?.text.trim() ? (
                 <>
                   <ContextMenuItem
@@ -491,6 +498,12 @@ export function DashboardContextMenu({
                 type="button"
               >
                 プロジェクトを編集
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => openProjectEditDialog(contextMenu.project, "source", true)}
+                type="button"
+              >
+                色とアイコン
               </ContextMenuItem>
               <ContextMenuItem
                 className="contextMenuSeparatorBefore"

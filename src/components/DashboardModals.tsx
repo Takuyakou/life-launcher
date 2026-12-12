@@ -748,6 +748,7 @@ export function DashboardModals(props: Props) {
                 identity={activeTimerProject ? (
                   <ProjectIdentity
                     colorId={activeTimerProject.colorId}
+                    iconId={activeTimerProject.iconId}
                     compact
                     name={activeTimerProject.name}
                     projectId={activeTimerProject.id}

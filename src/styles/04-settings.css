@@ -824,6 +824,188 @@
   line-height: 1.45;
 }
 
+.projectIcon {
+  flex: none;
+  color: var(--project-color, var(--muted));
+  vertical-align: middle;
+}
+
+.projectAppearanceButton {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -5px -4px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  transition: background-color 120ms, transform 120ms;
+}
+
+.projectAppearanceButton:has(.projectIdentityDot) {
+  margin-inline: -8.5px;
+}
+
+.projectAppearanceButton:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--project-color) 18%, transparent);
+  transform: translateY(-1px);
+}
+
+.projectAppearanceButton:active {
+  transform: scale(0.94);
+}
+
+.editDialog.appearanceDialog {
+  width: min(460px, 100%);
+  max-height: calc(100vh - 32px);
+}
+
+.projectAppearance {
+  display: grid;
+  gap: 9px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.appearancePreview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.appearanceTile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--project-color) 12%, transparent);
+}
+
+.appearanceTile .projectIcon {
+  width: 23px;
+  height: 23px;
+}
+
+.appearancePreview small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.appearanceLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 5px;
+}
+
+.appearanceIcons {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.appearanceIcons button,
+.appearanceLabel button {
+  display: grid;
+  place-items: center;
+  background: var(--surface-soft);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  height: 41px;
+  padding: 0;
+  transition: background-color 140ms, color 140ms, transform 140ms, border-color 140ms;
+}
+
+.appearanceIcons .projectIcon {
+  width: 19px;
+  height: 19px;
+  color: inherit;
+}
+
+.appearanceLabel button {
+  height: 27px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+
+.projectAppearance button[aria-pressed="true"] {
+  color: var(--project-color);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--project-color) 12%, var(--surface-soft));
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.projectAppearance button[aria-pressed]:is(:hover, :focus-visible):enabled {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--project-color) 18%, var(--surface-strong));
+  color: var(--text);
+  border-color: var(--project-color);
+}
+
+.projectAppearance button[aria-pressed]:active:enabled {
+  transform: scale(.96);
+}
+
+.appearanceDialog .projectColorPalette {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0;
+}
+
+.appearanceDialog .projectColorSwatch {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  width: 100%;
+}
+
+.appearanceDialog .projectColorSwatch > span {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  color: var(--control-primary-text);
+  transition: transform 120ms;
+}
+
+.appearanceDialog .projectColorSwatch--selected > span {
+  outline: 1px solid var(--project-color);
+  outline-offset: 2px;
+}
+
+.appearanceDialog .projectColorSwatch:is(:hover, :focus-visible) > span {
+  transform: scale(1.14);
+}
+
+@media (max-width: 440px) {
+  .appearanceDialog .projectColorPalette {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projectAppearanceButton,
+  .projectAppearance button,
+  .projectAppearance button > span {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
 .projectColorPalette {
   display: flex;
   flex-wrap: wrap;

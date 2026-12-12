@@ -49,6 +49,7 @@ fn project_colors_accept_the_twelve_known_ids_and_repair_unknown_ones() {
             north_star: None,
             weekly_focus: None,
             color_id: Some((*color).to_string()),
+            icon_id: None,
             next_step: None,
             legacy_next_step_settings: None,
         })
@@ -68,6 +69,7 @@ fn project_colors_accept_the_twelve_known_ids_and_repair_unknown_ones() {
         north_star: None,
         weekly_focus: None,
         color_id: Some("unknown".to_string()),
+        icon_id: None,
         next_step: None,
         legacy_next_step_settings: None,
     }];
@@ -1802,6 +1804,7 @@ fn creates_daily_backup_zip_and_prunes_old_generations() {
     let mut config = sample_config();
     config.settings.backup_folder = Some(backup_dir.to_string_lossy().to_string());
     config.settings.backup_keep = 30;
+    config.projects[0].icon_id = Some("caseWork".to_string());
     write_config(&config_path, &config).expect("write config");
     fs::write(data_dir.join("sessions.jsonl"), b"{}\n").expect("write sessions");
     fs::write(data_dir.join("notes.json"), b"{}").expect("write notes");
@@ -1833,6 +1836,12 @@ fn creates_daily_backup_zip_and_prunes_old_generations() {
     assert!(backup_text.contains("notes.json"));
     assert!(backup_text.contains(CONFIG_SCHEMA_FILE_NAME));
     let backup_entries = read_zip(&backup_bytes).expect("read backup entries");
+    let entry = backup_entries
+        .iter()
+        .find(|entry| entry.name == CONFIG_FILE_NAME)
+        .unwrap();
+    let backed_up: AppConfig = serde_json::from_slice(&entry.data).expect("backup config");
+    assert_eq!(backed_up.projects[0].icon_id.as_deref(), Some("caseWork"));
     assert_eq!(
         backup_entries
             .iter()
@@ -1879,6 +1888,7 @@ fn restores_backup_zip_into_clean_appdata() {
     let backup_path = root.join("lifelauncher-backup-20260708.zip");
     let mut backup_config = sample_config();
     backup_config.groups = vec!["restore-group".to_string()];
+    backup_config.projects[0].icon_id = Some("caseWork".to_string());
     let config_bytes = serde_json::to_vec_pretty(&backup_config).expect("serialize config");
     write_zip(
         &backup_path,
@@ -1918,6 +1928,8 @@ fn restores_backup_zip_into_clean_appdata() {
     assert!(restored_config.contains("restore-group"));
     let restored: AppConfig =
         serde_json::from_str(&restored_config).expect("parse restored config");
+    assert_eq!(restored.projects[0].icon_id.as_deref(), Some("caseWork"));
+    assert!(restored.projects[0].color_id.is_none());
     assert_eq!(restored.overlay_pages, backup_config.overlay_pages);
     assert_eq!(restored.dictionary_order, backup_config.dictionary_order);
     assert_eq!(
@@ -2666,4 +2678,51 @@ fn a_backup_whose_config_the_app_cannot_use_leaves_the_data_alone() {
     assert_eq!(fs::read(&path).expect("read config again"), before);
 
     restore_test_appdata(previous_appdata, &root);
+}
+
+#[test]
+fn project_icons_match_schema_and_survive_config_roundtrip() {
+    use crate::models::PROJECT_ICON_IDS;
+    let schema: serde_json::Value = serde_json::from_str(config_schema_json()).unwrap();
+    assert_eq!(
+        schema["$defs"]["project"]["properties"]["iconId"]["enum"],
+        serde_json::json!(PROJECT_ICON_IDS)
+    );
+    let mut config = crate::models::sample_config();
+    assert!(serde_json::to_value(&config).unwrap()["projects"][0]
+        .get("iconId")
+        .is_none());
+    for icon in PROJECT_ICON_IDS {
+        config.projects[0].icon_id = Some(icon.to_string());
+        let raw = serde_json::to_string(&config).unwrap();
+        let mut loaded: AppConfig = serde_json::from_str(&raw).unwrap();
+        let mut changed = false;
+        let mut warnings = Vec::new();
+        trim_empty_projects(&mut loaded.projects, &mut changed, &mut warnings);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(loaded.projects[0].icon_id.as_deref(), Some(icon));
+        assert_eq!(loaded.projects[0].color_id, None);
+    }
+}
+
+#[test]
+fn invalid_icon_does_not_discard_project_or_fix_its_auto_color() {
+    for invalid in [
+        serde_json::json!("casework"),
+        serde_json::json!(123),
+        serde_json::json!({"path":"x"}),
+        serde_json::Value::Null,
+    ] {
+        let mut projects: Vec<Project> =
+            serde_json::from_value(serde_json::json!([{"id":"p","name":"P","iconId":invalid}]))
+                .unwrap();
+        let mut changed = false;
+        let mut warnings = Vec::new();
+        trim_empty_projects(&mut projects, &mut changed, &mut warnings);
+        assert!(changed && warnings.iter().any(|s| s.contains("iconId")));
+        assert_eq!(
+            serde_json::to_value(&projects[0]).unwrap(),
+            serde_json::json!({"id":"p","name":"P"})
+        );
+    }
 }

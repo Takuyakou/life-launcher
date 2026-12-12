@@ -479,6 +479,7 @@ export function SidebarQuickLaunch({ actions, data, expandTimerButtonRef }: Side
       activeTimerProject ? (
         <ProjectIdentity
           colorId={activeTimerProject.colorId}
+          iconId={activeTimerProject.iconId}
           compact
           name={activeTimerProject.name}
           projectId={activeTimerProject.id}

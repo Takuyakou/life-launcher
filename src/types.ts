@@ -137,6 +137,13 @@ export const NextStepSchema = NextStepExecutionSchema.extend({
   resumeNote: z.string().optional(),
 });
 
+export const PROJECT_ICON_IDS = [
+  "code", "terminal", "pen", "book", "music", "brush", "caseWork", "folder", "box", "camera", "mountain", "coffee", "home", "heart", "plant", "cup", "spark", "sun"
+] as const;
+
+export const ProjectIconIdSchema = z.enum(PROJECT_ICON_IDS);
+export type ProjectIconId = z.infer<typeof ProjectIconIdSchema>;
+
 export const ProjectSchema = z
   .object({
     id: z.string(),
@@ -144,6 +151,7 @@ export const ProjectSchema = z
     northStar: z.string().max(60).optional(),
     weeklyFocus: z.boolean().optional(),
     colorId: ProjectColorIdSchema.optional(),
+    iconId: ProjectIconIdSchema.optional(),
     nextStep: NextStepSchema.optional(),
     legacyNextStepSettings: NextStepExecutionSchema.optional(),
   })
@@ -755,6 +763,7 @@ export type ImportPreviewProject = {
   key: string;
   name: string;
   color: string | null;
+  icon?: ProjectIconId | null;
   goal: string | null;
   nextStep: string | null;
 };

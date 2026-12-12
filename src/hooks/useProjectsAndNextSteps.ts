@@ -2,7 +2,6 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { DialogDraftLink } from "../app/useDialogDraft";
 import type { AppConfig, LauncherButton, LauncherNextStep, LauncherProject } from "../types";
 import { listInstructionDirectory, listInstructionRoots } from "../tauri";
-import { resolveProjectColorId } from "../projectIdentity";
 import { unfinishedTodayUsesSource } from "../sourceEdit";
 import type {
   ContextMenuState,
@@ -163,6 +162,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
   const openProjectEditDialog = (
     project: LauncherProject,
     origin: "source" | "today" | "builder" = "source",
+    appearanceOnly = false,
   ) => {
     sourceEditOriginRef.current = origin;
     captureDialogReturnFocus(projectEditReturnFocusRef);
@@ -172,7 +172,9 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       name: project.name,
       northStar: project.northStar ?? "",
       weeklyFocus: project.weeklyFocus === true,
-      colorId: resolveProjectColorId(project.id, project.colorId),
+      colorId: project.colorId,
+      iconId: project.iconId,
+      appearanceOnly,
       isNew: false,
       nextStep:
         !project.nextStep && project.legacyNextStepSettings
@@ -881,40 +883,43 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     };
   };
 
-  const saveProjectEdit = async (projectEditDraft: ProjectEditDraft) => {
+  const saveProjectEdit = async (draft: ProjectEditDraft) => {
     const config = configRef.current;
     if (!config || projectEditSavingRef.current) return;
-    if (!projectEditDraft.isNew && !config.projects.some((p) => p.id === projectEditDraft.id)) {
+    if (!draft.isNew && !config.projects.some((p) => p.id === draft.id)) {
       showToast("warn", "元の登録が見つかりません");
       return;
     }
-    const name = projectEditDraft.name.trim();
+    const name = draft.name.trim();
     if (!name) {
       showToast("warn", "プロジェクト名を入力してください");
       return;
     }
 
-    const existingProject = projectEditDraft.isNew
+    const existingProject = draft.isNew
       ? undefined
-      : config.projects.find((item) => item.id === projectEditDraft.id);
-    const nextStepEdit = existingProject
-      ? projectEditNextStep(existingProject, projectEditDraft.nextStep)
+      : config.projects.find((item) => item.id === draft.id);
+    const nextStepEdit = existingProject && !draft.appearanceOnly
+      ? projectEditNextStep(existingProject, draft.nextStep)
       : { nextStep: undefined, changed: false };
     if ("error" in nextStepEdit) {
       showToast("warn", nextStepEdit.error);
       return;
     }
+    // Only apply changed fields to the latest project, including changes from another window.
+    const opened = draft.isNew ? null : projectEditDraft;
     const project: LauncherProject = {
       ...(existingProject ?? {}),
-      id: projectEditDraft.isNew ? uniqueProjectId(name, config.projects) : projectEditDraft.id,
-      name,
-      northStar: projectEditDraft.northStar.trim() || undefined,
-      weeklyFocus: projectEditDraft.weeklyFocus || undefined,
-      colorId: projectEditDraft.colorId,
+      id: draft.isNew ? uniqueProjectId(name, config.projects) : draft.id,
+      name: existingProject && draft.name === opened?.name ? existingProject.name : name,
+      ...(draft.northStar !== opened?.northStar && { northStar: draft.northStar.trim() || undefined }),
+      ...(draft.weeklyFocus !== opened?.weeklyFocus && { weeklyFocus: draft.weeklyFocus || undefined }),
+      ...(draft.colorId !== opened?.colorId && { colorId: draft.colorId }),
+      ...(draft.iconId !== opened?.iconId && { iconId: draft.iconId }),
       ...(nextStepEdit.changed ? { nextStep: nextStepEdit.nextStep } : {}),
     };
 
-    const projects = projectEditDraft.isNew
+    const projects = draft.isNew
       ? [...config.projects, project]
       : config.projects.map((item) => (item.id === project.id ? project : item));
     const nextConfig = { ...config, projects };
@@ -934,7 +939,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
       }
       if ((await persistConfig(nextConfig)) !== "ok") return;
       closeProjectEditDialog(true);
-      if (projectEditDraft.isNew) {
+      if (draft.isNew) {
         showToast("ok", `${name} を追加しました`);
       } else {
         showToast("ok", "プロジェクトを保存しました");

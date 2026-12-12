@@ -318,6 +318,7 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
                   <span className="nextStepEditProjectChip">
                     <ProjectIdentity
                       colorId={nextStepProject.colorId}
+                      iconId={nextStepProject.iconId}
                       name={nextStepProject.name}
                       projectId={nextStepProject.id}
                     />
@@ -367,6 +368,7 @@ export function NextStepEditDialog(props: NextStepEditDialogProps) {
               <div className="nextStepFixedProject">
                 <ProjectIdentity
                   colorId={nextStepProject.colorId}
+                  iconId={nextStepProject.iconId}
                   name={nextStepProject.name}
                   projectId={nextStepProject.id}
                 />

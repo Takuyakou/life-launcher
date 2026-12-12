@@ -186,7 +186,7 @@ test("P10-15 5 the copied prompt has the format, facts and current state", async
   expect(copied).toContain("今週の重点: サンプル学習、ストレッチ");
   expect(copied).toContain("しばらく動いていないもの: ストレッチ");
   expect(copied).toContain("先週の事実(8月3日〜9日)");
-  expect(copied).toContain("今のアプリの内容:");
+  expect(copied).toContain("登録済み");
   expect(copied).not.toContain("{IMPORT_JSON_FORMAT}");
   expect(copied).not.toContain("{WEEKLY_FACTS}");
 });

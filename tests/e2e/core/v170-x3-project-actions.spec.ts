@@ -4,7 +4,7 @@ import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 import type { AppConfig } from "../../../src/types";
 
-// V170 X3 (owner 2026-12-10): プロジェクトを編集 gets 「行動」 between 見た目 and 危険な操作. It
+// V170 X3 (owner 2026-12-10): プロジェクトを編集 gets 「行動」 between 色とアイコン and 危険な操作. It
 // starts closed and edits the Next Step's text and what it opens (buttons, instruction); the rest
 // of the Next Step stays in 次の一手を編集. It is saved with the Project.
 
@@ -35,7 +35,7 @@ async function editProject(page: Page, nextStepText: string) {
   return dialog;
 }
 
-test("V170-X3 「行動」 starts closed between 見た目 and 危険な操作, and shows the Next Step", async ({
+test("V170-X3 「行動」 starts closed between 色とアイコン and 危険な操作, and shows the Next Step", async ({
   page,
 }) => {
   await open(page);
@@ -47,7 +47,7 @@ test("V170-X3 「行動」 starts closed between 見た目 and 危険な操作, 
   const headings = await dialog.locator("h3").allTextContents();
   expect(headings.map((text) => text.replace(/資料を1ページ読む/, "").trim())).toEqual([
     "基本",
-    "見た目",
+    "色とアイコン",
     "行動",
     "危険な操作",
   ]);

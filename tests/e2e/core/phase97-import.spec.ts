@@ -12,6 +12,7 @@ const IMPORT_JSON = JSON.stringify({
     {
       name: "英語",
       color: "lime",
+      icon: "book",
       goal: "字幕なしで楽しむ",
       nextStep: {
         text: "音声モードで話す",
@@ -33,6 +34,7 @@ function preview(): ImportPreviewResponse {
           key: "p0",
           name: "英語",
           color: "lime",
+          icon: "book",
           goal: "字幕なしで楽しむ",
           nextStep: "音声モードで話す",
         },
@@ -229,6 +231,7 @@ test("previews, imports, and undoes from the section menu", async ({ page }) => 
   await page.getByLabel("取り込みのJSON").fill(`\`\`\`json\n${IMPORT_JSON}\n\`\`\``);
   await page.clock.runFor(300);
   await expect(dialog.getByText("✓ 読み取りました")).toBeVisible();
+  await expect(dialog.locator('[data-project-icon="book"]')).toBeVisible();
   await expect(dialog.locator(".importItem").filter({ hasText: "歌詞を訳す" })).toBeVisible();
 
   await dialog.getByRole("button", { name: /^取り込む(\(\d+件\))?$/ }).click();
@@ -402,8 +405,7 @@ test("copies the first-time prompt exactly", async ({ page }) => {
     () => (window as typeof window & { __copiedPrompt?: string }).__copiedPrompt ?? "",
   );
   expect(copied).toBe(IMPORT_PROMPT_FIRST);
-  // V163-B2: the prompt asks for one ```json code block (the backticks survive the template string).
-  expect(copied).toContain("JSON は必ず ```json のコードブロック1つだけで出力し");
+  expect(copied).toContain("有効なJSONを1つのコードブロックに入れて返します");
 });
 
 test("copies the current app state with the 2nd-and-later prompt", async ({ page }) => {

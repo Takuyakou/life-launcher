@@ -373,6 +373,7 @@ export function WishlistSection({
                 {groupProject ? (
                   <ProjectIdentity
                     colorId={groupProject.colorId}
+                    iconId={groupProject.iconId}
                     compact
                     name={group.name}
                     projectId={groupProject.id}
@@ -669,6 +670,7 @@ groupNeedsNextStep
                 {project ? (
                   <ProjectIdentity
                     colorId={project.colorId}
+                    iconId={project.iconId}
                     compact
                     name={project.name}
                     projectId={project.id}

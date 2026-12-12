@@ -498,6 +498,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                         />
                         <ProjectIdentity
                           colorId={project.colorId}
+                          iconId={project.iconId}
                           compact
                           name={project.name}
                           projectId={project.id}

@@ -109,6 +109,7 @@ export function InboxEditDialog(props: InboxEditDialogProps) {
               />
               <ProjectIdentity
                 colorId={project.colorId}
+                iconId={project.iconId}
                 compact
                 name={project.name}
                 projectId={project.id}

@@ -78,6 +78,7 @@ export function MiniModeApp() {
           snapshot.projectId ? (
             <ProjectIdentity
               colorId={snapshot.projectColorId}
+              iconId={snapshot.projectIconId}
               compact
               name={snapshot.projectName}
               projectId={snapshot.projectId}
@@ -95,6 +96,7 @@ export function MiniModeApp() {
                 identity: (
                   <ProjectIdentity
                     colorId={doNow.projectColorId}
+                    iconId={doNow.projectIconId}
                     compact
                     name={doNow.projectName}
                     projectId={doNow.projectId}

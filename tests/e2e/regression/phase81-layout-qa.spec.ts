@@ -245,6 +245,7 @@ test("Phase 8.1 unassigned Wishlist and empty Project require explicit keyboard 
   await emptyAction.press("Shift+F10");
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
     "プロジェクトを編集",
+    "色とアイコン",
     "次の一手を設定",
     "プロジェクトを削除",
   ]);
@@ -273,7 +274,8 @@ test("Phase 8.1 NextStep cards expose one combined keyboard context menu", async
   await projectRegion.focus();
   await projectRegion.press("Shift+F10");
   let menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  await expect(menu.getByRole("menuitem")).toHaveCount(7);
+  await expect(menu.getByRole("menuitem", { name: "色とアイコン" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /プロジェクトを編集/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /次の一手を編集/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /別の行動に入れ替える/ })).toBeVisible();
@@ -288,7 +290,8 @@ test("Phase 8.1 NextStep cards expose one combined keyboard context menu", async
   await actionRegion.focus();
   await actionRegion.press("Shift+F10");
   menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  await expect(menu.getByRole("menuitem")).toHaveCount(7);
+  await expect(menu.getByRole("menuitem", { name: "色とアイコン" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /プロジェクトを編集/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /次の一手を編集/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /別の行動に入れ替える/ })).toBeVisible();
@@ -324,6 +327,8 @@ test("Phase 8.1 dialogs restore their canonical context target on every close pa
   await projectRegion.press("Shift+F10");
   await page.getByRole("menuitem", { name: "プロジェクトを編集", exact: true }).click();
   metadata = page.getByRole("dialog", { name: "プロジェクトを編集" });
+  await expect(metadata.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
+  await metadata.getByRole("button", { name: "開発", exact: true }).click();
   await metadata.getByRole("button", { name: "保存", exact: true }).click();
   await expect(metadata).toHaveCount(0);
   await expect(projectRegion).toBeFocused();
@@ -364,6 +369,7 @@ for (const width of [620] as const) {
     const metadataActions = metadata.locator(".formDialogActions");
     const metadataSave = metadataActions.getByRole("button", { name: "保存", exact: true });
     const metadataCancel = metadataActions.getByRole("button", { name: "キャンセル", exact: true });
+    await metadata.getByRole("button", { name: "開発", exact: true }).click();
     await metadataActions.scrollIntoViewIfNeeded();
     const metadataSaveRest = await metadataSave.evaluate(
       (node) => getComputedStyle(node).backgroundColor,
@@ -376,6 +382,7 @@ for (const width of [620] as const) {
     await page.keyboard.press("Tab");
     await expect(metadataCancel).toBeFocused();
     await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "破棄して閉じる" }).click();
     await expect(metadata).toHaveCount(0);
     await expect(projectRegion).toBeFocused();
 

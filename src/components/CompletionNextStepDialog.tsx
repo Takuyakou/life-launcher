@@ -169,6 +169,7 @@ export function CompletionNextStepDialog({
           {followupProject && (
             <ProjectIdentity
               colorId={followupProject.colorId}
+              iconId={followupProject.iconId}
               compact
               name={followupProject.name}
               projectId={followupProject.id}

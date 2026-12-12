@@ -77,6 +77,7 @@ export function TimerCompletionDialog({
           {project && (
             <ProjectIdentity
               colorId={project.colorId}
+              iconId={project.iconId}
               compact
               name={project.name}
               projectId={project.id}

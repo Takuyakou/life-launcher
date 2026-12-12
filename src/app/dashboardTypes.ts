@@ -1,4 +1,4 @@
-import { DropButtonDraft, LauncherAction, LauncherButton, LauncherNextStep, LauncherProject, ProjectColorId, SessionEntryRow } from "../types";
+import { DropButtonDraft, LauncherAction, LauncherButton, LauncherNextStep, LauncherProject, ProjectColorId, ProjectIconId, SessionEntryRow } from "../types";
 import type { GroupMode } from "../components/GroupModeField";
 import type { NextStepReplacementChoice } from "../nextStepWishlist";
 import type { TimerMode } from "../timerRuntime";
@@ -93,6 +93,7 @@ export type DoNowCompletionSnapshot = {
   projectId: string;
   projectName: string;
   colorId?: ProjectColorId | null;
+  iconId?: ProjectIconId;
   taskText: string;
 };
 
@@ -158,11 +159,13 @@ export type ProjectEditNextStep = {
 };
 
 export type ProjectEditDraft = {
+  appearanceOnly?: boolean;
   id: string;
   name: string;
   northStar: string;
   weeklyFocus: boolean;
-  colorId: ProjectColorId;
+  colorId?: ProjectColorId;
+  iconId?: ProjectIconId;
   isNew: boolean;
   /**
    * V170 X3: null when 「行動」 is not shown: adding a Project, or a Project whose old execution
@@ -594,6 +597,7 @@ export type MiniTimerSnapshot = {
   projectId: string | null;
   projectName: string;
   projectColorId: ProjectColorId | null;
+  projectIconId?: ProjectIconId;
 };
 
 /**
@@ -608,6 +612,7 @@ export type MiniDoNowSnapshot =
       projectId: string;
       projectName: string;
       projectColorId: ProjectColorId | null;
+      projectIconId?: ProjectIconId;
       actionText: string;
       shortMinutes: number;
     };

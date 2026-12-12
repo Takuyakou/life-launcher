@@ -113,6 +113,7 @@ pub struct PreviewProject {
     pub key: String,
     pub name: String,
     pub color: Option<String>,
+    pub icon: Option<String>,
     pub goal: Option<String>,
     pub next_step: Option<String>,
 }
@@ -215,6 +216,7 @@ struct ParsedProject {
     normalized: String,
     name: String,
     color: Option<String>,
+    icon: Option<String>,
     goal: Option<String>,
     next_step: Option<ParsedNextStep>,
     wishes: Vec<String>,
@@ -343,7 +345,7 @@ fn parse_project(
     };
     unknown_keys(
         object,
-        &["name", "color", "goal", "nextStep", "wishes"],
+        &["name", "color", "icon", "goal", "nextStep", "wishes"],
         &format!("{path}."),
         ignored,
     );
@@ -380,6 +382,16 @@ fn parse_project(
             ignored.push(format!("{path}.color"));
         }
     }
+
+    let icon = object.get("icon").and_then(|value| {
+        let icon = value
+            .as_str()
+            .filter(|id| crate::models::PROJECT_ICON_IDS.contains(id));
+        if icon.is_none() {
+            ignored.push(format!("{path}.icon"));
+        }
+        icon.map(str::to_owned)
+    });
 
     let mut goal = None;
     if let Some(value) = object.get("goal") {
@@ -447,6 +459,7 @@ fn parse_project(
         normalized: normalize_name(name),
         name: name.to_string(),
         color,
+        icon,
         goal,
         next_step,
         wishes,
@@ -518,6 +531,9 @@ fn parse_import(json: &str) -> Result<ParsedImport, String> {
             existing.wishes.extend(project.wishes);
             if existing.color.is_none() {
                 existing.color = project.color;
+            }
+            if existing.icon.is_none() {
+                existing.icon = project.icon;
             }
             if existing.goal.is_none() {
                 existing.goal = project.goal;
@@ -669,6 +685,11 @@ fn build_import_plan(
                 let existing = &config.projects[index];
                 (existing.id.clone(), existing.name.clone())
             };
+            if project.icon.is_some() {
+                preview.ignored.push(format!(
+                    "{existing_name} の icon（既存のプロジェクトのアイコンは変更しません）"
+                ));
+            }
             let mut fill_color = None;
             let mut fill_goal = None;
             let mut next_step_action = "insert".to_string();
@@ -738,6 +759,7 @@ fn build_import_plan(
                     short_minutes: next_step.short_minutes,
                 });
             }
+            let before_wishes = preview.wishes.len();
             for (key, wish) in wishes {
                 add_wish(
                     &mut config,
@@ -747,6 +769,14 @@ fn build_import_plan(
                     Some(project_key.clone()),
                     &mut preview,
                 );
+            }
+            // An ignored icon (or any other no-op) is not a project update.
+            if fill_color.is_none()
+                && fill_goal.is_none()
+                && next_step_text.is_none()
+                && preview.wishes.len() == before_wishes
+            {
+                continue;
             }
             preview.existing_projects.push(PreviewExistingProject {
                 key: project_key.clone(),
@@ -771,6 +801,7 @@ fn build_import_plan(
                 north_star: project.goal.clone(),
                 weekly_focus: None,
                 color_id: project.color.clone(),
+                icon_id: project.icon.clone(),
                 next_step,
                 legacy_next_step_settings: None,
             });
@@ -778,6 +809,7 @@ fn build_import_plan(
                 key: project_key.clone(),
                 name: project.name.clone(),
                 color: project.color.clone(),
+                icon: project.icon,
                 goal: project.goal.clone(),
                 next_step: next_step_text.clone(),
             });

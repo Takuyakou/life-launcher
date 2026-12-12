@@ -1,4 +1,4 @@
-import type { ProjectColorId } from "./types";
+import type { ProjectColorId, ProjectIconId } from "./types";
 
 /**
  * The eight colors that existed before v1.4.3. Projects without an explicit color keep
@@ -63,3 +63,24 @@ export function buttonGlyph(button: { label: string; icon?: string | null }): st
   const first = Array.from(button.label?.trim() || "?")[0] ?? "?";
   return /[a-z]/.test(first) ? first.toUpperCase() : first;
 }
+
+export const PROJECT_ICON_LABELS: Record<ProjectIconId, string> = {
+  code: "開発",
+  terminal: "ターミナル",
+  pen: "執筆",
+  book: "読書",
+  music: "音楽",
+  brush: "デザイン",
+  caseWork: "仕事",
+  folder: "フォルダ",
+  box: "制作",
+  camera: "写真",
+  mountain: "旅行",
+  coffee: "休憩",
+  home: "暮らし",
+  heart: "健康",
+  plant: "習慣",
+  cup: "チャレンジ",
+  spark: "ひらめき",
+  sun: "朝活",
+};

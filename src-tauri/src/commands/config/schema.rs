@@ -170,6 +170,10 @@ pub(crate) fn config_schema_json() -> &'static str {
         "weeklyFocus": { "type": "boolean" },
         "nextStep": { "$ref": "#/$defs/nextStep" },
         "legacyNextStepSettings": { "$ref": "#/$defs/nextStepExecutionSettings" },
+        "iconId": {
+          "type": "string",
+          "enum": ["code", "terminal", "pen", "book", "music", "brush", "caseWork", "folder", "box", "camera", "mountain", "coffee", "home", "heart", "plant", "cup", "spark", "sun"]
+        },
         "colorId": {
           "type": "string",
           "enum": [

@@ -5,7 +5,11 @@ export function buildImportCurrentState(config: AppConfig | null): string {
   if (!config) return "(まだ何もありません)";
   const lines: string[] = [];
   for (const project of config.projects) {
-    lines.push(project.colorId ? `${project.name}(色: ${project.colorId})` : project.name);
+    const appearance = [
+      project.colorId && `色: ${project.colorId}`,
+      project.iconId && `アイコン: ${project.iconId}`,
+    ].filter(Boolean).join(", ");
+    lines.push(appearance ? `${project.name}(${appearance})` : project.name);
     const goal = project.northStar?.trim();
     if (goal) lines.push(`目標: ${goal}`);
     const nextStep = project.nextStep?.text.trim();

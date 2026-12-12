@@ -909,6 +909,7 @@ function DashboardApp() {
         projectId: project?.id ?? null,
         projectName: project?.name ?? "",
         projectColorId: project?.colorId ?? null,
+        projectIconId: project?.iconId,
       };
     },
     [],
@@ -3031,6 +3032,7 @@ function DashboardApp() {
           projectId: doNowSelection.project.id,
           projectName: doNowSelection.project.name,
           projectColorId: doNowSelection.project.colorId ?? null,
+          projectIconId: doNowSelection.project.iconId,
           actionText: doNowSelection.project.nextStep?.text ?? "",
           shortMinutes: doNowShortTimerMinutes,
         }
@@ -3450,6 +3452,7 @@ function DashboardApp() {
                     openImportDialog,
                     openNextStepEditor,
                     openProjectAddDialog,
+                    openAppearance: (project) => openProjectEditDialog(project, "source", true),
                     setProjectsListExpanded,
                     setProjectsOpen,
                     sourceEditBlockReason,

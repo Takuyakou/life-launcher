@@ -197,7 +197,7 @@ test("V163-B6 1 three steps in order, no プレビュー button, both copy butto
     () => (window as typeof window & { __copied: string[] }).__copied,
   );
   expect(copied).toHaveLength(2);
-  expect(copied[0]).toContain("あなたは、私の人生");
+  expect(copied[0]).toContain("Life Launcherを開いたときに、私が迷わず始められる");
   expect(copied[1]).not.toContain("{CURRENT_STATE}");
 });
 

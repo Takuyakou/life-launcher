@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
+import { ProjectIcon } from "./ProjectIcon";
 import { CopyButton } from "./CopyButton";
 import { ExitPresence, type ExitPresenceAttributes } from "./ExitPresence";
 import { IMPORT_PROMPT_FIRST, IMPORT_PROMPT_REPEAT } from "../content/importPrompt";
@@ -11,6 +12,7 @@ import type {
   ImportCommitResponse,
   ImportPreview,
   ImportPreviewResponse,
+  ProjectIconId,
 } from "../types";
 
 type ImportDialogProps = {
@@ -48,6 +50,7 @@ type ImportGroup = {
   /** An existing project that gets its goal or color filled in (counts even with no rows). */
   fills: boolean;
   color: string | null;
+  icon?: ProjectIconId | null;
   note: string | null;
   rows: ImportRow[];
 };
@@ -100,6 +103,7 @@ function buildGroups(preview: ImportPreview, config: AppConfig | null): ImportGr
       isNew: true,
       fills: false,
       color: project.color,
+      icon: project.icon,
       note: project.goal,
       rows: rowsFor(project.key),
     });
@@ -116,6 +120,7 @@ function buildGroups(preview: ImportPreview, config: AppConfig | null): ImportGr
       isNew: false,
       fills: notes.length > 0,
       color: current?.colorId ?? project.fillColor,
+      icon: current?.iconId,
       note: notes.length > 0 ? notes.join("・") : null,
       rows: rowsFor(project.key),
     });
@@ -318,7 +323,7 @@ function ImportDialogBody({
   const copyFirstPrompt = () => copyPrompt(IMPORT_PROMPT_FIRST);
 
   const copyRepeatPrompt = () =>
-    copyPrompt(IMPORT_PROMPT_REPEAT.replace("{CURRENT_STATE}", currentState));
+    copyPrompt(IMPORT_PROMPT_REPEAT.replace("{CURRENT_STATE}", () => currentState));
 
   const scheduleRead = (value: string, immediately: boolean) => {
     clearReadTimer();
@@ -464,7 +469,7 @@ function ImportDialogBody({
             <div className="importStepContent">
               <div className="importStepHead">
                 <h3>AI に聞く</h3>
-                <span>コピーして、ChatGPT や Claude にそのまま貼って送ります。</span>
+                <span>初回は登録情報なし。追加・見直し用には名前・色・アイコン・目標・次の一手・やりたいことを含みます。</span>
               </div>
               <div className="importPromptActions">
                 <CopyButton
@@ -576,7 +581,7 @@ function ImportDialogBody({
                             }
                             type="checkbox"
                           />
-                          <span aria-hidden="true" className="importGroupDot" />
+                          {group.icon ? <ProjectIcon iconId={group.icon} /> : <span aria-hidden="true" className="importGroupDot" />}
                           <strong className="importGroupName">{group.name}</strong>
                           {group.key !== null && (
                             <span
