@@ -1,3 +1,5 @@
+import { TodaySwapDialog } from "./components/TodaySwapDialog";
+import { invalidateSwaps, type SwapRequest } from "./todaySwap";
 import { isTauri } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import {
@@ -1338,7 +1340,7 @@ function DashboardApp() {
   // supplies the real write, the React state and the toasts.
   if (configSaverRef.current === null) {
     const saver = new ConfigSaveQueue({
-      save: (next) => saveConfig(next),
+      save: saveConfig,
       applySettings: () => reapplyDashboardSettings(),
       readCurrent: () => configRef.current,
       commit: (next) => {
@@ -1388,7 +1390,7 @@ function DashboardApp() {
     (
       nextConfig: AppConfig,
       applySettingsAfterSave = false,
-      options?: { errorToastMessage?: string },
+      options?: { errorToastMessage?: string; swap?: SwapRequest },
     ): Promise<PersistResult> => {
       if (configSaveBlockedRef.current) {
         const message = "設定ファイルに問題があるため、元データを保護して保存を停止しています";
@@ -1396,7 +1398,8 @@ function DashboardApp() {
         showToast("error", options?.errorToastMessage ?? message);
         return Promise.resolve("save_failed");
       }
-      return configSaverRef.current!.persist(limitToday(nextConfig), applySettingsAfterSave, options);
+      const next = options?.swap ? nextConfig : invalidateSwaps(configRef.current, nextConfig);
+      return configSaverRef.current!.persist(limitToday(next), applySettingsAfterSave, options);
     },
     [showToast],
   );
@@ -1884,6 +1887,7 @@ function DashboardApp() {
     flushHistoryNotesSave,
     updateHistoryNoteText,
     addCandidateToToday,
+    swapChoice, swapSaving, closeSwap, selectSwap,
     saveTodayPickerDraft,
     chooseTodayCandidate,
     addTodayPickerQuickWish,
@@ -1954,7 +1958,7 @@ function DashboardApp() {
   const completionPromptOpen = Boolean(completionPrompt);
   const dialogOpen = useMemo<DialogOpenMap>(
     () => ({
-      todayPicker: todayPickerOpen,
+      todayPicker: todayPickerOpen || !!swapChoice,
       inboxAdd: inboxAddOpen,
       inboxEdit: inboxEditOpen,
       helpGuide: helpGuideOpen,
@@ -1977,6 +1981,7 @@ function DashboardApp() {
     }),
     [
       todayPickerOpen,
+      swapChoice,
       inboxAddOpen,
       inboxEditOpen,
       helpGuideOpen,
@@ -2004,7 +2009,7 @@ function DashboardApp() {
     const target = firstOpenDismissible(dialogOpen);
     if (target === null) return;
     const dismiss: Record<DismissibleDialogId, () => void> = {
-      todayPicker: () => requestCloseTodayPicker(),
+      todayPicker: swapChoice ? closeSwap : requestCloseTodayPicker,
       inboxAdd: () => closeInboxAddDialog(),
       inboxEdit: () => closeInboxEditDialog(),
       helpGuide: () => setHelpGuideOpen(false),
@@ -2028,6 +2033,7 @@ function DashboardApp() {
     dialogOpen,
     requestCloseSettings,
     requestCloseTodayPicker,
+    swapChoice, closeSwap,
     sourceEditBusyRef,
   ]);
 
@@ -2410,7 +2416,7 @@ function DashboardApp() {
 
   const { recordTimerSession, finishTimer, startTimer, finishActiveTimer, togglePause } =
     useTimerRuntime({
-      activeTimerRef, config, configRef,
+      persistConfig, activeTimerRef, config, configRef,
       finishCompletedTimer: () => finishCompletedTimerRef.current(),
       finishingTimerRef, plannedCommitRef, setActiveTimer,
       setCompletionPrompt, setExpandedTimerOpen, setNow: publishTimerNow, showToast, setTodaySessionDate,
@@ -2788,12 +2794,11 @@ function DashboardApp() {
       if (!candidate) return null;
       return {
         candidate,
-        disabled:
-          config.today.items.length >= TODAY_ITEM_LIMIT || todayCandidateSelected(candidate),
+        disabled: todayCandidateSelected(candidate),
         reason: todayCandidateSelected(candidate)
           ? "今日の3件にあります"
           : config.today.items.length >= TODAY_ITEM_LIMIT
-            ? "今日の3件は3件埋まっています"
+            ? "今日の3件を入れ替える"
             : undefined,
       };
     }
@@ -2808,12 +2813,11 @@ function DashboardApp() {
       if (!candidate) return null;
       return {
         candidate,
-        disabled:
-          config.today.items.length >= TODAY_ITEM_LIMIT || todayCandidateSelected(candidate),
+        disabled: todayCandidateSelected(candidate),
         reason: todayCandidateSelected(candidate)
           ? "今日の3件にあります"
           : config.today.items.length >= TODAY_ITEM_LIMIT
-            ? "今日の3件は3件埋まっています"
+            ? "今日の3件を入れ替える"
             : undefined,
       };
     }
@@ -3531,6 +3535,7 @@ function DashboardApp() {
         </div>
       )}
 
+      <TodaySwapDialog choice={swapChoice} busy={swapSaving} close={closeSwap} select={selectSwap} />
       <ToastStack
         onAction={(id) => void runToastAction(id)}
         onDismiss={dismissToast}

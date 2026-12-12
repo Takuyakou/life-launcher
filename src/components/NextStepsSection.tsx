@@ -467,8 +467,7 @@ export function NextStepsSection({
                           className="nextStepTodayAdd mainActionButton mainActionButton--neutral"
                           disabled={
                             !todayCandidate ||
-                            alreadySelected ||
-                            config.today.items.length >= TODAY_ITEM_LIMIT
+                            alreadySelected
                           }
                           onClick={(event) => {
                             event.stopPropagation();
@@ -480,7 +479,7 @@ export function NextStepsSection({
                             alreadySelected
                               ? "今日の3件にあります"
                               : config.today.items.length >= TODAY_ITEM_LIMIT
-                                ? "今日の3件は3件埋まっています"
+                                ? "今日の3件を入れ替える"
                                 : undefined,
                           )}
                           type="button"

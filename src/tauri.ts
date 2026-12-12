@@ -1,3 +1,4 @@
+import type { SwapRequest } from "./todaySwap";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 
@@ -68,8 +69,8 @@ export async function loadConfig(): Promise<LoadConfigResponse> {
   };
 }
 
-export async function saveConfig(config: AppConfig): Promise<SaveConfigResponse> {
-  const response = await invoke<SaveConfigResponse>("save_config", { config });
+export async function saveConfig(config: AppConfig, swap?: SwapRequest): Promise<SaveConfigResponse> {
+  const response = await invoke<SaveConfigResponse>("save_config", { config, swap });
   return {
     ...response,
     config: AppConfigSchema.parse(response.config),

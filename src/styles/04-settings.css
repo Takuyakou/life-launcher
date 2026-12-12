@@ -2230,3 +2230,51 @@
   height: 3px;
 }
 
+
+.swapBackdrop { backdrop-filter: blur(3px); }
+.dropDialog.swapDialog {
+  width: min(470px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  gap: 6px;
+  padding: 20px 24px;
+  border-radius: 16px;
+}
+.swapDialog .modalTitleRow { margin: 0 0 8px; align-items: center; }
+.swapDialog h2 { font-size: 18px; }
+.swapPrompt { margin: 12px 0 2px; font-size: 14px; }
+.swapIncoming, .swapRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 9px;
+  min-height: 60px;
+  font-size: 14px;
+  text-align: left;
+}
+.swapIncoming { background: var(--surface-strong); }
+.swapLabel { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.swapLabel .projectIdentity { color: var(--muted); font-size: 12px; font-weight: 500; }
+.swapRow {
+  color: var(--text);
+  border: 1px solid var(--line);
+  background: transparent;
+  transition: background-color 130ms, border-color 130ms;
+}
+.swapRow:is(:hover,:focus-visible):enabled {
+  background: var(--surface-strong);
+  border-color: var(--accent-strong);
+}
+.swapRow:active:enabled { background: var(--line-soft); }
+.swapAction {
+  flex-shrink: 0;
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 700;
+}
+.swapFooter { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.swapFooter small { color: var(--muted); font-size: 12px; }
+.swapFooter button { flex-shrink: 0; }

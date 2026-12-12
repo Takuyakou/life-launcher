@@ -2726,3 +2726,76 @@ fn invalid_icon_does_not_discard_project_or_fix_its_auto_color() {
         );
     }
 }
+
+#[test]
+fn swap_today_is_one_checked_delta_and_undo_cannot_be_replayed() {
+    let mut config = sample_config();
+    let old = TodayItem {
+        source_key: Some("project:compose".into()),
+        project_id: Some("compose".into()),
+        text: "資料を1ページ読む".into(),
+        done: false,
+        ..config.today.items[0].clone()
+    };
+    config.today.items = vec![
+        old.clone(),
+        TodayItem {
+            done: true,
+            source_key: Some("manual:b".into()),
+            ..old.clone()
+        },
+        TodayItem {
+            source_key: Some("manual:c".into()),
+            ..old.clone()
+        },
+    ];
+    let mut next = config.clone();
+    next.today.items[0] = TodayItem {
+        source_key: Some("project:organize".into()),
+        project_id: Some("organize".into()),
+        text: "サンプルフォルダを開く".into(),
+        ..old.clone()
+    };
+    let request = SwapRequest {
+        slot: 0,
+        before: old,
+        operation_id: "swap:abc".into(),
+        undo: false,
+        previous_tokens: Default::default(),
+    };
+    let mut done = config.clone();
+    done.today.items[0].done = true;
+    assert!(swap::apply(done, &next, &request).is_err());
+    let mut swapped = swap::apply(config.clone(), &next, &request).unwrap();
+    assert_eq!(swapped.today.items, next.today.items);
+    assert!(swapped.today.items[1].done);
+    for key in ["project:organize", "project:compose"] {
+        assert_eq!(swapped.today.selection_mutation_tokens[key], "swap:abc");
+    }
+    let undo = SwapRequest {
+        before: next.today.items[0].clone(),
+        undo: true,
+        previous_tokens: swapped.today.selection_mutation_tokens.clone(),
+        ..request
+    };
+    let mut moved = swapped.clone();
+    moved.today.items.swap(0, 2);
+    assert!(swap::apply(moved, &config, &undo).is_err());
+    let mut stale = swapped.clone();
+    stale
+        .today
+        .selection_mutation_tokens
+        .remove("project:compose");
+    assert!(swap::apply(stale, &config, &undo).is_err());
+    let mut edited = swapped.clone();
+    edited.projects[1].next_step.as_mut().unwrap().generation_id = Some("new".into());
+    assert!(swap::apply(edited, &config, &undo).is_err());
+    swapped.settings.backup_keep = 17;
+    swapped.today.items.swap(1, 2);
+    let result = swap::apply(swapped, &config, &undo).unwrap();
+    assert_eq!(result.settings.backup_keep, 17);
+    assert_eq!(result.today.items[0], config.today.items[0]);
+    assert_eq!(result.today.items[1], config.today.items[2]);
+    assert!(result.today.selection_mutation_tokens.is_empty());
+    assert!(swap::apply(result, &config, &undo).is_err());
+}

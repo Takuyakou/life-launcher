@@ -1,4 +1,6 @@
-import { useRef } from "react";
+import { eligibleSwapSlots, planSwap, swapConflict, type SwapChoice } from "../todaySwap";
+import { timerSourceKey } from "../sourceEdit";
+import { useCallback, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction } from "react";
 import type { DialogDraftLink } from "../app/useDialogDraft";
 import { createStableId, toThreeNoteDraft, todayBatchComplete, todayEntries, todayTimerSourceId } from "../app/helpers";
@@ -436,13 +438,48 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     });
   };
 
-  async function addCandidateToToday(candidate: TodayCandidate, insertionIndex?: number) {
+  const [swapChoice, setSwapChoice] = useState<SwapChoice | null>(null);
+  const [swapSaving, setSwapSaving] = useState(false);
+  const swapLock = useRef(false);
+  const closeSwap = useCallback(() => {
+    if (!swapLock.current) setSwapChoice(null);
+  }, []);
+
+  async function saveSwap(choice: SwapChoice, slot: number, operationId: string, undo: boolean) {
     const current = configRef.current;
-    if (!current || !candidate.text.trim()) return false;
-    if (current.today.items.length >= TODAY_ITEM_LIMIT) {
-      showToast("warn", "いま選べるのは3件までです。完了後に次の3件を選べます");
+    if (!current || swapLock.current) return false;
+    const plan = planSwap(choice, slot, current, activeTimerRef.current?.sourceId, operationId, undo);
+    if (!plan) {
+      showToast("warn", undo ? "対象が変更されたため元に戻せません" : swapConflict);
+      if (!undo) closeSwap();
       return false;
     }
+    swapLock.current = true;
+    setSwapSaving(true);
+    try {
+      if (await persistConfig(plan.config, false, { swap: plan.swap }) !== "ok") return false;
+      if (!undo) {
+        setSwapChoice(null);
+        setTodayTriggerEditingIndex(null);
+        showToast("ok", "今日の3件を入れ替えました", {
+          actionLabel: "元に戻す",
+          onAction: () => saveSwap(choice, slot, operationId, true),
+        });
+      }
+      return true;
+    } finally {
+      swapLock.current = false;
+      setSwapSaving(false);
+    }
+  }
+
+  function selectSwap(slot: number) {
+    if (swapChoice) void saveSwap(swapChoice, slot, "swap:" + createStableId(), false);
+  }
+
+  async function addCandidateToToday(candidate: TodayCandidate, insertionIndex?: number) {
+    const current = configRef.current;
+    if (!current || !candidate.text.trim() || swapLock.current) return false;
     const matchingSourceKeys = new Set([candidate.sourceKey, ...(candidate.sourceAliases ?? [])]);
     if (
       current.today.items.some((item, index) => matchingSourceKeys.has(todaySourceKey(item, index)))
@@ -450,11 +487,27 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
       showToast("warn", "今日の3件に既にあります");
       return false;
     }
+    if (current.today.items.length >= TODAY_ITEM_LIMIT) {
+      const running = activeTimerRef.current?.sourceId;
+      if (running && timerSourceKey(current, running) === candidate.sourceKey) {
+        showToast("warn", "タイマーを停止してから入れ替えてください");
+        return false;
+      }
+      const slots = eligibleSwapSlots(current, running);
+      if (!slots.length) {
+        showToast("neutral", todayBatchComplete(current.today.items)
+          ? "今日の3件はすべて完了しました。入れ替えはできません"
+          : "未完了の一手は実行中です。入れ替えはできません");
+        return false;
+      }
+      setSwapChoice({ opened: current, incoming: candidate, slots });
+      return false;
+    }
     const scrollArea = mainScrollAreaRef.current;
     const scrollTopBeforeSave = scrollArea?.scrollTop;
 
     const selectionMutationTokens = { ...current.today.selectionMutationTokens };
-    delete selectionMutationTokens[candidate.sourceKey];
+    for (const key of matchingSourceKeys) delete selectionMutationTokens[key];
     const items = [...current.today.items];
     items.splice(
       Math.min(Math.max(0, insertionIndex ?? items.length), items.length),
@@ -662,6 +715,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     flushHistoryNotesSave,
     updateHistoryNoteText,
     addCandidateToToday,
+    swapChoice, swapSaving, closeSwap, selectSwap,
     todayItemFromCandidate,
     saveTodayPickerDraft,
     chooseTodayCandidate,

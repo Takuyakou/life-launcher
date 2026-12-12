@@ -1,5 +1,5 @@
 import { type PointerEvent } from "react";
-import { DEFAULT_BUTTON_GROUP, TODAY_ITEM_LIMIT } from "../../constants";
+import { DEFAULT_BUTTON_GROUP } from "../../constants";
 import { SIDEBAR_DRAG_THRESHOLD_PX } from "../../app/constants";
 import {
   draggedCardTopWithinTodayRemoveDropZone,
@@ -647,7 +647,6 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
         candidate &&
         current &&
         current.today.date === drag.dayKey &&
-        current.today.items.length < TODAY_ITEM_LIMIT &&
         !current.today.items.some((item, index) =>
           matchingSourceKeys.has(todaySourceKey(item, index)),
         ) &&
@@ -710,7 +709,6 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
       candidate &&
       current &&
       current.today.date === drag.dayKey &&
-      current.today.items.length < TODAY_ITEM_LIMIT &&
       !current.today.items.some((item, index) =>
         matchingSourceKeys.has(todaySourceKey(item, index)),
       ) &&
@@ -800,7 +798,6 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
       candidate &&
       current &&
       current.today.date === drag.dayKey &&
-      current.today.items.length < TODAY_ITEM_LIMIT &&
       !current.today.items.some((item, index) =>
         matchingSourceKeys.has(todaySourceKey(item, index)),
       ) &&
@@ -879,7 +876,6 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
       candidate &&
       current &&
       current.today.date === drag.dayKey &&
-      current.today.items.length < TODAY_ITEM_LIMIT &&
       !current.today.items.some((item, index) =>
         matchingSourceKeys.has(todaySourceKey(item, index)),
       ) &&

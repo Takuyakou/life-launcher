@@ -208,7 +208,9 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
           {(projectPointerDrag?.todayGuidanceActive ||
             inboxPointerDrag?.todayGuidanceActive) && (
             <div aria-hidden="true" className="todayDropGuidanceOverlay">
-              <span className="dropHintLabel">↓ ここにドロップして「今日の3件」に追加</span>
+              <span className="dropHintLabel">{config.today.items.length >= TODAY_ITEM_LIMIT
+                ? "ここにドロップして入れ替え先を選択"
+                : "↓ ここにドロップして「今日の3件」に追加"}</span>
             </div>
           )}
           {config.today.items.length === 0 && (

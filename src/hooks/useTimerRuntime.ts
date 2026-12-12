@@ -1,3 +1,4 @@
+import { invalidateSwaps } from "../todaySwap";
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ActiveTimer } from "../app/dashboardTypes";
 import type { LauncherAction, LauncherProject } from "../types";
@@ -19,6 +20,7 @@ import type { SharedDeps } from "./sharedDeps";
 export interface TimerRuntimeDeps
   extends Pick<
     SharedDeps,
+    | "persistConfig"
     | "activeTimerRef"
     | "config"
     | "configRef"
@@ -47,7 +49,7 @@ export interface TimerRuntimeDeps
 
 export function useTimerRuntime(deps: TimerRuntimeDeps) {
   const {
-    activeTimerRef, config, configRef, finishCompletedTimer,
+    persistConfig, activeTimerRef, config, configRef, finishCompletedTimer,
     finishingTimerRef, plannedCommitRef, setActiveTimer, setCompletionPrompt,
     setExpandedTimerOpen, setNow, showToast, setTodaySessionDate, setTodaySessionMinutes,
     refreshDoNow, refreshTodayActivity, refreshRecords, earlyStopRef, setEarlyStop,
@@ -218,6 +220,12 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
       }
 
       if (requestId !== timerStartRequestRef.current) return;
+      const current = configRef.current ?? config;
+      const starting = timerSourceKey(current, sourceId) ?? sourceId.replace(/^today:/, "");
+      const invalidated = invalidateSwaps(current, current, starting);
+      if (invalidated !== current) {
+        if (await persistConfig(invalidated) !== "ok" || requestId !== timerStartRequestRef.current) return;
+      }
       setDoNowCompletionHold(null);
       setCompletionPrompt(null);
       const start = new Date();
@@ -320,6 +328,7 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
       setExpandedTimerOpen,
       setNow,
       timerStartRequestRef,
+      persistConfig,
     ],
   );
 
