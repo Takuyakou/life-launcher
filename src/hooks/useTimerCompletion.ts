@@ -389,13 +389,16 @@ export function useTimerCompletion(deps: TimerCompletionDeps) {
       }
 
       // V151-S7: the time spent on the prompt is not counted; the extension starts from the press.
-      const waitedMs = timer.expiredAtMs != null ? Math.max(0, continuedAt - timer.expiredAtMs) : 0;
+      // Count a forward gap as waiting. A backward jump must not subtract
+      // work already completed or make the new countdown longer.
+      const gapMs = continuedAt - (timer.expiredAtMs ?? continuedAt);
       const extended = {
         ...timer,
         continuedAfterCompletion: true,
         targetMinutes:
           (timer.targetMinutes ?? completionPrompt.targetMinutes) + completionExtendMinutes,
-        pausedTotalMs: timer.pausedTotalMs + waitedMs,
+        pausedTotalMs: timer.pausedTotalMs + Math.max(0, gapMs),
+        clockRollbackMs: (timer.clockRollbackMs ?? 0) + Math.max(0, -gapMs),
         expiredAtMs: null,
       };
       activeTimerRef.current = extended;

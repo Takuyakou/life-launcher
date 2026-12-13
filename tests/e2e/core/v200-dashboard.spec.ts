@@ -87,8 +87,13 @@ for (const individual of [true, false]) {
     await input.fill("32.7");
     await input.press("Enter");
     await expect(value).toHaveText("33分");
-    await value.press("ArrowUp");
-    await value.press("ArrowUp");
+    await expect(value).toBeFocused();
+    await expect(value).toHaveAttribute("aria-disabled", "false");
+    await value.press("Enter");
+    await input.press("ArrowUp");
+    await input.press("ArrowUp");
+    await input.press("Enter");
+    await expect(value).toBeFocused();
     await expect.poll(current).toMatchObject({ writes: 2 });
     await expect(value).toHaveText("35分");
     const box = (await value.boundingBox())!;
@@ -105,7 +110,101 @@ for (const individual of [true, false]) {
     });
     await expect(page.locator(".timerDock")).toHaveCount(0);
   });
+  test(
+    "plain arrows traverse minutes without saving, individual=" + individual,
+    async ({ page }) => {
+      const { value, current, start } = await prepare(page, individual);
+      const original = await current();
+      const short = page.locator(".doNowStartPrimary");
+      await short.focus();
+      for (const [forward, back] of [
+        ["ArrowDown", "ArrowUp"],
+        ["ArrowRight", "ArrowLeft"],
+      ] as const) {
+        await page.keyboard.press(forward);
+        await expect(value).toBeFocused();
+        await page.keyboard.press(forward);
+        await expect(start).toBeFocused();
+        await page.keyboard.press(back);
+        await expect(value).toBeFocused();
+        await page.keyboard.press(back);
+        await expect(short).toBeFocused();
+      }
+      await page.clock.runFor(400);
+      expect(await current()).toEqual(original);
+      const input = page.locator(".minuteValue input");
+      await value.press("Enter");
+      await expect(input).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Shift+ArrowUp");
+      await page.clock.runFor(500);
+      await expect(input).toHaveValue(individual ? "24" : "29");
+      expect(await current()).toEqual(original);
+      await page.keyboard.press("Escape");
+      await expect(value).toBeFocused();
+      await expect(value).toHaveText(individual ? "20分" : "25分");
+      expect(await current()).toEqual(original);
+      await page.keyboard.press("ArrowDown");
+      await expect(start).toBeFocused();
+    },
+  );
 }
+
+test("the running timer stays in the main arrow route, including pause and resume", async ({
+  page,
+}) => {
+  const { current } = await prepare(page);
+  const before = await current();
+  await page.locator(".doNowStartPrimary").press("Enter");
+  const controls = page.locator(".timerDock .timerControls button");
+  const tools = page.locator(".timerDock .cardTools button");
+  await expect(controls.first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(controls.first()).toContainText("再開");
+  for (const [key, target] of [
+    ["ArrowUp", tools.last()],
+    ["ArrowLeft", tools.first()],
+    ["ArrowRight", tools.last()],
+    ["ArrowDown", controls.first()],
+    ["ArrowRight", controls.last()],
+    ["ArrowDown", page.locator(".todaySectionDisclosure")],
+    ["ArrowUp", controls.last()],
+    ["ArrowLeft", controls.first()],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(target).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(controls.first()).toContainText("一時停止");
+  await page.keyboard.press("ArrowDown");
+  await expect(controls.last()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator(".todaySectionDisclosure")).toBeFocused();
+  expect(await current()).toEqual(before);
+});
+
+test("the list toolbar keeps one vertical tab stop and its own left/right commands", async ({
+  page,
+}) => {
+  const { current } = await prepare(page);
+  const before = await current();
+  await page.locator("#listToggle").press("ArrowDown");
+  await expect(page.locator(".projectsTab")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator(".sectionGhostButton")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".wishlistTab")).toBeFocused();
+  await expect(page.locator(".wishlistTab")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("#listToggle")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator(".wishlistTab")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(".projectsTab")).toBeFocused();
+  await expect(page.locator(".projectsTab")).toHaveAttribute("aria-selected", "true");
+  expect(await current()).toEqual(before);
+});
 
 test("a failed save cancels the linked start and restores the value", async ({ page }) => {
   const { value, start } = await prepare(page);
@@ -163,6 +262,12 @@ test("20 projects keep selection, reach the last row, and restore keyboard focus
   await expect(rows.last()).toBeInViewport({ ratio: 1 });
   await expect(rows.last().getByRole("button", { name: "今日へ" })).toBeInViewport({ ratio: 1 });
   await expect(page.locator(".nextStepCardControls")).toContainText("17–20 / 20件");
+  await bar.press("ArrowUp");
+  await expect(rows.last().locator(":focus")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("ArrowDown");
+  await expect(bar).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("button", { name: "先頭に戻る" })).toBeFocused();
   await page.getByRole("button", { name: "先頭に戻る" }).press("Enter");
   await expect(page.locator(".projectsTab")).toBeFocused();
   await expect(rows).toHaveCount(20);

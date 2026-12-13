@@ -4,6 +4,9 @@ const FOCUSABLE =
 function available(container: Element): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
     (element) =>
+      // In the source tablist only the selected tab participates in the
+      // vertical route. Left/Right is handled by DashboardList itself.
+      !element.matches('.sourceTabs [role="tab"][tabindex="-1"]') &&
       element.getClientRects().length > 0 &&
       getComputedStyle(element).visibility !== "hidden" &&
       !element.closest('[aria-hidden="true"], [inert]'),
@@ -124,6 +127,7 @@ export function installSettingsFieldEditing(): () => void {
 export function navigateAppArrow(event: KeyboardEvent, captureActive: boolean): void {
   if (
     captureActive ||
+    event.isComposing ||
     event.defaultPrevented ||
     event.altKey ||
     event.ctrlKey ||
@@ -204,30 +208,18 @@ export function navigateAppArrow(event: KeyboardEvent, captureActive: boolean): 
     focus(available(sidebar)[0], event);
     return;
   }
-  if (sidebar.contains(current) || current.closest('.timerDock')) {
-    const timerControls = main.querySelector<HTMLElement>('.timerDock .timerControls');
-    const timerActions = timerControls ? available(timerControls) : [];
-    const sidebarItems = available(sidebar).filter((item) => !item.closest('.timerDock'));
-    if (timerActions.includes(current)) {
-      if (event.key === "ArrowUp") focus(sidebarItems[sidebarItems.length - 1], event);
-      else if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "ArrowDown") {
-        const direction = event.key === "ArrowLeft" ? -1 : 1;
-        focus(timerActions[timerActions.indexOf(current) + direction], event);
-      }
-      return;
-    }
-    if (current.closest('.timerDock') && timerActions.length > 0) {
-      if (event.key === "ArrowUp") focus(sidebarItems[sidebarItems.length - 1], event);
-      else if (event.key === "ArrowDown" || event.key === "ArrowRight") focus(timerActions[0], event);
-      return;
+  // Only the records view still renders the timer inside the sidebar.
+  // The main timer follows the same vertical order as the other card actions.
+  if (sidebar.contains(current)) {
+    const row = current.closest(".cardTools, .timerControls");
+    if (row && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      if (step(row, current, event.key === "ArrowRight" ? 1 : -1, event)) return;
     }
     if (event.key === "ArrowRight") focus(available(main)[0], event);
     else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      const items = timerActions.length ? sidebarItems : available(sidebar);
-      const next = items[items.indexOf(current) + (event.key === "ArrowDown" ? 1 : -1)];
-      if (next) focus(next, event);
-      else if (event.key === "ArrowDown") focus(timerActions[0], event);
-      else focus(available(toolbar)[0], event);
+      if (step(sidebar, current, event.key === "ArrowDown" ? 1 : -1, event)) return;
+      if (event.key === "ArrowUp") focus(available(toolbar)[0], event);
+      else focus(main.querySelector<HTMLButtonElement>(".timerDock .timerControls button:enabled") ?? undefined, event);
     }
     return;
   }
@@ -240,13 +232,15 @@ export function navigateAppArrow(event: KeyboardEvent, captureActive: boolean): 
     return;
   }
   if (!main.contains(current)) return;
-  if (event.key === "ArrowLeft") {
-    const group = current.closest('.todayGrid, .dialogActions, .todayPickerRow');
-    if (group && step(group, current, -1, event)) return;
-    focus(available(sidebar)[0], event);
-  } else if (event.key === "ArrowRight") {
-    const group = current.closest('.todayGrid, .dialogActions, .todayPickerRow');
-    if (group) step(group, current, 1, event);
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    const group = current.closest(
+      ".cardTools, .timerControls, .doNowActions, .emptyHomeActions, .firstRunExamples, " +
+      ".firstRunStartActions, .firstRunImportActions, .sceneChoices, .timeChoices, .sceneryControls, " +
+      ".disclosureHeaderActions, .nextStepCardControls, .nextStepRowMeta, .todayGrid, .dialogActions, .todayPickerRow",
+    );
+    const left = event.key === "ArrowLeft";
+    if (group && step(group, current, left ? -1 : 1, event)) return;
+    if (left) focus(available(sidebar)[0], event);
   } else {
     const moved = step(main, current, event.key === "ArrowDown" ? 1 : -1, event);
     if (!moved && event.key === "ArrowUp") focus(available(toolbar)[0], event);

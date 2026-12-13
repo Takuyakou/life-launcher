@@ -90,7 +90,9 @@ flowchart LR
 | `Enter` / `F2` / `Delete` | Start the selected row (promote a wish to Next Step) / Edit / Delete (remove from Today's Three) |
 | `T` (with a menu open) | Add to Today's Three |
 | `←` / `→` on Other Step | Previous / next candidate |
-| `↑` / `↓` on the regular timer | Change the duration by one minute |
+| `↑` / `↓` on the main screen | Move between controls without changing the timer duration |
+| `Enter` on the regular timer duration | Start editing. Use `↑` / `↓` for one-minute steps, `Enter` to save or `Esc` to cancel |
+| `Shift+↑` / `Shift+↓` on the regular timer duration | Adjust by five minutes |
 | `Ctrl+Z` / `F1` / `Ctrl+W` | Undo / Open the guide / Close (the Dictionary and Instruction Viewer hide) |
 | `Menu key` / `Shift+F10` | Open the context menu |
 

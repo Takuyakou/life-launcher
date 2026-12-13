@@ -1,7 +1,7 @@
 import { DropButtonDraft, LauncherAction, LauncherButton, LauncherNextStep, LauncherProject, ProjectColorId, ProjectIconId, SessionEntryRow } from "../types";
 import type { GroupMode } from "../components/GroupModeField";
 import type { NextStepReplacementChoice } from "../nextStepWishlist";
-import type { TimerMode } from "../timerRuntime";
+import type { TimerMode, TimerTimingState } from "../timerRuntime";
 
 export type TodayCompletionSource =
   | {
@@ -68,7 +68,7 @@ export type ToastTimerState = {
   documentHidden: boolean;
 };
 
-export type ActiveTimer = {
+export type ActiveTimer = TimerTimingState & {
   instanceId: number;
   todayDate?: string;
   adoptionId?: number;
@@ -81,14 +81,7 @@ export type ActiveTimer = {
   actionText?: string;
   doNowSnapshot?: DoNowCompletionSnapshot;
   continuedAfterCompletion?: boolean;
-  startedAtMs: number;
   startedAt: string;
-  mode: TimerMode;
-  targetMinutes: number | null;
-  paused: boolean;
-  pausedStartedAtMs: number | null;
-  pausedTotalMs: number;
-  expiredAtMs?: number | null;
 };
 
 export type DoNowCompletionSnapshot = {

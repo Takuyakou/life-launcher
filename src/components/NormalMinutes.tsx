@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RollingClock } from "./TimerPanel";
 import type { MinuteOwner } from "../normalMinutes";
 import { tip } from "../tooltip/tooltip";
@@ -16,6 +16,14 @@ export function NormalMinutes({ owner, save, start }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [draft, display] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
+  const adjust = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!typing && restoreFocus.current) {
+      restoreFocus.current = false;
+      adjust.current?.focus({ preventScroll: true });
+    }
+  }, [typing]);
   const [hint, setHint] = useState(false);
   const [busy, setBusy] = useState(false);
   const edit = useRef<{ owner: MinuteOwner; text: string } | null>(null);
@@ -72,7 +80,9 @@ export function NormalMinutes({ owner, save, start }: Props) {
 
   function step(delta: number) {
     const base = Number(edit.current?.text ?? latest.current.owner.minutes);
-    change(String(clamp(base + delta)), true);
+    // Direct input remains a draft until Enter or blur. Escape must still
+    // work after a pause between arrow presses.
+    change(String(clamp(base + delta)), !typing);
   }
 
   const stepRef = useRef(step);
@@ -103,6 +113,7 @@ export function NormalMinutes({ owner, save, start }: Props) {
       if (event.key === "Escape" && edit.current && !event.isComposing) {
         event.preventDefault();
         event.stopPropagation();
+        restoreFocus.current = document.activeElement === element.querySelector("input");
         cancel();
       }
     };
@@ -126,7 +137,10 @@ export function NormalMinutes({ owner, save, start }: Props) {
       <div
         className="minuteValue timerClock"
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || busy) return;
+          if (
+            event.nativeEvent.isComposing || busy || event.ctrlKey || event.altKey || event.metaKey ||
+            (!typing && !event.shiftKey)
+          ) return;
           if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
             step((event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 5 : 1));
@@ -151,6 +165,7 @@ export function NormalMinutes({ owner, save, start }: Props) {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 event.stopPropagation();
+                restoreFocus.current = true;
                 void commit();
               }
             }}
@@ -159,10 +174,11 @@ export function NormalMinutes({ owner, save, start }: Props) {
           <button
             type="button"
             aria-disabled={busy}
+            ref={adjust}
             className="minuteAdjust"
             aria-label="通常タイマーの分数を編集"
             aria-description={value + "分、1〜240分、" + destination}
-            {...tip(destination + "。上下ドラッグ・矢印で1分、ホイールで5分、クリックで入力")}
+            {...tip(destination + "。上下ドラッグで1分、ホイール・Shift＋上下で5分、Enter・クリックで入力")}
             onPointerDown={(event) => {
               if (busy || event.button !== 0 || !event.isPrimary) return;
               skipClick.current = false;

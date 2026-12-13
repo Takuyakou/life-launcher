@@ -136,6 +136,7 @@ import {
 } from "./todayCandidates";
 import {
   plannedEndAtMs,
+  timerBaselineMs,
   timerMetrics,
 } from "./timerRuntime";
 import { localDayKey } from "./localDay";
@@ -893,9 +894,7 @@ function DashboardApp() {
     if (!activeTimer || activeTimer.paused) return "";
     if (activeTimer.mode === "measure") return "時間を決めずに計測しています";
     const total = activeTimer.targetMinutes ?? config?.settings.defaultTimerMinutes ?? 25;
-    const endsAt = new Date(
-      activeTimer.startedAtMs + total * 60_000 + activeTimer.pausedTotalMs,
-    );
+    const endsAt = new Date(timerBaselineMs(activeTimer) + total * 60_000);
     const ends = endsAt.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
     return `${total}分のうち ・ ${ends} に終わります`;
   })();
