@@ -1,3 +1,4 @@
+import { sourceDragStyle } from "../app/dropTargets";
 import type {
   Dispatch,
   KeyboardEvent,
@@ -534,11 +535,7 @@ groupNeedsNextStep
             <div
               aria-hidden="true"
               className="inboxDragGhost"
-              style={{
-                left: inboxPointerDrag.pointerX - inboxPointerDrag.offsetX,
-                top: inboxPointerDrag.pointerY - inboxPointerDrag.offsetY,
-                width: Math.min(300, inboxPointerDrag.width),
-              }}
+              style={sourceDragStyle(inboxPointerDrag)}
             >
               <span className="inboxProjectIdentity">
                 {project ? (

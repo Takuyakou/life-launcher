@@ -640,7 +640,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     }
     if (drag.hasMoved) {
       const overWishlist = pointWithinSelector(event.clientX, event.clientY, ".wishlistTab");
-      const overToday = pointWithinSelector(event.clientX, event.clientY, ".todayGrid");
+      const overToday = pointWithinSelector(event.clientX, event.clientY, ".focusBand");
       const current = configRef.current;
       const project = current?.projects.find((candidate) => candidate.id === drag.id);
       const candidate = current ? todayCandidateFromConfig(current, drag.sourceKey) : undefined;
@@ -725,7 +725,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
       void addCandidateToToday(candidate, todayTarget.insertionIndex);
       return;
     }
-    if (pointWithinSelector(event.clientX, event.clientY, ".todayGrid")) return;
+    if (pointWithinSelector(event.clientX, event.clientY, ".focusBand")) return;
 
     if (pointWithinSelector(event.clientX, event.clientY, ".wishlistTab")) {
       const project = configRef.current?.projects.find((candidate) => candidate.id === drag.id);
@@ -892,7 +892,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
       void addCandidateToToday(candidate, todayTarget.insertionIndex);
       return;
     }
-    if (pointWithinSelector(event.clientX, event.clientY, ".todayGrid")) return;
+    if (pointWithinSelector(event.clientX, event.clientY, ".focusBand")) return;
     const sourceProject = sourceItem?.projectId
       ? current?.projects.find((project) => project.id === sourceItem.projectId)
       : undefined;

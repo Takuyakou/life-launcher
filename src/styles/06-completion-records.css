@@ -1331,6 +1331,12 @@
   gap: 16px;
 }
 
+/* The sticky tabs already separate the first section from the header. */
+.recordsTabPanel > .recordsSection:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
 .recordsAccordionList {
   overflow: hidden;
   border: 1px solid var(--line);

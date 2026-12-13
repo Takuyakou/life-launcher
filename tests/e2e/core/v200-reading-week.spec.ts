@@ -49,3 +49,18 @@ test("brand and weekly return preserve the active timer", async ({ page }) => {
     await expect(page.locator(".brandHome")).toHaveCount(0);
   }
 });
+
+test("empty records have one divider under the tabs and keep the notes divider", async ({ page }) => {
+  const fixture = createPublicFixture();
+  fixture.sessionEntries.entries = [];
+  fixture.sessionSummary.recentSessions = [];
+  await page.clock.install({ time: new Date(FIXTURE_NOW) });
+  await installTauriMock(page, fixture, "main");
+  await page.goto("/");
+  await page.getByRole("button", { name: "記録ビューを開く" }).click();
+  await page.getByRole("tab", { name: "すべての記録" }).click();
+  await expect(page.getByText(/条件に一致する実行記録がありません/)).toBeVisible();
+  await expect(page.locator(".recordsViewHeader")).toHaveCSS("border-bottom-width", "1px");
+  await expect(page.locator(".recordsSection").first()).toHaveCSS("border-top-width", "0px");
+  await expect(page.locator(".recordsOlderNotes")).toHaveCSS("border-top-width", "1px");
+});

@@ -1,3 +1,4 @@
+import { sourceDragStyle } from "../app/dropTargets";
 import type {
   KeyboardEvent,
   MutableRefObject,
@@ -444,11 +445,7 @@ export function NextStepsSection({
               ? "projectDragGhost projectDragGhost--today"
               : "projectDragGhost"
           }
-          style={{
-            left: projectPointerDrag.pointerX - projectPointerDrag.offsetX,
-            top: projectPointerDrag.pointerY - projectPointerDrag.offsetY,
-            width: Math.min(300, projectPointerDrag.width),
-          }}
+          style={sourceDragStyle(projectPointerDrag)}
         >
           {(() => {
             const project = config.projects.find(

@@ -1,3 +1,5 @@
+import type { InboxDragPreview, ProjectDragPreview } from "./dashboardTypes";
+
 export function instructionPathKey(path: string): string {
   return path.replace(/\//g, "\\").replace(/\\+$/, "").toLocaleLowerCase();
 }
@@ -128,6 +130,18 @@ export function todayDropTargetFromPoint(
   };
 }
 
+// A wide source row becomes a short preview. Preserve the relative grab
+// position so the pointer stays on it even when dragging from the far end.
+export function sourceDragStyle(drag: ProjectDragPreview | InboxDragPreview) {
+  const width = Math.min(300, drag.width);
+  const left = drag.pointerX - (drag.offsetX / Math.max(1, drag.width)) * width;
+  return {
+    left: Math.max(0, Math.min(left, window.innerWidth - width)),
+    top: drag.pointerY - drag.offsetY,
+    width,
+  };
+}
+
 export function todayAdoptionDropTargetFromPoint(
   x: number,
   y: number,
@@ -135,12 +149,12 @@ export function todayAdoptionDropTargetFromPoint(
   insertionIndex: number;
   indicator: { left: number; top: number; width: number; height: number };
 } | null {
-  const grid = document.querySelector<HTMLElement>(".todayGrid");
-  if (!grid) return null;
+  // The heading and unused space belong to the card too. Hit-test the
+  // visible surface so a menu or a collapsed section can't accept a drop.
+  const card = document.elementFromPoint(x, y)?.closest(".focusBand");
+  const grid = card?.querySelector<HTMLElement>(".todayGrid");
+  if (!grid || !card?.querySelector('.todaySectionDisclosure[aria-expanded="true"]')) return null;
   const gridRect = grid.getBoundingClientRect();
-  if (x < gridRect.left || x > gridRect.right || y < gridRect.top || y > gridRect.bottom) {
-    return null;
-  }
   const direct = todayDropTargetFromPoint(x, y);
   if (direct) {
     return {

@@ -1,4 +1,6 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import { ExitPresence } from "./ExitPresence";
 import { setDisplay, useLandscape, useHiddenWindow } from "../useLandscape";
 import { periods, sceneryNames, type Display } from "../scenery";
 import { drawLandscape } from "../landscape";
@@ -118,58 +120,64 @@ export function SceneryControls({ warn }: { warn: () => void }) {
         </span>
         <UiIcon name="chevronDown" size={12} />
       </button>
-      {open && (
-        <div className="scenePanel" ref={panel} role="group" aria-label="背景の設定">
-          <strong>景色</strong>
-          <div className="sceneChoices">
-            {sceneryNames.map((name, i) => (
-              <button
-                type="button"
-                key={name}
-                aria-pressed={settings.scene === i}
-                onClick={() => change({ scene: i })}
-              >
-                <Canvas scene={i} time={time} small />
-                {name}
-              </button>
-            ))}
-          </div>
-          <strong>時間帯</strong>
-          <div className="timeChoices">
-            {periods.map((name, i) => (
-              <button
-                type="button"
-                key={name}
-                aria-pressed={settings.period === i}
-                onClick={() => change({ period: i })}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            aria-pressed={settings.period === -1}
-            onClick={() => change({ period: -1 })}
-          >
-            <UiIcon name="clock" size={16} /> 現在時刻に合わせる
-          </button>
-          <button
-            type="button"
-            className="motionSwitch"
-            role="switch"
-            aria-checked={settings.moving}
-            onClick={() => change({ moving: !settings.moving })}
-          >
-            背景の動き<span>{settings.moving ? "オン" : "オフ"}</span>
-          </button>
-          {settings.moving && (
-            <small className={settings.scene === 3 ? "" : "reduceHint"}>
-              {settings.scene === 3 ? "無地では停止" : "端末の設定で停止中"}
-            </small>
-          )}
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <ExitPresence key="scenery">
+            {(_, exitProps) => (
+              <div className="scenePanel" ref={panel} role="group" aria-label="背景の設定" {...exitProps}>
+                <strong>景色</strong>
+                <div className="sceneChoices">
+                  {sceneryNames.map((name, i) => (
+                    <button
+                      type="button"
+                      key={name}
+                      aria-pressed={settings.scene === i}
+                      onClick={() => change({ scene: i })}
+                    >
+                      <Canvas scene={i} time={time} small />
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <strong>時間帯</strong>
+                <div className="timeChoices">
+                  {periods.map((name, i) => (
+                    <button
+                      type="button"
+                      key={name}
+                      aria-pressed={settings.period === i}
+                      onClick={() => change({ period: i })}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  aria-pressed={settings.period === -1}
+                  onClick={() => change({ period: -1 })}
+                >
+                  <UiIcon name="clock" size={16} /> 現在時刻に合わせる
+                </button>
+                <button
+                  type="button"
+                  className="motionSwitch"
+                  role="switch"
+                  aria-checked={settings.moving}
+                  onClick={() => change({ moving: !settings.moving })}
+                >
+                  背景の動き<span>{settings.moving ? "オン" : "オフ"}</span>
+                </button>
+                {settings.moving && (
+                  <small className={settings.scene === 3 ? "" : "reduceHint"}>
+                    {settings.scene === 3 ? "無地では停止" : "端末の設定で停止中"}
+                  </small>
+                )}
+              </div>
+            )}
+          </ExitPresence>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -118,6 +118,9 @@
   .scenePanel {
     animation: showScenes 0.16s ease-out;
   }
+  .scenePanel[data-exiting="true"] {
+    animation: ui-menu-exit 140ms ease-in both;
+  }
 }
 @keyframes skyFly {
   to {
@@ -204,6 +207,9 @@
   box-shadow: 0 15px 40px #0008;
   max-height: calc(100dvh - 150px);
   overflow: auto;
+}
+.scenePanel[data-exiting="true"] {
+  pointer-events: none;
 }
 .sceneChoices,
 .timeChoices {

@@ -321,3 +321,31 @@ test("V164-E1 the reduced-motion setting turns off the four new open motions", a
   expect(exits.length).toBeGreaterThan(0);
   expect(exits.every((record) => record.animation === "none")).toBe(true);
 });
+
+test("the scenery menu closes like the other menus and returns focus on Escape", async ({ page }) => {
+  await openMain(page);
+  await watchExits(page);
+  const chip = page.locator(".sceneChip");
+  const panel = page.locator(".scenePanel");
+  await chip.click();
+  await expect(panel).toBeVisible();
+  await pauseClock(page);
+  await page.keyboard.press("Escape");
+  await expect(chip).toBeFocused();
+  await expect(chip).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toHaveCount(0);
+  await chip.click();
+  await expect(panel.locator('button[aria-pressed="true"]').first()).toBeFocused();
+  await page.locator(".doNowBand").click({ position: { x: 12, y: 12 } });
+  await expect(panel).toHaveCount(0);
+  const exits = (await readExits(page)).filter((entry) => entry.className === "scenePanel");
+  expect(exits).toHaveLength(2);
+  for (const exit of exits) {
+    expect(exit).toMatchObject({
+      animation: "ui-menu-exit",
+      ariaHidden: "true",
+      inert: true,
+      pointerEvents: "none",
+    });
+  }
+});
