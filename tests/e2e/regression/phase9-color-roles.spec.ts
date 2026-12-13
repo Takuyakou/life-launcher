@@ -136,7 +136,7 @@ test("P9-06 the three maintenance buttons are neutral and 'restore from backup' 
     background: await token(page, "--surface", "backgroundColor"),
     border: await token(page, "--line"),
   };
-  for (const name of ["アイコンキャッシュ再生成", "ミニウィンドウ位置をリセット", "手順書ウィンドウ位置をリセット"]) {
+  for (const name of ["アイコンを作り直す", "ミニの位置を戻す", "手順書の位置を戻す"]) {
     const selector = `button:has-text("${name}")`;
     expect(await styleOf(page, selector), name).toMatchObject(neutral);
     // Same look as the other neutral maintenance button, and a hover that is still visible.
@@ -144,7 +144,7 @@ test("P9-06 the three maintenance buttons are neutral and 'restore from backup' 
     await page.locator(selector).hover();
     await expect.poll(async () => (await styleOf(page, selector)).border).not.toBe(rest.border);
   }
-  expect(await styleOf(page, 'button:has-text("configフォルダを開く")')).toMatchObject(neutral);
+  expect(await styleOf(page, 'button:has-text("データフォルダを開く")')).toMatchObject(neutral);
 
   await settings.getByRole("tab", { name: "バックアップ" }).click();
   const clear = await styleOf(page, 'button:has-text("バックアップを未設定にする")');
@@ -235,7 +235,7 @@ test("P9-06 neutral settings buttons react like the neutral Main action and keep
 
   const hoverBorder = await token(page, "--muted");
   const hoverBackground = await token(page, "--control-neutral-hover-bg", "backgroundColor");
-  for (const name of ["アイコンキャッシュ再生成", "configフォルダを開く"]) {
+  for (const name of ["アイコンを作り直す", "データフォルダを開く"]) {
     const selector = `button:has-text("${name}")`;
     await page.mouse.move(0, 0);
     await page.locator(selector).hover();
@@ -243,7 +243,7 @@ test("P9-06 neutral settings buttons react like the neutral Main action and keep
   }
 
   // Keyboard focus keeps the yellow ring.
-  const first = 'button:has-text("アイコンキャッシュ再生成")';
+  const first = 'button:has-text("アイコンを作り直す")';
   await page.mouse.move(0, 0);
   await page.locator(first).focus();
   await page.keyboard.press("Shift+Tab");

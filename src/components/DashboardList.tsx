@@ -17,6 +17,7 @@ type Props = {
   actions: ReactNode;
   summary: ReactNode;
   total: number;
+  revealHiddenProjects?: () => void;
   wishes: number;
   transfer?: { toWishlist: boolean; active: boolean };
   inbox: boolean;
@@ -37,6 +38,7 @@ export function DashboardList({
   actions,
   summary,
   total,
+  revealHiddenProjects,
   wishes,
   inbox,
   open,
@@ -248,6 +250,24 @@ export function DashboardList({
       >
         {children}
       </div>
+      {open && !inbox && revealHiddenProjects && (
+        <div className="nextStepCardControls">
+          <button
+            className="showHidden"
+            type="button"
+            aria-controls="list"
+            aria-description="今日の3件を隠す設定をオフにします"
+            onClick={() => {
+              captureFilter();
+              root.current?.querySelector<HTMLButtonElement>(".hideToday")?.focus({ preventScroll: true });
+              revealHiddenProjects();
+            }}
+          >
+            <UiIcon name="chevronDown" size={16} />
+            すべて今日の3件に入っています。
+          </button>
+        </div>
+      )}
       {showBar && (
         <div
           className="nextStepCardControls"

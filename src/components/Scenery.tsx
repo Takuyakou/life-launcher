@@ -132,7 +132,7 @@ export function SceneryControls({ warn }: { warn: () => void }) {
                       type="button"
                       key={name}
                       aria-pressed={settings.scene === i}
-                      onClick={() => change({ scene: i })}
+                      onClick={() => change({ scene: i, randomScene: false })}
                     >
                       <Canvas scene={i} time={time} small />
                       {name}
@@ -161,12 +161,22 @@ export function SceneryControls({ warn }: { warn: () => void }) {
                 </button>
                 <button
                   type="button"
-                  className="motionSwitch"
+                  className="sceneSwitch"
                   role="switch"
                   aria-checked={settings.moving}
                   onClick={() => change({ moving: !settings.moving })}
                 >
-                  背景の動き<span>{settings.moving ? "オン" : "オフ"}</span>
+                  <i aria-hidden="true" />背景の動き
+                </button>
+                <button
+                  type="button"
+                  className="sceneSwitch"
+                  role="switch"
+                  aria-checked={settings.randomScene}
+                  {...tip("起動時と時間帯の切り替わりに、山・海・宇宙から選びます")}
+                  onClick={() => change({ randomScene: !settings.randomScene })}
+                >
+                  <i aria-hidden="true" />景色をランダムにする
                 </button>
                 {settings.moving && (
                   <small className={settings.scene === 3 ? "" : "reduceHint"}>

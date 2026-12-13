@@ -479,6 +479,50 @@
   font-size: 13px;
 }
 
+.settingsButtonRow.maintenanceActions {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+.maintenanceActions .maintenanceAction {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 11px 12px;
+  text-align: left;
+  white-space: normal;
+  border-radius: 10px;
+  scroll-margin-block: 24px;
+}
+.maintenanceAction > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.maintenanceAction .uiIcon { flex: none; color: var(--accent-strong); }
+.maintenanceAction small {
+  font-size: 12px;
+  line-height: 1.55;
+  font-weight: 500;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.maintenanceAction:is(:hover, :focus-visible) > span { color: var(--accent-strong); }
+.maintenanceActions .maintenanceAction:only-child {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+@media (max-width: 700px) {
+  .settingsButtonRow.maintenanceActions { grid-auto-flow: row; }
+}
+
 .maintenanceGroup--reset {
   margin-top: 4px;
   border-top: 1px solid color-mix(in srgb, var(--error) 32%, var(--line));

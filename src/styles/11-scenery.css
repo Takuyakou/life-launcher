@@ -173,7 +173,7 @@
   fill: none;
   stroke-width: 1.65;
 }
-.sceneryControls button[aria-checked="true"] {
+.sceneryControls .focusSwitch[aria-checked="true"] {
   color: var(--accent-strong);
 }
 .sceneryControls .sceneChip {
@@ -236,14 +236,16 @@
   color: var(--accent-strong);
   background: #ffca6512;
 }
-.scenePanel .motionSwitch {
-  justify-content: space-between;
-  padding: 10px 0 0;
-  border: none;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
+.scenePanel .sceneSwitch {
+  justify-content: flex-start;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-color: transparent;
   background: transparent;
+  font-weight: 500;
 }
+.scenePanel .sceneSwitch + .sceneSwitch { margin-top: -7px; }
+.scenePanel .sceneSwitch i { flex-shrink: 0; }
 .sceneryControls button:is(:hover, :focus-visible) {
   background: #ffce5b17;
   color: var(--accent-strong);

@@ -1,10 +1,30 @@
 import { useSyncExternalStore } from "react";
-import { currentPeriod, displayKey, readDisplay, type Display } from "./scenery";
-let display = readDisplay();
+import { currentPeriod, displayKey, parseDisplay, pickScene, readDisplay, type Display } from "./scenery";
+const initialDisplay = readDisplay();
+let display = initialDisplay ?? parseDisplay(null);
+let saved = true;
 const subscribers = new Set<() => void>();
 let current = currentPeriod(new Date());
 let hidden = document.hidden;
 let alarm: number | undefined;
+
+function saveDisplay() {
+  try {
+    localStorage.setItem(displayKey, JSON.stringify(display));
+    saved = true;
+    return true;
+  } catch {
+    saved = false;
+    return false;
+  }
+}
+
+// Only the main webview draws on launch. The mini window reads the same device setting.
+export function startLandscape() {
+  if (!display.randomScene) return;
+  display = { ...display, scene: pickScene(initialDisplay?.scene) };
+  saveDisplay();
+}
 
 function publish() {
   for (const notify of subscribers) notify();
@@ -14,7 +34,16 @@ function syncClock() {
   const date = new Date();
   const period = currentPeriod(date);
   if (hidden !== document.hidden || current !== period) {
-    current = period;
+    if (!document.hidden && current !== period && display.period === -1 && display.randomScene) {
+      // A visible mini window may already have advanced the scene while the main one slept.
+      const shared = saved ? readDisplay() : null;
+      if (shared && shared.scene !== display.scene) display = shared;
+      else {
+        display = { ...display, scene: pickScene(display.scene) };
+        saveDisplay();
+      }
+    }
+    if (!document.hidden) current = period;
     hidden = document.hidden;
     publish();
   }
@@ -23,7 +52,9 @@ function syncClock() {
 }
 function refresh(event: StorageEvent) {
   if (event.key && event.key !== displayKey) return;
-  display = readDisplay();
+  display = readDisplay() ?? parseDisplay(null);
+  saved = true;
+  current = currentPeriod(new Date());
   syncClock();
   publish();
 }
@@ -46,15 +77,18 @@ function subscribe(notify: () => void) {
   };
 }
 export function setDisplay(patch: Partial<Display>) {
-  display = { ...display, ...patch };
+  const next = { ...display, ...patch };
+  const now = currentPeriod(new Date());
+  const changedTime = (next.period === -1 ? now : next.period) !==
+    (display.period === -1 ? current : display.period);
+  if (next.randomScene && (!display.randomScene || changedTime)) {
+    next.scene = pickScene(display.scene);
+  }
+  current = now;
+  display = next;
   syncClock();
   publish();
-  try {
-    localStorage.setItem(displayKey, JSON.stringify(display));
-    return true;
-  } catch {
-    return false;
-  }
+  return saveDisplay();
 }
 export function useHideToday() {
   return useSyncExternalStore(subscribe, () => display.hideToday);

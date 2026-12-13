@@ -46,7 +46,7 @@ async function prepare(
   await page.addInitScript(() =>
     localStorage.setItem(
       "life-launcher-v2-display-v1",
-      JSON.stringify({ scene: 0, period: 4, moving: false }),
+      JSON.stringify({ scene: 0, randomScene: false, period: 4, moving: false }),
     ),
   );
   setup?.(fixture);

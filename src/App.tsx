@@ -3452,6 +3452,7 @@ function DashboardApp() {
                     ? { toWishlist: false, active: !!inboxPointerDrag.nextStepTargetProjectId }
                     : undefined}
                 total={filteredProjects.length}
+                revealHiddenProjects={config.projects.length > 0 && !filteredProjects.length ? toggleHideToday : undefined}
                 wishes={wishlistGroups.reduce((n, group) => n + group.items.length, 0)}
                 inbox={inboxOpen}
                 open={projectsOpen}
@@ -3718,11 +3719,6 @@ function DashboardApp() {
                   </>
                 )}
               >
-                {projectsOpen && !inboxOpen && !filteredProjects.length && config.projects.length > 0 && (
-                  <button className="showHidden" type="button" onClick={toggleHideToday}>
-                    すべて今日の3件に入っています。隠した一手を表示
-                  </button>
-                )}
                 <NextStepsSection
                   emptyHome={emptyHome && <FirstStepExamples onChoose={reopenFirstRun} />}
                   actions={{

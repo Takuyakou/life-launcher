@@ -52,7 +52,7 @@ flowchart LR
 - **Set your pace.** Drag the minutes up or down, scroll in five-minute increments or click to type. The editor shows whether you are changing just this step or the default for all steps without their own duration.
 - **Today's Three.** Timer sessions mark items complete. Drag a step into a full list to swap it with an unfinished, inactive item. You can undo a swap. Hide duplicates from the lists below while keeping all three items on the right.
 - **Browse without losing your place.** The first six projects appear initially. Expand the list and scroll to the end while keeping your current step and timer in view. Use Other Step to cycle through suggestions, or right-click it to go back.
-- **Choose a setting.** Mountains, sea and space change through seven times of day. Pin your favorite time or use a plain background. Focus mode dims the surrounding controls while you work.
+- **Choose a setting.** By default, the app randomly picks mountains, sea or space at launch and whenever the time of day changes. Pick a scene yourself to keep it, or choose a plain background. You can also lock the light to any of seven times of day. Focus mode dims the surrounding controls while you work.
 - **Pick up where you stopped.** Extend a timer or finish and leave a note when prompted. Sessions of at least a minute are recorded locally. After three completions you can stop for the day or keep going.
 - **Projects and bulk import.** Combine colors with optional icons. Copy a prompt for ChatGPT or Claude and preview the returned JSON before adding anything.
 

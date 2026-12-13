@@ -468,7 +468,7 @@
   border-radius: 7px;
 }
 .hideToday { border-radius: 7px; min-height: 32px; font-size: 12px; font-weight: 500; }
-.hideToday i {
+:is(.hideToday, .sceneSwitch) i {
   display: block;
   border-radius: 20px;
   width: 32px;
@@ -476,7 +476,7 @@
   padding: 3px;
   background: var(--line);
 }
-.hideToday i::after {
+:is(.hideToday, .sceneSwitch) i::after {
   content: "";
   display: block;
   border-radius: 50%;
@@ -485,8 +485,8 @@
   background: var(--text);
   transition: transform 180ms;
 }
-.hideToday[aria-checked="true"] i { background: var(--accent-strong); }
-.hideToday[aria-checked="true"] i::after { transform: translateX(14px); background: #181713; }
+:is(.hideToday, .sceneSwitch)[aria-checked="true"] i { background: var(--accent-strong); }
+:is(.hideToday, .sceneSwitch)[aria-checked="true"] i::after { transform: translateX(14px); background: #181713; }
 .listToolbar button:is(:hover,:focus-visible):enabled,
 .dashboardList .nextStepCardControls button:is(:hover,:focus-visible) {
   color: var(--accent-strong);
@@ -530,7 +530,7 @@
   color: var(--muted);
   font-size: 12px;
 }
-.nextStepCardControls > button, .showHidden {
+.nextStepCardControls > button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -545,7 +545,7 @@
 }
 .nextStepCardControls > button:nth-child(3) { justify-self: end; }
 #rangeButton[aria-expanded="true"] .uiIcon { transform: rotate(180deg); }
-.showHidden { display: flex; margin: 16px auto; }
+.nextStepCardControls > .showHidden { grid-column: 2; }
 @media (hover: none) {
   .listToolbar .disclosureHeaderActions .sectionGhostButton { opacity: 1; pointer-events: auto; }
   .launchDeck .todayRow .todayItemMeta { opacity: 0; }

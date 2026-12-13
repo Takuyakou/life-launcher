@@ -37,7 +37,7 @@ test("all scenery/time combinations, restoration, independent timer and dimming"
   }
   await page.locator(".sceneChoices button").first().click();
   await page.getByRole("button", { name: "夕方", exact: true }).click();
-  await page.locator(".motionSwitch").click();
+  await page.getByRole("switch", { name: "背景の動き" }).click();
   await page.keyboard.press("Escape");
   await expect(button).toBeFocused();
   await page.reload();
@@ -64,5 +64,69 @@ test("automatic daylight changes without a timer, switching off focus survives r
   await expect(page.locator(".sceneChip")).toContainText("午後");
   await page.setViewportSize({ width: 860, height: 560 });
   await page.locator(".sceneChip").click();
-  await expect(page.locator(".motionSwitch")).toBeInViewport();
+  await expect(page.getByRole("switch", { name: "背景の動き" })).toBeInViewport();
+});
+
+test("random scenery changes at launch and time boundaries, never when opening a timer", async ({ page }) => {
+  await open(page);
+  const scene = page.locator(".launchDeck .landscape");
+  const menu = page.locator(".sceneChip");
+  const shuffle = page.getByRole("switch", { name: "景色をランダムにする" });
+  const current = async () => {
+    await expect(scene).toHaveAttribute("data-scene", /^[012]$/);
+    return scene.getAttribute("data-scene");
+  };
+  const initial = await current();
+  await menu.click();
+  await expect(shuffle).toBeChecked();
+  await page.getByRole("switch", { name: "背景の動き" }).click();
+  expect(await current()).toBe(initial);
+  await page.reload();
+  const next = await current();
+  expect(next).not.toBe(initial);
+  await expect(scene).toHaveAttribute("data-moving", "false");
+  await page.clock.fastForward(5 * 3600 * 1000);
+  await expect(scene).toHaveAttribute("data-sky", "3");
+  const afternoon = await current();
+  expect(afternoon).not.toBe(next);
+  await page.locator(".cardTools button").last().click();
+  await expect(page.locator(".expandedTimer .landscape")).toHaveAttribute("data-scene", afternoon!);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".expandedTimer")).toHaveCount(0);
+  await menu.click();
+  await page.getByRole("button", { name: "夕方", exact: true }).click();
+  const fixed = await current();
+  expect(fixed).not.toBe(afternoon);
+  await page.clock.fastForward(7 * 3600 * 1000);
+  expect(await current()).toBe(fixed);
+  await shuffle.click();
+  await expect(shuffle).not.toBeChecked();
+  await page.reload();
+  expect(await current()).toBe(fixed);
+  await menu.click();
+  await page.getByRole("button", { name: "無地", exact: true }).click();
+  await shuffle.click();
+  await expect(shuffle).toBeChecked();
+  await current();
+  await page.getByRole("button", { name: "海", exact: true }).click();
+  await expect(shuffle).not.toBeChecked();
+  await page.reload();
+  await expect(scene).toHaveAttribute("data-scene", "1");
+});
+
+test("opening the mini window keeps the same draw and follows manual scene changes", async ({ page, context }) => {
+  await open(page);
+  const main = page.locator(".launchDeck .landscape");
+  const scene = await main.getAttribute("data-scene");
+  const mini = await context.newPage();
+  await installTauriMock(mini, createFullTodayFixture(), "life-launcher-mini");
+  await mini.goto("/?view=mini");
+  const small = mini.locator(".miniShell .landscape");
+  await expect(small).toHaveAttribute("data-scene", scene!);
+  await expect(main).toHaveAttribute("data-scene", scene!);
+  await page.locator(".sceneChip").click();
+  await page.getByRole("button", { name: "無地", exact: true }).click();
+  await expect(small).toHaveCount(0);
+  await page.getByRole("switch", { name: "景色をランダムにする" }).click();
+  await expect(small).toHaveAttribute("data-scene", (await main.getAttribute("data-scene"))!);
 });

@@ -154,7 +154,7 @@ test("P9-10 the maintenance tab starts with a note, and the footer buttons stay"
   const section = settings.locator(".settingsSection:not(.settingsSection--hidden)");
   await expect(section.locator("h3")).toHaveText("メンテナンス");
   const note = section.locator("h3 + p");
-  await expect(note).toHaveText("このタブの操作は押すとすぐ実行されます。保存は不要です。");
+  await expect(note).toHaveText("設定の保存は不要です。表示の修復と初期化は、実行前に確認画面が開きます。");
   const noteBox = (await note.boundingBox())!;
   const firstGroup = (await section.locator(".maintenanceGroups").boundingBox())!;
   expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(firstGroup.y);
@@ -162,7 +162,7 @@ test("P9-10 the maintenance tab starts with a note, and the footer buttons stay"
   await expect(settings.getByRole("button", { name: "キャンセル" })).toBeVisible();
   // Other tabs do not get the note.
   await settings.getByRole("tab", { name: "基本" }).click();
-  await expect(settings.getByText("このタブの操作は押すとすぐ実行されます").locator("visible=true")).toHaveCount(0);
+  await expect(settings.getByText("設定の保存は不要です").locator("visible=true")).toHaveCount(0);
 });
 
 // 6. Save / cancel text size ------------------------------------------------------------------

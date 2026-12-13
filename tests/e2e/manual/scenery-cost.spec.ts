@@ -9,7 +9,7 @@ for (const scene of [3, 0]) {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.addInitScript((scene) => {
-      localStorage.setItem("life-launcher-v2-display-v1", JSON.stringify({ scene }));
+      localStorage.setItem("life-launcher-v2-display-v1", JSON.stringify({ scene, randomScene: false }));
     }, scene);
     await installTauriMock(page, createFullTodayFixture(), "main");
     const session = await page.context().newCDPSession(page);

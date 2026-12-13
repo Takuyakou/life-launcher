@@ -10,6 +10,7 @@ export function currentPeriod(date: Date) {
 }
 export type Display = {
   scene: number;
+  randomScene: boolean;
   period: number;
   moving: boolean;
   focus: boolean;
@@ -25,17 +26,25 @@ export function parseDisplay(value: string | null): Display {
   const index = (n: number, count: number, fallback: number) =>
     Number.isInteger(n) && n >= 0 && n < count ? n : fallback;
   return {
-    scene: index(item?.scene, 4, 0),
+    scene: index(item?.scene, sceneryNames.length, 0),
+    randomScene: item?.randomScene !== false,
     period: index(item?.period, 7, -1),
     moving: item?.moving !== false,
     focus: item?.focus !== false,
     hideToday: item?.hideToday === true,
   };
 }
+// Plain is a manual choice. A new draw always looks different from the previous one.
+export function pickScene(previous?: number) {
+  const choices = [0, 1, 2].filter((scene) => scene !== previous);
+  return choices[Math.floor(Math.random() * choices.length)]!;
+}
+
 export function readDisplay() {
   try {
-    return parseDisplay(localStorage.getItem(displayKey));
+    const value = localStorage.getItem(displayKey);
+    return value === null ? null : parseDisplay(value);
   } catch {
-    return parseDisplay(null);
+    return null;
   }
 }

@@ -225,7 +225,7 @@ test("V164-E1 closing the confirm on top of Settings gives the focus back to Set
   await expect(settings).toBeVisible();
   await settings.getByRole("tab", { name: "メンテナンス" }).click();
 
-  await settings.getByRole("button", { name: "ミニウィンドウ位置をリセット" }).click();
+  await settings.getByRole("button", { name: "ミニの位置を戻す" }).click();
   const confirm = page.getByRole("dialog", { name: "ミニウィンドウ位置をリセットしますか？" });
   await expect(confirm).toBeVisible();
   await page.keyboard.press("Escape");
@@ -233,7 +233,7 @@ test("V164-E1 closing the confirm on top of Settings gives the focus back to Set
 
   // 1-4 6/7: the closing confirm is not "the top surface" any more, so the focus goes back inside.
   await expect(
-    settings.getByRole("button", { name: "ミニウィンドウ位置をリセット" }),
+    settings.getByRole("button", { name: "ミニの位置を戻す" }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
   const focusInside = await page.evaluate(() => {

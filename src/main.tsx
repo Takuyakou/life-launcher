@@ -7,7 +7,11 @@ import App from "./App";
 import { installNativeContextMenuGuard } from "./contextMenuGuard";
 import { installSelectPickerKeyGuard } from "./selectPickerKeyGuard";
 import { TooltipLayer } from "./tooltip/TooltipLayer";
+import { isDictionaryView, isInstructionView, isMiniModeView } from "./app/miniWindow";
+import { startLandscape } from "./useLandscape";
 import "./styles.css";
+
+if (!isMiniModeView() && !isInstructionView() && !isDictionaryView()) startLandscape();
 
 // React やアプリのキー処理より先に付ける(window の capture の最初)。
 installSelectPickerKeyGuard();
