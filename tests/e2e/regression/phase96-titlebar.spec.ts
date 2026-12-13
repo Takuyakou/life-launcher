@@ -405,6 +405,39 @@ test.describe("P96-01 top menu labels follow what fits", () => {
 });
 
 test.describe("P96-01 window control buttons", () => {
+  test("only maximized Home widens the cards and list, and restoring resets the width", async ({ page }) => {
+    await prepare(page, 1920);
+    const content = page.locator(".mainScrollContent");
+    const setMaximized = async (maximized: boolean) => {
+      await page.evaluate((maximized) => {
+        const control = (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__;
+        control.setMainWindowState({ visible: true, minimized: false, focused: true, maximized });
+        control.emit("tauri://resize", { width: innerWidth, height: innerHeight });
+      }, maximized);
+    };
+    await expect(content).toHaveCSS("width", "1200px");
+    const sidebar = await page.locator(".sidebar").boundingBox();
+    await setMaximized(true);
+    for (const [width, expected] of [[1920, 1440], [2240, 1560], [2560, 1680], [3440, 1680]] as const) {
+      await page.setViewportSize({ width, height: 1080 });
+      await expect(content).toHaveCSS("width", expected + "px");
+      const panel = (await page.locator(".mainPanel").boundingBox())!;
+      const deck = (await page.locator(".launchDeck").boundingBox())!;
+      const list = (await page.locator("#list").boundingBox())!;
+      expect(deck.width).toBe(expected);
+      expect(deck.x - panel.x).toBeCloseTo((panel.width - expected) / 2, 0);
+      expect(list.x).toBe(deck.x);
+      expect(list.width).toBe(deck.width);
+      expect((await page.locator(".sidebar").boundingBox())!.width).toBe(sidebar!.width);
+    }
+    await page.getByRole("button", { name: "記録ビューを開く" }).click();
+    await expect(content).toHaveCSS("width", "1200px");
+    await page.getByRole("button", { name: "メイン画面に戻る" }).click();
+    await expect(content).toHaveCSS("width", "1680px");
+    await setMaximized(false);
+    await expect(content).toHaveCSS("width", "1200px");
+  });
+
   test("maximize button switches to restore while maximized", async ({ page }) => {
     await prepare(page, 1080);
     await page.evaluate(() => {

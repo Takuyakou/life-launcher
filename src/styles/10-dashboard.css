@@ -370,6 +370,10 @@
   padding: 0;
   gap: 0;
 }
+/* Maximized Home only: 1440px at 1920px, 1680px at 2560px. */
+.windowControls--maximized ~ .appBody .dashboardViewport > .mainScrollContent {
+  max-width: clamp(1200px, 720px + 37.5vw, 1680px);
+}
 .dashboardViewport > .mainScrollContent > .banner { flex: none; }
 .dashboardList {
   flex: 1;
