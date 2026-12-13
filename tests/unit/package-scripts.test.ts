@@ -57,7 +57,8 @@ for (const path of SCRIPTS) {
 
 // v2.0.1 R3 (敵対的レビュー M-39 / L-18): CI builds what Cargo.lock names and keeps no token.
 test("CI runs cargo with --locked and checks out without keeping a token", () => {
-  const source = readFileSync(".github/workflows/ci.yml", "utf8");
+  // A Windows checkout can turn the line ends into CRLF; the checks read LF.
+  const source = readFileSync(".github/workflows/ci.yml", "utf8").replace(/\r\n/g, "\n");
   const cargoRuns = source
     .split(/\r?\n/)
     .map((line) => line.trim())
