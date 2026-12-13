@@ -79,8 +79,8 @@ const BORDERLESS_BUTTONS: Array<{ name: string; selector: string; minWidth: numb
   },
   { name: "Do Now other step", selector: ".doNowAlternateButton", minWidth: 76.2, minHeight: 26 },
   { name: "Do Now instruction", selector: ".doNowContent .doNowOpenChip--button", minWidth: 76, minHeight: 26 },
-  { name: "Today instruction", selector: ".todayRow .todayInstructionButton", minWidth: 70, minHeight: 34 },
-  { name: "Today remove", selector: ".todayRow .todayRemoveButton", minWidth: 30, minHeight: 30 },
+  { name: "Today instruction", selector: ".todayRow .todayInstructionButton", minWidth: 30, minHeight: 28 },
+  { name: "Today remove", selector: ".todayRow .todayRemoveButton", minWidth: 30, minHeight: 28 },
 ];
 
 test("P9-07 frames that carry no role are gone", async ({ page }) => {
@@ -210,17 +210,11 @@ test("P9-07 border-less buttons still react to hover and show the yellow focus r
     await expectLook(page, bar, { outlineStyle: "solid", outlineColor: accentStrong }, `${bar} focus ring`);
   }
 
-  // Today "＋ きっかけ" appears when its zone is hovered, then reacts like the other text buttons.
+  // The flag is available with the other actions on row hover.
   const row = page.locator(".todayRow").first();
   const trigger = ".todayRow:first-child .todayTriggerButton--empty";
-  // The button only takes the pointer while its zone is hovered. Under load the page can still
-  // move after the zone hover (focus scrolling from the steps above), leaving the mouse outside
-  // the zone; each try therefore moves onto the zone again, the way a person reaches the button.
-  await expect(async () => {
-    await row.hover();
-    await row.locator(".todayTriggerZone").hover();
-    await row.locator(".todayTriggerButton--empty").hover({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
+  await row.hover();
+  await row.locator(".todayTriggerButton--empty").hover();
   await expectLook(page, trigger, { background: hoverBackground, visibleBorder: false }, "trigger hover");
   await page.mouse.move(0, 0);
   await row.locator(".todayTriggerButton--empty").focus();

@@ -48,66 +48,140 @@
   min-height: 71px;
   border: 1px solid transparent;
   border-bottom-color: var(--line-soft);
-  grid-template: auto / 18px minmax(0, 1fr) auto;
+  grid-template: 28px 28px / 18px minmax(0, 1fr) auto;
+  gap: 5px 6px;
   align-items: center;
   position: relative;
-  padding: 8px 3px;
-  border-radius: 6px;
+  padding: 4px 5px;
+  border-radius: 7px;
   background: transparent;
 }
 .launchDeck .todayGrid .todayRow:is(:hover,:focus-within):not(.todayRow--dragging) {
   background: color-mix(in srgb, var(--project-color, var(--accent)) 8%, transparent);
   border-color: var(--project-color, var(--accent));
-  transform: translateY(-1px);
+  transform: none;
 }
-.launchDeck .todayRow .todayRowTopActions { align-self: center; }
-.launchDeck .todayRow .todayItemCopy { min-height: 0; }
+/* Keep the second line stable while the first switches between identity and actions. */
+.launchDeck .todayRow .todayItemCopy { display: contents; }
+.launchDeck .todayRow .todayCompletionStatus { grid-area: 2 / 1; }
 .launchDeck .todayRow .todayTextButton {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  grid-area: 2 / 2;
   display: block;
   min-width: 0;
+  min-height: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.launchDeck .todayRow .todayRowTopActions { grid-area: 2 / 3; align-self: center; }
+.launchDeck .todayRow .todayRowMenu {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border-radius: 8px;
+  line-height: 1;
+  transition: background-color 130ms, border-color 130ms, color 130ms;
+}
+.launchDeck .todayRow .todayRowMenu:is(:hover,:focus-visible) {
+  border-color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--accent);
+  outline: none;
+  transform: none;
 }
 .launchDeck .todayGrid .todayPickerEntry { min-height: 71px; padding: 4px; }
 .launchDeck .todayGrid .todayPickerEntryVisual { padding: 6px; min-height: 34px; }
-/* Controls occupy their own strip over the project line on hover and keyboard focus. */
+.launchDeck .todayRow .todayItemMeta {
+  grid-area: 1 / 2 / 2 / -1;
+  pointer-events: none;
+}
+.launchDeck .todayItemMeta .todayHereBadge { margin-left: auto; flex: none; }
 .launchDeck .todayGrid .todayCardFooter {
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  bottom: 2px;
-  z-index: 3;
+  grid-area: 1 / 1 / 2 / -1;
+  position: relative;
+  min-height: 0;
+  height: 28px;
   display: flex;
+  flex-flow: row nowrap;
   align-items: center;
   justify-content: space-between;
-  background: var(--surface);
-  border-radius: 6px;
+  gap: 4px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms;
-  min-height: 32px;
-  padding: 0;
-  gap: 3px;
 }
-.launchDeck .todayRow:is(:hover,:focus-within) .todayCardFooter,
-.launchDeck .todayRow:has(.todayTriggerInput) .todayCardFooter {
+.launchDeck .todayRow .todayItemMeta,
+.launchDeck .todayRow .todayCardFooter { transition: opacity 135ms ease, transform 160ms ease; }
+.launchDeck .todayRow:is(:hover,:focus-within) .todayItemMeta { opacity: 0; }
+.launchDeck .todayRow:is(:hover,:focus-within) .todayCardFooter {
   opacity: 1;
   pointer-events: auto;
 }
-
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .launchDeck .todayRow:is(:hover,:focus-within) .todayItemMeta { transform: translateY(-3px); }
+  .launchDeck .todayRow:not(:hover,:focus-within) .todayCardFooter { transform: translateY(3px); }
+}
 .launchDeck .todayCardFooter .todayTimerCluster,
 .launchDeck .todayCardFooter .todayTimerActions,
 .launchDeck .todayCardFooter .todayCardSecondaryActions {
   display: flex;
+  flex: 0 0 auto;
+  width: auto;
   flex-wrap: nowrap;
-  gap: 3px;
-  min-width: 0;
+  gap: 4px;
   align-items: center;
 }
-.launchDeck .todayCardFooter .todayTriggerZone { min-width: 0; overflow: hidden; }
-.launchDeck .todayRow .todayTimerActions button { min-width: 36px; min-height: 30px; height: 30px; padding: 0 6px; }
-.launchDeck .todayGrid .todayItemMeta { min-height: 14px; }
+.launchDeck .todayCardFooter .todayTriggerZone { width: auto; min-height: 0; }
+.launchDeck .todayCardFooter .todayRemoveLabel { display: none; }
+.launchDeck .todayRow .todayCardFooter button {
+  width: 30px;
+  min-width: 30px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+}
+.launchDeck .todayRow .todayCardSecondaryActions button {
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: opacity 120ms, background-color 130ms, box-shadow 130ms, transform 130ms;
+}
+.launchDeck .todayRow .todayCardSecondaryActions button:is(:hover,:focus-visible):enabled {
+  box-shadow: inset 0 0 0 1px var(--muted);
+  background: var(--control-neutral-hover-bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .launchDeck .todayRow .todayCardSecondaryActions button:hover:enabled:not(:active) {
+    transform: translateY(-2px);
+  }
+}
+.launchDeck .todayRow .todayCardFooter .todayTriggerButton {
+  opacity: 1;
+  pointer-events: inherit;
+  color: var(--accent);
+}
+.launchDeck .todayRow .todayCardFooter .todayTriggerButton--empty { color: var(--muted); }
+.launchDeck .todayCardFooter:has(.todayTriggerInput) .todayCardSecondaryActions,
+.launchDeck .todayCardFooter .todayTriggerZone:has(.todayTriggerInput) { flex: 1; min-width: 0; }
+.launchDeck .todayCardFooter:has(.todayTriggerInput) .todayTimerCluster,
+.launchDeck .todayCardFooter:has(.todayTriggerInput) .todayCardSecondaryActions > button { display: none; }
+.launchDeck .todayCardFooter .todayTriggerInput { height: 28px; min-height: 0; min-width: 0; }
+.launchDeck .todayRow .todayCardFooter .todayStartButton { width: 48px; }
+.launchDeck .todayRow .todayStartButton .nextStepStartDuration { left: 50%; }
+.launchDeck .todayRow .todayStartButton .nextStepStartGlyph { left: 2px; }
+.launchDeck .todayRow .todayStartButton .nextStepStartGlyph svg { width: 10px; }
+.launchDeck .todayRow .todayStartButton:is(:hover,:focus-visible) .nextStepStartDuration { left: calc(50% + 5px); }
+.launchDeck .todayRow .todayCardFooter .todayTimerActions--running button {
+  width: auto;
+  padding: 0 5px;
+  gap: 3px;
+}
+.launchDeck .todayRow .todayCardFooter .todayTimerActions--measure button {
+  min-width: 36px;
+  padding-inline: 4px;
+}
+.launchDeck .todayTimerActions--measure button .uiIcon { display: none; }
 .launchDeck .doNowBand .doNowContent {
   display: flex;
   flex-direction: column;
@@ -474,6 +548,7 @@
 .showHidden { display: flex; margin: 16px auto; }
 @media (hover: none) {
   .listToolbar .disclosureHeaderActions .sectionGhostButton { opacity: 1; pointer-events: auto; }
+  .launchDeck .todayRow .todayItemMeta { opacity: 0; }
   .launchDeck .todayRow .todayCardFooter { opacity: 1; pointer-events: auto; }
 }
 @media (max-width: 1190px) {
@@ -505,7 +580,6 @@
   .dashboardList[data-compact="true"] .doNowCopy > strong { font-size: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .dashboardList[data-compact="true"] .cardTools { top: 13px; right: 16px; }
   .dashboardList[data-compact="true"] .focusBand { padding-block: 4px; }
-  .dashboardList[data-compact="true"] .todayGrid .todayRow { min-height: 37px; padding-block: 3px; }
   .dashboardList[data-compact="true"] .listToolbar { margin-top: 6px; min-height: 44px; }
   .dashboardList[data-compact="true"] .todaySectionBar { min-height: 32px; }
   .dashboardList[data-compact="true"] .todayPickerEntry { min-height: 35px; padding: 0; }
@@ -513,28 +587,44 @@
   .dashboardList[data-compact="true"] .timerDock .timerClock { font-size: 32px; }
   .dashboardList[data-compact="true"] .timerDock.timerPanel { gap: 4px; }
 }
+@media (min-width: 801px) and (min-height: 485px) and (hover: hover) {
+  .dashboardList[data-compact="true"] .todayGrid .todayRow {
+    grid-template-rows: 0 29px;
+    row-gap: 0;
+    min-height: 37px;
+    padding-block: 3px;
+  }
+  .dashboardList[data-compact="true"] .todayRow:is(:hover,:focus-within) { z-index: 4; }
+  .dashboardList[data-compact="true"] .todayGrid .todayCardFooter {
+    position: absolute;
+    bottom: 4px;
+    /* Leave the preceding row's menu and its hover border accessible. */
+    inset-inline: 0 36px;
+    height: 34px;
+    border-radius: 6px;
+    background: var(--surface-strong);
+  }
+  .dashboardList[data-compact="true"] .todayRow[data-today-index="0"] .todayCardFooter {
+    right: -4px;
+    left: -4px;
+    padding-inline: 4px;
+  }
+  .dashboardList[data-compact="true"] .todayCardFooter :is(.todayTimerActions, .todayCardSecondaryActions) { gap: 2px; }
+  .dashboardList[data-compact="true"] .todayRow .todayCardFooter button { width: 26px; min-width: 26px; }
+  .dashboardList[data-compact="true"] .todayRow .todayCardFooter .todayStartButton { width: 44px; }
+  .dashboardList[data-compact="true"] .todayRow .todayTimerActions--running button {
+    width: auto;
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .dashboardList[data-compact="true"] .todayTimerActions--running button .uiIcon { display: none; }
+}
 @media (max-width: 800px), (max-height: 484px) {
   .dashboardViewport { overflow: auto; }
   .dashboardViewport .mainScrollContent, .dashboardList, .dashboardList #list { height: auto; overflow: visible; flex: none; }
   .listToolbar { flex-wrap: wrap; }
 }
 
-.launchDeck .todayGrid .todayCardFooter {
-  top: 1px;
-  bottom: auto;
-  height: 32px;
-  right: 4px;
-  background-color: var(--surface-strong);
-}
-.launchDeck .todayGrid .todayItemCopy, .launchDeck .todayGrid .todayRowTopActions { align-self: end; }
-.launchDeck .todayGrid .todayCardFooter .todayRemoveLabel { display: none; }
-.launchDeck .todayGrid .todayCardFooter .todayTimerCluster { flex: 1; justify-content: end; }
-.launchDeck .todayGrid .todayCardFooter .todayTimerActions { flex-shrink: 0; }
-.launchDeck .todayGrid .todayCardFooter .todayTriggerZone { flex: 1 1 0; }
-.launchDeck .todayGrid .todayCardFooter .todayTriggerButton { max-width: 100%; }
-.launchDeck .todayGrid .todayRow:is(:hover,:focus-within) .todayItemMeta { visibility: hidden; }
-.dashboardList[data-compact="true"] .todayRow:is(:hover,:focus-within) { z-index: 4; }
-.dashboardList[data-compact="true"] .todayCardFooter { top: -30px; }
 @media (max-width: 960px) {
   .sidebar .launcherOpenButton { gap: 3px; padding-inline: 5px; }
   .sidebar .launcherOpenButtonLabel { gap: 4px; }
@@ -545,7 +635,6 @@
 .launchDeck .doNowContent .doNowActions .doNowStartPrimary { width: 138px; padding-inline: 4px; }
 .launchDeck .doNowContent .doNowActions .doNowMeasureButton { width: 76px; }
 .launchDeck .doNowContent .doNowSecondaryActions { flex: 0 0 auto; margin-left: auto; }
-.launchDeck .todayGrid .todayRow .todayCardFooter { max-width: calc(100% - 7px); }
 @media (max-width: 1140px) {
   .launchDeck .doNowContent .doNowActions .doNowMeasureButton { width: 40px; min-width: 40px; }
   .launchDeck .doNowContent .doNowActions .doNowStartPrimary { width: 120px; }
@@ -553,9 +642,6 @@
 @media (prefers-reduced-motion: reduce) {
   .dashboardList .todayGrid .todayRow, .dashboardList .projectGrid .nextStepCard { transform: none !important; }
 }
-.launchDeck .todayGrid .todayRow .todayCardFooter { grid-area: auto; flex-direction: row; }
-.launchDeck .todayRow .todayTimerCluster .todayTimerActions button:not(.todayMeasureButton) { width: auto; min-width: 48px; }
-.launchDeck .todayGrid .todayCardFooter .todayCardSecondaryActions { flex-shrink: 0; }
 .listToolbar #listToggle { display: inline-flex; align-items: center; position: static; }
 .listToolbar .disclosureHeaderActions .sectionGhostButton { height: 28px; min-height: 28px; border-radius: 8px; }
 .launchDeck .timerDock .timerControls button { height: var(--do-now-button-height); font-size: var(--do-now-button-font); }
@@ -657,12 +743,8 @@ body:has(.dashboardList .nextStepCardControls) .toastStack:not(.toastStack--top)
   box-shadow: 0 7px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
-.launchDeck .todayGrid .todayRow .todayRemoveButton { min-width: 30px; min-height: 30px; }
-.launchDeck .todayGrid .todayItemMeta { height: 17px; }
 .dashboardList .victoryBar--empty:hover { border-color: var(--accent); }
 
-.launchDeck .todayGrid .todayRow .todayCardFooter { gap: 4px; }
-.launchDeck .todayGrid .todayRow .todayRowTopActions { align-self: end; margin-bottom: -5px; }
 
 .listToolbar .inboxGroupSummary { min-width: 0; flex: 1 1 0; }
 .listToolbar .disclosureHeaderActions { flex-shrink: 0; }

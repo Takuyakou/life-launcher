@@ -5,15 +5,15 @@ Reviewed on 2026-12-13. Both READMEs use the same seven images. The contact shee
 | File | Pixels | Inspection |
 | --- | --- | --- |
 | `main-dashboard.png` | 1366 × 768 | PASS. Sunset, central controls, Today's Three, eight candidates and the remaining two. The window buttons are visible. |
-| `dictionary.png` | 1000 × 640 | PASS. Search and three synthetic launcher entries. |
+| `dictionary.png` | 1000 × 640 | PASS. Search and distinct icons for the editor, folder and website. |
 | `instruction-viewer.png` | 1080 × 680 | PASS. Sample reading notes with a file tree, current heading and page outline. |
 | `clips.png` | 1080 × 800 | PASS. Fictional posts and articles from `publicClipFixtures.ts`, with images drawn by `syntheticPhotoPng`. |
-| `weekly-planning.png` | 1366 × 768 | PASS. Two priorities, last week's figures and the return button. |
+| `weekly-planning.png` | 1366 × 1000 | PASS. Both priorities, last week's figures, the return button and the full AI card are visible. |
 | `contact-sheet.png` | 1280 × 1779 | PASS. All five Windows stills, including weekly planning. |
-| `demo-start.gif` | 960 × 570 | PASS. Six frames, 12.8 seconds. Start, focus, time up, write a note, finish, see the note on the same step. |
+| `demo-start.gif` | 960 × 570 | PASS. Six frames, 12.8 seconds. A caption during focus explains the shortened five-minute countdown. The note appears on the same step after the session ends. |
 | `web-demo.png` | 1440 × 900 | PASS. First viewport of the separately deployed public Web Demo. |
 
-All eight assets were recaptured and compared with the previous set. The six GIF frames use a step outside Today's Three, so the resume note is available. Only the app's own session confirmation appears. No real accounts, device paths, browser controls or desktop notifications were visible. The PNGs contain only IHDR, IDAT and IEND chunks. The GIF has no format tags.
+All eight assets were recaptured and compared with the previous set. The six GIF frames use a step outside Today's Three, so the resume note is available. The time compression caption is for the demo only. No real accounts, device paths, browser controls or desktop notifications were visible. The PNGs contain only IHDR, IDAT and IEND chunks. The GIF has no format tags.
 
 ## Reproduce the Windows images
 

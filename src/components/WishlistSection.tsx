@@ -142,7 +142,6 @@ export function WishlistSection({
 >
   <SectionCollapse open={inboxOpen} dragActive={dragActive}>
     <div className="inboxBody">
-      {!wishlistGroups.length && config.inbox.length > 0 && <p>今日の3件を隠しています</p>}
       {config.inbox.length === 0 && (
         <div className="sectionEmptyState">
           <div className="sectionEmptyStateContent">

@@ -2706,6 +2706,41 @@ fn project_icons_match_schema_and_survive_config_roundtrip() {
 }
 
 #[test]
+fn loading_hand_edited_icon_ids_drops_only_invalid_icons() {
+    let _guard = ENV_LOCK.lock().expect("env lock");
+    let root = std::env::temp_dir().join(format!(
+        "life-launcher-invalid-icons-{}",
+        datetime::timestamp_nanos(datetime::now_local())
+    ));
+    let previous = std::env::var_os("APPDATA");
+    std::env::set_var("APPDATA", &root);
+    let path = config_path().expect("config path");
+    let mut config = sample_config();
+    config.projects[0].color_id = Some("blue".to_owned());
+    config.projects[1].icon_id = Some("book".to_owned());
+    write_config(&path, &config).expect("seed config");
+    let baseline = load_config_from_disk().unwrap().config;
+    let mut raw = serde_json::to_value(&baseline).unwrap();
+    let invalid = serde_json::json!(["unknown", "Book", "", null, 42, false, [], {}]);
+    for bad in invalid.as_array().unwrap() {
+        raw["projects"][0]["iconId"] = bad.clone();
+        fs::write(&path, serde_json::to_vec(&raw).unwrap()).unwrap();
+        let loaded = load_config_from_disk().unwrap();
+        assert!(!loaded.save_blocked);
+        assert!(loaded.changed);
+        assert!(loaded.error.unwrap_or_default().contains("invalid iconId"));
+        assert_eq!(loaded.config.projects, baseline.projects);
+        let rewritten: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert!(rewritten["projects"][0].get("iconId").is_none());
+        assert_eq!(rewritten["projects"][1]["iconId"], "book");
+        let second = load_config_from_disk().unwrap();
+        assert!(!second.changed);
+        assert_eq!(second.config.projects, baseline.projects);
+    }
+    restore_test_appdata(previous, &root);
+}
+
+#[test]
 fn saving_with_the_v180_project_model_drops_the_icon_but_restoring_recovers_it() {
     use crate::models::{NextStepExecutionSettingsV3, NextStepV3};
 

@@ -104,7 +104,10 @@ test("Today3, NextStep and Do Now use their Project hover color", async ({
     await target.hover();
     if (selector !== ".doNowContent") {
       await expect.poll(() => target.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe(initial.background);
-      await expect.poll(() => target.evaluate((node) => getComputedStyle(node).transform)).not.toBe("none");
+      // Today's controls move into the project line while the row itself stays fixed.
+      const moving = selector === ".todayRow" ? target.locator(".todayItemMeta") : target;
+      await expect.poll(() => moving.evaluate((node) => getComputedStyle(node).transform)).not.toBe("none");
+      if (selector === ".todayRow") await expect(target).toHaveCSS("transform", "none");
     }
     expect(await target.evaluate((node) => ({
       width: (node as HTMLElement).offsetWidth,

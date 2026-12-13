@@ -120,7 +120,7 @@ test("P10-14e 12-4 the Phase 10 weights are only 400, 500 or 700", async ({ page
   }
 });
 
-test("P10-14e 5 the Enter hint sits left of the menu, after 今やる一手, and only on focus", async ({
+test("P10-14e 5 the Enter hint sits left of the menu on focus, with 今やる一手 in the upper line", async ({
   page,
 }) => {
   await prepare(page);
@@ -130,11 +130,10 @@ test("P10-14e 5 the Enter hint sits left of the menu, after 今やる一手, and
   const order = await card.locator(".todayRowTopActions > *").evaluateAll((nodes) =>
     nodes.map((node) => node.className),
   );
-  const hereIndex = order.findIndex((name) => name.includes("todayHereBadge"));
+  await expect(card.locator(".todayItemMeta .todayHereBadge")).toBeVisible();
   const hintIndex = order.findIndex((name) => name.includes("rowKeyHint"));
   const menuIndex = order.findIndex((name) => name.includes("todayRowMenu"));
-  expect(hereIndex).toBeGreaterThanOrEqual(0);
-  expect(hintIndex).toBe(hereIndex + 1);
+  expect(hintIndex).toBeGreaterThanOrEqual(0);
   expect(menuIndex).toBe(hintIndex + 1);
 
   await card.focus();
@@ -258,6 +257,7 @@ test("F8 the long Project name, state pill, 今やる一手 and Enter never over
       );
     for (let index = 0; index < boxes.length; index += 1) {
       for (const other of boxes.slice(index + 1)) {
+        if (boxes[index].bottom <= other.top || other.bottom <= boxes[index].top) continue;
         expect(
           Math.min(boxes[index].right, other.right) - Math.max(boxes[index].left, other.left),
           `${width}px`,

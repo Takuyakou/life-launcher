@@ -101,15 +101,18 @@ test("@manual capture public main dashboard", async ({ page }) => {
         nextStep: { text, buttonIds: [], generationId: id + "-1" },
       });
     }
+    config.today.items[0].sourceGenerationId = config.projects[0].nextStep!.generationId;
     config.today.items[1].done = true;
     config.today.items.push({
       text: "下書きに見出しを3つ書く",
       done: false,
       sourceKey: "project:writing",
+      sourceGenerationId: "writing-1",
       projectId: "writing",
     });
   });
   await expect(page.locator(".doNowStartPrimary")).toBeVisible();
+  await expect(page.locator(".todayHereBadge")).toBeVisible();
   await expect(page.getByRole("button", { name: /残り.*件を表示/ })).toBeInViewport();
   await settle(page);
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "main-dashboard.png") });
@@ -120,9 +123,16 @@ test("@manual capture public dictionary", async ({ page }) => {
   const errors = await prepare(page, "/?view=dictionary", "dictionary", {
     width: 1000,
     height: 640,
+  }, ({ config }) => {
+    const samples = [
+      ["エディター", "✎"],
+      ["資料フォルダ", "📁"],
+      ["参考サイト", "🌐"],
+    ] as const;
+    samples.forEach(([label, icon], i) => Object.assign(config.buttons[i]!, { label, icon }));
   });
   await expect(page.locator(".dictionaryWindowShell")).toBeVisible();
-  await expect(page.getByText("サンプルエディター", { exact: true })).toBeVisible();
+  await expect(page.getByText("エディター", { exact: true })).toBeVisible();
   await settle(page);
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "dictionary.png") });
   expect(errors).toEqual([]);
@@ -173,7 +183,7 @@ test("@manual capture public instruction viewer", async ({ page }) => {
 
 test("@manual capture public weekly planning", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const errors = await prepare(page, "/", "main", { width: 1366, height: 768 }, (fixture) => {
+  const errors = await prepare(page, "/", "main", { width: 1366, height: 1000 }, (fixture) => {
     fixture.config.sourceCompletions = [
       {
         id: "done-1",
@@ -224,6 +234,7 @@ test("@manual capture public weekly planning", async ({ page }) => {
       return tab && face ? Math.abs(tab.x - face.x) : Infinity;
     })
     .toBeLessThan(3);
+  await expect(page.locator(".weeklyPlanning")).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "weekly-planning.png") });
   expect(errors).toEqual([]);
 });
@@ -343,7 +354,19 @@ test("@manual record the start and resume sequence", async ({ page }) => {
   await start.click();
   await page.clock.fastForward(12000);
   await expect(page.locator(".timerControls").first()).toBeVisible();
+  // Caption only the demo frame that jumps from countdown to expiry.
+  await page.evaluate(() => {
+    const caption = document.createElement("div");
+    caption.id = "demo-time-caption";
+    caption.textContent = "デモ用に5分間を短縮";
+    caption.style.cssText =
+      "position:fixed;bottom:12px;right:16px;z-index:9999;padding:7px 14px;" +
+      "background:#1c1b17;color:#ffda83;border:1px solid #72603d;border-radius:8px;" +
+      "font:600 14px 'Noto Sans JP Variable',sans-serif;pointer-events:none";
+    document.body.appendChild(caption);
+  });
   await shot();
+  await page.locator("#demo-time-caption").evaluate((node) => node.remove());
   await page.clock.fastForward(289000);
   const dialog = page.getByRole("dialog", { name: "タイマー満了" });
   await expect(dialog).toBeVisible();

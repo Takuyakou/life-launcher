@@ -138,12 +138,12 @@ export function NormalMinutes({ owner, save, start }: Props) {
         className="minuteValue timerClock"
         onKeyDown={(event) => {
           if (
-            event.nativeEvent.isComposing || busy || event.ctrlKey || event.altKey || event.metaKey ||
+            event.nativeEvent.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
             (!typing && !event.shiftKey)
           ) return;
           if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
-            step((event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 5 : 1));
+            if (!busy) step((event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 5 : 1));
           }
         }}
       >

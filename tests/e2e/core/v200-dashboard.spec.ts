@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { AppConfig } from "../../../src/types";
-import { createFullTodayFixture, FIXTURE_NOW } from "../support/fixtures";
+import { createFullTodayFixture, createPublicFixture, FIXTURE_NOW } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 
@@ -47,6 +47,26 @@ async function prepare(page: Page, individual = true, count = 5) {
     });
   return { value, current, start: page.locator(".doNowStartSecondary") };
 }
+
+test("Shift+arrows stay on minutes during a save without another edit", async ({ page }) => {
+  const { value, current } = await prepare(page);
+  await page.evaluate(() =>
+    (window as Controls).__LIFE_LAUNCHER_VISUAL_QA__.setSaveConfigDelay(1000),
+  );
+  await value.press("Enter");
+  const input = page.locator(".minuteValue input");
+  await input.fill("35");
+  await input.press("Enter");
+  await expect(value).toHaveAttribute("aria-disabled", "true");
+  for (const key of ["Shift+ArrowDown", "Shift+ArrowUp"]) {
+    await page.keyboard.press(key);
+    await expect(value).toBeFocused();
+  }
+  await page.clock.runFor(1500);
+  await expect(value).toHaveAttribute("aria-disabled", "false");
+  await expect(value).toHaveText("35分");
+  await expect.poll(current).toMatchObject({ writes: 1, step: 35 });
+});
 
 for (const individual of [true, false]) {
   test(
@@ -371,4 +391,92 @@ test("filter movement reverses from the current position and removes hit targets
   await toggle.click();
   await expect(page.locator("[data-leaving]")).toHaveCount(0);
   await expect(page.locator(".nextStepCard")).toHaveCount(6);
+});
+
+test("hiding every source leaves no redundant status on either tab", async ({ page }) => {
+  const fixture = createPublicFixture();
+  fixture.config.projects = fixture.config.projects.slice(0, 1);
+  fixture.config.inbox = fixture.config.inbox.slice(0, 1);
+  fixture.config.today.items = [
+    { ...fixture.config.today.items[0]!, sourceGenerationId: fixture.config.projects[0]!.nextStep?.generationId },
+    { text: fixture.config.inbox[0]!.text, sourceKey: "wishlist:sample-later", done: false },
+  ];
+  await page.clock.install({ time: new Date(FIXTURE_NOW) });
+  await installTauriMock(page, fixture, "main");
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  await expect(page.locator(".nextStepCard")).toHaveCount(1);
+  const toggle = page.locator(".hideToday");
+  await toggle.click();
+  await expect(page.locator(".nextStepCard")).toHaveCount(0);
+  await expect(page.locator(".showHidden")).toBeVisible();
+  await expect(page.getByText("今日の3件を隠しています")).toHaveCount(0);
+  await page.locator(".wishlistTab").click();
+  await expect(page.locator(".inboxBody")).toBeAttached();
+  await expect(page.locator(".inboxRow")).toHaveCount(0);
+  await expect(page.getByText("今日の3件を隠しています")).toHaveCount(0);
+  await toggle.click();
+  await expect(page.locator(".inboxRow")).toHaveCount(1);
+  await page.locator(".projectsTab").click();
+  await expect(page.locator(".nextStepCard")).toHaveCount(1);
+});
+
+test("Today keeps text and the complete menu border clear of all hover controls", async ({ page }) => {
+  await prepare(page, true, 20);
+  const rows = page.locator(".todayRow");
+  const row = rows.first();
+  const menu = row.locator(".todayRowMenu");
+  const title = row.locator(".todayTextButton");
+  for (const viewport of [{ width: 1200, height: 680 }, { width: 860, height: 560 }]) {
+    await page.setViewportSize(viewport);
+    await page.mouse.move(0, 0);
+    const before = await title.boundingBox();
+    const resting = await menu.boundingBox();
+    await menu.hover();
+    await expect(row.locator(".todayItemMeta")).toHaveCSS("opacity", "0");
+    await expect(row.locator(".todayCardFooter")).toHaveCSS("opacity", "1");
+    await expect(menu).toHaveCSS("border-top-style", "solid");
+    expect(await menu.boundingBox()).toEqual(resting);
+    expect(await title.boundingBox()).toEqual(before);
+    const check = await menu.evaluate((el) => {
+      const card = el.closest(".todayRow")!;
+      const box = card.getBoundingClientRect();
+      const btn = el.getBoundingClientRect();
+      const tools = card.querySelector(".todayCardFooter")!.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      return {
+        clearance: Math.min(box.right - btn.right, box.bottom - btn.bottom, btn.top - tools.bottom),
+        width: btn.width,
+        height: btn.height,
+        colors: [s.borderTopColor, s.borderBottomColor, s.borderLeftColor, s.borderRightColor],
+      };
+    });
+    expect(check.clearance).toBeGreaterThanOrEqual(4);
+    expect(check).toMatchObject({ width: 30, height: 28 });
+    expect(new Set(check.colors).size).toBe(1);
+    expect(check.colors[0]).not.toBe("rgba(0, 0, 0, 0)");
+    await page.mouse.move(0, 0);
+    await expect(row.locator(".todayItemMeta")).toHaveCSS("opacity", "1");
+    await expect(row.locator(".todayCardFooter")).toHaveCSS("opacity", "0");
+  }
+  await page.locator("#rangeButton").click();
+  await expect(page.locator(".dashboardList")).toHaveAttribute("data-compact", "true");
+  for (const index of [2, 1, 0]) {
+    const button = rows.nth(index).locator(".todayRowMenu");
+    await button.hover();
+    await expect(rows.nth(index).locator(".todayCardFooter")).toHaveCSS("opacity", "1");
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+  await page.mouse.move(0, 0);
+  await row.focus();
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveCSS("border-color", await menu.evaluate((el) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent-strong)";
+    el.append(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    return accent;
+  }));
 });

@@ -88,10 +88,12 @@ test("Today card shows its effective instruction action beside remove and opens 
   });
   await expect(instruction).toBeVisible();
   await expect(page.locator(".todayInstructionButton")).toHaveCount(1);
-  await expect(card.locator(".todayCardSecondaryActions > button")).toHaveText([
-    /手順書/,
-    "外す",
-  ]);
+  const actions = card.locator(".todayCardSecondaryActions button");
+  await expect(actions).toHaveCount(3);
+  await expect(actions.nth(0)).toHaveAccessibleName(/手順書を開く/);
+  await expect(actions.nth(1)).toHaveAccessibleName(/きっかけ/);
+  await expect(actions.nth(2)).toHaveAccessibleName("今日の3件から外す");
+  await expect(instruction.locator("svg")).toBeVisible();
   const instructionBox = await instruction.boundingBox();
   const removeBox = await card.locator(".todayRemoveButton").boundingBox();
   expect(
@@ -218,35 +220,36 @@ test("removing preceding legacy card does not change another active timer identi
   await expect(page.locator(".todayRemoveButton").first()).toBeDisabled();
 });
 
-test("trigger appears only over its timer-top region or keyboard focus without layout movement", async ({
+test("trigger flag joins the upper actions and expands into a full-width editor", async ({
   page,
 }) => {
   await prepare(page);
   const card = page.locator(".todayRow").first();
   const trigger = card.locator(".todayTriggerButton--empty");
   const timers = card.locator(".todayTimerActions");
+  const footer = card.locator(".todayCardFooter");
+  await expect(footer).toHaveCSS("opacity", "0");
   await card.locator(".todayTextButton").hover();
-  await expect(trigger).toHaveCSS("opacity", "0");
-  await card.locator(".todayRemoveButton").hover();
-  await expect(trigger).toHaveCSS("opacity", "0");
+  await expect(footer).toHaveCSS("opacity", "1");
+  await expect(trigger).toHaveAccessibleName("きっかけを設定");
   const before = await timers.boundingBox();
-  await card.locator(".todayTriggerZone").hover();
-  await expect(trigger).toHaveCSS("opacity", "1");
+  await trigger.hover();
   expect(await timers.boundingBox()).toEqual(before);
   const a = await trigger.boundingBox();
   expect(a!.x + a!.width).toBeLessThanOrEqual(before!.x);
   await page.mouse.move(0, 0);
-  await expect(trigger).toHaveCSS("opacity", "0");
+  await expect(footer).toHaveCSS("opacity", "0");
   await card.locator(".todayRemoveButton").focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
   await expect(trigger).toBeFocused();
-  await expect(trigger).toHaveCSS("opacity", "1");
+  await expect(footer).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   const input = card.getByRole("textbox", { name: "いつ・何の後にやる？" });
+  expect((await input.boundingBox())!.width).toBeGreaterThan(200);
   await input.fill("夕食後");
   await input.press("Enter");
   await page.mouse.move(0, 0);
-  await expect(card.locator(".todayTriggerZone")).toContainText("夕食後");
+  await expect(card.locator(".todayTriggerButton")).toHaveAccessibleName("きっかけを編集: 夕食後");
   expect((await state(page)).config.today.items[0].trigger).toBe("夕食後");
 });
 
