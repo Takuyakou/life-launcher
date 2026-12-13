@@ -99,6 +99,8 @@ export function SidebarQuickLaunch({ actions, data, timer }: SidebarQuickLaunchP
     sidebarPointerDrag,
     visibleGroups: visibleSidebarButtonGroups,
   } = data;
+  const allEmpty = visibleSidebarButtonGroups.length > 0 &&
+    visibleSidebarButtonGroups.every((group) => group.buttons.length === 0);
   return (
 <aside
   className="sidebar"
@@ -208,7 +210,7 @@ export function SidebarQuickLaunch({ actions, data, timer }: SidebarQuickLaunchP
               >
                 <UiIcon name={collapsed ? "chevronRight" : "chevronDown"} size={16} />
                 <strong {...tip(group.name, { overflow: true })}>{group.name}</strong>
-                <small>{group.buttons.length}</small>
+                {!allEmpty && <small>{group.buttons.length}</small>}
               </button>
               {/* V165 PR 2.6: a sibling of the heading, never a button inside it. The heading keeps
                   its collapse / drag / context menu; this one only opens the builder for the group. */}
@@ -245,7 +247,7 @@ export function SidebarQuickLaunch({ actions, data, timer }: SidebarQuickLaunchP
                   key="items"
                   transition={sidebarDragActive ? { duration: 0 } : springCollapse}
                 >
-                  {group.buttons.length === 0 && (
+                  {!allEmpty && group.buttons.length === 0 && (
                     <p className="quickGroupEmpty">見出しの ＋ からボタンを追加</p>
                   )}
                   {group.buttons.map((button, buttonIndex) => (
@@ -315,6 +317,7 @@ export function SidebarQuickLaunch({ actions, data, timer }: SidebarQuickLaunchP
         );
       })
     )}
+    {allEmpty && <p className="quickListHint">アプリやファイルをここにドラッグして追加できます。</p>}
   </div>
 
   {sidebarPointerDrag?.targetIndicator ? (

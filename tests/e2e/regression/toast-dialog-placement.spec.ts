@@ -158,6 +158,13 @@ test("a toast shown while the dialog stays open does not move when the dialog cl
   const toast = page.locator(".toast--error");
   await expect(toast).toBeVisible();
   await expectToastsAtTopCentre(page, "while open");
+  // The toast slides in from 28px to the right. Measure the dialog close
+  // from its settled position, including every frame after Cancel.
+  await toast.evaluate(async (node) => {
+    await Promise.all(node.getAnimations()
+      .filter((animation) => animation instanceof CSSAnimation && animation.animationName === "toast-enter")
+      .map((animation) => animation.finished));
+  });
   const before = (await toast.boundingBox())!;
   await startToastSampling(page, ".toast--error");
   await dialog.getByRole("button", { name: "キャンセル" }).click();

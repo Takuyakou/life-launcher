@@ -49,18 +49,13 @@ test("empty NextStep and Wishlist sections offer direct setup actions", async ({
   fixture.doNowCandidates = [];
   await prepare(page, fixture);
 
-  const doNowEmpty = page.locator(".doNowEmpty");
-  await expect(doNowEmpty).toContainText("プロジェクトを作り、次の一手を設定すると提案されます。");
-  await doNowEmpty.getByRole("button", { name: "プロジェクトを追加" }).click();
-  const setup = page.getByRole("dialog", { name: "プロジェクトを追加" });
-  await expect(setup).toBeVisible();
-  await setup.getByRole("button", { name: "プロジェクトを追加を閉じる" }).click();
-  const projectEmpty = page.locator(".projectsBand .sectionEmptyState");
-  await expect(projectEmpty.getByText("プロジェクトを設定しましょう")).toBeVisible();
-  await expect(projectEmpty).toContainText("取り組みたいことをまとめると、次の一手を決められます");
-  const projectAction = projectEmpty.getByRole("button", { name: "プロジェクトを設定" });
-  await expect(projectAction).toHaveClass(/mainActionButton--gold/);
-  await projectAction.click();
+  const doNowEmpty = page.locator(".emptyHomeCard");
+  await expect(doNowEmpty).toContainText("何から始めますか？");
+  await expect(doNowEmpty.getByRole("button", { name: "一手を決める" })).toBeVisible();
+  const projectEmpty = page.locator(".projectsBand .stepExamples");
+  await expect(projectEmpty.locator(".stepExample")).toHaveCount(3);
+  await expect(projectEmpty.getByText("一手の例")).toBeVisible();
+  await page.getByRole("button", { name: "プロジェクトを追加" }).click();
   const projectDialog = page.getByRole("dialog", { name: "プロジェクトを追加" });
   await expect(projectDialog).toBeVisible();
   await projectDialog.getByRole("button", { name: "プロジェクトを追加を閉じる" }).click();
@@ -74,7 +69,7 @@ test("empty NextStep and Wishlist sections offer direct setup actions", async ({
     name: "やりたいことを追加する",
   });
   await expect(wishlistAction).toHaveClass(/mainActionButton--gold/);
-  const todayEmpty = page.locator(".todayEmptyState");
+  const todayEmpty = page.locator(".emptyHomeToday");
   const [todayBox, wishlistBox] = await Promise.all([
     todayEmpty.boundingBox(),
     wishlistEmpty.boundingBox(),
@@ -83,12 +78,11 @@ test("empty NextStep and Wishlist sections offer direct setup actions", async ({
   const doNowBox = await doNowEmpty.boundingBox();
   expect(doNowBox).not.toBeNull();
   expect(doNowBox!.x + doNowBox!.width).toBeLessThanOrEqual(todayBox!.x);
-  expect(Math.abs(doNowBox!.y - todayBox!.y)).toBeLessThan(65);
-  for (const box of [projectBox!]) {
-    expect(Math.abs(box.x - wishlistBox!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(box.width - wishlistBox!.width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(box.height - wishlistBox!.height)).toBeLessThanOrEqual(1);
-  }
+  expect(todayBox!.y).toBeGreaterThanOrEqual(doNowBox!.y);
+  expect(todayBox!.y + todayBox!.height).toBeLessThanOrEqual(doNowBox!.y + doNowBox!.height);
+  expect(Math.abs(projectBox!.x - wishlistBox!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(projectBox!.width - wishlistBox!.width)).toBeLessThanOrEqual(1);
+  expect(projectBox!.height).toBeGreaterThan(0);
 
   await wishlistAction.click();
   await expect(page.getByRole("dialog", { name: "やりたいことを追加" })).toBeVisible();
@@ -123,10 +117,7 @@ test("content saves do not reapply dashboard shortcuts", async ({ page }) => {
     );
   const initialReapplyCount = await reapplyCount();
 
-  await page
-    .locator(".projectsBand .sectionEmptyState")
-    .getByRole("button", { name: "プロジェクトを設定" })
-    .click();
+  await page.getByRole("button", { name: "プロジェクトを追加" }).click();
   const projectDialog = page.getByRole("dialog", { name: "プロジェクトを追加" });
   await projectDialog.getByRole("textbox", { name: "プロジェクト名" }).fill("保存済みProject");
   await projectDialog.getByRole("button", { name: "プロジェクトを追加", exact: true }).click();

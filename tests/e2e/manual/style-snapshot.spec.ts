@@ -598,7 +598,7 @@ const SCENES: Scene[] = [
     ready: ".doNowBand",
     fixture: emptyFixture,
     act: async (page) => {
-      await page.locator(".doNowEmpty").getByRole("button", { name: "まとめて取り込む" }).click();
+      await page.locator(".doNowBand").getByRole("button", { name: "まとめて取り込む" }).click();
       await advance(page, 400);
       await expect(page.getByRole("dialog", { name: "まとめて取り込む" })).toBeVisible();
       await settle(page);
@@ -622,7 +622,7 @@ const SCENES: Scene[] = [
           return original(command, args);
         };
       }, IMPORT_PREVIEW);
-      await page.locator(".doNowEmpty").getByRole("button", { name: "まとめて取り込む" }).click();
+      await page.locator(".doNowBand").getByRole("button", { name: "まとめて取り込む" }).click();
       await advance(page, 400);
       const dialog = page.getByRole("dialog", { name: "まとめて取り込む" });
       await dialog.getByLabel("取り込みのJSON").fill(IMPORT_ANSWER);

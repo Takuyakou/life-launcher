@@ -1,144 +1,180 @@
-import { useState } from "react";
+import { useRef, type KeyboardEvent } from "react";
+import {
+  applyExample,
+  firstRunExamples,
+  type FirstRunDraft,
+  type FirstRunExample,
+} from "../firstRun";
 import { tip } from "../tooltip/tooltip";
 import { CopyButton } from "./CopyButton";
+import { ProjectIcon } from "./ProjectIcon";
+import { Landscape } from "./Scenery";
 import { UiIcon } from "./UiIcon";
 
 type FirstRunBandProps = {
+  draft: FirstRunDraft;
+  setDraft: (draft: FirstRunDraft) => void;
   shortTimerMinutes: number;
   saving: boolean;
-  onStart: (projectName: string, stepText: string) => void;
-  /** v1.6.7: gets what was typed (trimmed); both filled means save without starting. */
-  onLater: (projectName: string, stepText: string) => void;
+  onSubmit: (draft: FirstRunDraft, start: boolean) => Promise<void>;
   onOpenImport: () => void;
   onCopyPrompt: () => Promise<void>;
 };
 
-const EXAMPLE_PROJECTS = ["運動", "部屋の片付け", "読書"];
-
-/**
- * P10-11 (§8.2): the first-run guide shown instead of the main screen while the config is empty
- * and has no `firstRunDoneAt`.
- */
 export function FirstRunBand({
-  shortTimerMinutes,
+  draft,
+  setDraft,
+  shortTimerMinutes: minutes,
   saving,
-  onStart,
-  onLater,
+  onSubmit,
   onOpenImport,
   onCopyPrompt,
 }: FirstRunBandProps) {
-  const [projectName, setProjectName] = useState("");
-  const [stepText, setStepText] = useState("");
-  const ready = projectName.trim().length > 0 && stepText.trim().length > 0;
-
+  const { projectName: project, stepText: step } = draft;
+  const filled = Boolean(project.trim() && step.trim());
+  const current = filled ? 3 : project.trim() ? 2 : 1;
+  const stepInput = useRef<HTMLInputElement>(null);
+  const pick = (example: FirstRunExample) => {
+    const next = applyExample(draft, example);
+    setDraft(next);
+    requestAnimationFrame(() => {
+      stepInput.current?.focus({ preventScroll: true });
+      if (next.stepText === example.stepText) stepInput.current?.select();
+    });
+  };
+  const act = (start: boolean) => {
+    if (saving || (start && !filled)) return;
+    void onSubmit({ ...draft, projectName: project.trim(), stepText: step.trim() }, start);
+  };
+  const key = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (
+      event.key !== "Enter" ||
+      event.nativeEvent.isComposing ||
+      event.repeat ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    event.preventDefault();
+    if (event.currentTarget === stepInput.current) act(true);
+    else if (project.trim()) stepInput.current?.focus();
+  };
   return (
-    <section aria-labelledby="first-run-title" className="firstRunBand">
-      <div className="firstRunHero">
-        <h1 id="first-run-title">まず、1つだけ始めましょう</h1>
-        <p>
-          予定は立てません。続けたいことを1つ決めて、5分だけやってみます。あとから全部変えられます。
-        </p>
-      </div>
-
-      <div className="firstRunField">
-        <label className="firstRunFieldLabel" htmlFor="first-run-project">
-          <span aria-hidden="true" className="firstRunStepNumber">
-            1
-          </span>
-          続けたいこと
-        </label>
-        <input autoComplete="off"
-          autoFocus
-          className="textInput firstRunInput"
-          id="first-run-project"
-          maxLength={48}
-          onChange={(event) => setProjectName(event.target.value)}
-          placeholder="例: 英語"
-          type="text"
-          value={projectName}
-        />
-        <div className="firstRunExamples">
-          <span>たとえば</span>
-          {EXAMPLE_PROJECTS.map((example) => (
-            <button
-              className="firstRunExample"
-              key={example}
-              onClick={() => setProjectName(example)}
-              type="button"
-            >
-              {example}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="firstRunField">
-        <label className="firstRunFieldLabel" htmlFor="first-run-step">
-          <span aria-hidden="true" className="firstRunStepNumber">
-            2
-          </span>
-          最初の一手
-        </label>
-        <input autoComplete="off"
-          className="textInput firstRunInput"
-          disabled={!projectName.trim()}
-          id="first-run-step"
-          maxLength={120}
-          onChange={(event) => setStepText(event.target.value)}
-          placeholder="例: 英語の動画を1本見る"
-          type="text"
-          value={stepText}
-        />
-        <span className="firstRunHint">
-          「〜する」で終わる、今すぐ始められる大きさにします。迷ったら小さく。
-        </span>
-      </div>
-
-      <div className="firstRunField">
-        <span className="firstRunFieldLabel">
-          <span aria-hidden="true" className="firstRunStepNumber">
-            3
-          </span>
-          始める
-        </span>
-        <div className="firstRunStartActions">
-          {/* v1.6.7: the same button as 今やる一手's 5分で始める (size, colour, the play glyph before
-              the label), so starting looks the same everywhere. */}
-          <button
-            aria-label={`短時間タイマー${shortTimerMinutes}分で始める`}
-            className="doNowStartPrimary"
-            disabled={!ready || saving}
-            onClick={() => onStart(projectName.trim(), stepText.trim())}
-            type="button"
-            {...tip(ready ? undefined : "続けたいことと最初の一手を入れると始められます")}
-          >
-            <span className="timerStartDuration">{shortTimerMinutes}分で始める</span>
-            <span aria-hidden="true" className="timerStartHoverGlyph">
-              <UiIcon name="play" size={16} />
+    <section className="firstRunPage" aria-labelledby="first-run-title">
+      <Landscape />
+      <div className="firstRunBand">
+        <header className="firstRunHero">
+          <h1 id="first-run-title">まず、1つだけ始めましょう</h1>
+          <p>予定は立てません。まずは{minutes}分だけ。あとから全部変えられます。</p>
+        </header>
+        <div className="firstRunField" data-current={current === 1}>
+          <label className="firstRunFieldLabel" htmlFor="first-run-project">
+            <span className="firstRunStepNumber" aria-hidden="true">
+              1
             </span>
-          </button>
-          <button
-            className="mainActionButton mainActionButton--neutral"
+            続けたいこと
+          </label>
+          <input
+            className="textInput firstRunInput"
+            id="first-run-project"
+            autoFocus={!project.trim()}
             disabled={saving}
-            onClick={() => onLater(projectName.trim(), stepText.trim())}
-            type="button"
-          >
-            あとで始める
-          </button>
+            autoComplete="off"
+            maxLength={48}
+            placeholder="例：英語"
+            value={project}
+            onKeyDown={key}
+            onChange={(e) => setDraft({ projectName: e.target.value, stepText: step })}
+          />
+          <div className="firstRunExamples">
+            <span>たとえば</span>
+            {firstRunExamples.map((example) => (
+              <button
+                key={example.projectName}
+                className="firstRunExample"
+                type="button"
+                data-project-color={example.colorId}
+                aria-pressed={example === draft.example}
+                disabled={saving}
+                onClick={() => pick(example)}
+              >
+                <ProjectIcon iconId={example.iconId} />
+                {example.projectName}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-
-      <div className="firstRunImport">
-        <div className="firstRunImportCopy">
-          <strong>やりたいことがたくさんある人は</strong>
-          <span>ChatGPT や Claude に組み立ててもらい、まとめて取り込めます</span>
+        <div className="firstRunField" data-current={current === 2}>
+          <label className="firstRunFieldLabel" htmlFor="first-run-step">
+            <span className="firstRunStepNumber" aria-hidden="true">
+              2
+            </span>
+            最初の一手
+          </label>
+          <input
+            className="textInput firstRunInput"
+            ref={stepInput}
+            autoFocus={Boolean(project.trim())}
+            id="first-run-step"
+            autoComplete="off"
+            maxLength={120}
+            placeholder="例：英語の動画を1本見る"
+            value={step}
+            disabled={saving || !project.trim()}
+            onKeyDown={key}
+            onChange={(e) => setDraft({ ...draft, stepText: e.target.value })}
+            aria-describedby="first-run-hint"
+          />
+          <span id="first-run-hint" className="firstRunHint">
+            {filled
+              ? "「今日の3件」にも入ります。あとから書き換えられます。"
+              : "今すぐできることを「〜する」の形で。迷ったら小さく。"}
+          </span>
         </div>
-        {/* v1.6.7: the two steps side by side, in the order they are used. */}
-        <div className="firstRunImportActions">
-          <CopyButton label="プロンプトをコピー" onCopy={onCopyPrompt} />
-          <button className="firstRunImportOpen" onClick={onOpenImport} type="button">
-            まとめて取り込むを開く
-          </button>
+        <div className="firstRunField" data-current={current === 3}>
+          <span className="firstRunFieldLabel">
+            <span className="firstRunStepNumber" aria-hidden="true">
+              3
+            </span>
+            始める
+          </span>
+          <div className="firstRunStartActions">
+            <button
+              disabled={!filled || saving}
+              className="doNowStartPrimary"
+              aria-label={`短時間タイマー${minutes}分で始める`}
+              {...tip(filled ? undefined : "続けたいことと最初の一手を入れると始められます")}
+              onClick={() => act(true)}
+            >
+              <span className="timerStartDuration">{minutes}分で始める</span>
+              <span aria-hidden="true" className="timerStartHoverGlyph">
+                <UiIcon name="play" size={16} />
+              </span>
+            </button>
+            <button
+              disabled={saving}
+              className="mainActionButton mainActionButton--neutral"
+              onClick={() => act(false)}
+              {...tip(
+                filled
+                  ? "今日の3件に入れて、タイマーはあとで開始します"
+                  : "空のホームから入力を再開できます",
+              )}
+            >
+              {filled ? "保存してあとで始める" : "あとで始める"}
+            </button>
+          </div>
+        </div>
+        <div className="firstRunImport">
+          <span>やりたいことがたくさんある人は</span>
+          <div className="firstRunImportActions">
+            <CopyButton label="AIに渡す文をコピー" onCopy={onCopyPrompt} />
+            <button className="firstRunImportOpen" disabled={saving} onClick={onOpenImport}>
+              まとめて取り込む
+            </button>
+          </div>
         </div>
       </div>
     </section>

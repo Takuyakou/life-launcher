@@ -3,10 +3,7 @@ import { createPublicFixture, FIXTURE_NOW } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 
-// v1.6.7 (利用者 2026-12-08): the first-run guide. 5分で始める is the same button as 今やる一手's,
-// あとで始める looks like a button, the three steps fit the smallest window, the import box keeps
-// its sentence on one block with its two buttons in one row, and the hint ends 「迷ったら小さく。」.
-
+// v2.0 keeps the three-step guide, with the dashboard gold start action.
 async function openFirstRun(page: Page, size: { width: number; height: number }) {
   const fixture = createPublicFixture();
   fixture.config.projects = [];
@@ -34,9 +31,9 @@ test("5分で始める is the Do Now start button and あとで始める is a ne
   await expect(start.locator(".timerStartDuration")).toHaveText("5分で始める");
   await expect(start.locator(".timerStartHoverGlyph")).toHaveCount(1);
   const startBox = (await start.boundingBox())!;
-  expect(Math.round(startBox.width)).toBe(112);
-  expect(Math.round(startBox.height)).toBe(38);
-  await expect(start).toHaveCSS("border-top-color", "rgba(111, 207, 151, 0.45)");
+  expect(Math.round(startBox.width)).toBe(141);
+  expect(Math.round(startBox.height)).toBe(43);
+  await expect(start).toHaveCSS("border-top-color", "rgb(102, 81, 44)");
 
   // Not ready yet: it cannot be pressed and says why.
   await expect(start).toBeDisabled();
@@ -54,13 +51,15 @@ test("5分で始める is the Do Now start button and あとで始める is a ne
   await band.locator("#first-run-project").fill("英語");
   await band.locator("#first-run-step").fill("英語の動画を1本見る");
   await expect(start).toBeEnabled();
+  await expect(start).toHaveCSS("background-color", "rgb(255, 207, 112)");
+  await expect(later).toHaveText("保存してあとで始める");
   await expect(start).not.toHaveAttribute("data-tooltip", /.*/);
 });
 
 test("the hint for the first step ends 迷ったら小さく。", async ({ page }) => {
   const band = await openFirstRun(page, { width: 1440, height: 900 });
   await expect(band.locator(".firstRunHint")).toHaveText(
-    "「〜する」で終わる、今すぐ始められる大きさにします。迷ったら小さく。",
+    "今すぐできることを「〜する」の形で。迷ったら小さく。",
   );
 });
 
@@ -75,12 +74,12 @@ test("in the smallest window the three steps, up to 5分で始める, fit withou
   }
 });
 
-test("the import box keeps its sentence on top and its two buttons in one row, copy first", async ({ page }) => {
+test("the import note and both actions fit in one row, copy first", async ({ page }) => {
   const band = await openFirstRun(page, { width: 1440, height: 900 });
   const box = band.locator(".firstRunImport");
-  const sentence = box.locator(".firstRunImportCopy span");
-  const copy = box.getByRole("button", { name: "プロンプトをコピー" });
-  const open = box.getByRole("button", { name: "まとめて取り込むを開く" });
+  const sentence = box.locator(":scope > span");
+  const copy = box.getByRole("button", { name: "AIに渡す文をコピー" });
+  const open = box.getByRole("button", { name: "まとめて取り込む" });
 
   // The sentence is one line (it used to leave its last character alone on a second line).
   const fontSize = await sentence.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
@@ -89,7 +88,8 @@ test("the import box keeps its sentence on top and its two buttons in one row, c
 
   const copyBox = (await copy.boundingBox())!;
   const openBox = (await open.boundingBox())!;
-  expect(copyBox.y).toBeGreaterThan(sentenceBox.y + sentenceBox.height);
+  expect(copyBox.x).toBeGreaterThan(sentenceBox.x + sentenceBox.width);
+  expect(Math.abs(copyBox.y + copyBox.height / 2 - sentenceBox.y - sentenceBox.height / 2)).toBeLessThanOrEqual(1);
   expect(Math.abs(copyBox.y - openBox.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(copyBox.height - openBox.height)).toBeLessThanOrEqual(1);
   expect(copyBox.x + copyBox.width).toBeLessThan(openBox.x);

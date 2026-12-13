@@ -32,6 +32,7 @@ import { probeRender } from "../app/renderProbe";
 // V164-A3: the 「今日の3件」 band, moved out of App.tsx (same DOM, text and handlers).
 
 export type TodayThreeSectionProps = {
+  emptyHome: React.ReactNode;
   recovery: React.ReactNode;
   actions: {
     beginTodayTriggerEdit: (index: number) => void;
@@ -108,7 +109,7 @@ export type TodayThreeSectionProps = {
   dragActive: boolean;
 };
 
-export function TodayThreeSection({ recovery, actions, data, drag, dragActive }: TodayThreeSectionProps) {
+export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dragActive }: TodayThreeSectionProps) {
   probeRender("TodayThreeSection");
   const {
     beginTodayTriggerEdit,
@@ -215,7 +216,7 @@ export function TodayThreeSection({ recovery, actions, data, drag, dragActive }:
                 : "↓ ここにドロップして「今日の3件」に追加"}</span>
             </div>
           )}
-          {config.today.items.length === 0 && (
+          {emptyHome || (config.today.items.length === 0 && (
             <div className="todayEmptyState">
               <div className="todayEmptyStateContent">
                 <strong>今日やるものを選びましょう</strong>
@@ -230,7 +231,7 @@ export function TodayThreeSection({ recovery, actions, data, drag, dragActive }:
                 </button>
               </div>
             </div>
-          )}
+          ))}
           {config.today.items.map((item, index) => {
             const timerSourceId = todayTimerSourceId(item, index);
             const isRunningTodayItem = activeTimer !== null && isTimerOnTodayItem(item, index);

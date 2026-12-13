@@ -108,6 +108,7 @@ import type { SearchPaletteInputs } from "./app/searchPaletteController";
 import { useLauncherButtons } from "./hooks/useLauncherButtons";
 import { useDashboardDragAndDrop } from "./hooks/useDashboardDragAndDrop";
 import { useSettingsAndMaintenance } from "./hooks/useSettingsAndMaintenance";
+import { EmptyHomeCard, FirstStepExamples, EmptyToday } from "./components/EmptyHome";
 import { FirstRunBand } from "./components/FirstRunBand";
 import {  } from "./content/importPrompt";
 import { WindowControls } from "./components/WindowControls";
@@ -160,7 +161,7 @@ import { MINI_TIMER_SNAPSHOT_EVENT, PROJECT_CARD_COMPACT_LIMIT, SOURCE_LIST_COMP
 import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogOpening, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniDoNowSnapshot, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
-import { buttonGroupName, buttonHasIconCacheSource, createStableId, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, writeCollapsedGroups } from "./app/helpers";
+import { buttonGroupName, buttonHasIconCacheSource, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, writeCollapsedGroups } from "./app/helpers";
 import { inactiveMiniSnapshot, isDictionaryView, isInstructionView, isMiniModeView, timerActionText } from "./app/miniWindow";
 import { notifyTimerComplete } from "./app/dropTargets";
 import { useWishlistAndSources } from "./hooks/useWishlistAndSources";
@@ -540,9 +541,6 @@ function DashboardApp() {
   const dragPathsRef = useRef<string[]>([]);
   const todayPickerOpenerRef = useRef<HTMLElement | null>(null);
   const todayPickerInitialItemsRef = useRef<TodayItem[]>([]);
-  // P10-11 (§8.2): the IDs for the first-run guide are created once per guide.
-  const firstRunIdsRef = useRef<{ projectId: string; generationId: string } | null>(null);
-  const [firstRunSaving, setFirstRunSaving] = useState(false);
   const projectListAnchorRef = useRef<{ id: string; index: number } | null>(null);
   const inboxListAnchorRef = useRef<{ id: string; index: number } | null>(null);
   const mainScrollAreaRef = useRef<HTMLDivElement | null>(null);
@@ -2669,9 +2667,19 @@ function DashboardApp() {
     () => false,
   );
 
+  const noEntries = Boolean(
+    config &&
+      config.projects.length === 0 &&
+      config.inbox.length === 0 &&
+      config.today.items.length === 0,
+  );
   const {
+    firstRunSaving,
     submitFirstRun,
-    laterFirstRun,
+    firstRunDraft,
+    setFirstRunDraft,
+    reopened: firstRunReopened,
+    reopenFirstRun,
     copyFirstRunPrompt,
     handleRowShortcutKey,
     startProjectShort,
@@ -2682,14 +2690,12 @@ function DashboardApp() {
     renderSidebarButtonIcon,
     focusSkipTarget,
   } = useFirstRunAndGuidedActions({
+    noEntries,
     openNextStepEditor,
     beginInboxEdit,
     refreshDoNow,
     buttonsById,
-    firstRunIdsRef,
-    firstRunSaving,
     projectsById,
-    setFirstRunSaving,
     startTimer,
     startDoNowProject: (project: LauncherProject, timerKind: "short" | "normal" | "measure") =>
       startDoNowProjectRef.current(project, timerKind),
@@ -3176,17 +3182,14 @@ function DashboardApp() {
     </div>
   );
 
-  // P10-11 (§8.2): the first-run guide replaces the main screen only while there is nothing to
-  // show, the guide has never been finished (no stamp), and saving is not blocked.
-  const firstRunReady = Boolean(
-    config &&
-      !configSaveBlocked &&
-      activeView === "main" &&
-      !config.settings.firstRunDoneAt &&
-      config.projects.length === 0 &&
-      config.inbox.length === 0 &&
-      config.today.items.length === 0,
-  );
+  const emptyHome =
+    !configSaveBlocked &&
+    !activeTimer &&
+    !doNowCompletionHold &&
+    !resting &&
+    noEntries;
+  const firstRunReady = activeView === "main" && emptyHome &&
+    (!config.settings.firstRunDoneAt || firstRunReopened);
   // Keep the guide mounted while its own save runs, so a failure never clears the inputs.
   const firstRunVisible = firstRunReady || firstRunSaving;
   const dashboard = activeView === "main" && !firstRunVisible;
@@ -3194,13 +3197,6 @@ function DashboardApp() {
   const toggleHideToday = () => {
     if (!setDisplay({hideToday: !hideToday})) displayWarning();
   };
-  if (firstRunVisible && !firstRunIdsRef.current) {
-    firstRunIdsRef.current = {
-      projectId: createStableId(),
-      generationId: createStableId(),
-    };
-  }
-
   // --- P10-03: the search window (D4) ---------------------------------------
   // V170 A1: App only gathers the inputs. SearchPaletteHost (in DashboardModals) owns the state and
   // builds the items with createSearchPaletteController.
@@ -3439,9 +3435,10 @@ function DashboardApp() {
             ) : firstRunVisible ? (
               <FirstRunBand
                 onCopyPrompt={copyFirstRunPrompt}
-                onLater={(projectName, stepText) => void laterFirstRun(projectName, stepText)}
+                draft={firstRunDraft}
+                setDraft={setFirstRunDraft}
                 onOpenImport={() => openImportDialog("")}
-                onStart={(projectName, stepText) => void submitFirstRun(projectName, stepText)}
+                onSubmit={submitFirstRun}
                 saving={firstRunSaving}
                 shortTimerMinutes={config.settings.shortTimerMinutes}
               />
@@ -3487,24 +3484,26 @@ function DashboardApp() {
                 )}
                 actions={(
                   <>
-                    <button
-                      aria-label="まとめて取り込む"
-                      className="sectionGhostButton mainActionButton mainActionButton--neutral"
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        openImportDialog("", null, event.currentTarget);
-                      }}
-                      {...tip("ChatGPTやClaudeに作ってもらった内容を、まとめて足します")}
-                      type="button"
-                    >
-                      <UiIcon name="download" size={16} /><span>まとめて取り込む</span>
-                    </button>
+                    {!emptyHome && (<>
+                      <button
+                        aria-label="まとめて取り込む"
+                        className="sectionGhostButton mainActionButton mainActionButton--neutral"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openImportDialog("", null, event.currentTarget);
+                        }}
+                        {...tip("ChatGPTやClaudeに作ってもらった内容を、まとめて足します")}
+                        type="button"
+                      >
+                        <UiIcon name="download" size={16} /><span>まとめて取り込む</span>
+                      </button>
 
-                    <button className="hideToday" type="button" role="switch" aria-checked={hideToday}
-                      aria-label="今日の3件を隠す" onClick={toggleHideToday} {...tip("今日の3件を隠す")}>
-                      <i aria-hidden="true" /><span>今日の3件を隠す</span>
-                    </button>
+                      <button className="hideToday" type="button" role="switch" aria-checked={hideToday}
+                        aria-label="今日の3件を隠す" onClick={toggleHideToday} {...tip("今日の3件を隠す")}>
+                        <i aria-hidden="true" /><span>今日の3件を隠す</span>
+                      </button>
+                    </>)}
                     {inboxOpen ? (<>
                       <button
                         aria-label="やりたいことを追加"
@@ -3608,6 +3607,14 @@ function DashboardApp() {
 
                     <div className="launchDeck">
                       <DoNowBand
+                        emptyHome={emptyHome && (
+                          <EmptyHomeCard
+                            hasDraft={Boolean(firstRunDraft.projectName || firstRunDraft.stepText)}
+                            onOpen={() => reopenFirstRun()}
+                            onImport={(opener) => openImportDialog("", null, opener)}
+                            examplesVisible={projectsOpen && !inboxOpen}
+                          />
+                        )}
                         onResumeToday={resting ? () => {
                           setDoNowCompletionHold(null);
                           setDoNowPickedProjectId(null);
@@ -3655,6 +3662,7 @@ function DashboardApp() {
                       />
 
                       <TodayThreeSection
+                        emptyHome={emptyHome && <EmptyToday />}
                         recovery={retries.map(attempt => (
                           <div className="todayRetry" role="status" key={attempt.timer.instanceId}>
                             <strong>{attempt.text}</strong>
@@ -3718,6 +3726,7 @@ function DashboardApp() {
                   </button>
                 )}
                 <NextStepsSection
+                  emptyHome={emptyHome && <FirstStepExamples onChoose={reopenFirstRun} />}
                   actions={{
                     addCandidateToToday,
                     cancelProjectPointerDrag,
@@ -3820,6 +3829,7 @@ function DashboardApp() {
       )}
       <TodaySwapDialog choice={swapChoice} busy={swapSaving} close={closeSwap} select={selectSwap} />
       <ToastStack
+        preferTop={firstRunVisible}
         onAction={(id) => void runToastAction(id)}
         onDismiss={dismissToast}
         onPause={pauseToast}

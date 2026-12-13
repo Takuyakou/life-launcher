@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
 import { createPublicFixture, FIXTURE_NOW, type VisualQaFixture } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
@@ -29,10 +29,10 @@ async function prepare(page: Page, fixture: VisualQaFixture) {
   await expect(page.locator(".doNowBand")).toBeVisible();
 }
 
-function emptyFixture(): VisualQaFixture {
+function emptyFixture(keepWishes = false): VisualQaFixture {
   const fixture = createPublicFixture();
   fixture.config.projects = [];
-  fixture.config.inbox = [];
+  if (!keepWishes) fixture.config.inbox = [];
   fixture.config.today.items = [];
   fixture.doNowCandidates = [];
   return fixture;
@@ -82,8 +82,8 @@ async function nativeMenuPrevented(page: Page, selector: string): Promise<boolea
   }, selector);
 }
 
-test("the empty Do Now puts a gold まとめて取り込む left of the gold action, on the same row", async ({ page }) => {
-  await prepare(page, emptyFixture());
+test("with wishes but no projects the empty Do Now puts a gold まとめて取り込む left of the gold action, on the same row", async ({ page }) => {
+  await prepare(page, emptyFixture(true));
 
   const empty = page.locator(".doNowEmpty");
   const importButton = empty.getByRole("button", { name: "まとめて取り込む" });
@@ -117,36 +117,44 @@ test("a project without a next step also offers まとめて取り込む next to
   );
 });
 
-test("every empty box turns gold and lifts 1px under the pointer, like the victory bar", async ({ page }) => {
-  await prepare(page, emptyFixture());
+test("empty Do Now, Today and project boxes turn gold and lift 1px under the pointer, like the victory bar", async ({ page }) => {
+  await prepare(page, emptyFixture(true));
   const boxes = [
     page.locator(".doNowEmpty"),
     page.locator(".todayEmptyState"),
     page.locator(".projectsBand .sectionEmptyState"),
-    page.locator(".inboxBand .sectionEmptyState"),
   ];
   for (const box of boxes) {
-    if (box === boxes[3]) await page.locator(".wishlistTab").click();
-    await box.scrollIntoViewIfNeeded();
-    await expect(box).toHaveCSS("border-top-color", LINE);
-    await expect(box).toHaveCSS("transform", "none");
-    const rect = await box.boundingBox();
-    if (!rect) throw new Error("empty box is missing");
-    // A point of the box itself, away from its text and button.
-    await page.mouse.move(rect.x + rect.width - 12, rect.y + 8);
-    await expect(box).toHaveCSS("border-top-color", ACCENT);
-    await expect(box).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, -1)");
-    await expect
-      .poll(() => box.evaluate((element) => getComputedStyle(element).backgroundColor))
-      .not.toBe("rgb(33, 31, 26)");
-    await page.mouse.move(2, 990);
-    await expect(box).toHaveCSS("border-top-color", LINE);
-    await expect(box).toHaveCSS("transform", "none");
+    await checkHover(page, box);
   }
 });
 
-test("keyboard focus on an empty box's button keeps the box as it is", async ({ page }) => {
+test("the empty wishlist also responds to hover", async ({ page }) => {
   await prepare(page, emptyFixture());
+  await page.locator(".wishlistTab").click();
+  await checkHover(page, page.locator(".inboxBand .sectionEmptyState"));
+});
+
+async function checkHover(page: Page, box: Locator) {
+  await box.scrollIntoViewIfNeeded();
+  await expect(box).toHaveCSS("border-top-color", LINE);
+  await expect(box).toHaveCSS("transform", "none");
+  const rect = await box.boundingBox();
+  if (!rect) throw new Error("empty box is missing");
+  // A point of the box itself, away from its text and button.
+  await page.mouse.move(rect.x + rect.width - 12, rect.y + 8);
+  await expect(box).toHaveCSS("border-top-color", ACCENT);
+  await expect(box).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, -1)");
+  await expect
+    .poll(() => box.evaluate((element) => getComputedStyle(element).backgroundColor))
+    .not.toBe("rgb(33, 31, 26)");
+  await page.mouse.move(2, 990);
+  await expect(box).toHaveCSS("border-top-color", LINE);
+  await expect(box).toHaveCSS("transform", "none");
+}
+
+test("keyboard focus on an empty box's button keeps the box as it is", async ({ page }) => {
+  await prepare(page, emptyFixture(true));
   await page.mouse.move(2, 990);
   const empty = page.locator(".todayEmptyState");
   const action = empty.getByRole("button", { name: "今日やるものを選ぶ" });
@@ -257,7 +265,7 @@ test("the WebView menu stays only for typing and selected text", async ({ page }
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`a section opened again shows the whole hover frame (${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
-    await prepare(page, emptyFixture());
+    await prepare(page, emptyFixture(true));
     const box = page.locator(".todayEmptyState");
     const disclosure = page.locator(".todaySectionDisclosure");
     await disclosure.click();

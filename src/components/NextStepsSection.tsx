@@ -23,6 +23,7 @@ import { tip } from "../tooltip/tooltip";
 // V164-A3: the 「次の一手」 band, moved out of App.tsx (same DOM, text and handlers).
 
 export type NextStepsSectionProps = {
+  emptyHome: React.ReactNode;
   actions: {
     addCandidateToToday: (candidate: TodayCandidate, insertionIndex?: number) => Promise<boolean>;
     cancelProjectPointerDrag: () => void;
@@ -68,6 +69,7 @@ export type NextStepsSectionProps = {
 };
 
 export function NextStepsSection({
+  emptyHome,
   actions,
   config,
   drag,
@@ -124,7 +126,7 @@ export function NextStepsSection({
           : "nextStepBody"
       }
     >
-      {config.projects.length === 0 && (
+      {emptyHome || (config.projects.length === 0 && (
         <div className="sectionEmptyState">
           <div className="sectionEmptyStateContent">
             <strong>プロジェクトを設定しましょう</strong>
@@ -139,7 +141,7 @@ export function NextStepsSection({
             </button>
           </div>
         </div>
-      )}
+      ))}
       {!visibleProjects.length && config.projects.length > 0 && <p>今日の3件を隠しています</p>}
       <div className="projectGrid">
         {visibleProjects.map((project, position) => {

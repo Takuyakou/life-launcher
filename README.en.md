@@ -47,6 +47,7 @@ flowchart LR
 
 <img src="docs/screenshots/main-dashboard.png" alt="Sunset behind the central timer, Today's Three on the right and eight next steps below" width="840" />
 
+- **On your first launch.** Pick an example such as Reading to fill in both the project and its first step. Edit the suggestion or start a five-minute timer right away.
 - **One step in the center.** Start with five minutes, choose a regular timer or measure elapsed time. Your tools and instructions open with the step. Mini and expanded views are in the top right of the card.
 - **Set your pace.** Drag the minutes up or down, scroll in five-minute increments or click to type. The editor shows whether you are changing just this step or the default for all steps without their own duration.
 - **Today's Three.** Timer sessions mark items complete. Drag a step into a full list to swap it with an unfinished, inactive item. You can undo a swap. Hide duplicates from the lists below while keeping all three items on the right.

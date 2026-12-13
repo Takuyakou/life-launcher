@@ -21,6 +21,7 @@ import { probeRender } from "../app/renderProbe";
 // V164-A2: the 「今やる一手」 band, moved out of App.tsx (same DOM, text and handlers).
 
 export type DoNowBandProps = {
+  emptyHome: ReactNode;
   onResumeToday?: () => void;
   timer: ReactNode;
   tools: ReactNode;
@@ -72,7 +73,7 @@ export type DoNowBandProps = {
   };
 };
 
-export function DoNowBand({ onResumeToday, actions, data, timer, tools, minutes, direction, activeProject }: DoNowBandProps) {
+export function DoNowBand({ emptyHome, onResumeToday, actions, data, timer, tools, minutes, direction, activeProject }: DoNowBandProps) {
   probeRender("DoNowBand");
   const {
     acknowledgeDoNowCompletion,
@@ -406,7 +407,7 @@ export function DoNowBand({ onResumeToday, actions, data, timer, tools, minutes,
         </div>}
       </div>
     </div>
-  ) : (
+  ) : emptyHome || (
     <>
       <div className="doNowHeading">
         <h2 id="do-now-title">今やる一手</h2>
