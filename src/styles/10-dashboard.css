@@ -530,7 +530,7 @@
   color: var(--muted);
   font-size: 12px;
 }
-.nextStepCardControls > button {
+.nextStepCardControls > button, .showHidden {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -545,7 +545,19 @@
 }
 .nextStepCardControls > button:nth-child(3) { justify-self: end; }
 #rangeButton[aria-expanded="true"] .uiIcon { transform: rotate(180deg); }
-.nextStepCardControls > .showHidden { grid-column: 2; }
+.dashboardList .showHidden {
+  display: flex;
+  margin: 16px auto;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--line-soft) 65%, transparent);
+  color: color-mix(in srgb, var(--muted) 82%, transparent);
+  transition: color 150ms, background-color 150ms, border-color 150ms;
+}
+.dashboardList .showHidden:is(:hover, :focus-visible) {
+  color: var(--accent-strong);
+  background: var(--surface-strong);
+  border-color: var(--line);
+}
 @media (hover: none) {
   .listToolbar .disclosureHeaderActions .sectionGhostButton { opacity: 1; pointer-events: auto; }
   .launchDeck .todayRow .todayItemMeta { opacity: 0; }

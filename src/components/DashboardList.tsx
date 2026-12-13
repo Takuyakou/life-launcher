@@ -248,10 +248,7 @@ export function DashboardList({
             setCompact(false);
         }}
       >
-        {children}
-      </div>
-      {open && !inbox && revealHiddenProjects && (
-        <div className="nextStepCardControls">
+        {open && !inbox && revealHiddenProjects && (
           <button
             className="showHidden"
             type="button"
@@ -266,8 +263,9 @@ export function DashboardList({
             <UiIcon name="chevronDown" size={16} />
             すべて今日の3件に入っています。
           </button>
-        </div>
-      )}
+        )}
+        {children}
+      </div>
       {showBar && (
         <div
           className="nextStepCardControls"
