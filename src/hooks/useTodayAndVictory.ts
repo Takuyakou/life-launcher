@@ -29,6 +29,7 @@ export interface TodayAndVictoryDeps
     | "showCompletionFeedback"
     | "showToast"
   > {
+  announceToday: (message: string) => void;
   announceReorder: (label: string, position: number) => void;
   closeTodayPicker: () => void;
   commitServerConfig: (next: AppConfig) => void;
@@ -104,6 +105,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     todayPickerDragIndex,
     setTodayPickerDragIndex,
     todayPickerCandidateSelected,
+    announceToday,
     announceReorder,
   } = deps;
 
@@ -532,7 +534,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     if (saved && scrollArea && scrollTopBeforeSave !== undefined) {
       scrollArea.scrollTop = scrollTopBeforeSave;
     }
-    if (saved) showToast("ok", "今日の3件に追加しました");
+    if (saved) announceToday(`今日の3件に追加しました。現在${items.length}件です`);
     return saved;
   }
 
@@ -575,7 +577,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     if (saved === "ok") {
       todayPickerSavingRef.current = false;
       closeTodayPicker();
-      showToast("ok", "今日の3件を選択しました");
+      announceToday(`今日の3件を更新しました。現在${items.length}件です`);
       return true;
     }
     todayPickerSavingRef.current = false;

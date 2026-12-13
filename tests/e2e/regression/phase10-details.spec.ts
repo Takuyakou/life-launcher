@@ -163,6 +163,8 @@ test("P10-12 the context menu shows only the key badges that work, and T adds to
   await expect(menu).toHaveCount(0);
   const saved = await config(page);
   expect(saved.today.items.some((item) => item.text === "5分だけ体を動かす")).toBe(true);
+  await expect(page.locator(".reorderAnnouncement")).toContainText("今日の3件に追加しました");
+  await expect(page.locator(".toast")).toHaveCount(0);
 });
 
 test("P10-12 the toast line drains, pauses on hover and stays for failures", async ({ page }) => {

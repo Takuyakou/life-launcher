@@ -206,8 +206,8 @@ test("P84-01 reaching 3/3 keeps the Picker open until 決定 saves the order", a
   await dialog.getByRole("button", { name: "決定", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".todayRow")).toHaveCount(3);
-  const completionToast = page.locator(".toast", { hasText: "今日の3件を選択しました" });
-  await expect(completionToast).toHaveClass(/toast--ok/);
+  await expect(page.locator(".reorderAnnouncement")).toHaveText("今日の3件を更新しました。現在3件です");
+  await expect(page.locator(".toast")).toHaveCount(0);
   const saved = await currentConfig(page);
   expect(saved.today.items).toHaveLength(3);
   expect(new Set(saved.today.items.map((item) => item.sourceKey)).size).toBe(3);

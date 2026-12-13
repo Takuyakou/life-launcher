@@ -518,7 +518,7 @@ function DashboardApp() {
   const [importInitialText, setImportInitialText] = useState("");
   const [importInitialError, setImportInitialError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [reorderAnnouncement, setReorderAnnouncement] = useState("");
+  const [dashboardAnnouncement, setDashboardAnnouncement] = useState("");
   const sidebarPointerDragRef = useRef<SidebarPointerDrag | null>(null);
   const sidebarGroupPointerDragRef = useRef<SidebarGroupPointerDrag | null>(null);
   const todayPointerDragRef = useRef<TodayPointerDrag | null>(null);
@@ -1912,6 +1912,7 @@ function DashboardApp() {
     setTodayPickerDragIndex,
     todayPickerCandidateSelected: (candidate: TodayCandidate) =>
       todayPickerCandidateSelectedRef.current(candidate),
+    announceToday: setDashboardAnnouncement,
     announceReorder: (label: string, position: number) =>
       announceReorderRef.current(label, position),
     todayPickerAddedWishes,
@@ -2232,7 +2233,7 @@ function DashboardApp() {
       setJsonDrop,
       setOverlayPageDragId,
       setProjectPointerDrag,
-      setReorderAnnouncement,
+      setReorderAnnouncement: setDashboardAnnouncement,
       setSidebarGroupPointerDrag,
       setSidebarPointerDrag,
       setTodayPointerDrag,
@@ -3793,7 +3794,7 @@ function DashboardApp() {
       </div>
 
       <div aria-live="polite" className="reorderAnnouncement" role="status">
-        {reorderAnnouncement}
+        {dashboardAnnouncement}
       </div>
 
       {(completionFeedback?.kind === "victory" || completionFeedback?.kind === "todayAll") && (
