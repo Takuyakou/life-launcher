@@ -186,6 +186,15 @@ export function ContextMenu({
           dismiss();
           return;
         }
+        if (event.key === "F2" && !event.nativeEvent.isComposing &&
+            !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+          const edit = event.currentTarget.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="F2"]');
+          if (edit) {
+            event.preventDefault();
+            edit.click();
+            return;
+          }
+        }
         const direction =
           event.key === "ArrowDown"
             ? "next"

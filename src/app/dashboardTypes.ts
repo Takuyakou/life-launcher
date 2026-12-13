@@ -341,6 +341,8 @@ export type ContextMenuTarget =
     }
   | {
       kind: "doNow";
+      project: LauncherProject;
+      hasAlternate: boolean;
     }
   | {
       kind: "projects";

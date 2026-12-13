@@ -3628,6 +3628,7 @@ function DashboardApp() {
                         direction={cycleDirection}
                         actions={{
                           acknowledgeDoNowCompletion,
+                          handleRowShortcutKey,
                           openContextMenu,
                           openContextMenuFromKeyboard,
                           openImportDialog,

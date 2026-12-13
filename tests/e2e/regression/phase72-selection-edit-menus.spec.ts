@@ -107,6 +107,55 @@ test("v1.3 Do Now hides alternate actions when there is no other candidate", asy
   await expect(band.getByRole("button", { name: "他の一手", exact: true })).toHaveCount(0);
   await band.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "他の一手", exact: true })).toHaveCount(0);
+  // This candidate belongs to an unfinished Today row. Only the source edit is locked.
+  await expect(page.getByRole("menuitem", { name: "次の一手を編集" })).toBeDisabled();
+  await page.getByRole("menuitem", { name: "プロジェクトを編集" }).click();
+  const project = page.getByRole("dialog", { name: "プロジェクトを編集" });
+  await expect(project.getByRole("textbox", { name: "プロジェクト名" })).toHaveValue("サンプル学習");
+  await page.keyboard.press("Escape");
+  await expect(band).toBeFocused();
+});
+
+test("Do Now edits the displayed candidate and returns focus to the card", async ({ page }) => {
+  await prepare(page, createPublicFixture());
+  const band = page.locator(".doNowContent--active");
+  await band.getByRole("button", { name: "他の一手" }).click();
+  await band.locator(".doNowCopy > strong").click({ button: "right" });
+  const items = page.getByRole("menuitem");
+  await expect(items).toHaveText(["次の一手を編集F2", "プロジェクトを編集", "他の一手"]);
+  await items.first().click();
+  const editor = page.getByRole("dialog", { name: "次の一手を編集" });
+  const field = editor.getByRole("textbox", { name: "行動", exact: true });
+  await expect(field).toHaveValue("5分だけ体を動かす");
+  await field.fill("肩をゆっくり回す");
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(band.locator(".doNowCopy > strong")).toHaveText("肩をゆっくり回す");
+  const saved = await currentConfig(page);
+  expect(saved.projects[0].nextStep?.text).toBe("資料を1ページ読む");
+  expect(saved.projects[1].nextStep?.text).toBe("肩をゆっくり回す");
+  await expect(band).toBeFocused();
+});
+
+test("Do Now allows F2 on one candidate, with or without its menu", async ({ page }) => {
+  const fixture = createPublicFixture();
+  fixture.config.today.items = [];
+  fixture.doNowCandidates = fixture.doNowCandidates.slice(0, 1);
+  await prepare(page, fixture);
+  const band = page.locator(".doNowContent--active");
+  await band.focus();
+  for (const viaMenu of [true, false]) {
+    if (viaMenu) {
+      await page.keyboard.press("Shift+F10");
+      await expect(page.getByRole("menuitem")).toHaveCount(2);
+      await page.keyboard.press("ArrowDown");
+      await expect(page.getByRole("menuitem", { name: "プロジェクトを編集" })).toBeFocused();
+    }
+    await page.keyboard.press("F2");
+    const editor = page.getByRole("dialog", { name: "次の一手を編集" });
+    await expect(editor.getByRole("textbox", { name: "行動", exact: true })).toHaveValue("資料を1ページ読む");
+    await page.keyboard.press("Escape");
+    await expect(band).toBeFocused();
+  }
 });
 
 test("Do Now timer labels and glyphs remain separate on hover and keyboard focus", async ({ page }) => {

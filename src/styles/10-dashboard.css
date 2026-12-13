@@ -483,7 +483,14 @@
   width: 12px;
   height: 12px;
   background: var(--text);
-  transition: transform 180ms;
+  /* Keep the thumb distinct as the light and dark fills cross. */
+  box-shadow: 0 0 0 1px rgb(24 23 19 / 55%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.hideToday, .sceneSwitch) i,
+  :is(.hideToday, .sceneSwitch) i::after {
+    transition: background-color 180ms ease, transform 180ms ease;
+  }
 }
 :is(.hideToday, .sceneSwitch)[aria-checked="true"] i { background: var(--accent-strong); }
 :is(.hideToday, .sceneSwitch)[aria-checked="true"] i::after { transform: translateX(14px); background: #181713; }

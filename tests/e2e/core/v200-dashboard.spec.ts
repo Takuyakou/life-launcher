@@ -405,6 +405,46 @@ test("filter movement reverses from the current position and removes hit targets
   await expect(page.locator(".nextStepCard")).toHaveCount(6);
 });
 
+test("Today switch slides and changes both fills together, including when reversed", async ({ page }) => {
+  await prepare(page);
+  const toggle = page.locator(".hideToday");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const result = await toggle.evaluate(async (button) => {
+    const track = button.querySelector("i")!;
+    const sample = () => [
+      getComputedStyle(track).backgroundColor,
+      getComputedStyle(track, "::after").backgroundColor,
+      getComputedStyle(track, "::after").transform,
+    ];
+    const off = sample();
+    button.click();
+    // React commits the external store update at the microtask boundary.
+    await Promise.resolve();
+    if (button.getAttribute("aria-checked") !== "true") throw new Error("Switch did not turn on");
+    const animations = track.getAnimations({ subtree: true });
+    for (const a of animations) {
+      a.pause();
+      a.currentTime = Number(a.effect!.getTiming().duration) / 2;
+    }
+    const midway = sample();
+    for (const a of animations) a.finish();
+    const on = sample();
+    return { off, midway, on };
+  });
+  for (const [i, value] of result.midway.entries()) {
+    expect(value).not.toBe(result.off[i]);
+    expect(value).not.toBe(result.on[i]);
+  }
+  await toggle.click();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(toggle.locator("i")).toHaveCSS("background-color", result.on[0]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await toggle.click();
+  await expect(toggle.locator("i")).toHaveCSS("background-color", result.off[0]);
+  await expect(toggle.locator("i")).toHaveCSS("transition-duration", "0s");
+});
+
 test("hiding every source leaves no redundant status on either tab", async ({ page }) => {
   const fixture = createPublicFixture();
   fixture.config.projects = fixture.config.projects.slice(0, 1);

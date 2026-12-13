@@ -30,6 +30,10 @@ export type DoNowBandProps = {
   activeProject?: LauncherProject;
   actions: {
     acknowledgeDoNowCompletion: () => Promise<void>;
+    handleRowShortcutKey: (
+      event: KeyboardEvent<HTMLElement>,
+      handlers: { edit: () => void },
+    ) => boolean;
     openContextMenu: (
       target: ContextMenuTarget,
       x: number,
@@ -77,6 +81,7 @@ export function DoNowBand({ emptyHome, onResumeToday, actions, data, timer, tool
   probeRender("DoNowBand");
   const {
     acknowledgeDoNowCompletion,
+    handleRowShortcutKey,
     openContextMenu,
     openContextMenuFromKeyboard,
     openImportDialog,
@@ -107,6 +112,11 @@ export function DoNowBand({ emptyHome, onResumeToday, actions, data, timer, tool
     missingInstructionProjectIds,
     nextStepSetupProject,
   } = data;
+  const menuTarget = (project: LauncherProject): ContextMenuTarget => ({
+    kind: "doNow",
+    project,
+    hasAlternate: doNowCandidates.length > 1,
+  });
   const alternate = useRef<HTMLButtonElement>(null);
   const card = useRef<HTMLElement>(null);
   const cycle = useRef(showNextDoNowCandidate);
@@ -213,22 +223,22 @@ export function DoNowBand({ emptyHome, onResumeToday, actions, data, timer, tool
         doNowSelection.project.colorId,
       )}
       onContextMenu={(event) => {
-        if (doNowCandidates.length <= 1) return;
         event.preventDefault();
         event.stopPropagation();
         openContextMenu(
-          { kind: "doNow" },
+          menuTarget(doNowSelection.project),
           event.clientX,
           event.clientY,
           event.currentTarget,
         );
       }}
       onKeyDown={(event) => {
-        if (doNowCandidates.length > 1) {
-          openContextMenuFromKeyboard(event, { kind: "doNow" });
-        }
+        const project = doNowSelection.project;
+        if (handleRowShortcutKey(event, { edit: () => openNextStepEditor(project) })) return;
+        openContextMenuFromKeyboard(event, menuTarget(project));
       }}
-      tabIndex={doNowCandidates.length > 1 ? 0 : undefined}
+      aria-keyshortcuts="F2"
+      tabIndex={0}
     >
       <Landscape />
       <motion.div
