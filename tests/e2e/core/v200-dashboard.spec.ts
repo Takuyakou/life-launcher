@@ -367,6 +367,61 @@ test("the 9 to 6 filter boundary preserves the user's choice to expand", async (
   expect((await current()).writes).toBe(0);
 });
 
+test("bulk import follows toolbar hover or keyboard focus, not pointer focus left on the switch", async ({ page }) => {
+  await prepare(page);
+  const toggle = page.locator(".hideToday");
+  const bulk = page.locator(".listToolbar .sectionGhostButton");
+  for (const width of [1200, 860]) {
+    await page.setViewportSize({ width, height: 680 });
+    await toggle.hover();
+    await expect(bulk).toHaveCSS("opacity", "1");
+    await toggle.click();
+    await page.mouse.move(0, 0);
+    await expect(toggle).toBeFocused();
+    await expect(bulk).toHaveCSS("opacity", "0");
+    await page.keyboard.press("Shift+Tab");
+    await expect(bulk).toBeFocused();
+    await expect(bulk).toHaveCSS("opacity", "1");
+  }
+});
+
+test("filter exit preserves the complete visible row and never flashes it back at the end", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await prepare(page);
+  const frame = await page.locator(".hideToday").evaluate(async (toggle: HTMLButtonElement) => {
+    const first = document.querySelector<HTMLElement>(".projectGrid .nextStepCard")!;
+    const sample = (row: Element) => {
+      const base = row.getBoundingClientRect();
+      return [".projectAppearanceButton", ".nextStepTextRegion p", ".nextStepTodayStatus", ".nextStepRegionMenu"].map((selector) => {
+        const part = row.querySelector(selector)!;
+        const box = part.getBoundingClientRect();
+        return [part.textContent, box.x - base.x, box.y - base.y, box.width, box.height];
+      });
+    };
+    const before = sample(first);
+    toggle.click();
+    await Promise.resolve();
+    const ghost = document.querySelector<HTMLElement>("[data-leaving]")!;
+    const exit = ghost.getAnimations()[0]!;
+    exit.pause();
+    exit.currentTime = 0;
+    const start = sample(ghost);
+    const inert = ghost.inert && !ghost.querySelector("[data-project-id],[tabindex],[id]");
+    exit.currentTime = 100;
+    const midway = Number(getComputedStyle(ghost).opacity);
+    exit.currentTime = Number(exit.effect!.getTiming().duration);
+    const end = Number(getComputedStyle(ghost).opacity);
+    exit.play();
+    return { before, start, inert, midway, end };
+  });
+  expect(frame.start).toEqual(frame.before);
+  expect(frame.inert).toBe(true);
+  expect(frame.midway).toBeGreaterThan(0);
+  expect(frame.midway).toBeLessThan(1);
+  expect(frame.end).toBe(0);
+  await expect(page.locator("[data-leaving]")).toHaveCount(0);
+});
+
 test("filter movement reverses from the current position and removes hit targets immediately", async ({
   page,
 }) => {
@@ -534,6 +589,14 @@ test("Today keeps text and the complete menu border clear of all hover controls"
     expect(check).toMatchObject({ width: 30, height: 28 });
     expect(new Set(check.colors).size).toBe(1);
     expect(check.colors[0]).not.toBe("rgba(0, 0, 0, 0)");
+    const remove = row.locator(".todayRemoveButton");
+    const danger = "rgb(240, 111, 104)";
+    await expect(remove).not.toHaveCSS("color", danger);
+    await remove.hover();
+    await expect(remove).toHaveCSS("color", danger);
+    await expect(remove).toHaveCSS("background-color", "rgb(74, 48, 42)");
+    await menu.hover();
+    await expect(remove).not.toHaveCSS("color", danger);
     await page.mouse.move(0, 0);
     await expect(row.locator(".todayItemMeta")).toHaveCSS("opacity", "1");
     await expect(row.locator(".todayCardFooter")).toHaveCSS("opacity", "0");

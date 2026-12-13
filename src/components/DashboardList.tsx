@@ -54,7 +54,7 @@ export function DashboardList({
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
-  const captureFilter = useDashboardMotion(root, scrollRef, hideToday, compact);
+  const captureFilter = useDashboardMotion(root, scrollRef, hideToday, compact, open, inbox);
   const [range, setRange] = useState("");
   const [pastTop, setPastTop] = useState(false);
   const showBar = open && !inbox && total > PROJECT_CARD_COMPACT_LIMIT;

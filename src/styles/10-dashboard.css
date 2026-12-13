@@ -145,11 +145,16 @@
 }
 .launchDeck .todayRow .todayCardSecondaryActions button {
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: opacity 120ms, background-color 130ms, box-shadow 130ms, transform 130ms;
+  transition: opacity 120ms, color 130ms, background-color 130ms, box-shadow 130ms, transform 130ms;
 }
 .launchDeck .todayRow .todayCardSecondaryActions button:is(:hover,:focus-visible):enabled {
   box-shadow: inset 0 0 0 1px var(--muted);
   background: var(--control-neutral-hover-bg);
+}
+.launchDeck .todayRow .todayCardSecondaryActions .todayRemoveButton:is(:hover,:focus-visible):enabled {
+  color: var(--error);
+  background: var(--control-danger-hover-bg);
+  box-shadow: inset 0 0 0 1px var(--control-danger-hover-border);
 }
 @media (prefers-reduced-motion: no-preference) {
   .launchDeck .todayRow .todayCardSecondaryActions button:hover:enabled:not(:active) {
@@ -454,7 +459,7 @@
   pointer-events: auto;
   transition: opacity 130ms, transform 130ms, background-color 130ms;
 }
-.listToolbar:is(:hover,:focus-within) .disclosureHeaderActions .sectionGhostButton {
+.listToolbar:is(:hover,:has(:focus-visible)) .disclosureHeaderActions .sectionGhostButton {
   opacity: 1;
   pointer-events: auto;
 }
@@ -501,7 +506,7 @@
 }
 .dashboardList .projectGrid { gap: 0; padding: 0; }
 .dashboardList .nextStepBody { padding: 0; margin: 0; }
-.dashboardList .projectGrid .nextStepCard {
+.dashboardList :is(.projectGrid, [data-leaving]) .nextStepCard {
   min-height: 52px;
   padding: 6px 10px;
   border-radius: 0;
@@ -572,7 +577,6 @@
 }
 @media (max-width: 1190px) {
   .listToolbar .sectionGhostButton span { display: none; }
-  .listToolbar .disclosureHeaderActions .sectionGhostButton { opacity: 1; pointer-events: auto; transform: none; }
   .listToolbar .nextStepHeaderAdd span { display: none; }
 }
 @media (max-width: 1000px) {
@@ -750,7 +754,11 @@ body:has(.dashboardList .nextStepCardControls) .toastStack:not(.toastStack--top)
   pointer-events: none;
   overflow: clip;
   contain: paint;
-  padding-inline: 10px;
+}
+.dashboardList [data-leaving] * {
+  pointer-events: none;
+  transition: none;
+  animation: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   .dashboardList .listToolbar { transition: margin-top 190ms, min-height 190ms; }
