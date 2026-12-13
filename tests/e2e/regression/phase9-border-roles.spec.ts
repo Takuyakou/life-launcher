@@ -174,14 +174,17 @@ test("P9-07 the Today picker entry keeps its dashed frame and loses the inner bo
 test("P9-07 border-less buttons still react to hover and show the yellow focus ring", async ({ page }) => {
   await open(page);
   const hoverBackground = await token(page, "--control-neutral-hover-bg", "backgroundColor");
+  // Remove warns on hover with the danger color (v2.0); the others stay neutral.
+  const dangerBackground = await token(page, "--control-danger-hover-bg", "backgroundColor");
   const accentStrong = await token(page, "--accent-strong");
 
   for (const entry of BORDERLESS_BUTTONS) {
     if (entry.name.startsWith("Today")) await page.locator(".todayRow").first().hover();
     const rest = await look(page, entry.selector);
     await page.locator(entry.selector).first().hover();
-    await expectLook(page, entry.selector, { background: hoverBackground, visibleBorder: false }, `${entry.name} hover`);
-    expect(rest.background).not.toBe(hoverBackground);
+    const expected = entry.name === "Today remove" ? dangerBackground : hoverBackground;
+    await expectLook(page, entry.selector, { background: expected, visibleBorder: false }, `${entry.name} hover`);
+    expect(rest.background).not.toBe(expected);
     await page.mouse.move(0, 0);
 
     // Keyboard focus: land on the button with Shift+Tab then Tab.

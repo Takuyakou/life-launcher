@@ -478,6 +478,8 @@ test("uses (まだ何もありません) when the app has no projects or wishes"
 });
 
 test("routes a JSON drop by the side and shows the two-zone overlay", async ({ page }) => {
+  // Baselines use the mountain scene; the default picks a random one at launch.
+  await page.addInitScript(() => localStorage.setItem("life-launcher-v2-display-v1", JSON.stringify({ scene: 0, randomScene: false })));
   const fixture = await prepare(page);
   await stubImport(page, {
     text: IMPORT_JSON,

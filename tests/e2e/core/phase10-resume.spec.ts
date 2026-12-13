@@ -363,6 +363,8 @@ test("P10-18 O1 initial focus lands on Continue (+15 min) with or without resume
 test("P10-17 N3-5 11 baseline screenshots for timer-complete-resume and main-do-now-resume", async ({
   page,
 }) => {
+  // Baselines use the mountain scene; the default picks a random one at launch.
+  await page.addInitScript(() => localStorage.setItem("life-launcher-v2-display-v1", JSON.stringify({ scene: 0, randomScene: false })));
   const fixture = createStandaloneNextStepFixture();
   fixture.config.projects[0].nextStep!.resumeNote = "3章の途中から";
   await open(page, fixture, { width: 1080, height: 680 }, true);

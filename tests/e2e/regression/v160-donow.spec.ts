@@ -43,6 +43,8 @@ async function prepare(page: Page, fixture: VisualQaFixture) {
 }
 
 test("V160-B4 the Do Now chip shows p.34 and reads it in the label", async ({ page }) => {
+  // Baselines use the mountain scene; the default picks a random one at launch.
+  await page.addInitScript(() => localStorage.setItem("life-launcher-v2-display-v1", JSON.stringify({ scene: 0, randomScene: false })));
   await prepare(page, doNowFixture());
   const chip = page.locator(".doNowOpenChip--button");
   await expect(chip).toContainText("英単語ドリル.zip");
