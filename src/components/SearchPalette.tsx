@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { springSnappy } from "../motion";
+import { ProjectIcon } from "./ProjectIcon";
+import type { ProjectIconId } from "../types";
 import { buttonGlyph, PROJECT_COLOR_IDS, resolveProjectColorId } from "../projectIdentity";
 import type { ProjectColorId } from "../types";
 import { UiIcon } from "./UiIcon";
@@ -20,6 +22,7 @@ export type SearchItem = {
   icon?: string;
   projectId?: string;
   colorId?: ProjectColorId | null;
+  iconId?: ProjectIconId;
   /** P10-14d (S1): the overlay page a button lives on, shown after the group name. */
   pageName?: string;
 };
@@ -338,7 +341,7 @@ export function SearchPalette({
                         className="searchPaletteItemIcon searchPaletteItemIcon--dot"
                         data-project-color={projectColorOf(item, knownProjectColors)}
                       >
-                        <span className="projectIdentityDot searchPaletteItemDot" />
+                        {item.iconId ? <ProjectIcon iconId={item.iconId} /> : <span className="projectIdentityDot searchPaletteItemDot" />}
                       </span>
                     ) : item.kind === "instruction" ? (
                       <span

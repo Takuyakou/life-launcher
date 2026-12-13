@@ -1,3 +1,4 @@
+import { ProjectIcon } from "./ProjectIcon";
 import { useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { motion } from "motion/react";
 import type { ActiveTimer } from "../app/dashboardTypes";
@@ -117,7 +118,7 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
         <div className="todayPickerSlotCopy">
           {project && (
             <span className="todayPickerSlotProject">
-              <span aria-hidden="true" className="todayPickerDot" />
+              {project?.iconId ? <ProjectIcon iconId={project.iconId} /> : <span aria-hidden="true" className="todayPickerDot" />}
               {project.name}
             </span>
           )}
@@ -153,7 +154,7 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
       >
         <div className="todayPickerCopy">
           <span className="todayPickerProject">
-            <span aria-hidden="true" className="todayPickerDot" />
+            {project?.iconId ? <ProjectIcon iconId={project.iconId} /> : <span aria-hidden="true" className="todayPickerDot" />}
             {project?.name ?? "未分類"}
           </span>
           <strong className="todayPickerTask" {...tip(candidate.text, { overflow: true })}>

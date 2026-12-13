@@ -140,7 +140,7 @@ test("Victory navigation enters editing and returns after Enter or Escape", asyn
   await expect(navigation).not.toBeFocused();
 });
 
-test("active lower-left Timer actions have an Arrow path and disappear after End", async ({ page }) => {
+test("the sidebar reaches the central timer, whose actions disappear after End", async ({ page }) => {
   await prepare(page);
   await page.locator(".doNowStartPrimary").click();
   const timer = page.locator(".timerDock");
@@ -157,8 +157,10 @@ test("active lower-left Timer actions have an Arrow path and disappear after End
   await page.keyboard.press("Enter");
   await expect(timer.getByRole("button", { name: "再開" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
-  await expect(lastGroup).toBeFocused();
+  // The shortcut from the sidebar is preserved. Up stays on the central card.
+  await expect(timer.locator(".cardTools button").last()).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(timer.getByRole("button", { name: "再開" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(timer.getByRole("button", { name: "一時停止" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
@@ -166,9 +168,10 @@ test("active lower-left Timer actions have an Arrow path and disappear after End
   await expect(timer.locator(".timerControls")).toHaveCount(0);
 });
 
-for (const [name, todayLinked, pauseAfterContinue] of [
-  ["Today3 source", true, false],
-  ["NextStep source with pause", false, true],
+for (const [name, todayLinked, pauseAfterContinue, clockRollback] of [
+  ["Today3 source", true, false, false],
+  ["NextStep source with pause", false, true, false],
+  ["clock set back during the prompt", true, false, true],
 ] as const) {
   test(`Do Now Continue then normal Timer End retains A completion snapshot: ${name}`, async ({ page }) => {
     const fixture = createPublicFixture();
@@ -180,9 +183,15 @@ for (const [name, todayLinked, pauseAfterContinue] of [
     await page.clock.fastForward(60_500);
     const prompt = page.getByRole("dialog", { name: "タイマー満了" });
     await expect(prompt).toBeVisible();
+    if (clockRollback) {
+      // The minute already reached its planned end. Moving the clock back
+      // during the question must not turn it into an unrecorded short run.
+      await page.clock.setSystemTime(new Date(FIXTURE_NOW));
+    }
     await prompt.getByRole("button", { name: /続ける/ }).click();
     await expect(prompt).toHaveCount(0);
     const timer = page.locator(".timerDock");
+    if (clockRollback) await expect(timer.locator(".timerClock")).toHaveText(/^(15:00|14:59)$/);
     if (pauseAfterContinue) {
       await timer.getByRole("button", { name: "一時停止" }).click();
       await timer.getByRole("button", { name: "再開" }).click();
@@ -194,16 +203,16 @@ for (const [name, todayLinked, pauseAfterContinue] of [
     await expect(hold).toContainText("資料を1ページ読む");
     await expect(hold.getByRole("button", { name: "次の一手を見る" })).toBeEnabled();
     await expect(timer.locator(".timerControls")).toHaveCount(0);
-    const recordCalls = await page.evaluate(() =>
-      (
-        window as Window & {
-          __LIFE_LAUNCHER_VISUAL_QA__: {
-            invokeCalls: Array<{ command: string }>;
-          };
-        }
-      ).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter((call) => call.command === "record_session").length,
-    );
-    expect(recordCalls).toBe(1);
+    const recordedMinutes = await page.evaluate(() => {
+      type Call = { command: string; args: { session: { minutes: number } } };
+      const qa = (window as Window & {
+        __LIFE_LAUNCHER_VISUAL_QA__: { invokeCalls: Call[] };
+      }).__LIFE_LAUNCHER_VISUAL_QA__;
+      return qa.invokeCalls
+        .filter((call) => call.command === "record_session")
+        .map((call) => call.args.session.minutes);
+    });
+    expect(recordedMinutes).toEqual([1]);
     if (todayLinked) expect((await currentConfig(page)).today.items[0]?.done).toBe(true);
     else expect((await currentConfig(page)).today.items).toHaveLength(0);
     await hold.getByRole("button", { name: "次の一手を見る" }).click();

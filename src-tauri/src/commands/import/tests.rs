@@ -68,6 +68,7 @@ fn existing_next_step_moves_imported_step_to_wishes() {
         north_star: None,
         weekly_focus: None,
         color_id: None,
+        icon_id: None,
         next_step: Some(NextStepV3 {
             text: "今の一手".to_string(),
             generation_id: None,
@@ -111,6 +112,7 @@ fn legacy_execution_settings_are_kept_and_step_goes_to_wishes() {
         north_star: None,
         weekly_focus: None,
         color_id: None,
+        icon_id: None,
         next_step: None,
         legacy_next_step_settings: Some(NextStepExecutionSettingsV3::default()),
     });
@@ -209,6 +211,7 @@ fn fingerprint_changes_with_config() {
         north_star: None,
         weekly_focus: None,
         color_id: None,
+        icon_id: None,
         next_step: None,
         legacy_next_step_settings: None,
     });
@@ -325,6 +328,7 @@ fn existing_project_with_step(step_text: &str) -> Project {
         north_star: None,
         weekly_focus: None,
         color_id: None,
+        icon_id: None,
         next_step: Some(NextStepV3 {
             text: step_text.to_string(),
             generation_id: Some("generation-1".to_string()),
@@ -501,4 +505,41 @@ fn the_fingerprint_does_not_change_when_the_config_is_read_again() {
         let again: AppConfig = serde_json::from_str(&text).expect("read");
         assert_eq!(config_fingerprint(&again), first);
     }
+}
+
+#[test]
+fn project_icons_are_only_applied_to_new_projects() {
+    for id in crate::models::PROJECT_ICON_IDS {
+        let input = serde_json::json!({"lifeLauncherImport":1,"projects":[{"name":"New","icon":id,"nextStep":{"text":"Start"}}]}).to_string();
+        let (next, preview) = parse_and_plan(&base_config(), &input);
+        assert_eq!(preview.new_projects[0].icon.as_deref(), Some(id));
+        assert_eq!(next.projects[0].icon_id.as_deref(), Some(id));
+        assert_eq!(next.projects[0].color_id, None);
+        assert!(preview.ignored.is_empty());
+    }
+    let (mut current, _) = parse_and_plan(
+        &base_config(),
+        r#"{"lifeLauncherImport":1,"projects":[{"name":"A","icon":"pen"},{"name":"B"}]}"#,
+    );
+    current.inbox.clear();
+    let input = r#"{"lifeLauncherImport":1,"projects":[{"name":"A","icon":"code"},{"name":"B","icon":"sun","color":"cyan"},{"name":"C","icon":"book"}]}"#;
+    let (after, preview) = parse_and_plan(&current, input);
+    assert_eq!(after.projects[0].icon_id.as_deref(), Some("pen"));
+    assert_eq!(after.projects[1].icon_id, None);
+    assert_eq!(after.projects[1].color_id.as_deref(), Some("cyan"));
+    assert_eq!(after.projects[2].icon_id.as_deref(), Some("book"));
+    assert_eq!(preview.counts.existing_projects, 1);
+    assert_eq!(preview.existing_projects[0].name, "B");
+    assert_eq!(preview.ignored.len(), 2);
+    let (excluded, _) = parse_and_plan_excluding(&current, input, &["p2"]);
+    assert_eq!(excluded.projects.len(), 2);
+}
+
+#[test]
+fn bad_import_icons_are_ignored_and_duplicate_names_use_first_valid_icon() {
+    let input = r#"{"lifeLauncherImport":1,"projects":[{"name":"A","icon":"casework"},{"name":"A","icon":"caseWork"},{"name":"A","icon":"box"},{"name":"B","icon":5},{"name":"C","icon":"<svg>"}]}"#;
+    let (after, preview) = parse_and_plan(&base_config(), input);
+    assert_eq!(after.projects[0].icon_id.as_deref(), Some("caseWork"));
+    assert!(after.projects[1..].iter().all(|p| p.icon_id.is_none()));
+    assert_eq!(preview.ignored.len(), 3);
 }

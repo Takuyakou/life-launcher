@@ -3,6 +3,8 @@ mod backup;
 mod migration_tests;
 mod sanitize;
 mod schema;
+mod swap;
+pub use swap::SwapRequest;
 #[cfg(test)]
 mod tests;
 
@@ -197,12 +199,17 @@ pub fn save_config(
     app: AppHandle,
     state: State<'_, AppState>,
     config: AppConfig,
+    swap: Option<SwapRequest>,
 ) -> Result<SaveConfigResponse, String> {
     let _reset_guard = state.begin_app_write()?;
     let _write_guard = state
         .config_write_lock
         .lock()
         .map_err(|_| "failed to lock config writes".to_string())?;
+    let config = match swap {
+        Some(request) => swap::apply(load_config_internal(&app)?.config, &config, &request)?,
+        None => config,
+    };
     validate_project_v3_invariants(&config)?;
     let (mut config, _changed, _warnings) = sanitize_config(config);
     reconcile_config_instruction_roots(&mut config);

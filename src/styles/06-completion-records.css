@@ -1331,6 +1331,12 @@
   gap: 16px;
 }
 
+/* The sticky tabs already separate the first section from the header. */
+.recordsTabPanel > .recordsSection:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
 .recordsAccordionList {
   overflow: hidden;
   border: 1px solid var(--line);
@@ -2089,6 +2095,19 @@ button.mainActionButton:is(
 }
 
 /* P9-09: guide shown when an open sidebar group has no buttons (it is still part of the group drop target). */
+.quickListHint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.85;
+  margin: 12px 6px;
+  padding: 16px 6px 0;
+  border-top: 1px solid var(--line-soft);
+  text-wrap: pretty;
+}
+.quickList:has(.quickListHint) .quickGroup {
+  margin-bottom: 4px;
+}
+
 .quickGroupEmpty {
   margin: 0;
   /* P10-01: Noto Sans JP is wider than the Windows faces; 8px side padding wrapped this one line. */

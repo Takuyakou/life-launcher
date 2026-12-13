@@ -1,5 +1,5 @@
 import type { Dispatch, MutableRefObject, PointerEvent, SetStateAction } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AppConfig } from "../types";
 import { INSTRUCTION_FOLDER_LIMIT } from "../types";
 import { executeActions, type TestProfileInfo } from "../tauri";
@@ -21,7 +21,7 @@ import type { useToasts } from "../hooks/useToasts";
 import { APP_VERSION } from "../version";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SlidingFace } from "./SlidingFace";
-import { UiIcon } from "./UiIcon";
+import { UiIcon, type UiIconName } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 import { tip } from "../tooltip/tooltip";
 
@@ -79,6 +79,29 @@ export type SettingsDialogProps = {
   /** V164 (E1): attributes for the close motion; the backdrop is removed when it ends. */
   exitProps?: ExitPresenceAttributes;
 };
+
+function MaintenanceAction({ icon, label, detail, disabled, onClick }: {
+  icon: UiIconName;
+  label: string;
+  detail: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const description = useId();
+  return (
+    <button
+      type="button"
+      className="secondaryButton settingsButton--neutral maintenanceAction"
+      aria-label={label}
+      aria-describedby={description}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span><UiIcon name={icon} size={16} />{label}</span>
+      <small id={description}>{detail}</small>
+    </button>
+  );
+}
 
 export function SettingsDialog(props: SettingsDialogProps) {
   const { actions, config, data, exitProps, maintenance } = props;
@@ -498,6 +521,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                         />
                         <ProjectIdentity
                           colorId={project.colorId}
+                          iconId={project.iconId}
                           compact
                           name={project.name}
                           projectId={project.id}
@@ -710,78 +734,65 @@ export function SettingsDialog(props: SettingsDialogProps) {
           >
             <h3>メンテナンス</h3>
             <p className="quietText quietText--small">
-              このタブの操作は押すとすぐ実行されます。保存は不要です。
+              設定の保存は不要です。表示の修復と初期化は、実行前に確認画面が開きます。
             </p>
             <div className="maintenanceGroups">
               <section aria-labelledby="maintenance-data-heading" className="maintenanceGroup">
                 <h4 id="maintenance-data-heading">データ・フォルダ</h4>
-                <div className="settingsButtonRow">
-                  <button
-                    className="secondaryButton settingsButton--neutral"
+                <div className="settingsButtonRow maintenanceActions">
+                  <MaintenanceAction
+                    icon="copy"
+                    label={dailyActivityCopying ? "コピー中" : "今日の活動ログをコピー"}
+                    detail="今日の記録をクリップボードへ"
                     disabled={dailyActivityCopying}
                     onClick={() => void copyTodayActivityLog()}
-                    {...tip("今日のセッションとできたことをクリップボードへコピー")}
-                    type="button"
-                  >
-                    {dailyActivityCopying ? "コピー中" : "今日の活動ログをコピー"}
-                  </button>
-                  <button
-                    className="secondaryButton settingsButton--neutral"
+                  />
+                  <MaintenanceAction
+                    icon="folder"
+                    label="データフォルダを開く"
+                    detail="設定や記録の保存場所を確認"
                     onClick={openRuntimeDataFolder}
-                    type="button"
-                  >
-                    configフォルダを開く
-                  </button>
-                  <button
-                    className="secondaryButton settingsButton--neutral"
+                  />
+                  <MaintenanceAction
+                    icon="folder"
+                    label="バックアップフォルダを開く"
+                    detail="バックアップの保存場所を確認"
                     onClick={openBackupFolder}
-                    type="button"
-                  >
-                    バックアップフォルダを開く
-                  </button>
+                  />
                 </div>
               </section>
-
               <section aria-labelledby="maintenance-display-heading" className="maintenanceGroup">
-                <h4 id="maintenance-display-heading">表示・キャッシュ</h4>
-                <div className="settingsButtonRow">
-                  <button
-                    className="secondaryButton settingsButton--neutral"
+                <h4 id="maintenance-display-heading">表示を直す</h4>
+                <div className="settingsButtonRow maintenanceActions">
+                  <MaintenanceAction
+                    icon="grid"
+                    label="アイコンを作り直す"
+                    detail="画像が古い、表示されないときに"
                     onClick={requestIconCacheRegeneration}
-                    type="button"
-                  >
-                    アイコンキャッシュ再生成
-                  </button>
-                  <button
-                    className="secondaryButton settingsButton--neutral"
+                  />
+                  <MaintenanceAction
+                    icon="miniMode"
+                    label="ミニの位置を戻す"
+                    detail="次回はミニを初期位置で開きます"
                     onClick={requestMiniWindowPositionReset}
-                    type="button"
-                  >
-                    ミニウィンドウ位置をリセット
-                  </button>
-                  <button
-                    className="secondaryButton settingsButton--neutral"
+                  />
+                  <MaintenanceAction
+                    icon="window"
+                    label="手順書の位置を戻す"
+                    detail="標準サイズで画面の中央へ"
                     onClick={requestInstructionWindowPositionReset}
-                    type="button"
-                  >
-                    手順書ウィンドウ位置をリセット
-                  </button>
+                  />
                 </div>
               </section>
-
-              <section
-                aria-labelledby="maintenance-instructions-heading"
-                className="maintenanceGroup"
-              >
+              <section aria-labelledby="maintenance-instructions-heading" className="maintenanceGroup">
                 <h4 id="maintenance-instructions-heading">手順書</h4>
-                <div className="settingsButtonRow">
-                  <button
-                    className="secondaryButton settingsButton--neutral"
+                <div className="settingsButtonRow maintenanceActions">
+                  <MaintenanceAction
+                    icon="refresh"
+                    label="手順書一覧を再読み込み"
+                    detail="追加・移動したファイルを一覧に反映します"
                     onClick={() => void reloadInstructionList()}
-                    type="button"
-                  >
-                    手順書一覧を再読み込み
-                  </button>
+                  />
                 </div>
               </section>
 

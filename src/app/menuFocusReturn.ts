@@ -30,7 +30,8 @@ export function rememberMenuOpener(opener: HTMLElement) {
   fallbacks.set(opener, {
     selector,
     index: Array.from(document.querySelectorAll<HTMLElement>(selector)).indexOf(opener),
-    addButton: opener.closest("section")?.querySelector<HTMLElement>(".sectionAddButton") ?? null,
+    addButton: opener.closest("section")?.querySelector<HTMLElement>(".sectionAddButton") ??
+      opener.closest(".dashboardList")?.querySelector<HTMLElement>(".listToolbar .sectionAddButton") ?? null,
   });
   handedOpener = opener;
   window.requestAnimationFrame(() => {

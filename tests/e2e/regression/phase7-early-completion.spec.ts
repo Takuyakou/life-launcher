@@ -338,6 +338,11 @@ test("switch skips early confirmation and a delayed mini-window stop cannot stop
     if (!staleFinish) throw new Error("Stale mini event was not captured");
     staleFinish();
   });
+  await expect(first).toHaveClass(/todayRow--running/);
+  await expect(page.locator(".timerDock .timerStateBadge")).toHaveText("実行中");
+  // The row exposes timer controls over its metadata while hovered or focused.
+  await page.mouse.move(0, 0);
+  await page.locator(".todaySectionDisclosure").focus();
   await expect(first.getByText("実行中", { exact: true })).toBeVisible();
   await expect.poll(async () => (await state(page)).records).toHaveLength(1);
 });

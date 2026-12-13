@@ -26,7 +26,7 @@ test("V164-05 the Undo toast lives 4 seconds like a normal toast", async ({ page
   expect(TOAST_TIMEOUT_MS).toBe(4000);
   await prepare(page, createPublicFixture(), 1440, 900);
   await pauseClock(page);
-  await page.mouse.move(1, 1);
+  await page.locator(".todayRow").first().hover();
   await page
     .locator(".todayRow")
     .first()
@@ -75,9 +75,8 @@ for (const [width, height] of [
 }
 
 async function openWishlistAdd(page: Page) {
-  const wishlist = page.locator(".inboxBand");
-  const addButton = wishlist.getByRole("button", { name: "やりたいことを追加" });
-  if (!(await addButton.isVisible())) await wishlist.locator(".disclosure").click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
+  const addButton = page.getByRole("button", { name: "やりたいことを追加" });
   await addButton.click();
   const dialog = page.getByRole("dialog", { name: "やりたいことを追加" });
   await expect(dialog).toBeVisible();

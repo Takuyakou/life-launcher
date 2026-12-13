@@ -9,6 +9,9 @@ export type TimerTimingState = {
   paused: boolean;
   pausedStartedAtMs: number | null;
   pausedTotalMs: number;
+  // A backward clock adjustment while the expiry prompt was open.
+  // Keep the original start instant for session and Today records.
+  clockRollbackMs?: number;
   // V151-S7: the moment the planned time ran out, while the 「予定時間になりました」 prompt waits.
   // Time after it is not counted until 続ける(+15分) moves it into pausedTotalMs.
   expiredAtMs?: number | null;
@@ -19,12 +22,16 @@ export type TimerMetrics = {
   remainingSeconds: number | null;
 };
 
+export function timerBaselineMs(timer: TimerTimingState): number {
+  return timer.startedAtMs + timer.pausedTotalMs - (timer.clockRollbackMs ?? 0);
+}
+
 export function timerMetrics(timer: TimerTimingState, now: number): TimerMetrics {
-  const at = timer.expiredAtMs != null ? Math.min(now, timer.expiredAtMs) : now;
+  const at = timer.expiredAtMs ?? now;
   // v1.8.0 E3 (敵対的レビュー M-9): never a negative pause (a clock set back while paused).
   const currentPauseMs =
     timer.paused && timer.pausedStartedAtMs ? Math.max(0, at - timer.pausedStartedAtMs) : 0;
-  const elapsedMs = Math.max(0, at - timer.startedAtMs - timer.pausedTotalMs - currentPauseMs);
+  const elapsedMs = Math.max(0, at - timerBaselineMs(timer) - currentPauseMs);
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
   const remainingSeconds =
     timer.mode === "countdown" && timer.targetMinutes !== null
@@ -49,5 +56,5 @@ export function timerHasExpired(timer: TimerTimingState, now: number): boolean {
 /** V151-S7: the exact moment a running countdown reached its planned time. */
 export function plannedEndAtMs(timer: TimerTimingState): number | null {
   if (timer.mode !== "countdown" || timer.targetMinutes === null || timer.paused) return null;
-  return timer.startedAtMs + timer.pausedTotalMs + timer.targetMinutes * 60_000;
+  return timerBaselineMs(timer) + timer.targetMinutes * 60_000;
 }

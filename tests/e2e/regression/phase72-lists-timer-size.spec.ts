@@ -42,8 +42,8 @@ async function prepare(page: Page, fixture: VisualQaFixture, width = 1440) {
 }
 
 async function openWishlist(page: Page) {
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  const disclosure = page.locator(".wishlistTab");
+  if ((await disclosure.getAttribute("aria-selected")) !== "true") await disclosure.click();
 }
 
 async function saveCallCount(page: Page) {
@@ -74,7 +74,9 @@ for (const [kind, counts] of [
             ? 10
             : Math.min(5, count);
       await expect(rows).toHaveCount(expected);
-      await expect(section.locator(".disclosureCount")).toHaveText(`${count}件`);
+      const tab = page.locator(kind === "projects" ? ".projectsTab" : ".wishlistTab");
+      await expect(tab.locator(".disclosureCount")).toHaveText(String(count));
+      await expect(tab).toHaveAccessibleName(new RegExp(" " + count + "件$"));
       const expectedControls =
         kind === "inbox"
           ? count > 5 && count < 20
@@ -83,7 +85,7 @@ for (const [kind, counts] of [
           : count > 6
             ? 1
             : 0;
-      await expect(section.locator(".sourceListControls")).toHaveCount(expectedControls);
+      await expect(kind === "projects" ? page.locator("#rangeButton") : section.locator(".sourceListControls")).toHaveCount(expectedControls);
       await expect(section.locator(".sourceListPagination")).toHaveCount(kind === "inbox" && count >= 20 ? 1 : 0);
     });
   }
@@ -93,10 +95,10 @@ test("v1.3 7+ Project cards expand and compact without saving or toggling the se
   await prepare(page, fixtureWithCount("projects", 19));
   const before = await saveCallCount(page);
   const section = page.locator(".projectsBand");
-  await section.getByRole("button", { name: "＋ 残り13件を表示" }).click();
+  await page.getByRole("button", { name: "残り13件を表示" }).click();
   await expect(section.locator(".nextStepRow")).toHaveCount(19);
-  await expect(section.locator(".disclosure")).toHaveAttribute("aria-expanded", "true");
-  await section.getByRole("button", { name: "− 折りたたむ" }).click();
+  await expect(page.locator("#listToggle")).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "折りたたむ" }).click();
   await expect(section.locator(".nextStepRow")).toHaveCount(6);
   expect(await saveCallCount(page)).toBe(before);
 });
@@ -132,7 +134,7 @@ test("P72-03 group pagination is independent and clamps after deleting its last-
 
 test("v1.3 stable focus follows a Project card across expansion and deletion", async ({ page }) => {
   await prepare(page, fixtureWithCount("projects", 19));
-  await page.getByRole("button", { name: "＋ 残り13件を表示" }).click();
+  await page.getByRole("button", { name: "残り13件を表示" }).click();
   const anchored = page.locator('.nextStepCard[data-project-id="project-19"]');
   await anchored.focus();
   await page.evaluate(() => {
@@ -199,6 +201,7 @@ test("P72-03 long-duration Today actions remain readable, separate and operable"
   await page.mouse.move(0, 0);
   await expect(short.locator(".nextStepStartGlyph")).toHaveCSS("opacity", "0");
   const beforeHover = await short.boundingBox();
+  await card.hover();
   await short.hover();
   await expect(short.locator(".nextStepStartDuration")).toHaveCSS("opacity", "1");
   await expect(short.locator(".nextStepStartGlyph")).toHaveCSS("opacity", "1");

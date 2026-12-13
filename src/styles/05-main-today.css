@@ -586,6 +586,10 @@
   margin-inline-start: 14px;
 }
 
+.todayEmptyStateContent > strong {
+  text-wrap: balance;
+}
+
 .todayEmptyStateContent > button {
   min-height: 36px;
   display: inline-flex;

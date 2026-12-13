@@ -139,3 +139,34 @@ test("Date change rejects an already active NextStep adoption drag", async ({ pa
   expect((await currentConfig(page)).today).toEqual(next.today);
   await expect(page.locator(".todayRow")).toHaveCount(1);
 });
+
+test("a wide row follows the pointer onto the Today heading and the unused card space", async ({ page }) => {
+  const fixture = createPublicFixture();
+  fixture.config.today.items = [];
+  await prepare(page, fixture, 1366);
+  const before = await saveCount(page);
+  const card = page.locator(".focusBand");
+  for (const [index, project] of ["sample-learning", "sample-stretch"].entries()) {
+    const source = page.locator('.nextStepCard[data-project-id="' + project + '"]');
+    await beginDrag(page, source);
+    const area = (await card.boundingBox())!;
+    const header = (await page.locator(".todaySectionBar").boundingBox())!;
+    const x = area.x + area.width / 2;
+    const y = index === 0 ? header.y + header.height / 2 : area.y + area.height - 6;
+    await page.mouse.move(x, y, { steps: 12 });
+    await expect(page.locator(".todayGrid")).toHaveClass(/todayGrid--dropTarget/);
+    const preview = (await page.locator(".projectDragGhost").boundingBox())!;
+    expect(preview.x).toBeLessThan(x);
+    expect(preview.x + preview.width).toBeGreaterThan(x);
+    expect(preview.y).toBeLessThan(y);
+    expect(preview.y + preview.height).toBeGreaterThan(y);
+    await page.mouse.up();
+    await expect(page.locator(".todayRow")).toHaveCount(index + 1);
+    await expect(source).toBeVisible();
+  }
+  await expect.poll(() => saveCount(page)).toBe(before + 2);
+  expect((await currentConfig(page)).today.items.map((item) => item.projectId)).toEqual([
+    "sample-learning",
+    "sample-stretch",
+  ]);
+});

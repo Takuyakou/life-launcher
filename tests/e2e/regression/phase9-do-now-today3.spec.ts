@@ -77,7 +77,7 @@ test("P9-05 every Today3 change asks for the candidates again", async ({ page })
   // reorder
   await refreshed(async () => {
     await page.locator(".todayRow").first().click({ button: "right" });
-    await page.getByRole("menuitem", { name: "右へ移動" }).click();
+    await page.getByRole("menuitem", { name: "下へ移動" }).click();
   });
   // remove
   await refreshed(async () => {

@@ -91,6 +91,7 @@ test("V170-A7 typing in やりたいことを追加 re-renders only the dialog, 
   page,
 }) => {
   await openApp(page);
+  await page.locator(".wishlistTab").click();
   await page.getByRole("button", { name: "やりたいことを追加" }).click();
   const dialog = page.getByRole("dialog", { name: "やりたいことを追加" });
   const input = dialog.getByRole("textbox", { name: "やりたいこと" });
@@ -111,7 +112,10 @@ test("V170-A7 typing in やりたいこと編集 re-renders only the dialog; Esc
   page,
 }) => {
   await openApp(page, createPublicFixture());
-  await page.getByRole("button", { name: "やりたいこと", exact: true }).click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
+  // Wait until SectionCollapse stops clipping the row. Scrolling a clipped
+  // ancestor into view during the spring can right-click the group gap.
+  await expect(page.locator(".inboxBand > div").last()).toHaveCSS("overflow", "visible");
   const row = page.locator('[data-inbox-id="sample-later"]');
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "編集", exact: true }).click();

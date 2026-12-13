@@ -186,7 +186,7 @@ test("P10-15 5 the copied prompt has the format, facts and current state", async
   expect(copied).toContain("今週の重点: サンプル学習、ストレッチ");
   expect(copied).toContain("しばらく動いていないもの: ストレッチ");
   expect(copied).toContain("先週の事実(8月3日〜9日)");
-  expect(copied).toContain("今のアプリの内容:");
+  expect(copied).toContain("登録済み");
   expect(copied).not.toContain("{IMPORT_JSON_FORMAT}");
   expect(copied).not.toContain("{WEEKLY_FACTS}");
 });
@@ -196,7 +196,7 @@ test("P10-15 6 import and done move to the next screens", async ({ page }) => {
   await page.getByRole("button", { name: "貼り付けて、足す内容を確かめる" }).click();
   await expect(page.getByRole("dialog").filter({ hasText: "まとめて取り込む" })).toBeVisible();
   await page.getByRole("button", { name: "まとめて取り込むを閉じる" }).click();
-  await page.getByRole("button", { name: "この重点で決定" }).click();
+  await page.getByRole("button", { name: "今やる一手へ" }).click();
   await expect(page.locator(".doNowBand")).toBeVisible();
 });
 
@@ -243,7 +243,7 @@ test("P10-15 9 narrow windows stack the columns without sideways scroll", async 
     const facts = (await page.locator(".weeklyPlanningFacts").boundingBox())!;
     const plan = (await page.locator(".weeklyPlanningPlan").boundingBox())!;
     expect(Math.abs(facts.x - plan.x)).toBeLessThanOrEqual(1);
-    expect(plan.y).toBeGreaterThanOrEqual(facts.y + facts.height - 1);
+    expect(facts.y).toBeGreaterThanOrEqual(plan.y + plan.height - 1);
   }
 });
 

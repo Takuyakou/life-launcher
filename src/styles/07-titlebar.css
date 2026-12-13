@@ -1021,7 +1021,9 @@
 }
 
 /* P10-08: the plan line never widens the overlay. */
+.expandedTimerPlanSpace,
 .expandedTimerPlan {
+  line-height: 19px;
   margin: 2px 0 0;
   color: var(--text-muted-readable);
   font-size: 13px;
@@ -1346,46 +1348,38 @@
   background: #70a7ff;
 }
 
-/* P10-11 (§8.2): the first-run guide and the copy button (D36). */
+/* First run. The empty dashboard lives in 10-dashboard.css. */
 .firstRunBand {
   width: 100%;
-  max-width: 620px;
   display: flex;
   flex-direction: column;
-  gap: 26px;
   margin: 0 auto;
-  padding: 48px 24px 40px;
+  max-width: 640px;
+  gap: clamp(22px, 3.35vh, 38px);
+  padding: clamp(45px, 8vh, 94px) 22px 22px;
 }
-
 .firstRunHero h1 {
   margin: 0 0 10px;
   font-size: 34px;
   line-height: 1.3;
   font-weight: 700;
 }
-
 .firstRunHero p {
   margin: 0;
-  color: var(--text-muted-readable);
-  font-size: 15px;
   line-height: 1.6;
 }
-
 .firstRunField {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-
 .firstRunFieldLabel {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   color: var(--text);
-  font-size: 14px;
   font-weight: 700;
 }
-
 .firstRunStepNumber {
   width: 24px;
   height: 24px;
@@ -1398,134 +1392,290 @@
   font-size: 12px;
   font-weight: 700;
 }
-
 .firstRunInput {
   height: 52px;
   padding: 0 16px;
-  font-size: 17px;
 }
-
-.firstRunExamples {
+.firstRunExamples,
+.firstRunImportActions,
+.firstRunStartActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  color: var(--text-muted-readable);
-  font-size: 12px;
 }
-
+.firstRunExamples,
+.firstRunHint {
+  font-size: 12px;
+  color: var(--text-muted-readable);
+}
 .firstRunExample {
-  min-height: 32px;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: transparent;
   color: var(--text);
-  font-size: 12px;
 }
-
-.firstRunExample:hover,
-.firstRunExample:focus-visible {
-  border-color: var(--line-strong);
-  background: var(--control-neutral-hover-bg);
-}
-
-.firstRunHint {
-  color: var(--text-muted-readable);
-  font-size: 12px;
-}
-
-.firstRunStartActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-/* v1.6.7: the import box reads as one block: the sentence on top, its two buttons in one row
-   below in the order they are used (copy the prompt, then open the import). */
-.firstRunImport {
-  margin-top: auto;
-  display: grid;
-  gap: 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: 12px;
-  padding: 16px 18px;
-}
-
-.firstRunImportCopy {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.firstRunImportCopy strong {
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.firstRunImportCopy span {
-  color: var(--text-muted-readable);
-  font-size: 12px;
-}
-
-.firstRunImportActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.firstRunImportActions .copyButton,
-.firstRunImportOpen {
-  min-height: 38px;
-  border-radius: var(--radius);
-  padding: 0 14px;
-  font-size: var(--dashboard-font-meta);
-  font-weight: 650;
-}
-
 .firstRunImportOpen {
   border: 1px solid var(--line);
   background: transparent;
+  font-weight: 650;
+  border-radius: var(--radius);
+}
+.firstRunImportActions .copyButton {
+  border-radius: var(--radius);
+}
+.firstRunStartActions {
+  gap: 10px;
+}
+
+.appBody .mainPanel:has(.firstRunPage) {
+  padding: 0;
+}
+.mainPanel:has(.firstRunPage) .mainScrollArea {
+  scrollbar-gutter: auto;
+  padding: 0;
+}
+.mainPanel:has(.firstRunPage) .mainScrollContent {
+  padding: 0;
+  max-width: none;
+  margin: 0;
+}
+.firstRunPage {
+  position: relative;
+  isolation: isolate;
+  min-height: 100%;
+}
+.firstRunPage > .landscape {
+  height: clamp(200px, 38vh, 400px);
+  mask-image: linear-gradient(#000 33%, transparent 98%);
+}
+.firstRunPage .birds {
+  top: 16%;
+  right: 7%;
+  width: min(115px, 11%);
+}
+.firstRunPage > .landscape canvas {
+  object-position: 82% 56%;
+}
+.firstRunPage > .landscape::after {
+  background: linear-gradient(90deg, #191716d9, #181616c9 49%, #181516a1 61%, #100e1614 84%);
+}
+
+.firstRunPage .firstRunHero {
+  margin-bottom: 6px;
+}
+.firstRunPage .firstRunHero h1 {
+  letter-spacing: -0.018em;
+  color: #fffbf3;
+}
+.firstRunPage .firstRunHero p {
+  font-size: 14px;
+  color: #eae2db;
+  text-wrap: pretty;
+}
+.firstRunPage .firstRunStepNumber {
+  transition: all 0.2s;
+}
+.firstRunPage [data-current="true"] .firstRunStepNumber {
+  background: #ffcf70;
+  color: #231d12;
+}
+.firstRunPage .firstRunFieldLabel {
+  font-size: 15px;
+}
+.firstRunPage .firstRunInput {
+  border-radius: 9px;
+  background: #24211e;
+  border-color: #51483e;
+  font-size: 16px;
+  transition:
+    box-shadow 0.18s,
+    border-color 0.18s,
+    background 0.18s;
+}
+.firstRunPage .firstRunInput:hover:enabled {
+  border-color: #897965;
+}
+.firstRunPage .firstRunInput:enabled:focus {
+  outline: 0;
+  border-color: #e2b86e;
+  box-shadow: 0 0 0 3px #ffcf7015;
+  background: #25221e;
+}
+.firstRunPage .firstRunInput::selection {
+  color: #fff7df;
+  background: #765930;
+}
+.firstRunPage .firstRunInput::placeholder {
+  color: #aaa195;
+}
+.firstRunPage .firstRunInput:disabled {
+  opacity: 0.72;
+  background: #1e1c19;
+}
+.firstRunPage .firstRunExamples {
+  margin-top: 1px;
+}
+.firstRunPage .firstRunExample {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  min-height: 34px;
+  transition: all 0.17s ease-out;
+}
+.firstRunPage .firstRunExample svg {
+  color: var(--project-color);
+  transition: transform 0.18s;
+}
+.firstRunPage .firstRunExample:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  border-color: var(--project-color);
+  background: color-mix(in srgb, var(--project-color) 11%, #191715);
+  color: var(--project-color);
+}
+.firstRunPage .firstRunExample:is(:hover, :focus-visible) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px #0003;
+}
+.firstRunPage .firstRunExample:hover svg {
+  transform: scale(1.12);
+}
+.firstRunPage .firstRunExample:active {
+  transform: translateY(1px);
+}
+.firstRunPage .firstRunStartActions button {
+  font-size: 13px;
+  border-radius: 9px;
+  height: 43px;
+  padding: 0 16px;
+}
+.firstRunPage .firstRunStartActions .doNowStartPrimary {
+  width: 141px;
+  background: #ffcf70;
+  border-color: #ffcf70;
+  color: #231d12;
+}
+.firstRunPage .timerStartDuration {
+  font-size: 14px;
+  left: calc(50% + 7px);
+}
+.firstRunPage .timerStartHoverGlyph {
+  left: 15px;
+}
+.firstRunPage .doNowStartPrimary:hover:enabled {
+  background: #ffdb85;
+  border-color: #ffdb85;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 16px #0005;
+}
+.firstRunPage .doNowStartPrimary:hover:enabled .timerStartHoverGlyph {
+  transform: translate(2px, -50%);
+}
+.firstRunPage .doNowStartPrimary:disabled {
+  opacity: 1;
+  background: #413621;
+  color: #d2b579;
+  border-color: #66512c;
+}
+.firstRunPage .firstRunImport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line-soft);
+  padding: 18px 0 0;
+  margin-top: 5px;
+}
+.firstRunPage .firstRunImportActions button {
+  min-width: 0;
+  font-size: 12px;
+  padding: 0 12px;
+  min-height: 35px;
+  height: 36px;
+  color: var(--muted);
+  transition: all 0.16s;
+}
+.firstRunPage .firstRunImportActions button:hover {
   color: var(--text);
+  transform: translateY(-1px);
+  background: var(--surface-strong);
 }
-
-.firstRunImportOpen:hover,
-.firstRunImportOpen:focus-visible {
-  border-color: var(--line-strong);
-  background: var(--control-neutral-hover-bg);
-}
-
-/* v1.6.7: in a short window (860×560 is the smallest) the three steps, up to 5分で始める, fit
-   without scrolling. The import box may stay below. */
-@media (max-height: 720px) {
-  .firstRunBand {
-    gap: 18px;
-    padding-top: 24px;
+@media (max-height: 740px) {
+  .firstRunPage .firstRunBand {
+    padding: 5.4vh 22px 14px;
+    gap: 2.8vh;
   }
-
-  .firstRunHero h1 {
+  .firstRunPage .firstRunHero h1 {
+    font-size: 28px;
     margin-bottom: 6px;
-    font-size: 26px;
   }
-
-  .firstRunHero p {
-    font-size: 14px;
+  .firstRunPage .firstRunHero {
+    margin-bottom: 2px;
   }
-
-  .firstRunField {
+  .firstRunPage .firstRunField {
     gap: 8px;
   }
-
-  .firstRunInput {
+  .firstRunPage .firstRunInput {
     height: 44px;
     font-size: 15px;
   }
-
-  .firstRunExample {
-    min-height: 28px;
+  .firstRunPage .firstRunExample {
+    min-height: 30px;
+  }
+  .firstRunPage .firstRunImport {
+    padding-top: 12px;
+  }
+}
+@media (max-height: 620px) {
+  .firstRunPage .firstRunBand {
+    padding-block: 20px 10px;
+    gap: 13px;
+  }
+  .firstRunPage .firstRunHero h1 {
+    font-size: 25px;
+    margin-bottom: 5px;
+  }
+  .firstRunPage .firstRunHero p {
+    font-size: 13px;
+  }
+  .firstRunPage .firstRunField {
+    gap: 6px;
+  }
+  .firstRunPage .firstRunStepNumber {
+    width: 22px;
+    height: 22px;
+  }
+  .firstRunPage .firstRunFieldLabel {
+    font-size: 14px;
+  }
+  .firstRunPage .firstRunInput,
+  .firstRunPage .firstRunStartActions button {
+    height: 39px;
+  }
+  .firstRunPage .firstRunImport {
+    padding-top: 9px;
+    margin-top: 1px;
+  }
+}
+@media (max-width: 1070px) {
+  .firstRunPage > .landscape::after {
+    background: linear-gradient(90deg, #191716dc, #181616b8 56%, #18151623 83%);
+  }
+  .firstRunPage .firstRunHero p {
+    max-width: 74%;
+    text-wrap: balance;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .firstRunPage * {
+    animation: none !important;
+    transition: none !important;
   }
 }
 

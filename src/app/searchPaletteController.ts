@@ -127,6 +127,9 @@ const searchNextStepItem = (project: LauncherProject): SearchItem | null => {
     kind: "nextStep",
     title: step.text.trim(),
     subtitle: project.name,
+    projectId: project.id,
+    colorId: project.colorId,
+    iconId: project.iconId,
     meta: step.trigger?.trim() || undefined,
   };
 };
@@ -181,6 +184,9 @@ const buildSearchSections = (): SearchSection[] => {
         kind: "wishlist" as const,
         title: item.text,
         subtitle: project?.name,
+        projectId: project?.id,
+        colorId: project?.colorId,
+        iconId: project?.iconId,
       };
     }));
 

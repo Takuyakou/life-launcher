@@ -67,12 +67,11 @@ test("Wishlist self-drop does not duplicate or save, including after repeated dr
   fixture.config.inbox = [{ id: "same-wish", text: "同じ一手", projectId: project.id, buttonIds: [] }];
   project.nextStep = { ...project.nextStep!, text: "同じ一手", sourceWishlistId: "same-wish" };
   await prepare(page, fixture);
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await expect(page.locator(".inboxBody")).toBeVisible();
   await expect(page.locator(".inboxBody")).toHaveCSS("overflow", "visible");
   const source = page.locator('[data-inbox-id="same-wish"]');
-  const target = page.locator(`.nextStepCard[data-project-id="${project.id}"]`);
+  const target = page.locator(".projectsTab");
   const saveCount = () => page.evaluate(() =>
     (window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: { invokeCalls: Array<{ command: string }> } })
       .__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter((call) => call.command === "save_config").length,
@@ -106,15 +105,14 @@ test("Wishlist replacement uses identity, not display text", async ({ page }) =>
   ];
   project.nextStep = { ...project.nextStep!, text: "同じ表示名", sourceWishlistId: "old-wish" };
   await prepare(page, fixture);
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await expect(page.locator(".inboxBody")).toBeVisible();
   await expect(page.locator(".inboxBody")).toHaveCSS("overflow", "visible");
   const source = page.locator('[data-inbox-id="new-wish"]');
   // V151-S8 (S1 rule 4): scroll only after the opened section has settled, then read both rects in
   // one evaluate once the scroll has settled too.
   const sourceSelector = '[data-inbox-id="new-wish"]';
-  const targetSelector = `.nextStepCard[data-project-id="${project.id}"]`;
+  const targetSelector = ".projectsTab";
   await waitForStableRects(page, [sourceSelector, targetSelector]);
   await source.scrollIntoViewIfNeeded();
   const rects = await waitForStableRects(page, [sourceSelector, targetSelector]);
@@ -249,7 +247,7 @@ test("mouse-free arrows traverse Sidebar, Dictionary, Main, toolbar, Settings an
   await page.keyboard.press("ArrowDown");
   await expect(page.locator(".quickGroupHeader").first()).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".mainScrollArea")))).toBe(true);
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".dashboardViewport")))).toBe(true);
   await page.keyboard.press("ArrowUp");
   // P10-03: the search field is the first stop in the top bar now.
   await expect(page.locator(".topSearchButton")).toBeFocused();

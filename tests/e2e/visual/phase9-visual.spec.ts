@@ -47,12 +47,14 @@ async function open(
 }
 
 async function startTimer(page: Page) {
+  await page.locator(".todayRow").first().hover();
   await page
     .locator(".todayRow")
     .first()
     .getByRole("button", { name: "通常タイマー25分で開始" })
     .click();
   await expect(page.locator(".timerDock .timerStateBadge")).toHaveText("実行中");
+  await page.mouse.move(0, 0);
   await page.clock.runFor(5_000);
 }
 
@@ -144,9 +146,9 @@ for (const [name, tab] of [
     const records = page.locator(".recordsView");
     await records.getByRole("tab", { name: tab }).click();
     await expect(records.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
+    // Settle the sliding tab underline as well as the planning count-up.
+    if (name !== "records-review") await page.clock.runFor(800);
     if (name === "records-week") {
-      // The count-up is a JS animation, so advance the paused page clock by its full duration.
-      await page.clock.runFor(800);
       await expect(page.locator(".weeklyPlanningStats strong").first()).toHaveText("1時間15分");
       await expect(page.locator(".weeklyPlanningStats strong").nth(1)).toHaveText("3日");
       await expect(page.locator(".weeklyPlanningStats strong").nth(2)).toHaveText("3回");

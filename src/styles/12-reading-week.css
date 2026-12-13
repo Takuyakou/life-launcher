@@ -1,0 +1,137 @@
+.brandHome {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  border: 1px solid transparent;
+  padding: 3px 0;
+  margin: -4px -1px;
+  border-radius: 9px;
+  color: inherit;
+  background: transparent;
+  transition:
+    background 140ms,
+    border-color 140ms;
+}
+.brandHome:is(:hover, :focus-visible) {
+  border-color: var(--line);
+  background: var(--surface-strong);
+}
+.brandHome:is(:hover, :focus-visible) .topBrandName {
+  color: var(--accent-strong);
+}
+
+.instructionTreeRow--selected {
+  box-shadow: inset 3px 0 var(--accent-strong);
+}
+.instructionContentPane:has(.instructionOutline) {
+  container-type: inline-size;
+}
+.instructionOutline {
+  display: none;
+}
+@container (min-width: 720px) {
+  .instructionContentBody:has(.instructionOutline) {
+    grid-template-columns: minmax(0, 1fr) clamp(172px, 22cqi, 236px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .instructionContentBody:has(.instructionOutline) .instructionDocument {
+    padding-inline: clamp(24px, 4cqi, 62px);
+  }
+  .instructionOutline {
+    display: block;
+    position: relative;
+    min-height: 0;
+    overflow: auto;
+    padding: 28px 14px;
+    border-left: 1px solid var(--line-soft);
+    background: #191815;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .instructionOutline strong {
+    display: block;
+    margin: 0 10px 14px;
+  }
+  .instructionOutline button {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-left: 2px solid var(--line);
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    transition:
+      background 120ms,
+      color 120ms;
+  }
+  .instructionOutline button:not([data-level="H1"], [data-level="H2"]) {
+    padding-left: 23px;
+  }
+  .instructionOutline button[aria-current] {
+    border-color: var(--accent-strong);
+    color: var(--accent-strong);
+    background: rgb(230 184 90 / 8%);
+  }
+  .instructionOutline button:is(:hover, :focus-visible) {
+    color: var(--text);
+    background: var(--surface-strong);
+  }
+}
+
+.weeklyPlanningFocusButtons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.weeklyPlanningFocusButton {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  justify-items: center;
+  text-align: left;
+  padding: 12px 16px;
+  gap: 12px;
+  border-radius: 13px;
+  background: var(--surface);
+  color: var(--text);
+}
+.weeklyPlanningFocusButton:is(:hover, :focus-visible) {
+  border-color: var(--project-color, var(--muted));
+  background: color-mix(in srgb, var(--project-color, var(--muted)) 10%, var(--surface));
+}
+.weeklyChoiceCopy {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.weeklyChoiceCopy span {
+  color: var(--text-muted-readable);
+  font-size: 13px;
+  font-weight: 400;
+}
+.weeklyChoiceCheck {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+}
+[aria-pressed="true"] .weeklyChoiceCheck {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: #211a10;
+}
+.weeklyPlanningFacts {
+  gap: 22px;
+}
+.weeklyPlanningDone {
+  align-items: start;
+  flex-direction: column;
+}
+.weeklyPlanningDone .primaryButton {
+  width: 100%;
+}

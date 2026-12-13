@@ -95,8 +95,8 @@ async function prepare(page: Page, width: number, fixture = createPhase81LayoutF
 }
 
 async function openWishlist(page: Page) {
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  const disclosure = page.locator(".wishlistTab");
+  if ((await disclosure.getAttribute("aria-selected")) !== "true") await disclosure.click();
   await expect(page.locator(".inboxBody")).toBeVisible();
 }
 
@@ -129,14 +129,12 @@ for (const width of VIEWPORTS) {
     page,
   }) => {
     await prepare(page, width);
-    await openWishlist(page);
-
     const projects = page.locator(".projectsBand");
     const wishlist = page.locator(".inboxBand");
-    await expect(projects.locator(".disclosureCount")).toHaveText("21件");
-    await expect(wishlist.locator(".disclosureCount")).toHaveText("21件");
-    await expect(projects.getByRole("button", { name: "＋ 残り15件を表示" })).toBeVisible();
-    await expect(wishlist.locator(".wishlistGroupHeader", { hasText: "未分類" })).toBeVisible();
+    await expect(page.locator(".projectsTab .disclosureCount")).toHaveText("21");
+    await expect(page.locator(".wishlistTab .disclosureCount")).toHaveText("21");
+    await expect(page.getByRole("button", { name: "残り15件を表示" })).toBeVisible();
+
 
     const longProject = projects.locator('.nextStepCard[data-project-id="sample-learning"]');
     const emptyProject = projects.locator('.nextStepCard[data-project-id="phase81-empty-project"]');
@@ -175,6 +173,13 @@ for (const width of VIEWPORTS) {
     await expect(emptyProject.getByText("まだ次の一手がありません", { exact: true })).toBeVisible();
     await expect(emptyProject.getByRole("button", { name: "次の一手を設定" })).toBeVisible();
 
+    for (const row of await projects.locator(".nextStepRow").all()) {
+      const box = await measurable(row, "project row");
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
+    }
+    await openWishlist(page);
+    await expect(wishlist.locator(".wishlistGroupHeader", { hasText: "未分類" })).toBeVisible();
     const unassignedWishlist = wishlist.locator('[data-inbox-id="phase81-wishlist-1"]');
     await expect(unassignedWishlist.locator(".inboxItemText")).toHaveAttribute(
       "data-tooltip",
@@ -197,7 +202,7 @@ for (const width of VIEWPORTS) {
       "Wishlist text must not cover its menu",
     ).toBeLessThanOrEqual(wishlistMenuBox.x + 0.5);
 
-    for (const row of await page.locator(".nextStepRow, .inboxRow").all()) {
+    for (const row of await page.locator(".inboxRow").all()) {
       const box = await measurable(row, "source row");
       expect(box.x, "source row left edge").toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, "source row right edge").toBeLessThanOrEqual(width + 0.5);
@@ -238,6 +243,7 @@ test("Phase 8.1 unassigned Wishlist and empty Project require explicit keyboard 
   await expect(unassigned).toBeVisible();
   await expect(unassigned).toBeFocused();
 
+  await page.locator(".projectsTab").click();
   const emptyAction = page.locator(
     '.nextStepCard[data-project-id="phase81-empty-project"] .nextStepActionRegion',
   );
@@ -245,6 +251,7 @@ test("Phase 8.1 unassigned Wishlist and empty Project require explicit keyboard 
   await emptyAction.press("Shift+F10");
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
     "プロジェクトを編集",
+    "色とアイコン",
     "次の一手を設定",
     "プロジェクトを削除",
   ]);
@@ -273,7 +280,8 @@ test("Phase 8.1 NextStep cards expose one combined keyboard context menu", async
   await projectRegion.focus();
   await projectRegion.press("Shift+F10");
   let menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  await expect(menu.getByRole("menuitem")).toHaveCount(7);
+  await expect(menu.getByRole("menuitem", { name: "色とアイコン" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /プロジェクトを編集/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /次の一手を編集/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /別の行動に入れ替える/ })).toBeVisible();
@@ -288,7 +296,8 @@ test("Phase 8.1 NextStep cards expose one combined keyboard context menu", async
   await actionRegion.focus();
   await actionRegion.press("Shift+F10");
   menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  await expect(menu.getByRole("menuitem")).toHaveCount(7);
+  await expect(menu.getByRole("menuitem", { name: "色とアイコン" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /プロジェクトを編集/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /次の一手を編集/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /別の行動に入れ替える/ })).toBeVisible();
@@ -324,6 +333,8 @@ test("Phase 8.1 dialogs restore their canonical context target on every close pa
   await projectRegion.press("Shift+F10");
   await page.getByRole("menuitem", { name: "プロジェクトを編集", exact: true }).click();
   metadata = page.getByRole("dialog", { name: "プロジェクトを編集" });
+  await expect(metadata.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
+  await metadata.getByRole("button", { name: "開発", exact: true }).click();
   await metadata.getByRole("button", { name: "保存", exact: true }).click();
   await expect(metadata).toHaveCount(0);
   await expect(projectRegion).toBeFocused();
@@ -364,6 +375,7 @@ for (const width of [620] as const) {
     const metadataActions = metadata.locator(".formDialogActions");
     const metadataSave = metadataActions.getByRole("button", { name: "保存", exact: true });
     const metadataCancel = metadataActions.getByRole("button", { name: "キャンセル", exact: true });
+    await metadata.getByRole("button", { name: "開発", exact: true }).click();
     await metadataActions.scrollIntoViewIfNeeded();
     const metadataSaveRest = await metadataSave.evaluate(
       (node) => getComputedStyle(node).backgroundColor,
@@ -376,6 +388,7 @@ for (const width of [620] as const) {
     await page.keyboard.press("Tab");
     await expect(metadataCancel).toBeFocused();
     await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "破棄して閉じる" }).click();
     await expect(metadata).toHaveCount(0);
     await expect(projectRegion).toBeFocused();
 

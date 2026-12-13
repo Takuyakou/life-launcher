@@ -3,7 +3,7 @@ import type { AppConfig, LauncherButton, LauncherProject, OverlayPage } from "..
 import type { InstructionChoice, ProjectEditDraft } from "../app/dashboardTypes";
 import { probeRender } from "../app/renderProbe";
 import { useDialogDraft } from "../app/useDialogDraft";
-import { PROJECT_COLOR_IDS, PROJECT_COLOR_LABELS } from "../projectIdentity";
+import { ProjectAppearance } from "./ProjectAppearance";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 import { tip } from "../tooltip/tooltip";
@@ -31,6 +31,7 @@ export type ProjectEditDialogProps = {
   nextStepData: ProjectEditNextStepData;
   projectEditDraft: ProjectEditDraft;
   projectEditSaving: boolean;
+  dirty: boolean;
   setProjectEditDraft: (next: ProjectEditDraft) => void;
   setProjectWeeklyFocus: (checked: boolean) => void;
   closeProjectEditDialog: (afterSuccessfulSave?: boolean) => void;
@@ -58,28 +59,37 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
   const [openMenuOpen, setOpenMenuOpen] = useState(false);
   const [openPicker, setOpenPicker] = useState<NextStepOpenTogetherPicker>(null);
   const editedNextStep = projectEditDraft.nextStep;
+  const appearanceOnly = projectEditDraft.appearanceOnly;
+  const title = appearanceOnly ? "色とアイコン" : projectEditDraft.isNew ? "プロジェクトを追加" : "プロジェクトを編集";
+  const appearance = (
+    <ProjectAppearance
+      draft={projectEditDraft}
+      update={setProjectEditDraft}
+      disabled={projectEditSaving}
+    />
+  );
   const savedProject = config.projects.find((project) => project.id === projectEditDraft.id);
 
   return (
     <div className="modalBackdrop" role="presentation" {...exitProps}>
       <div aria-hidden="true" className="modalDragBand" data-tauri-drag-region="" />
       <section
-        aria-label={projectEditDraft.isNew ? "プロジェクトを追加" : "プロジェクトを編集"}
+        aria-label={title}
         aria-modal="true"
-        className="dropDialog editDialog modalLongForm app-scrollbar"
+        className={`dropDialog editDialog modalLongForm app-scrollbar${appearanceOnly ? " appearanceDialog" : ""}`}
         role="dialog"
         tabIndex={-1}
       >
         <div className="modalTitleRow">
           <div>
-            <p className="eyebrow">Project</p>
-            <h2>{projectEditDraft.isNew ? "プロジェクトを追加" : "プロジェクトを編集"}</h2>
+            {!appearanceOnly && <p className="eyebrow">Project</p>}
+            <h2>{title}</h2>
             {projectEditDraft.isNew && (
               <p className="dialogLead">継続して進めるテーマを登録します。</p>
             )}
           </div>
           <button
-            aria-label={`${projectEditDraft.isNew ? "プロジェクトを追加" : "プロジェクトを編集"}を閉じる`}
+            aria-label={`${title}を閉じる`}
             className="iconButton"
             disabled={projectEditSaving}
             onClick={() => closeProjectEditDialog()}
@@ -90,74 +100,51 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
           </button>
         </div>
 
-        <h3 className="formSectionHeading">基本</h3>
-        <label className="fieldStack">
-          <span>プロジェクト名</span>
-          <input autoComplete="off"
-            autoFocus={projectEditDraft.isNew}
-            className="textInput"
-            maxLength={48}
-            onChange={(event) =>
-              setProjectEditDraft({ ...projectEditDraft, name: event.target.value })
-            }
-            value={projectEditDraft.name}
-          />
-        </label>
-
-        <label className="fieldStack">
-          <span>目標（任意）</span>
-          <input autoComplete="off"
-            className="textInput"
-            maxLength={60}
-            onChange={(event) =>
-              setProjectEditDraft({ ...projectEditDraft, northStar: event.target.value })
-            }
-            placeholder="EPを1枚完成させる"
-            value={projectEditDraft.northStar}
-          />
-          <small className="fieldHint">このプロジェクトで実現したい目標を1行で書きます。</small>
-        </label>
-
-        <label className="projectWeeklyFocusToggle">
-          <input
-            checked={projectEditDraft.weeklyFocus}
-            onChange={(event) => setProjectWeeklyFocus(event.target.checked)}
-            type="checkbox"
-          />
-          <span>今週の重点にする</span>
-        </label>
-
-        <h3 className="formSectionHeading">見た目</h3>
-        <div className="fieldStack">
-          <span>プロジェクトカラー</span>
-          <div
-            aria-label="プロジェクトカラー"
-            className="projectColorPalette"
-            role="radiogroup"
-          >
-            {PROJECT_COLOR_IDS.map((colorId) => (
-              <button
-                aria-checked={projectEditDraft.colorId === colorId}
-                aria-label={PROJECT_COLOR_LABELS[colorId]}
-                className={
-                  projectEditDraft.colorId === colorId
-                    ? "projectColorSwatch projectColorSwatch--selected"
-                    : "projectColorSwatch"
+        {!appearanceOnly && (
+          <>
+            <h3 className="formSectionHeading">基本</h3>
+            <label className="fieldStack">
+              <span>プロジェクト名</span>
+              <input autoComplete="off"
+                autoFocus={projectEditDraft.isNew}
+                className="textInput"
+                maxLength={48}
+                onChange={(event) =>
+                  setProjectEditDraft({ ...projectEditDraft, name: event.target.value })
                 }
-                data-project-color={colorId}
-                key={colorId}
-                onClick={() => setProjectEditDraft({ ...projectEditDraft, colorId })}
-                role="radio"
-                {...tip(PROJECT_COLOR_LABELS[colorId])}
-                type="button"
-              >
-                <span aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        </div>
+                value={projectEditDraft.name}
+              />
+            </label>
 
-        {!projectEditDraft.isNew && editedNextStep && (
+            <label className="fieldStack">
+              <span>目標（任意）</span>
+              <input autoComplete="off"
+                className="textInput"
+                maxLength={60}
+                onChange={(event) =>
+                  setProjectEditDraft({ ...projectEditDraft, northStar: event.target.value })
+                }
+                placeholder="EPを1枚完成させる"
+                value={projectEditDraft.northStar}
+              />
+              <small className="fieldHint">このプロジェクトで実現したい目標を1行で書きます。</small>
+            </label>
+
+            <label className="projectWeeklyFocusToggle">
+              <input
+                checked={projectEditDraft.weeklyFocus}
+                onChange={(event) => setProjectWeeklyFocus(event.target.checked)}
+                type="checkbox"
+              />
+              <span>今週の重点にする</span>
+            </label>
+
+          </>
+        )}
+        {!appearanceOnly && <h3 className="formSectionHeading">色とアイコン</h3>}
+        {appearance}
+
+        {!appearanceOnly && !projectEditDraft.isNew && editedNextStep && (
           <section className="projectActions" data-open={actionsOpen ? "true" : "false"}>
             <h3 className="formSectionHeading projectActionsHeading">
               <button
@@ -235,7 +222,7 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
           </section>
         )}
 
-        {!projectEditDraft.isNew && (
+        {!appearanceOnly && !projectEditDraft.isNew && (
           <section className="projectDangerZone" aria-labelledby="project-danger-zone-title">
             <h3 id="project-danger-zone-title">危険な操作</h3>
             <p>
@@ -260,7 +247,7 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
         <div className="dialogActions formDialogActions">
           <button
             className="primaryButton"
-            disabled={!projectEditDraft.name.trim() || projectEditSaving}
+            disabled={!props.dirty || !projectEditDraft.name.trim() || projectEditSaving}
             onClick={saveProjectEdit}
             type="button"
           >
@@ -288,7 +275,7 @@ export function ProjectEditDialog(props: ProjectEditDialogProps) {
 // (also its "open" flag). App's closeProjectEditDialog asks isDirtyRef whether to confirm first.
 export type ProjectEditHostProps = Omit<
   ProjectEditDialogProps,
-  "projectEditDraft" | "setProjectEditDraft" | "setProjectWeeklyFocus" | "saveProjectEdit"
+  "dirty" | "projectEditDraft" | "setProjectEditDraft" | "setProjectWeeklyFocus" | "saveProjectEdit"
 > & {
   opened: ProjectEditDraft;
   canSetProjectWeeklyFocus: (projectId: string, checked: boolean) => boolean;
@@ -306,10 +293,12 @@ export function ProjectEditHost({
 }: ProjectEditHostProps) {
   probeRender("ProjectEditHost");
   const [projectEditDraft, setProjectEditDraft] = useDialogDraft(opened);
-  isDirtyRef.current = () => JSON.stringify(projectEditDraft) !== JSON.stringify(opened);
+  const dirty = JSON.stringify(projectEditDraft) !== JSON.stringify(opened);
+  isDirtyRef.current = () => dirty;
   return (
     <ProjectEditDialog
       {...rest}
+      dirty={dirty}
       projectEditDraft={projectEditDraft}
       saveProjectEdit={() => onSave(projectEditDraft)}
       setProjectEditDraft={setProjectEditDraft}

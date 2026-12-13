@@ -1,4 +1,5 @@
-import type { Dispatch, KeyboardEvent, MutableRefObject, SetStateAction } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { applyExample, type FirstRunDraft, type FirstRunExample } from "../firstRun";
 import type { LauncherButton, LauncherProject, TodayItem } from "../types";
 import type { DoNowCompletionHold } from "../app/dashboardTypes";
 import type { SharedDeps } from "./sharedDeps";
@@ -6,38 +7,37 @@ import type { useProjectsAndNextSteps } from "./useProjectsAndNextSteps";
 import type { useTimerRuntime } from "./useTimerRuntime";
 import type { useWishlistAndSources } from "./useWishlistAndSources";
 import { buttonGlyph, resolveProjectColorId } from "../projectIdentity";
-import { iconForAction, makeAction } from "../app/helpers";
+import { createStableId, iconForAction, makeAction } from "../app/helpers";
 import { canonicalSourceKey } from "../sourceEdit";
 import { IMPORT_PROMPT_FIRST } from "../content/importPrompt";
 import { TODAY_ITEM_LIMIT } from "../constants";
 import { projectTodayCandidate, todayItemFromCandidate } from "../todayCandidates";
 
-export interface FirstRunAndGuidedActionsDeps
-  extends Pick<
-    SharedDeps,
-    | "activeView"
-    | "configRef"
-    | "mainScrollAreaRef"
-    | "persistConfig"
-    | "refreshDoNow"
-    | "setDoNowCompletionHold"
-    | "setDoNowExcludedProjectId"
-    | "setDoNowPickedProjectId"
-    | "showToast"
-  > {
+export interface FirstRunAndGuidedActionsDeps extends Pick<
+  SharedDeps,
+  | "activeView"
+  | "configRef"
+  | "mainScrollAreaRef"
+  | "persistConfig"
+  | "refreshDoNow"
+  | "setDoNowCompletionHold"
+  | "setDoNowExcludedProjectId"
+  | "setDoNowPickedProjectId"
+  | "showToast"
+> {
+  noEntries: boolean;
   beginInboxEdit: ReturnType<typeof useWishlistAndSources>["beginInboxEdit"];
   buttonIconSources: Record<string, string>;
   buttonsById: Map<string, LauncherButton>;
   doNowCompletionHold: DoNowCompletionHold | null;
-  firstRunIdsRef: MutableRefObject<{ projectId: string; generationId: string } | null>;
-  firstRunSaving: boolean;
   isTimerOnTodayItem: (item: TodayItem, index: number) => boolean;
   openNextStepEditor: ReturnType<typeof useProjectsAndNextSteps>["openNextStepEditor"];
   projectsById: Map<string, LauncherProject>;
-  setFirstRunSaving: Dispatch<SetStateAction<boolean>>;
   startDoNowProject: (project: LauncherProject, timerKind: "short" | "normal" | "measure") => void;
   startTimer: ReturnType<typeof useTimerRuntime>["startTimer"];
 }
+
+const emptyDraft: FirstRunDraft = { projectName: "", stepText: "" };
 
 export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) {
   const {
@@ -45,11 +45,8 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
     configRef,
     mainScrollAreaRef,
     persistConfig,
-    setFirstRunSaving,
     showToast,
     buttonsById,
-    firstRunIdsRef,
-    firstRunSaving,
     isTimerOnTodayItem,
     projectsById,
     startDoNowProject,
@@ -64,38 +61,54 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
     buttonIconSources,
   } = deps;
 
+  const firstRunIdsRef = useRef<{ projectId: string; generationId: string } | null>(null);
+  const [firstRunSaving, setFirstRunSaving] = useState(false);
+  const [reopened, setReopened] = useState(false);
+  const [firstRunDraft, setFirstRunDraft] = useState(emptyDraft);
+  // Importing or adding a project elsewhere ends this guide session, even if
+  // the user later deletes the last item. Keep drafts during a failed save.
+  if (!deps.noEntries && !firstRunSaving && (reopened || firstRunDraft !== emptyDraft)) {
+    setReopened(false);
+    setFirstRunDraft(emptyDraft);
+  }
+  const reopenFirstRun = (example?: FirstRunExample) => {
+    if (example) setFirstRunDraft((draft) => applyExample(draft, example));
+    setReopened(true);
+  };
+
   // v1.6.7 (利用者 2026-12-08): what the guide registers also goes into 今日の3件, in the same save
   // as the Project. The item is the one 「＋ 今日へ」 makes for this Next Step (`project:<id>`, the same
   // generation), so the 5-minute Timer counts for it and finishing the Timer completes it.
-  const saveFirstRun = async (projectName: string, stepText: string) => {
+  const saveFirstRun = async ({ projectName, stepText, example }: FirstRunDraft) => {
     const current = configRef.current;
-    const ids = firstRunIdsRef.current;
-    if (!current || !ids) return null;
+    if (!current) return null;
+    const ids = (firstRunIdsRef.current ??= {
+      projectId: createStableId(),
+      generationId: createStableId(),
+    });
     const now = new Date().toISOString();
     const existing = current.projects.find((project) => project.id === ids.projectId);
-    const project: LauncherProject =
-      existing ?? {
-        id: ids.projectId,
-        name: projectName,
-        colorId: resolveProjectColorId(ids.projectId, undefined),
-        nextStep: {
-          text: stepText,
-          generationId: ids.generationId,
-          buttonIds: [],
-          defaultTimerMinutes: current.settings.defaultTimerMinutes,
-          shortTimerMinutes: current.settings.shortTimerMinutes,
-          updatedAt: now,
-        },
-      };
+    const project: LauncherProject = existing ?? {
+      id: ids.projectId,
+      name: projectName,
+      colorId: resolveProjectColorId(ids.projectId, example?.colorId),
+      iconId: example?.iconId,
+      nextStep: {
+        text: stepText,
+        generationId: ids.generationId,
+        buttonIds: [],
+        defaultTimerMinutes: current.settings.defaultTimerMinutes,
+        shortTimerMinutes: current.settings.shortTimerMinutes,
+        updatedAt: now,
+      },
+    };
     const candidate = projectTodayCandidate(project, current.settings);
     const todayItem = todayItemFromCandidate(candidate);
     const alreadyInToday = current.today.items.some(
       (item: TodayItem) => item.sourceKey === candidate.sourceKey,
     );
     const addToToday =
-      todayItem.text.length > 0 &&
-      !alreadyInToday &&
-      current.today.items.length < TODAY_ITEM_LIMIT;
+      todayItem.text.length > 0 && !alreadyInToday && current.today.items.length < TODAY_ITEM_LIMIT;
     const selectionMutationTokens = { ...current.today.selectionMutationTokens };
     if (addToToday) delete selectionMutationTokens[candidate.sourceKey];
     const saved = await persistConfig({
@@ -116,12 +129,31 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
     return saved === "ok" ? project : null;
   };
 
-  const submitFirstRun = async (projectName: string, stepText: string) => {
-    if (firstRunSaving) return;
+  const submitFirstRun = async (draft: FirstRunDraft, start: boolean) => {
+    const current = configRef.current;
+    if (!current || firstRunSaving) return;
     setFirstRunSaving(true);
     try {
-      const project = await saveFirstRun(projectName, stepText);
+      if (!draft.projectName || !draft.stepText) {
+        if (start) return;
+        // An incomplete draft stays in memory. Skipping again needs no second write.
+        if (!current.settings.firstRunDoneAt) {
+          const result = await persistConfig({
+            ...current,
+            settings: { ...current.settings, firstRunDoneAt: new Date().toISOString() },
+          });
+          if (result !== "ok") return;
+        }
+        setFirstRunDraft(draft);
+        setReopened(false);
+        return;
+      }
+      const project = await saveFirstRun(draft);
       if (!project) return;
+      firstRunIdsRef.current = null;
+      setFirstRunDraft(emptyDraft);
+      setReopened(false);
+      if (!start) return;
       try {
         startDoNowProject(project, "short");
       } catch (error) {
@@ -135,30 +167,6 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
     }
   };
 
-  // v1.6.7 (案A, 利用者 2026-12-08): 「あとで始める」 keeps what was written. With both fields filled it
-  // saves the Project, its Next Step and the 今日の3件 item like 「5分で始める」, without starting the
-  // Timer. With either field empty it only closes the guide, as before.
-  const laterFirstRun = async (projectName = "", stepText = "") => {
-    const current = configRef.current;
-    if (!current || firstRunSaving) return;
-    setFirstRunSaving(true);
-    try {
-      if (projectName && stepText) {
-        await saveFirstRun(projectName, stepText);
-        return;
-      }
-      const now = new Date().toISOString();
-      await persistConfig({
-        ...current,
-        settings: {
-          ...current.settings,
-          firstRunDoneAt: current.settings.firstRunDoneAt ?? now,
-        },
-      });
-    } finally {
-      setFirstRunSaving(false);
-    }
-  };
   const copyFirstRunPrompt = async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("clipboard API is not available");
@@ -279,12 +287,13 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
     );
   };
   const focusSkipTarget = () => {
-    const scrollArea = mainScrollAreaRef.current as HTMLElement | null;
+    const scrollArea = mainScrollAreaRef.current?.closest<HTMLElement>(".dashboardViewport") ??
+      mainScrollAreaRef.current;
     if (!scrollArea) return;
     const target =
       activeView === "records"
         ? scrollArea.querySelector<HTMLElement>("[data-skip-target='records']")
-        : (scrollArea.querySelector<HTMLElement>(".doNowStartPrimary:not(:disabled)") ??
+        : (scrollArea.querySelector<HTMLElement>(".doNowStartPrimary:not(:disabled), .doNowBand .timerControls button:not(:disabled)") ??
           scrollArea.querySelector<HTMLElement>(
             "[data-skip-target='main'] button:not(:disabled)",
           ) ??
@@ -296,7 +305,11 @@ export function useFirstRunAndGuidedActions(deps: FirstRunAndGuidedActionsDeps) 
 
   return {
     submitFirstRun,
-    laterFirstRun,
+    firstRunSaving,
+    firstRunDraft,
+    setFirstRunDraft,
+    reopened,
+    reopenFirstRun,
     copyFirstRunPrompt,
     handleRowShortcutKey,
     startProjectShort,

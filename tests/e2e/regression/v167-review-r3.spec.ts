@@ -237,8 +237,7 @@ test("R3-10 Escape cancels a Wishlist group drag", async ({ page }) => {
     { id: "group-second", text: "二番目の項目", projectId: second.id },
   ];
   await open(page, fixture);
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await expect(page.locator(".inboxBody")).toBeVisible();
   const firstSelector = `[data-wishlist-group="project:${first.id}"] .wishlistGroupHeader`;
   const secondSelector = `[data-wishlist-group="project:${second.id}"] .wishlistGroupHeader`;

@@ -9,6 +9,7 @@ import type {
 } from "react";
 import { UiIcon } from "./UiIcon";
 import { WindowControls } from "./WindowControls";
+import { InstructionOutline } from "./InstructionOutline";
 import { InstructionBook } from "./InstructionBook";
 import { isInstructionBookName } from "../instructionBook";
 import { installFocusModalityTracking } from "../focusModality";
@@ -237,7 +238,19 @@ export function InstructionViewer() {
   const [sidebarWidth, setSidebarWidth] = useState(() =>
     readInstructionSidebarWidth(DEFAULT_SIDEBAR_WIDTH),
   );
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(readInstructionSidebarCollapsed);
+  const [sidebarPreference, setSidebarCollapsed] = useState(readInstructionSidebarCollapsed);
+  const [compactTree, setCompactTree] = useState(() => window.matchMedia("(max-width: 700px)").matches);
+  const [compactOpen, setCompactOpen] = useState(false);
+  const sidebarCollapsed = compactTree ? !compactOpen : sidebarPreference;
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 700px)");
+    const resize = () => {
+      setCompactTree(query.matches);
+      setCompactOpen(false);
+    };
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
   const [resizingSidebar, setResizingSidebar] = useState(false);
   // V163-M1: only opening and closing spring; resizing (drag or keys) follows at once. While the
   // frame springs shut, the list stays drawn (faded and inert) until the end.
@@ -922,9 +935,12 @@ export function InstructionViewer() {
       pendingSidebarFocusRef.current = collapsed ? "open" : "close";
     }
     setSidebarToggling(true);
-    setSidebarCollapsed(collapsed);
-    writeInstructionSidebarCollapsed(collapsed);
-  }, []);
+    if (compactTree) setCompactOpen(!collapsed);
+    else {
+      setSidebarCollapsed(collapsed);
+      writeInstructionSidebarCollapsed(collapsed);
+    }
+  }, [compactTree]);
 
   // P96-03: 開いた直後と、窓が前に出たときに、どこにもフォーカスが無ければ一覧へ置く。
   // P97-02 A: 初めて開いたときは、一覧の読み込みと窓が前に出る順番の都合で
@@ -1365,6 +1381,7 @@ export function InstructionViewer() {
                 path={instruction.path}
               />
             ) : instruction ? (
+              <>
               <div
                 aria-label="手順書本文"
                 className={`instructionDocument app-scrollbar${isRichDocument ? " instructionDocument--html" : ""}${clipCollection ? " instructionDocument--clips" : ""}`}
@@ -1426,6 +1443,10 @@ export function InstructionViewer() {
                   <pre className="instructionPlainText">{instruction.content}</pre>
                 )}
               </div>
+              {!clipCollection && !isRichDocument && renderedRichText !== null && (
+                <InstructionOutline key={instruction.path} content={contentRef} markup={renderedRichText} />
+              )}
+              </>
             ) : (
               <div className="instructionEmptyState">
                 <strong>手順書を選択</strong>

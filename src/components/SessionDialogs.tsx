@@ -45,6 +45,7 @@ function SessionProjectField({
         >
           <ProjectIdentity
             colorId={selectedProject.colorId}
+            iconId={selectedProject.iconId}
             name={selectedProject.name || fallbackName}
             projectId={projectId}
           />

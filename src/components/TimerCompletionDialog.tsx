@@ -1,9 +1,9 @@
-import type { PointerEvent } from "react";
+import { Landscape } from "./Scenery";
+import { ExtensionMinutes } from "./ExtensionMinutes";
 import type { TimerCompletionPrompt } from "../app/dashboardTypes";
 import { timerActionText } from "../app/miniWindow";
 import type { LauncherProject } from "../types";
 import { ProjectIdentity } from "./ProjectIdentity";
-import { TimerMinutesStepper } from "./TimerMinutesStepper";
 import { UiIcon } from "./UiIcon";
 import type { ExitPresenceAttributes } from "./ExitPresence";
 
@@ -14,17 +14,9 @@ type TimerCompletionDialogProps = {
   resumeDraft: string;
   saving: boolean;
   onResumeDraftChange: (value: string) => void;
-  /** V163-B4: the minutes 「続ける」 adds, editable here (−/＋ by 5, typing and dragging by 1). */
   extendDraft: string;
   extendMinutes: number;
-  extendFallback: number;
-  extendDragging: boolean;
   onExtendChange: (value: string) => void;
-  onExtendBlur: () => void;
-  onExtendDragStart: (event: PointerEvent<HTMLElement>, value: number) => void;
-  onExtendDragMove: (event: PointerEvent<HTMLElement>) => void;
-  onExtendDragEnd: (event: PointerEvent<HTMLElement>) => void;
-  onExtendDragCancel: (event: PointerEvent<HTMLElement>) => void;
   onContinue: () => void;
   onFinish: () => void;
   /** V164 (E1): attributes for the close motion; the backdrop is removed when it ends. */
@@ -41,14 +33,7 @@ export function TimerCompletionDialog({
   onResumeDraftChange,
   extendDraft,
   extendMinutes,
-  extendFallback,
-  extendDragging,
   onExtendChange,
-  onExtendBlur,
-  onExtendDragStart,
-  onExtendDragMove,
-  onExtendDragEnd,
-  onExtendDragCancel,
   onContinue,
   onFinish,
   exitProps,
@@ -63,26 +48,24 @@ export function TimerCompletionDialog({
         role="dialog"
         tabIndex={-1}
       >
-        <div className="timerCompleteHeader">
-          <span aria-hidden="true" className="timerCompleteMark">
-            <UiIcon name="clock" size={20} />
+        <header className="timerCompleteHeader">
+          <Landscape />
+          <span className="timerCompleteMinutes">
+            <UiIcon name="clock" size={16} /> 予定 {prompt.targetMinutes}分
           </span>
-          <div>
-            <p className="eyebrow">Timer</p>
-            <h2 className="timerCompleteText">予定時間になりました</h2>
-          </div>
-        </div>
+          <h2 className="timerCompleteText">おつかれさまでした</h2>
+        </header>
 
         <div className="timerCompleteSubject">
           {project && (
             <ProjectIdentity
               colorId={project.colorId}
+              iconId={project.iconId}
               compact
               name={project.name}
               projectId={project.id}
             />
           )}
-          <span className="timerCompleteMinutes">予定 {prompt.targetMinutes}分</span>
           <strong className="timerCompleteHeading">{timerActionText(prompt)}</strong>
         </div>
 
@@ -90,7 +73,8 @@ export function TimerCompletionDialog({
           <>
             <label className="fieldStack timerResumeField">
               <span>次はここから(任意)</span>
-              <input autoComplete="off"
+              <input
+                autoComplete="off"
                 aria-label="次はここから(任意)"
                 className="textInput"
                 disabled={saving}
@@ -116,33 +100,17 @@ export function TimerCompletionDialog({
           </>
         )}
 
-        <div className="timerCompleteExtendRow">
-          <span className="timerCompleteExtendLabel">延長分数</span>
-          <TimerMinutesStepper
-            disabled={saving}
-            dragging={extendDragging}
-            fallback={extendFallback}
-            label="延長"
-            onBlur={onExtendBlur}
-            onDragCancel={onExtendDragCancel}
-            onDragEnd={onExtendDragEnd}
-            onDragMove={onExtendDragMove}
-            onDragStart={onExtendDragStart}
-            onValueChange={onExtendChange}
-            step={5}
-            value={extendDraft}
-          />
-        </div>
-
+        <ExtensionMinutes value={extendDraft} onChange={onExtendChange} disabled={saving} />
         <div className="dialogActions">
           <button
-            className="secondaryButton"
+            className="confirmDialogButton confirmDialogButton--positive"
             data-initial-focus=""
-            disabled={saving}
+            aria-label={extendMinutes ? "続ける(+" + extendMinutes + "分)" : "続ける"}
+            disabled={saving || !extendMinutes}
             onClick={onContinue}
             type="button"
           >
-            続ける(+{extendMinutes}分)
+            <UiIcon name="play" size={16} /> 続ける
           </button>
           <button
             className="secondaryButton secondaryButton--finish"

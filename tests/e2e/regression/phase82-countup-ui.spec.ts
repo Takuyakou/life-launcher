@@ -55,17 +55,17 @@ test("P82-03 Measure ticks, pauses, resumes, records and emits elapsed mini stat
   await expect(dock.locator(".timerClock")).toHaveText("00:00");
   // G7: measure mode has no progress line in the dock.
   await expect(dock.locator(".timerProgress")).toHaveCount(0);
-  await expect(page.locator(".doNowContent .runningBadge")).toHaveText("計測中");
+  await expect(page.locator(".timerDock .timerStateBadge")).toHaveText("計測中");
 
   await page.clock.fastForward(65_000);
   await expect(dock.locator(".timerClock")).toHaveText("01:05");
   await page
-    .locator(".doNowActions")
-    .getByRole("button", { name: "このセッションを一時停止" })
+    .locator(".timerDock")
+    .getByRole("button", { name: "一時停止" })
     .click();
   await page.clock.fastForward(120_000);
   await expect(dock.locator(".timerClock")).toHaveText("01:05");
-  await page.locator(".doNowActions").getByRole("button", { name: "このセッションを再開" }).click();
+  await page.locator(".timerDock").getByRole("button", { name: "再開" }).click();
   await page.clock.fastForward(5_000);
   await expect(dock.locator(".timerClock")).toHaveText("01:10");
 
@@ -80,7 +80,7 @@ test("P82-03 Measure ticks, pauses, resumes, records and emits elapsed mini stat
       );
     }),
   ).toBe(true);
-  await page.locator(".doNowActions .runningStopButton").click();
+  await page.locator(".timerDock").getByRole("button", { name: "終了" }).click();
   await expect(page.locator(".doNowMeasureButton")).toBeVisible();
   expect((await calls(page, "record_session")).at(-1)?.args.session).toMatchObject({ minutes: 1 });
 });
@@ -162,9 +162,9 @@ async function expectControlsFit(container: Locator) {
   const bounds = await container.boundingBox();
   expect(bounds).not.toBeNull();
   const controls = await container.locator("button:visible").evaluateAll((nodes) =>
-    nodes.map((node) => {
+    nodes.filter((node) => getComputedStyle(node).pointerEvents !== "none" && getComputedStyle(node).opacity !== "0").map((node) => {
       const box = node.getBoundingClientRect();
-      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+      return { name: node.className, left: box.left, right: box.right, top: box.top, bottom: box.bottom };
     }),
   );
   expect(controls.length).toBeGreaterThan(0);
@@ -177,15 +177,15 @@ async function expectControlsFit(container: Locator) {
     for (const other of controls.slice(index + 1)) {
       expect(
         Math.min(box.right, other.right) - Math.max(box.left, other.left) > 1 &&
-        Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1,
+        Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1, JSON.stringify([box,other]),
       ).toBe(false);
     }
   }
 }
 
 for (const [width, columns] of [
-  [1440, 3],
-  [1000, 2],
+  [1440, 1],
+  [1000, 1],
   [860, 1],
 ] as const) {
   test(`P82-03 Measure layout stays bounded in ${columns} column mode at ${width}`, async ({

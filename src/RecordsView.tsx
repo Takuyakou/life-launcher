@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { springSnappy } from "./motion";
 import { ProjectIdentity } from "./components/ProjectIdentity";
 import { TodayActivitySection } from "./components/TodayActivitySection";
@@ -29,6 +29,7 @@ type RecordsDateScope = "today" | "week" | "all";
 type RecordsViewProps = {
   config: AppConfig;
   sessionSummary: SessionSummaryResponse | null;
+  reviewFailed: boolean;
   weeklyReview: WeeklyReviewResponse | null;
   staleNextStepProjects: LauncherProject[];
   staleNextStepDays: Map<string, number>;
@@ -88,6 +89,7 @@ export function RecordsView({
   config,
   sessionSummary,
   weeklyReview,
+  reviewFailed,
   staleNextStepProjects,
   staleNextStepDays,
   filteredSessions,
@@ -115,6 +117,7 @@ export function RecordsView({
   onHistoryNoteChange,
   onHistoryNoteBlur,
 }: RecordsViewProps) {
+  const reducedMotion = useReducedMotion();
   const [tab, setTab] = useState<RecordsTab>("review");
   const [weeklyExpanded, setWeeklyExpanded] = useState<Record<string, boolean>>({});
   const [cumulativeExpanded, setCumulativeExpanded] = useState<Record<string, boolean>>({});
@@ -149,7 +152,7 @@ export function RecordsView({
                 <motion.span
                   aria-hidden="true"
                   className="recordsTabFace"
-                  layoutId="records-tab-face"
+                  layoutId={reducedMotion ? undefined : "records-tab-face"}
                   transition={springSnappy}
                 />
               )}
@@ -318,6 +321,7 @@ export function RecordsView({
             reviewingProjectId={reviewingProjectId}
             staleNextStepDays={staleNextStepDays}
             staleNextStepProjects={staleNextStepProjects}
+            reviewFailed={reviewFailed}
             weeklyReview={weeklyReview}
           />
         </div>
@@ -340,7 +344,7 @@ export function RecordsView({
                         <motion.span
                           aria-hidden="true"
                           className="segmentFace"
-                          layoutId="records-scope-face"
+                          layoutId={reducedMotion ? undefined : "records-scope-face"}
                           transition={springSnappy}
                         />
                       )}

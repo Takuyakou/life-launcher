@@ -15,7 +15,7 @@ type QaWindow = Window & {
 const PROJECT = "サンプル学習";
 const NEXT_STEP = "資料を1ページ読む";
 const LONG_TEXT =
-  "とても長い行動文をここに書いても、タイマーの表示が崩れたり時計や操作ボタンに重なったりしないことを確かめるための文章です";
+  "とても長い行動文をここに書いても、タイマーの表示が崩れたり時計や操作ボタンに重なったりしないことを確かめるための文章です".repeat(2);
 
 async function prepare(page: Page, fixture: VisualQaFixture, route = "/", windowLabel = "main") {
   await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });

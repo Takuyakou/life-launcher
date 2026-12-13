@@ -12,6 +12,7 @@ const IMPORT_JSON = JSON.stringify({
     {
       name: "英語",
       color: "lime",
+      icon: "book",
       goal: "字幕なしで楽しむ",
       nextStep: {
         text: "音声モードで話す",
@@ -33,6 +34,7 @@ function preview(): ImportPreviewResponse {
           key: "p0",
           name: "英語",
           color: "lime",
+          icon: "book",
           goal: "字幕なしで楽しむ",
           nextStep: "音声モードで話す",
         },
@@ -187,7 +189,8 @@ test("V163-B2 opens the import from the wishlist header, band, and menu", async 
   await prepare(page);
   const dialog = page.getByRole("dialog", { name: "まとめて取り込む" });
 
-  await page.locator("[data-inbox-header]").click({ button: "right" });
+  await page.locator(".wishlistTab").click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(2);
   await page.getByRole("menuitem", { name: "まとめて取り込む" }).click();
   await expect(dialog).toBeVisible();
@@ -200,13 +203,13 @@ test("V163-B2 opens the import from the wishlist header, band, and menu", async 
   await dialog.getByRole("button", { name: "キャンセル" }).click();
 
   // The band itself (its padding above the header): not the header and not a row.
-  await page.locator(".inboxBand").click({ button: "right", position: { x: 8, y: 4 } });
+  await page.locator(".inboxBand").click({ button: "right", position: { x: 2, y: 1 } });
   await page.getByRole("menuitem", { name: "まとめて取り込む" }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "キャンセル" }).click();
 
-  const disclosure = page.locator(".inboxBand .disclosureHeader button[aria-expanded]").first();
-  if ((await disclosure.getAttribute("aria-expanded")) === "false") await disclosure.click();
+  const disclosure = page.locator(".wishlistTab").first();
+  if ((await disclosure.getAttribute("aria-selected")) === "false") await disclosure.click();
   await expect(page.locator(".inboxBody")).toBeVisible();
   // A wishlist row keeps its own menu (no section items).
   await page.locator(".inboxRow").first().click({ button: "right" });
@@ -229,6 +232,7 @@ test("previews, imports, and undoes from the section menu", async ({ page }) => 
   await page.getByLabel("取り込みのJSON").fill(`\`\`\`json\n${IMPORT_JSON}\n\`\`\``);
   await page.clock.runFor(300);
   await expect(dialog.getByText("✓ 読み取りました")).toBeVisible();
+  await expect(dialog.locator('[data-project-icon="book"]')).toBeVisible();
   await expect(dialog.locator(".importItem").filter({ hasText: "歌詞を訳す" })).toBeVisible();
 
   await dialog.getByRole("button", { name: /^取り込む(\(\d+件\))?$/ }).click();
@@ -402,8 +406,7 @@ test("copies the first-time prompt exactly", async ({ page }) => {
     () => (window as typeof window & { __copiedPrompt?: string }).__copiedPrompt ?? "",
   );
   expect(copied).toBe(IMPORT_PROMPT_FIRST);
-  // V163-B2: the prompt asks for one ```json code block (the backticks survive the template string).
-  expect(copied).toContain("JSON は必ず ```json のコードブロック1つだけで出力し");
+  expect(copied).toContain("有効なJSONを1つのコードブロックに入れて返します");
 });
 
 test("copies the current app state with the 2nd-and-later prompt", async ({ page }) => {
@@ -475,6 +478,8 @@ test("uses (まだ何もありません) when the app has no projects or wishes"
 });
 
 test("routes a JSON drop by the side and shows the two-zone overlay", async ({ page }) => {
+  // Baselines use the mountain scene; the default picks a random one at launch.
+  await page.addInitScript(() => localStorage.setItem("life-launcher-v2-display-v1", JSON.stringify({ scene: 0, randomScene: false })));
   const fixture = await prepare(page);
   await stubImport(page, {
     text: IMPORT_JSON,

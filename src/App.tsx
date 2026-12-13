@@ -1,3 +1,16 @@
+import { SceneryControls } from "./components/Scenery";
+import { setDisplay, useHideToday } from "./useLandscape";
+import { useTodayRest, useRestReward } from "./hooks/useTodayRest";
+import { TodayAdoptions } from "./todayAdoptions";
+import { DashboardList } from "./components/DashboardList";
+import { UiIcon } from "./components/UiIcon";
+import { tip } from "./tooltip/tooltip";
+import { minuteOwner, matchesOwner, updateMinutes, type MinuteOwner } from "./normalMinutes";
+import { NormalMinutes } from "./components/NormalMinutes";
+import { TimerPanel } from "./components/TimerPanel";
+import { ProjectIdentity } from "./components/ProjectIdentity";
+import { TodaySwapDialog } from "./components/TodaySwapDialog";
+import { invalidateSwaps, type SwapRequest } from "./todaySwap";
 import { isTauri } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import {
@@ -94,6 +107,7 @@ import type { SearchPaletteInputs } from "./app/searchPaletteController";
 import { useLauncherButtons } from "./hooks/useLauncherButtons";
 import { useDashboardDragAndDrop } from "./hooks/useDashboardDragAndDrop";
 import { useSettingsAndMaintenance } from "./hooks/useSettingsAndMaintenance";
+import { EmptyHomeCard, FirstStepExamples, EmptyToday } from "./components/EmptyHome";
 import { FirstRunBand } from "./components/FirstRunBand";
 import {  } from "./content/importPrompt";
 import { WindowControls } from "./components/WindowControls";
@@ -121,6 +135,7 @@ import {
 } from "./todayCandidates";
 import {
   plannedEndAtMs,
+  timerBaselineMs,
   timerMetrics,
 } from "./timerRuntime";
 import { localDayKey } from "./localDay";
@@ -146,7 +161,7 @@ import { MINI_TIMER_SNAPSHOT_EVENT, PROJECT_CARD_COMPACT_LIMIT, SOURCE_LIST_COMP
 import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGroup, type CompletionFeedback, type CompletionFollowup, type ContextMenuState, type ContextMenuTarget, type DoNowCompletionHold, type DropDialogOpening, type InboxDragPreview, type InboxPointerDrag, type InstructionChoice, type ManualSessionDraft, type MiniDoNowSnapshot, type MiniTimerSnapshot, type NextStepEditDraft, type NotesSaveStatus, type NumberInputDrag, type NumberInputDragField, type ProjectDragPreview, type ProjectEditDraft, type ProjectPointerDrag, type RecordsDateScope, type SessionEditDraft, type SettingsCenterDraft, type SettingsSectionKey, type ShortcutDraftField, type SidebarDragPreview, type SidebarGroupDragPreview, type SidebarGroupPointerDrag, type SidebarPointerDrag, TOP_MENU_LABELS, type TimerCompletionPrompt, type TodayDragPreview, type TodayPointerDrag, type WishlistGroupDragPreview, type WishlistGroupPointerDrag, type WishlistGroupView } from "./app/dashboardTypes";
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
-import { buttonGroupName, buttonHasIconCacheSource, createStableId, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, normalizeTimerMinutes, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, writeCollapsedGroups } from "./app/helpers";
+import { buttonGroupName, buttonHasIconCacheSource, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, writeCollapsedGroups } from "./app/helpers";
 import { inactiveMiniSnapshot, isDictionaryView, isInstructionView, isMiniModeView, timerActionText } from "./app/miniWindow";
 import { notifyTimerComplete } from "./app/dropTargets";
 import { useWishlistAndSources } from "./hooks/useWishlistAndSources";
@@ -216,6 +231,7 @@ function DashboardApp() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [shortcutRegistration, setShortcutRegistration] = useState<ShortcutRegistrationStatus | null>(null);
   const configRef = useRef<AppConfig | null>(null);
+  const adoptions = useRef(new TodayAdoptions()).current;
 
   const [projectNextStepSuggestions, setProjectNextStepSuggestions] = useState<string[]>([]);
   const [projectEditDraft, setProjectEditDraft] = useState<ProjectEditDraft | null>(null);
@@ -254,10 +270,19 @@ function DashboardApp() {
   // V170 A1: the search window's state lives in SearchPaletteHost; App only reads whether it is
   // open (Ctrl+F) and opens it through openSearchRef.
   const searchOpenRef = useRef(false);
+  const [cycleDirection, setCycleDirection] = useState(1);
   const doNowInitialCopyKeyRef = useRef<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("main");
   const [pendingActionId, setPendingActionId] = useState<string | null>(null);
   const { toasts, showToast, dismissToast, pauseToast, runToastAction } = useToasts();
+  const [completionEpoch, setCompletionEpoch] = useState(0);
+  const { state: rest, reward, setReward, observe: observeRest, completed: markRest,
+    clear: clearRest, resume: resumeAfterRest } = useTodayRest(showToast);
+  const clearCompletionState = useCallback(() => {
+    adoptions.reset();
+    clearRest();
+    setCompletionEpoch(epoch => epoch + 1);
+  }, [adoptions, clearRest]);
   const [todayTriggerEditingIndex, setTodayTriggerEditingIndex] = useState<number | null>(null);
   const [todayTriggerDraft, setTodayTriggerDraft] = useState("");
   // テスト用の起動（普段のデータから切り離した起動）かどうか。
@@ -338,8 +363,10 @@ function DashboardApp() {
   }, []);
   // V163-C4: while the lock is on, nothing under the scrim takes clicks or Tab stops.
   // V163-C4: while the lock is on, focusing the main window sends the focus back to the dictionary.
-  const [defaultTimerDraft, setDefaultTimerDraft] = useState("");
   const [victoryEditing, setVictoryEditing] = useState(false);
+  const hideToday = useHideToday();
+  const autoStartPending = useRef(false);
+  const [autoStartBusy, setAutoStartBusy] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [todayOpen, setTodayOpen] = useState(true);
   const [projectsListExpanded, setProjectsListExpanded] = useState(false);
@@ -363,6 +390,7 @@ function DashboardApp() {
   const [, setNotesSaveStatus] = useState<NotesSaveStatus>("saved");
   const [buttonIconSources, setButtonIconSources] = useState<Record<string, string>>({});
   const [sessionSummary, setSessionSummary] = useState<SessionSummaryResponse | null>(null);
+  const [reviewFailed, setReviewFailed] = useState(false);
   const [weeklyReview, setWeeklyReview] = useState<WeeklyReviewResponse | null>(null);
   const [staleNextStepProjectIds, setStaleNextStepProjectIds] = useState<string[]>([]);
   const [missingButtonIds, setMissingButtonIds] = useState<Set<string>>(() => new Set());
@@ -490,7 +518,7 @@ function DashboardApp() {
   const [importInitialText, setImportInitialText] = useState("");
   const [importInitialError, setImportInitialError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [reorderAnnouncement, setReorderAnnouncement] = useState("");
+  const [dashboardAnnouncement, setDashboardAnnouncement] = useState("");
   const sidebarPointerDragRef = useRef<SidebarPointerDrag | null>(null);
   const sidebarGroupPointerDragRef = useRef<SidebarGroupPointerDrag | null>(null);
   const todayPointerDragRef = useRef<TodayPointerDrag | null>(null);
@@ -513,9 +541,6 @@ function DashboardApp() {
   const dragPathsRef = useRef<string[]>([]);
   const todayPickerOpenerRef = useRef<HTMLElement | null>(null);
   const todayPickerInitialItemsRef = useRef<TodayItem[]>([]);
-  // P10-11 (§8.2): the IDs for the first-run guide are created once per guide.
-  const firstRunIdsRef = useRef<{ projectId: string; generationId: string } | null>(null);
-  const [firstRunSaving, setFirstRunSaving] = useState(false);
   const projectListAnchorRef = useRef<{ id: string; index: number } | null>(null);
   const inboxListAnchorRef = useRef<{ id: string; index: number } | null>(null);
   const mainScrollAreaRef = useRef<HTMLDivElement | null>(null);
@@ -808,7 +833,7 @@ function DashboardApp() {
     if (!expandedTimerOpen) return;
     // 背景を操作できないようにする。窓のボタンがあるヘッダーは含めない
     // (拡大タイマーの表示中も窓のボタンを押せるようにするため)。
-    const background = document.querySelectorAll<HTMLElement>(".sidebar, .mainScrollArea");
+    const background = document.querySelectorAll<HTMLElement>(".sidebar, #main-content");
     background.forEach((element) => { element.inert = true; });
     return () => background.forEach((element) => { element.inert = false; });
   }, [expandedTimerOpen]);
@@ -868,9 +893,7 @@ function DashboardApp() {
     if (!activeTimer || activeTimer.paused) return "";
     if (activeTimer.mode === "measure") return "時間を決めずに計測しています";
     const total = activeTimer.targetMinutes ?? config?.settings.defaultTimerMinutes ?? 25;
-    const endsAt = new Date(
-      activeTimer.startedAtMs + total * 60_000 + activeTimer.pausedTotalMs,
-    );
+    const endsAt = new Date(timerBaselineMs(activeTimer) + total * 60_000);
     const ends = endsAt.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
     return `${total}分のうち ・ ${ends} に終わります`;
   })();
@@ -909,6 +932,7 @@ function DashboardApp() {
         projectId: project?.id ?? null,
         projectName: project?.name ?? "",
         projectColorId: project?.colorId ?? null,
+        projectIconId: project?.iconId,
       };
     },
     [],
@@ -1058,6 +1082,7 @@ function DashboardApp() {
   }, [showToast]);
 
   const applyWeeklyReview = useCallback((response: WeeklyReviewResponse) => {
+    setReviewFailed(false);
     setWeeklyReview(response);
   }, []);
 
@@ -1067,6 +1092,7 @@ function DashboardApp() {
       applyWeeklyReview(review);
       setStaleNextStepProjectIds(freshness.staleProjectIds);
     } catch (error) {
+      setReviewFailed(true);
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `先週のふりかえりを読めません: ${message}`);
     }
@@ -1099,6 +1125,7 @@ function DashboardApp() {
         showToast("warn", entries.warning);
       }
     } catch (error) {
+      setReviewFailed(true);
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `記録を読めません: ${message}`);
     }
@@ -1138,6 +1165,8 @@ function DashboardApp() {
         configSaveBlockedRef.current = response.saveBlocked;
         setConfigSaveBlocked(response.saveBlocked);
         setShortcutRegistration(registration);
+        adoptions.observe(response.config);
+        if (!response.saveBlocked) observeRest(response.config, true);
         configSaverRef.current?.noteCommitted(response.config);
         configRef.current = response.config;
         setConfig(response.config);
@@ -1166,7 +1195,7 @@ function DashboardApp() {
         setLoading(false);
       }
     },
-    [refreshSessions, refreshTodayActivity, showToast],
+    [adoptions, observeRest, refreshSessions, refreshTodayActivity, showToast],
   );
 
   const configuredDayStartHour = config?.settings.dayStartHour;
@@ -1286,11 +1315,6 @@ function DashboardApp() {
 
   useEffect(() => {
     if (!config) return;
-    setDefaultTimerDraft(String(config.settings.defaultTimerMinutes));
-  }, [config]);
-
-  useEffect(() => {
-    if (!config) return;
     const buttonIds = new Set(config.buttons.map((button) => button.id));
     setButtonIconSources((current) => {
       const next = Object.fromEntries(
@@ -1337,7 +1361,7 @@ function DashboardApp() {
   // supplies the real write, the React state and the toasts.
   if (configSaverRef.current === null) {
     const saver = new ConfigSaveQueue({
-      save: (next) => saveConfig(next),
+      save: saveConfig,
       applySettings: () => reapplyDashboardSettings(),
       readCurrent: () => configRef.current,
       commit: (next) => {
@@ -1361,7 +1385,9 @@ function DashboardApp() {
       onApplied: () => {
         lastSettingsApplyErrorRef.current = null;
       },
-      onCommitted: () => {
+      onCommitted: (saved) => {
+        adoptions.observe(saved);
+        observeRest(saved);
         setBanner(null);
         // V163-C8: the Dictionary window keeps its own copy, so it is told about every save here.
         void notifyDictionaryConfigChanged();
@@ -1387,7 +1413,7 @@ function DashboardApp() {
     (
       nextConfig: AppConfig,
       applySettingsAfterSave = false,
-      options?: { errorToastMessage?: string },
+      options?: { errorToastMessage?: string; swap?: SwapRequest },
     ): Promise<PersistResult> => {
       if (configSaveBlockedRef.current) {
         const message = "設定ファイルに問題があるため、元データを保護して保存を停止しています";
@@ -1395,7 +1421,8 @@ function DashboardApp() {
         showToast("error", options?.errorToastMessage ?? message);
         return Promise.resolve("save_failed");
       }
-      return configSaverRef.current!.persist(limitToday(nextConfig), applySettingsAfterSave, options);
+      const next = options?.swap ? nextConfig : invalidateSwaps(configRef.current, nextConfig);
+      return configSaverRef.current!.persist(limitToday(next), applySettingsAfterSave, options);
     },
     [showToast],
   );
@@ -1404,9 +1431,11 @@ function DashboardApp() {
   // restore / reload). They are committed configs too, so the queue's fallback target stays exact.
   const commitServerConfig = useCallback((next: AppConfig) => {
     configRef.current = next;
+    adoptions.observe(next);
+    observeRest(next, true);
     configSaverRef.current?.noteCommitted(next);
     setConfig(next);
-  }, []);
+  }, [adoptions, observeRest]);
 
   // The settings screen's compensation write after a failed apply, through the same queue.
   const rollbackSettingsSave = useCallback(
@@ -1484,25 +1513,6 @@ function DashboardApp() {
     }
   }, [showToast]);
 
-  const saveDefaultTimerMinutes = async (rawValue: string | number) => {
-    if (!config) return;
-    const parsed = typeof rawValue === "number" ? rawValue : Number.parseInt(rawValue.trim(), 10);
-    const minutes = normalizeTimerMinutes(
-      Number.isFinite(parsed) ? parsed : config.settings.defaultTimerMinutes,
-    );
-
-    setDefaultTimerDraft(String(minutes));
-    if (minutes === config.settings.defaultTimerMinutes) return;
-
-    await persistConfig({
-      ...config,
-      settings: {
-        ...config.settings,
-        defaultTimerMinutes: minutes,
-      },
-    });
-  };
-
   const openRuntimeDataFolder = useCallback(async () => {
     try {
       await openDataFolder();
@@ -1544,7 +1554,6 @@ function DashboardApp() {
     chooseBackupFolder,
     chooseBackupZipForRestore,
     closeSoftwareResetChoice,
-    consumeTimerClockClickSuppression,
     continueSoftwareReset,
     finishNumberInputDrag,
     finishShortcutRecording,
@@ -1560,6 +1569,8 @@ function DashboardApp() {
     startNumberInputDrag,
     updateNumberInputDrag,
   } = useSettingsAndMaintenance({
+    clearRest: clearCompletionState,
+    autoStartPending, setAutoStartBusy,
     actions: {
       commitServerConfig,
       persistConfig,
@@ -1570,7 +1581,6 @@ function DashboardApp() {
       requestConfirmation,
       requestDiscardConfirmation,
       rollbackSettingsSave,
-      saveDefaultTimerMinutes,
       showToast,
     },
     refs: {
@@ -1600,12 +1610,10 @@ function DashboardApp() {
       setBanner,
       setButtonEditDraft,
       setButtonIconSources,
-      setCompletionExtendDraft,
       setCompletionPrompt,
       setConfig,
       setConfigSaveBlocked,
       setContextMenu,
-      setDefaultTimerDraft,
       setDropOpening,
       setGroupDraft,
       setGroupRenameDraft,
@@ -1837,7 +1845,7 @@ function DashboardApp() {
     saveSourceEdit,
     setSourceEditSaving,
     setContextMenu,
-    setProjectsOpen,
+    showProjects: () => { setInboxOpen(false); setProjectsOpen(true); },
     showToast,
     sourceEditBlockReason,
     sourceEditBusyRef,
@@ -1883,6 +1891,7 @@ function DashboardApp() {
     flushHistoryNotesSave,
     updateHistoryNoteText,
     addCandidateToToday,
+    swapChoice, swapSaving, closeSwap, selectSwap,
     saveTodayPickerDraft,
     chooseTodayCandidate,
     addTodayPickerQuickWish,
@@ -1903,6 +1912,7 @@ function DashboardApp() {
     setTodayPickerDragIndex,
     todayPickerCandidateSelected: (candidate: TodayCandidate) =>
       todayPickerCandidateSelectedRef.current(candidate),
+    announceToday: setDashboardAnnouncement,
     announceReorder: (label: string, position: number) =>
       announceReorderRef.current(label, position),
     todayPickerAddedWishes,
@@ -1953,7 +1963,7 @@ function DashboardApp() {
   const completionPromptOpen = Boolean(completionPrompt);
   const dialogOpen = useMemo<DialogOpenMap>(
     () => ({
-      todayPicker: todayPickerOpen,
+      todayPicker: todayPickerOpen || !!swapChoice,
       inboxAdd: inboxAddOpen,
       inboxEdit: inboxEditOpen,
       helpGuide: helpGuideOpen,
@@ -1976,6 +1986,7 @@ function DashboardApp() {
     }),
     [
       todayPickerOpen,
+      swapChoice,
       inboxAddOpen,
       inboxEditOpen,
       helpGuideOpen,
@@ -2003,7 +2014,7 @@ function DashboardApp() {
     const target = firstOpenDismissible(dialogOpen);
     if (target === null) return;
     const dismiss: Record<DismissibleDialogId, () => void> = {
-      todayPicker: () => requestCloseTodayPicker(),
+      todayPicker: swapChoice ? closeSwap : requestCloseTodayPicker,
       inboxAdd: () => closeInboxAddDialog(),
       inboxEdit: () => closeInboxEditDialog(),
       helpGuide: () => setHelpGuideOpen(false),
@@ -2027,6 +2038,7 @@ function DashboardApp() {
     dialogOpen,
     requestCloseSettings,
     requestCloseTodayPicker,
+    swapChoice, closeSwap,
     sourceEditBusyRef,
   ]);
 
@@ -2221,7 +2233,7 @@ function DashboardApp() {
       setJsonDrop,
       setOverlayPageDragId,
       setProjectPointerDrag,
-      setReorderAnnouncement,
+      setReorderAnnouncement: setDashboardAnnouncement,
       setSidebarGroupPointerDrag,
       setSidebarPointerDrag,
       setTodayPointerDrag,
@@ -2409,7 +2421,8 @@ function DashboardApp() {
 
   const { recordTimerSession, finishTimer, startTimer, finishActiveTimer, togglePause } =
     useTimerRuntime({
-      activeTimerRef, config, configRef,
+      persistConfig, activeTimerRef, config, configRef,
+      adoptions,
       finishCompletedTimer: () => finishCompletedTimerRef.current(),
       finishingTimerRef, plannedCommitRef, setActiveTimer,
       setCompletionPrompt, setExpandedTimerOpen, setNow: publishTimerNow, showToast, setTodaySessionDate,
@@ -2436,8 +2449,11 @@ function DashboardApp() {
 
 
   const toggleAutoStart = async () => {
-    if (!config) return;
-    const nextAutoStart = !config.settings.autoStart;
+    if (!config || autoStartPending.current) return;
+    autoStartPending.current = true;
+    setAutoStartBusy(true);
+    const previousAutoStart = (configRef.current ?? config).settings.autoStart;
+    const nextAutoStart = !previousAutoStart;
     try {
       // テスト用の起動では、普段のアプリの自動起動の登録を書き換えない。
       if (!testProfile?.testProfile) {
@@ -2452,7 +2468,7 @@ function DashboardApp() {
       if (saved !== "ok") {
         // 保存できなかった(失敗の知らせは保存の側が出している)ので、OS の自動起動を元に戻す。
         if (!testProfile?.testProfile) {
-          await setAutostart(config.settings.autoStart).catch(
+          await setAutostart(previousAutoStart).catch(
             () => undefined,
           );
         }
@@ -2465,13 +2481,43 @@ function DashboardApp() {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `自動起動を変更できません: ${message}`);
+    } finally {
+      autoStartPending.current = false;
+      setAutoStartBusy(false);
     }
   };
 
+  const filteredProjects = useMemo(() => {
+    if (!config) return [];
+    if (!hideToday) return config.projects;
+    return config.projects.filter((project) => !config.today.items.some((item) =>
+      item.sourceKey === "project:" + project.id &&
+      item.sourceGenerationId === project.nextStep?.generationId));
+  }, [config, hideToday]);
 
+  const priorProjectIds = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!config) return;
+    const previous = priorProjectIds.current;
+    priorProjectIds.current = new Set(config.projects.map((p) => p.id));
+    if (!previous || document.activeElement?.matches(".nextStepCard")) return;
+    const index = filteredProjects.findIndex((p) => !previous.has(p.id));
+    if (index < 0) return;
+    const project = filteredProjects[index]!;
+    projectListAnchorRef.current = { id: project.id, index };
+    setInboxOpen(false);
+    setProjectsOpen(true);
+    if (index >= PROJECT_CARD_COMPACT_LIMIT) setProjectsListExpanded(true);
+    const frame = requestAnimationFrame(() => {
+      if (!document.querySelector('.modalBackdrop:not([data-exiting="true"])')) {
+        document.querySelector<HTMLElement>(`.nextStepCard[data-project-id="${CSS.escape(project.id)}"]`)?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [config, filteredProjects, setInboxOpen]);
 
   useEffect(() => {
-    const projects = config?.projects ?? [];
+    const projects = filteredProjects;
     const anchor = projectListAnchorRef.current;
     if (!anchor || projects.length === 0) return;
     const mayRestoreFocus = () => {
@@ -2495,7 +2541,7 @@ function DashboardApp() {
           ?.focus();
       });
     });
-  }, [config?.projects]);
+  }, [filteredProjects]);
 
   useEffect(() => {
     const items = config?.inbox ?? [];
@@ -2614,15 +2660,25 @@ function DashboardApp() {
       window.cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [config, inboxOpen, loading]);
+  }, [config, inboxOpen, projectsOpen, loading, activeView]);
 
   const isTimerOnTodayItemRef = useRef<(item: TodayItem, index: number) => boolean>(
     () => false,
   );
 
+  const noEntries = Boolean(
+    config &&
+      config.projects.length === 0 &&
+      config.inbox.length === 0 &&
+      config.today.items.length === 0,
+  );
   const {
+    firstRunSaving,
     submitFirstRun,
-    laterFirstRun,
+    firstRunDraft,
+    setFirstRunDraft,
+    reopened: firstRunReopened,
+    reopenFirstRun,
     copyFirstRunPrompt,
     handleRowShortcutKey,
     startProjectShort,
@@ -2633,14 +2689,12 @@ function DashboardApp() {
     renderSidebarButtonIcon,
     focusSkipTarget,
   } = useFirstRunAndGuidedActions({
+    noEntries,
     openNextStepEditor,
     beginInboxEdit,
     refreshDoNow,
     buttonsById,
-    firstRunIdsRef,
-    firstRunSaving,
     projectsById,
-    setFirstRunSaving,
     startTimer,
     startDoNowProject: (project: LauncherProject, timerKind: "short" | "normal" | "measure") =>
       startDoNowProjectRef.current(project, timerKind),
@@ -2679,10 +2733,26 @@ function DashboardApp() {
   );
 
   const {
-    resolveEarlyStop,
+    retries, retry, retrying, waiting, resolveEarlyStop,
     completionExtendMinutes, continueCompletedTimer, finishCompletedTimer,
     submitCompletedTimer, markNextStepReviewed,
   } = useTimerCompletion({
+    // A config-changed notification from the dictionary can lag behind its write.
+    // Read through the save queue, and never replace a new local edit during the read.
+    refreshForRetry: async () => {
+      const saver = configSaverRef.current!;
+      return saver.reload(async () => {
+        const before = configRef.current;
+        const generation = writeGenerationRef.current;
+        if (resetInProgressRef.current || before !== saver.committedConfig) return false;
+        const result = await loadConfig();
+        if (result.saveBlocked || resetInProgressRef.current ||
+            generation !== writeGenerationRef.current || before !== configRef.current) return false;
+        commitServerConfig(result.config);
+        return true;
+      }).catch(() => false);
+    },
+    completionEpoch, adoptions, markRest, blocked: Object.values(dialogOpen).some(Boolean),
     activeTimer, activeTimerRef, config, configRef, earlyStopRef, finishingTimerRef,
     plannedCommitRef, setActiveTimer, setCompletionPrompt, setCompletionFollowup,
     setCompletionResumeSaving, setEarlyStop, setDoNowCompletionHold,
@@ -2695,6 +2765,10 @@ function DashboardApp() {
     nextStepReviewBusy, setNextStepReviewBusy, setStaleNextStepProjectIds,
   });
   finishCompletedTimerRef.current = finishCompletedTimer;
+  const resting = !!config && !configSaveBlocked && rest?.date === config.today.date &&
+    rest.phase === "rest" && !config.today.items.some(item => !item.done);
+  useRestReward(resting && !activeTimer && !expandedTimerOpen && activeView === "main" &&
+    !waiting && !Object.values(dialogOpen).some(Boolean), reward, setReward, showCompletionFeedback);
 
   if (loading) {
     return (
@@ -2714,9 +2788,17 @@ function DashboardApp() {
 
   const todayCompletedCount = config.today.items.filter((item) => item.done).length;
   const visibleProjects = projectsListExpanded
-    ? config.projects
-    : config.projects.slice(0, PROJECT_CARD_COMPACT_LIMIT);
-  const wishlistGroups = groupWishlistForDisplay(config);
+    ? filteredProjects
+    : filteredProjects.slice(0, PROJECT_CARD_COMPACT_LIMIT);
+  const allWishlistGroups = groupWishlistForDisplay(config);
+  const wishlistGroups = hideToday
+    ? allWishlistGroups.map((group) => ({
+        ...group,
+        items: group.items.filter(({item, index}) => !config.today.items.some(
+          (row) => row.sourceKey === wishlistSourceKey(item, index),
+        )),
+      })).filter((group) => group.items.length > 0)
+    : allWishlistGroups;
   const inboxSummaryTitle = wishlistGroups
     .map((group) => `${group.name} ${group.items.length}件`)
     .join("、");
@@ -2787,12 +2869,11 @@ function DashboardApp() {
       if (!candidate) return null;
       return {
         candidate,
-        disabled:
-          config.today.items.length >= TODAY_ITEM_LIMIT || todayCandidateSelected(candidate),
+        disabled: todayCandidateSelected(candidate),
         reason: todayCandidateSelected(candidate)
           ? "今日の3件にあります"
           : config.today.items.length >= TODAY_ITEM_LIMIT
-            ? "今日の3件は3件埋まっています"
+            ? "今日の3件を入れ替える"
             : undefined,
       };
     }
@@ -2807,12 +2888,11 @@ function DashboardApp() {
       if (!candidate) return null;
       return {
         candidate,
-        disabled:
-          config.today.items.length >= TODAY_ITEM_LIMIT || todayCandidateSelected(candidate),
+        disabled: todayCandidateSelected(candidate),
         reason: todayCandidateSelected(candidate)
           ? "今日の3件にあります"
           : config.today.items.length >= TODAY_ITEM_LIMIT
-            ? "今日の3件は3件埋まっています"
+            ? "今日の3件を入れ替える"
             : undefined,
       };
     }
@@ -2844,7 +2924,7 @@ function DashboardApp() {
   const todayPickerWishlistCandidatesBySourceKey = new Map(
     todayPickerWishlistCandidates.map((candidate) => [candidate.sourceKey, candidate]),
   );
-  const todayPickerWishlistGroups = wishlistGroups
+  const todayPickerWishlistGroups = allWishlistGroups
     .map((group) => ({
       ...group,
       candidates: group.items.flatMap(({ item, index }) => {
@@ -2928,22 +3008,27 @@ function DashboardApp() {
 
   const nextStepSetupProject =
     config.projects.find((project) => !project.nextStep?.text.trim()) ?? config.projects[0];
+  const candidateIds = new Set<string>();
   const doNowCandidates = (doNowResponse?.candidates ?? [])
     .filter((candidate) => candidate.projectId !== doNowExcludedProjectId)
     .flatMap((candidate) => {
       const project = config.projects.find((item) => item.id === candidate.projectId);
-      return project ? [{ candidate, project }] : [];
+      if (!project?.nextStep?.text.trim() || candidateIds.has(project.id)) return [];
+      if (config.today.items.some(item => item.done && item.sourceKey === "project:" + project.id &&
+        item.sourceGenerationId === project.nextStep?.generationId)) return [];
+      candidateIds.add(project.id);
+      return [{candidate, project}];
     });
   const doNowOnlyExcluded =
     doNowExcludedProjectId !== null &&
-    (doNowResponse?.candidates.length ?? 0) > 0 &&
+    !!config.projects.find(project => project.id === doNowExcludedProjectId)?.nextStep?.text.trim() &&
     doNowCandidates.length === 0;
   const doNowPickedIndex =
     doNowPickedProjectId === null
       ? -1
       : doNowCandidates.findIndex(({ project }) => project.id === doNowPickedProjectId);
   const doNowCandidateIndex = Math.max(0, doNowPickedIndex);
-  const doNowSelection = doNowCandidates[doNowCandidateIndex];
+  const doNowSelection = resting ? undefined : doNowCandidates[doNowCandidateIndex];
   const doNowCopyKey = doNowSelection
     ? `${doNowSelection.project.id}:${doNowSelection.project.nextStep?.generationId ?? ""}`
     : null;
@@ -2977,15 +3062,6 @@ function DashboardApp() {
     ? (doNowSelection.project.nextStep?.shortTimerMinutes ?? config.settings.shortTimerMinutes)
     : config.settings.shortTimerMinutes;
   const doNowInstructionPath = doNowSelection?.project.nextStep?.instructionPath?.trim() ?? "";
-  const isDoNowRunning = Boolean(
-    doNowSelection &&
-      activeTimer &&
-      timerMatchesProjectNextStep(
-        activeTimer,
-        doNowSelection.project.id,
-        doNowSelection.project.nextStep?.generationId,
-      ),
-  );
   // One running state derived from the single activeTimer, using the same "same action" rule as
   // completion, so Do Now and Today3 cannot disagree.
   const isTimerOnTodayItem = (item: TodayItem, index: number) =>
@@ -3011,14 +3087,14 @@ function DashboardApp() {
       timerKind === "short"
         ? (project.nextStep?.shortTimerMinutes ?? config.settings.shortTimerMinutes)
         : timerKind === "normal"
-          ? (project.nextStep?.defaultTimerMinutes ?? config.settings.defaultTimerMinutes)
+          ? (project.nextStep?.defaultTimerMinutes ?? configRef.current?.settings.defaultTimerMinutes ?? config.settings.defaultTimerMinutes)
           : undefined,
       project.nextStep?.startNoteTemplate,
       undefined,
       undefined,
       timerKind === "measure" ? "measure" : "countdown",
       project,
-      project.nextStep?.expandTimerOnStart === true,
+      expandedTimerOpen || project.nextStep?.expandTimerOnStart === true,
     );
   };
   startDoNowProjectRef.current = startDoNowProject;
@@ -3031,39 +3107,95 @@ function DashboardApp() {
           projectId: doNowSelection.project.id,
           projectName: doNowSelection.project.name,
           projectColorId: doNowSelection.project.colorId ?? null,
+          projectIconId: doNowSelection.project.iconId,
           actionText: doNowSelection.project.nextStep?.text ?? "",
           shortMinutes: doNowShortTimerMinutes,
         }
       : { kind: "none" };
   isTimerOnTodayItemRef.current = isTimerOnTodayItem;
 
-  const showNextDoNowCandidate = () => {
-    if (doNowCandidates.length <= 1) return;
-    const next = doNowCandidates[(doNowCandidateIndex + 1) % doNowCandidates.length];
+  const showNextDoNowCandidate = (direction = 1) => {
+    if (activeTimerRef.current || resting || Object.values(dialogOpen).some(Boolean) || doNowCompletionHold) return;
+    if (doNowCandidates.length <= 1) {
+      showToast("neutral", "今は他の一手がありません");
+      return;
+    }
+    doNowInitialCopyKeyRef.current = doNowCopyKey;
+    setCycleDirection(direction);
+    const next = doNowCandidates[(doNowCandidateIndex + direction + doNowCandidates.length) % doNowCandidates.length];
     if (!next) return;
     setDoNowPickedProjectId(next === doNowCandidates[0] ? null : next.project.id);
   };
 
-  // P10-11 (§8.2): the first-run guide replaces the main screen only while there is nothing to
-  // show, the guide has never been finished (no stamp), and saving is not blocked.
-  const firstRunReady = Boolean(
-    config &&
-      !configSaveBlocked &&
-      activeView === "main" &&
-      !config.settings.firstRunDoneAt &&
-      config.projects.length === 0 &&
-      config.inbox.length === 0 &&
-      config.today.items.length === 0,
+  const selected = doNowSelection?.project;
+  const activeProject = activeTimerProject;
+  const runningPanel = activeTimer && (
+    <TimerPanel variant="sidebar" active activeTimer={activeTimer} clock=""
+      identity={activeProject && <ProjectIdentity name={activeProject.name} projectId={activeProject.id}
+        colorId={activeProject.colorId} iconId={activeProject.iconId} compact />}
+      actionText={timerActionText(activeTimer)} label={activeTimer.label}
+      expandButtonRef={expandTimerButtonRef}
+      onExpand={() => setExpandedTimerOpen(true)}
+      onMini={() => void toggleMiniMode()}
+      miniDisabled={!config.settings.miniMode || miniTransitioning}
+      onFinish={() => finishActiveTimer(activeTimer)} onPause={togglePause} paused={activeTimer.paused}
+      state={completionPrompt ? "complete" : activeTimer.paused ? "paused" : "running"}
+      status={timerStatus} />
   );
+  const minuteTarget = (owner: MinuteOwner) => {
+    const current = configRef.current;
+    const project = current?.projects.find((p) => p.id === owner.id);
+    if (!current || activeTimerRef.current || miniDoNowProjectRef.current?.id !== owner.id ||
+        !matchesOwner(owner, project, current.settings.defaultTimerMinutes)) return null;
+    return project;
+  };
+  const normalMinutes = selected && (
+    <NormalMinutes owner={minuteOwner(selected, config.settings.defaultTimerMinutes)}
+      save={async (owner, minutes) => {
+        const current = configRef.current;
+        const next = current && minuteTarget(owner) && updateMinutes(current, owner, minutes);
+        if (!next) {
+          showToast("warn", "一手または分数の設定が変わりました。もう一度調整してください");
+          return false;
+        }
+        return await persistConfig(next) === "ok";
+      }}
+      start={(owner) => {
+        const target = minuteTarget(owner);
+        if (!target) return;
+        startDoNowProject(target, "normal");
+      }}
+    />
+  );
+  const timerTools = (
+    <div className="cardTools">
+      <button className="timerExpandButton" type="button" aria-label="ミニタイマーにする"
+        disabled={!config.settings.miniMode || miniTransitioning}
+        onClick={() => void toggleMiniMode()} {...tip("ミニタイマーにする")}>
+        <UiIcon name="miniMode" size={16} /><span>ミニ</span>
+      </button>
+      <button className="timerExpandButton" type="button" aria-label="タイマーを大きく表示"
+        ref={expandTimerButtonRef} onClick={() => setExpandedTimerOpen(true)} {...tip("タイマーを大きく表示")}>
+        <UiIcon name="maximize" size={16} /><span>拡大</span>
+      </button>
+    </div>
+  );
+
+  const emptyHome =
+    !configSaveBlocked &&
+    !activeTimer &&
+    !doNowCompletionHold &&
+    !resting &&
+    noEntries;
+  const firstRunReady = activeView === "main" && emptyHome &&
+    (!config.settings.firstRunDoneAt || firstRunReopened);
   // Keep the guide mounted while its own save runs, so a failure never clears the inputs.
   const firstRunVisible = firstRunReady || firstRunSaving;
-  if (firstRunVisible && !firstRunIdsRef.current) {
-    firstRunIdsRef.current = {
-      projectId: createStableId(),
-      generationId: createStableId(),
-    };
-  }
-
+  const dashboard = activeView === "main" && !firstRunVisible;
+  const displayWarning = () => showToast("warn", "表示を変更しましたが、次回の起動時には保持されません");
+  const toggleHideToday = () => {
+    if (!setDisplay({hideToday: !hideToday})) displayWarning();
+  };
   // --- P10-03: the search window (D4) ---------------------------------------
   // V170 A1: App only gathers the inputs. SearchPaletteHost (in DashboardModals) owns the state and
   // builds the items with createSearchPaletteController.
@@ -3097,6 +3229,7 @@ function DashboardApp() {
           ? "appShell appShell--dashboard appShell--dragging"
           : "appShell appShell--dashboard"
       }
+      data-focusing={!!(dashboard && activeTimer && !activeTimer.paused && !completionPrompt && !earlyStop && !dragActive)}
       data-main-display-size={config.settings.mainDisplaySize ?? "standard"}
       data-presence={mainPresence}
       onAnimationEnd={(event) => {
@@ -3187,6 +3320,7 @@ function DashboardApp() {
         setActiveView={setActiveView}
         shortcutRegistration={shortcutRegistration}
         testProfile={testProfile}
+        autoStartBusy={autoStartBusy}
         toggleAutoStart={toggleAutoStart}
         topMenuBarRef={topMenuBarRef}
         topMenuLabelLevel={topMenuLabelLevel}
@@ -3197,12 +3331,8 @@ function DashboardApp() {
       <div className="appBody">
       <SidebarQuickLaunch
         actions={{
-          cancelNumberInputDrag,
           cancelSidebarGroupPointerDrag,
           cancelSidebarPointerDrag,
-          consumeTimerClockClickSuppression,
-          finishActiveTimer,
-          finishNumberInputDrag,
           finishSidebarGroupPointerDrag,
           finishSidebarPointerDrag,
           openContextMenu,
@@ -3211,43 +3341,29 @@ function DashboardApp() {
           openDictionaryManually,
           renderSidebarButtonIcon,
           runActions,
-          saveDefaultTimerMinutes,
-          setDefaultTimerDraft,
-          setExpandedTimerOpen,
-          startNumberInputDrag,
           startSidebarGroupPointerDrag,
           startSidebarPointerDrag,
           toggleGroupCollapsed,
-          toggleMiniMode,
-          togglePause,
-          updateNumberInputDrag,
           updateSidebarGroupPointerDrag,
           updateSidebarPointerDrag,
         }}
         data={{
-          activeTimer,
-          activeTimerProject,
           collapsedGroups,
-          completionPrompt,
           config,
-          defaultTimerDraft,
-          miniTransitioning,
-          numberInputDragging,
           pendingActionId,
           shortcutRegistration,
           sidebarGroupPointerDrag,
           sidebarPointerDrag,
-          timerStatus,
           visibleGroups: visibleSidebarButtonGroups,
         }}
-        expandTimerButtonRef={expandTimerButtonRef}
+        timer={activeView === "records" ? runningPanel : undefined}
       />
 
       <section
         className="mainPanel"
         data-main-display-size={config.settings.mainDisplaySize ?? "standard"}
       >
-        <div className="mainScrollArea app-scrollbar" id="main-content" ref={mainScrollAreaRef}>
+        <div className={dashboard ? "dashboardViewport" : "mainScrollArea app-scrollbar"} id="main-content" ref={dashboard ? undefined : mainScrollAreaRef}>
           <div
             className="mainScrollContent"
             data-main-display-size={
@@ -3312,132 +3428,301 @@ function DashboardApp() {
                 todayActivityCount={todayActivityCount}
                 todayActivityEntries={todayActivityEntries}
                 weekSessions={recordsWeekSessions}
+                reviewFailed={reviewFailed}
                 weeklyReview={weeklyReview}
               />
             ) : firstRunVisible ? (
               <FirstRunBand
                 onCopyPrompt={copyFirstRunPrompt}
-                onLater={(projectName, stepText) => void laterFirstRun(projectName, stepText)}
+                draft={firstRunDraft}
+                setDraft={setFirstRunDraft}
                 onOpenImport={() => openImportDialog("")}
-                onStart={(projectName, stepText) => void submitFirstRun(projectName, stepText)}
+                onSubmit={submitFirstRun}
                 saving={firstRunSaving}
                 shortTimerMinutes={config.settings.shortTimerMinutes}
               />
             ) : (
-              <>
-                <MainHeaderVictoryBand
-                  actions={{
-                    applyVictorySuggestion,
-                    clearVictoryAutoFocus,
-                    enterVictoryEditing,
-                    handleVictoryKeyDown,
-                    leaveVictoryEditing,
-                    removeVictorySuggestion,
-                    toggleVictoryDone,
-                    updateVictoryText,
-                  }}
-                  completionFeedback={completionFeedback}
-                  dateMain={headerDateMain}
-                  dateWeekday={headerDateWeekday}
-                  done={victoryDone}
-                  editing={victoryEditing}
-                  refs={{
-                    input: victoryInputRef,
-                    navigation: victoryNavigationRef,
-                    save: victorySaveRef,
-                    suggestions: victorySuggestionsRef,
-                  }}
-                  setEditing={setVictoryEditing}
-                  suggestions={victorySuggestions}
-                  text={victoryText}
-                  value={config.today.victory.text}
-                />
+              <DashboardList
+                hideToday={hideToday}
+                scrollRef={mainScrollAreaRef}
+                showMenu={(wishlist, x, y, opener) =>
+                  openContextMenu(wishlist ? { kind: "inboxes" } : { kind: "projects" }, x, y, opener)}
+                transfer={projectPointerDrag?.wishlistEligible
+                  ? { toWishlist: true, active: !!projectPointerDrag.wishlistTarget }
+                  : inboxPointerDrag?.nextStepEligible
+                    ? { toWishlist: false, active: !!inboxPointerDrag.nextStepTargetProjectId }
+                    : undefined}
+                total={filteredProjects.length}
+                revealHiddenProjects={config.projects.length > 0 && !filteredProjects.length ? toggleHideToday : undefined}
+                wishes={wishlistGroups.reduce((n, group) => n + group.items.length, 0)}
+                inbox={inboxOpen}
+                open={projectsOpen}
+                expanded={projectsListExpanded}
+                running={timerRunning}
+                toggleOpen={() => setProjectsOpen((open) => !open)}
+                select={(inbox) => { setInboxOpen(inbox); setProjectsOpen(true); }}
+                expand={(expanded) => {
+                  projectListAnchorRef.current = null;
+                  setProjectsListExpanded(expanded);
+                }}
+                summary={(
+                  <>
+                  <span id="wishlist-group-summary" className="srOnly">やりたいこと {inboxSummaryTitle}。</span>
+                  <span
+                    aria-hidden="true"
+                    className="disclosureDescription inboxGroupSummary"
+                    data-overflow={inboxSummaryOverflow ? "true" : "false"}
+                    ref={inboxSummaryRef}
+                    {...tip(inboxSummaryOverflow ? inboxSummaryTitle : undefined)}
+                  >
+                    <span className="inboxGroupSummaryTrack">
+                      {renderInboxGroupSummaryItems(false)}
+                      {inboxSummaryOverflow ? renderInboxGroupSummaryItems(true) : null}
+                    </span>
+                  </span>
+                  </>
+                )}
+                actions={(
+                  <>
+                    {!emptyHome && (<>
+                      <button
+                        aria-label="まとめて取り込む"
+                        className="sectionGhostButton mainActionButton mainActionButton--neutral"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openImportDialog("", null, event.currentTarget);
+                        }}
+                        {...tip("ChatGPTやClaudeに作ってもらった内容を、まとめて足します")}
+                        type="button"
+                      >
+                        <UiIcon name="download" size={16} /><span>まとめて取り込む</span>
+                      </button>
 
-                <DoNowBand
-                  actions={{
-                    acknowledgeDoNowCompletion,
-                    finishActiveTimer,
-                    openContextMenu,
-                    openContextMenuFromKeyboard,
-                    openImportDialog,
-                    openInstructionWindow,
-                    openNextStepEditor,
-                    openProjectAddDialog,
-                    setDoNowExcludedProjectId,
-                    setDoNowPickedProjectId,
-                    showNextDoNowCandidate,
-                    showToast,
-                    startDoNowProject,
-                    togglePause,
-                  }}
-                  data={{
-                    activeTimer,
-                    buttonsById,
-                    doNowBookPage,
-                    doNowCandidates,
-                    doNowCompletionHold,
-                    doNowCompletionSaving,
-                    doNowCopyKey,
-                    doNowCopyShouldAnimate,
-                    doNowDefaultTimerMinutes,
-                    doNowInstructionPath,
-                    doNowOnlyExcluded,
-                    doNowReason,
-                    doNowSelection,
-                    doNowShortTimerMinutes,
-                    isDoNowRunning,
-                    missingButtonIds,
-                    missingInstructionProjectIds,
-                    nextStepSetupProject,
-                  }}
-                />
+                      <button className="hideToday" type="button" role="switch" aria-checked={hideToday}
+                        aria-label="今日の3件を隠す" onClick={toggleHideToday} {...tip("今日の3件を隠す")}>
+                        <i aria-hidden="true" /><span>今日の3件を隠す</span>
+                      </button>
+                    </>)}
+                    {inboxOpen ? (<>
+                      <button
+                        aria-label="やりたいことを追加"
+                        className="uiSmallButton sectionAddButton sectionAddButton--barHitTarget nextStepHeaderAdd nextStepHeaderAdd--wishlist mainActionButton mainActionButton--neutral"
+                        disabled={inboxAddOpen}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openInboxAddDialog(event.currentTarget);
+                        }}
+                        type="button"
+                      >
+                        ＋ <span>やりたいことを追加</span>
+                      </button>
+                      <button
+                        aria-label="やりたいことの操作"
+                        aria-haspopup="menu"
+                        className="sectionMenuButton"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          openContextMenu(
+                            { kind: "inboxes" },
+                            rect.left,
+                            rect.bottom,
+                            event.currentTarget,
+                          );
+                        }}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        {...tip("やりたいことの操作")}
+                        type="button"
+                      >
+                        <span aria-hidden="true">…</span>
+                      </button>
+                    </>) : (<>
+                      <button
+                        aria-label="プロジェクトを追加"
+                        className="uiSmallButton sectionAddButton sectionAddButton--barHitTarget nextStepHeaderAdd nextStepHeaderAdd--project mainActionButton mainActionButton--neutral"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openProjectAddDialog();
+                        }}
+                        type="button"
+                      >
+                        ＋ <span>プロジェクトを追加</span>
+                      </button>
+                      <button
+                        aria-label="次の一手の操作"
+                        aria-haspopup="menu"
+                        className="sectionMenuButton"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          openContextMenu(
+                            { kind: "projects" },
+                            rect.left,
+                            rect.bottom,
+                            event.currentTarget,
+                          );
+                        }}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        {...tip("次の一手の操作")}
+                        type="button"
+                      >
+                        <span aria-hidden="true">…</span>
+                      </button>
+                    </>)}
+                  </>
+                )}
+                upper={(
+                  <>
+                    <MainHeaderVictoryBand
+                      controls={<SceneryControls warn={displayWarning} />}
+                      actions={{
+                        applyVictorySuggestion,
+                        clearVictoryAutoFocus,
+                        enterVictoryEditing,
+                        handleVictoryKeyDown,
+                        leaveVictoryEditing,
+                        removeVictorySuggestion,
+                        toggleVictoryDone,
+                        updateVictoryText,
+                      }}
+                      completionFeedback={completionFeedback}
+                      dateMain={headerDateMain}
+                      dateWeekday={headerDateWeekday}
+                      done={victoryDone}
+                      editing={victoryEditing}
+                      refs={{
+                        input: victoryInputRef,
+                        navigation: victoryNavigationRef,
+                        save: victorySaveRef,
+                        suggestions: victorySuggestionsRef,
+                      }}
+                      setEditing={setVictoryEditing}
+                      suggestions={victorySuggestions}
+                      text={victoryText}
+                      value={config.today.victory.text}
+                    />
 
-                <TodayThreeSection
-                  actions={{
-                    beginTodayTriggerEdit,
-                    cancelTodayPointerDrag,
-                    cancelTodayTriggerEdit,
-                    editTodayRowItem,
-                    finishActiveTimer,
-                    finishTodayPointerDrag,
-                    handleRowShortcutKey,
-                    handleTodayTriggerKeyDown,
-                    openContextMenu,
-                    openContextMenuFromKeyboard,
-                    openInstructionWindow,
-                    openTodayPicker,
-                    removeTodayItem,
-                    setTodayOpen,
-                    setTodayTriggerDraft,
-                    showToast,
-                    startNextTodayBatch,
-                    startTimer,
-                    startTodayItemShort,
-                    startTodayPointerDrag,
-                    togglePause,
-                    updateTodayPointerDrag,
-                  }}
-                  data={{
-                    activeTimer,
-                    allTodayItemsCompleted,
-                    buttonsById,
-                    completionFeedback,
-                    config,
-                    doNowSelection,
-                    isTimerOnTodayItem,
-                    projectsById,
-                    todayAllCompleted,
-                    todayCompletedCount,
-                    todayOpen,
-                    todayTriggerDraft,
-                    todayTriggerEditingIndex,
-                  }}
-                  drag={{ inboxPointerDrag, projectPointerDrag, todayPointerDrag }}
-                  dragActive={dragActive}
-                />
+                    <div className="launchDeck">
+                      <DoNowBand
+                        emptyHome={emptyHome && (
+                          <EmptyHomeCard
+                            hasDraft={Boolean(firstRunDraft.projectName || firstRunDraft.stepText)}
+                            onOpen={() => reopenFirstRun()}
+                            onImport={(opener) => openImportDialog("", null, opener)}
+                            examplesVisible={projectsOpen && !inboxOpen}
+                          />
+                        )}
+                        onResumeToday={resting ? () => {
+                          setDoNowCompletionHold(null);
+                          setDoNowPickedProjectId(null);
+                          setDoNowExcludedProjectId(null);
+                          resumeAfterRest();
+                          requestAnimationFrame(() => document.querySelector<HTMLElement>(".doNowBand")?.focus({preventScroll:true}));
+                        } : undefined}
+                        timer={runningPanel}
+                        tools={timerTools}
+                        minutes={normalMinutes}
+                        activeProject={activeProject}
+                        direction={cycleDirection}
+                        actions={{
+                          acknowledgeDoNowCompletion,
+                          handleRowShortcutKey,
+                          openContextMenu,
+                          openContextMenuFromKeyboard,
+                          openImportDialog,
+                          openInstructionWindow,
+                          openNextStepEditor,
+                          openProjectAddDialog,
+                          setDoNowExcludedProjectId,
+                          setDoNowPickedProjectId,
+                          showNextDoNowCandidate,
+                          showToast,
+                          startDoNowProject,
+                        }}
+                        data={{
+                          activeTimer,
+                          buttonsById,
+                          doNowBookPage,
+                          doNowCandidates,
+                          doNowCompletionHold,
+                          doNowCompletionSaving,
+                          doNowCopyKey,
+                          doNowCopyShouldAnimate,
+                          doNowInstructionPath,
+                          doNowOnlyExcluded,
+                          doNowReason,
+                          doNowSelection,
+                          doNowShortTimerMinutes,
+                          missingButtonIds,
+                          missingInstructionProjectIds,
+                          nextStepSetupProject,
+                        }}
+                      />
 
-
+                      <TodayThreeSection
+                        emptyHome={emptyHome && <EmptyToday />}
+                        recovery={retries.map(attempt => (
+                          <div className="todayRetry" role="status" key={attempt.timer.instanceId}>
+                            <strong>{attempt.text}</strong>
+                            <span>記録は保存しました。今日の完了を保存できませんでした</span>
+                            <button type="button" className="secondaryButton" disabled={retrying !== null}
+                              aria-busy={retrying === attempt.timer.instanceId}
+                              onClick={() => void retry(attempt)}>もう一度</button>
+                          </div>
+                        ))}
+                        actions={{
+                          beginTodayTriggerEdit,
+                          cancelTodayPointerDrag,
+                          cancelTodayTriggerEdit,
+                          editTodayRowItem,
+                          finishActiveTimer,
+                          finishTodayPointerDrag,
+                          handleRowShortcutKey,
+                          handleTodayTriggerKeyDown,
+                          openContextMenu,
+                          openContextMenuFromKeyboard,
+                          openInstructionWindow,
+                          openTodayPicker,
+                          removeTodayItem,
+                          setTodayOpen,
+                          setTodayTriggerDraft,
+                          showToast,
+                          startNextTodayBatch: async () => {
+                            if (await startNextTodayBatch()) clearRest();
+                          },
+                          startTimer,
+                          startTodayItemShort,
+                          startTodayPointerDrag,
+                          togglePause,
+                          updateTodayPointerDrag,
+                        }}
+                        data={{
+                          activeTimer,
+                          allTodayItemsCompleted,
+                          buttonsById,
+                          completionFeedback,
+                          config,
+                          doNowSelection,
+                          isTimerOnTodayItem,
+                          projectsById,
+                          todayAllCompleted,
+                          todayCompletedCount,
+                          todayOpen,
+                          todayTriggerDraft,
+                          todayTriggerEditingIndex,
+                        }}
+                        drag={{ inboxPointerDrag, projectPointerDrag, todayPointerDrag }}
+                        dragActive={dragActive}
+                      />
+                    </div>
+                  </>
+                )}
+              >
                 <NextStepsSection
+                  emptyHome={emptyHome && <FirstStepExamples onChoose={reopenFirstRun} />}
                   actions={{
                     addCandidateToToday,
                     cancelProjectPointerDrag,
@@ -3447,11 +3732,9 @@ function DashboardApp() {
                     markNextStepReviewed,
                     openContextMenu,
                     openContextMenuFromKeyboard,
-                    openImportDialog,
                     openNextStepEditor,
                     openProjectAddDialog,
-                    setProjectsListExpanded,
-                    setProjectsOpen,
+                    openAppearance: (project) => openProjectEditDialog(project, "source", true),
                     sourceEditBlockReason,
                     sourceEditBlocked,
                     startProjectPointerDrag,
@@ -3464,8 +3747,7 @@ function DashboardApp() {
                   dragActive={dragActive}
                   nextStepReviewBusy={nextStepReviewBusy}
                   projectListAnchorRef={projectListAnchorRef}
-                  projectsListExpanded={projectsListExpanded}
-                  projectsOpen={projectsOpen}
+                  projectsOpen={projectsOpen && !inboxOpen}
                   rawTodayBuilderCandidates={rawTodayBuilderCandidates}
                   staleNextStepMap={staleNextStepMap}
                   visibleProjects={visibleProjects}
@@ -3484,7 +3766,6 @@ function DashboardApp() {
                     openContextMenuFromKeyboard,
                     openInboxAddDialog,
                     promoteInboxToNextStep,
-                    setInboxOpen,
                     setWishlistGroupViews,
                     sourceEditBlockReason,
                     sourceEditBlocked,
@@ -3499,17 +3780,13 @@ function DashboardApp() {
                   dragActive={dragActive}
                   inboxAddOpen={inboxAddOpen}
                   inboxListAnchorRef={inboxListAnchorRef}
-                  inboxOpen={inboxOpen}
-                  inboxSummaryOverflow={inboxSummaryOverflow}
-                  inboxSummaryRef={inboxSummaryRef}
-                  inboxSummaryTitle={inboxSummaryTitle}
+                  inboxOpen={inboxOpen && projectsOpen}
                   projectsById={projectsById}
-                  renderInboxGroupSummaryItems={renderInboxGroupSummaryItems}
                   wishlistGroups={wishlistGroups}
                   wishlistGroupViews={wishlistGroupViews}
                   wishlistItemIsCurrentNextStep={wishlistItemIsCurrentNextStep}
                 />
-              </>
+              </DashboardList>
             )}
           </div>
         </div>
@@ -3517,7 +3794,7 @@ function DashboardApp() {
       </div>
 
       <div aria-live="polite" className="reorderAnnouncement" role="status">
-        {reorderAnnouncement}
+        {dashboardAnnouncement}
       </div>
 
       {(completionFeedback?.kind === "victory" || completionFeedback?.kind === "todayAll") && (
@@ -3528,7 +3805,9 @@ function DashboardApp() {
         </div>
       )}
 
+      <TodaySwapDialog choice={swapChoice} busy={swapSaving} close={closeSwap} select={selectSwap} />
       <ToastStack
+        preferTop={firstRunVisible}
         onAction={(id) => void runToastAction(id)}
         onDismiss={dismissToast}
         onPause={pauseToast}
@@ -3708,7 +3987,11 @@ function DashboardApp() {
         searchOpenRef={searchOpenRef}
         expandedTimerOpen={expandedTimerOpen}
         completionPrompt={completionPrompt}
-        activeTimerProject={activeTimerProject}
+        expandedTimerProject={activeTimer ? activeTimerProject : selected}
+        idleTimerMinutes={doNowDefaultTimerMinutes}
+        startExpandedTimer={selected && !doNowCompletionHold
+          ? () => startDoNowProject(selected, "normal")
+          : undefined}
         setExpandedTimerOpen={setExpandedTimerOpen}
         expandTimerButtonRef={expandTimerButtonRef}
         finishActiveTimer={finishActiveTimer}

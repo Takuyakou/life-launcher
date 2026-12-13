@@ -32,6 +32,8 @@ import { probeRender } from "../app/renderProbe";
 // V164-A3: the 「今日の3件」 band, moved out of App.tsx (same DOM, text and handlers).
 
 export type TodayThreeSectionProps = {
+  emptyHome: React.ReactNode;
+  recovery: React.ReactNode;
   actions: {
     beginTodayTriggerEdit: (index: number) => void;
     cancelTodayPointerDrag: () => void;
@@ -107,7 +109,7 @@ export type TodayThreeSectionProps = {
   dragActive: boolean;
 };
 
-export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThreeSectionProps) {
+export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dragActive }: TodayThreeSectionProps) {
   probeRender("TodayThreeSection");
   const {
     beginTodayTriggerEdit,
@@ -183,6 +185,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
       今日やると決めたもの。タイマーから開始します。
     </span>
   </div>
+  {recovery}
   <SectionCollapse open={todayOpen} dragActive={dragActive}>
     <>
       <div className="todayGridRegion">
@@ -208,10 +211,12 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
           {(projectPointerDrag?.todayGuidanceActive ||
             inboxPointerDrag?.todayGuidanceActive) && (
             <div aria-hidden="true" className="todayDropGuidanceOverlay">
-              <span className="dropHintLabel">↓ ここにドロップして「今日の3件」に追加</span>
+              <span className="dropHintLabel">{config.today.items.length >= TODAY_ITEM_LIMIT
+                ? "ここにドロップして入れ替え先を選択"
+                : "↓ ここにドロップして「今日の3件」に追加"}</span>
             </div>
           )}
-          {config.today.items.length === 0 && (
+          {emptyHome || (config.today.items.length === 0 && (
             <div className="todayEmptyState">
               <div className="todayEmptyStateContent">
                 <strong>今日やるものを選びましょう</strong>
@@ -226,7 +231,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                 </button>
               </div>
             </div>
-          )}
+          ))}
           {config.today.items.map((item, index) => {
             const timerSourceId = todayTimerSourceId(item, index);
             const isRunningTodayItem = activeTimer !== null && isTimerOnTodayItem(item, index);
@@ -325,20 +330,6 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                 tabIndex={0}
               >
                 <div className="todayRowTopActions">
-                  {isHereNowTodayItem && (
-                    <span
-                      aria-label="今やる一手"
-                      className="uiPill uiPill--project todayHereBadge"
-                      data-project-color={
-                        project
-                          ? resolveProjectColorId(project.id, project.colorId)
-                          : undefined
-                      }
-                      role="status"
-                    >
-                      今やる一手
-                    </span>
-                  )}
                   <span aria-hidden="true" className="uiKey rowKeyHint">
                     Enter
                   </span>
@@ -359,7 +350,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                     {...tip("操作メニュー")}
                     type="button"
                   >
-                    <span aria-hidden="true">…</span>
+                    <UiIcon name="more" size={18} />
                   </button>
                 </div>
                 <span
@@ -385,6 +376,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                       <span className="todayProjectIdentity">
                         <ProjectIdentity
                           colorId={projectsById.get(item.projectId)?.colorId}
+                          iconId={projectsById.get(item.projectId)?.iconId}
                           compact
                           name={projectsById.get(item.projectId)?.name ?? ""}
                           projectId={item.projectId}
@@ -407,6 +399,20 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                             : "実行中"}
                       </span>
                     )}
+                    {isHereNowTodayItem && (
+                      <span
+                        aria-label="今やる一手"
+                        className="uiPill uiPill--project todayHereBadge"
+                        data-project-color={
+                          project
+                            ? resolveProjectColorId(project.id, project.colorId)
+                            : undefined
+                        }
+                        role="status"
+                      >
+                        今やる一手
+                      </span>
+                    )}
                   </div>
                   <span
                     className={
@@ -424,6 +430,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                     {todayInstructionPath && (
                       <button
                         aria-label={`${item.text || "未入力"}の手順書を開く`}
+                        {...tip("手順書を開く")}
                         className="doNowInstructionButton todayInstructionButton mainActionButton mainActionButton--neutral"
                         onClick={() => {
                           void openInstructionWindow({
@@ -439,25 +446,9 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                         onPointerDown={(event) => event.stopPropagation()}
                         type="button"
                       >
-                        <UiIcon name="book" size={16} /> 手順書
+                        <UiIcon name="book" size={16} />
                       </button>
                     )}
-                    <button
-                      aria-label="今日の3件から外す"
-                      className="todayRemoveButton mainActionButton mainActionButton--neutral"
-                      disabled={isRunningTodayItem}
-                      onClick={() =>
-                        void removeTodayItem(todaySourceKey(item, index))
-                      }
-                      onPointerDown={(event) => event.stopPropagation()}
-                      {...tip(isRunningTodayItem ? "タイマーを停止してから外してください" : undefined)}
-                      type="button"
-                    >
-                      <UiIcon name="back" size={16} />
-                      <span className="todayRemoveLabel">外す</span>
-                    </button>
-                  </div>
-                  <div className="todayTimerCluster">
                     <div className="todayTriggerZone">
                       {todayTriggerEditingIndex === index ? (
                         <input autoComplete="off"
@@ -483,14 +474,32 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                               ? "todayTriggerButton"
                               : "todayTriggerButton todayTriggerButton--empty"
                           }
+                          aria-label={item.trigger ? `きっかけを編集: ${item.trigger}` : "きっかけを設定"}
+                          {...tip(item.trigger ? `きっかけ: ${item.trigger}` : "きっかけを設定")}
                           onClick={() => beginTodayTriggerEdit(index)}
                           onPointerDown={(event) => event.stopPropagation()}
                           type="button"
                         >
-                          {item.trigger ? `${item.trigger} ▸` : "+ きっかけ"}
+                          <UiIcon name="flag" size={16} />
                         </button>
                       )}
                     </div>
+                    <button
+                      aria-label="今日の3件から外す"
+                      className="todayRemoveButton mainActionButton mainActionButton--neutral"
+                      disabled={isRunningTodayItem}
+                      onClick={() =>
+                        void removeTodayItem(todaySourceKey(item, index))
+                      }
+                      onPointerDown={(event) => event.stopPropagation()}
+                      {...tip(isRunningTodayItem ? "タイマーを停止してから外してください" : "今日の3件から外す")}
+                      type="button"
+                    >
+                      <UiIcon name="back" size={16} />
+                      <span className="todayRemoveLabel">外す</span>
+                    </button>
+                  </div>
+                  <div className="todayTimerCluster">
                     {item.done ? (
                       <span className="todayCompletedLabel">今日の分は完了</span>
                     ) : isRunningTodayItem ? (
@@ -684,6 +693,7 @@ export function TodayThreeSection({ actions, data, drag, dragActive }: TodayThre
                     <span className="todayProjectIdentity">
                       <ProjectIdentity
                         colorId={draggedProject.colorId}
+                        iconId={draggedProject.iconId}
                         compact
                         name={draggedProject.name}
                         projectId={draggedProject.id}

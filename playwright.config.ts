@@ -38,7 +38,20 @@ export default defineConfig({
   // An explicit project keeps --workers from inheriting a per-project cap.
   projects: [
     { name: "core", testDir: "./tests/e2e/core" },
-    { name: "visual", testDir: "./tests/e2e/visual" },
+    {
+      name: "visual",
+      testDir: "./tests/e2e/visual",
+      // Baselines use the mountain scene. Core tests cover the randomized default.
+      use: {
+        storageState: {
+          cookies: [],
+          origins: [{
+            origin: new URL(baseURL).origin,
+            localStorage: [{ name: "life-launcher-v2-display-v1", value: '{"scene":0,"randomScene":false}' }],
+          }],
+        },
+      },
+    },
     { name: "regression", testDir: "./tests/e2e/regression" },
     { name: "manual", testDir: "./tests/e2e/manual" },
   ],

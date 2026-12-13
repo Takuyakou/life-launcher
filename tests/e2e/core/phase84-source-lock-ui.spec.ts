@@ -43,6 +43,7 @@ test("unfinished Today3 locks its current NextStep source and removal unlocks it
   await expect(edit).toHaveAttribute("data-tooltip", /未完了の「今日の3件」/);
   await page.keyboard.press("Escape");
 
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().locator(".todayRemoveButton").click();
   await expect(card.locator(".sourceLockBadge")).toHaveCount(0);
   await expect(card.locator(".nextStepTodayStatus")).toHaveCount(0);
@@ -61,7 +62,7 @@ test("unfinished Today3 locks only the matching Wishlist identity", async ({ pag
   };
   await prepare(page, fixture);
 
-  await page.getByRole("button", { name: "やりたいこと", exact: true }).click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   const lockedRow = page.locator('[data-inbox-id="sample-weekend"]');
   const unlockedRow = page.locator('[data-inbox-id="sample-later"]');
   await expect(lockedRow.locator(".sourceLockBadge--wishlist")).toHaveCount(1);
@@ -81,12 +82,13 @@ test("unfinished Today3 locks only the matching Wishlist identity", async ({ pag
   await expect(page.getByRole("menuitem", { name: "削除", exact: true })).toBeDisabled();
   await page.keyboard.press("Escape");
 
+  await page.locator(".todayRow", { hasText: wishlist.text }).hover();
   await page.locator(".todayRow", { hasText: wishlist.text }).locator(".todayRemoveButton").click();
   await expect(lockedRow.locator(".sourceLockBadge--wishlist")).toHaveCount(0);
   await expect(lockedRow.locator(".wishlistNextStepAction")).toHaveCount(1);
 });
 
-test("Today3 and NextStep use their Project hover color; Do Now stays neutral", async ({
+test("Today3, NextStep and Do Now use their Project hover color", async ({
   page,
 }) => {
   const fixture = createPublicFixture();
@@ -102,20 +104,15 @@ test("Today3 and NextStep use their Project hover color; Do Now stays neutral", 
     await target.hover();
     if (selector !== ".doNowContent") {
       await expect.poll(() => target.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe(initial.background);
-      await expect.poll(() => target.evaluate((node) => getComputedStyle(node).transform)).not.toBe("none");
+      // Today's controls move into the project line while the row itself stays fixed.
+      const moving = selector === ".todayRow" ? target.locator(".todayItemMeta") : target;
+      await expect.poll(() => moving.evaluate((node) => getComputedStyle(node).transform)).not.toBe("none");
+      if (selector === ".todayRow") await expect(target).toHaveCSS("transform", "none");
     }
     expect(await target.evaluate((node) => ({
       width: (node as HTMLElement).offsetWidth,
       height: (node as HTMLElement).offsetHeight,
     }))).toEqual({ width: initial.width, height: initial.height });
-    if (selector === ".doNowContent") {
-      // P10-14d (M2): no side of the neutral Do Now card carries the Project colour.
-      await expect.poll(() => target.evaluate((node) => {
-        const style = getComputedStyle(node);
-        return style.borderRightColor === style.borderLeftColor;
-      })).toBe(true);
-      continue;
-    }
     await expect.poll(() => target.evaluate((node) => {
       const style = getComputedStyle(node);
       const probe = document.createElement("span");
@@ -129,6 +126,7 @@ test("Today3 and NextStep use their Project hover color; Do Now stays neutral", 
 
   for (const selector of [".doNowMeasureButton", ".todayMeasureButton"]) {
     const button = page.locator(selector).first();
+    if (selector === ".todayMeasureButton") await page.locator(".todayRow").first().hover();
     await button.hover();
     await expect
       .poll(() => button.evaluate((node) => getComputedStyle(node, "::after").transform))
@@ -140,14 +138,15 @@ test("Today3 and NextStep use their Project hover color; Do Now stays neutral", 
 test("wide side gutters belong to the main scroll surface", async ({ page }) => {
   const fixture = createPublicFixture();
   for (let index = 0; index < 16; index += 1) {
-    fixture.config.inbox.push({ id: `scroll-${index}`, text: `スクロール確認 ${index}` });
+    fixture.config.projects.push({ ...fixture.config.projects[1], weeklyFocus: false, id: `scroll-${index}`, name: `スクロール確認 ${index}` });
   }
   await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
   await page.setViewportSize({ width: 1920, height: 700 });
   await installTauriMock(page, fixture, "main");
   await page.goto("/");
 
-  const scrollArea = page.locator(".mainScrollArea");
+  await page.locator("#rangeButton").click();
+  const scrollArea = page.locator(".dashboardViewport");
   const content = page.locator(".mainScrollContent");
   const scrollBox = await scrollArea.boundingBox();
   const contentBox = await content.boundingBox();
@@ -155,5 +154,5 @@ test("wide side gutters belong to the main scroll surface", async ({ page }) => 
   expect(contentBox!.x - scrollBox!.x).toBeGreaterThan(20);
   await page.mouse.move(scrollBox!.x + 8, scrollBox!.y + 180);
   await page.mouse.wheel(0, 600);
-  await expect.poll(() => scrollArea.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => page.locator("#list").evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
 });

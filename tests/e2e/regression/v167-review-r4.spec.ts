@@ -27,9 +27,7 @@ async function prepareWishlist(page: Page, fixture: VisualQaFixture) {
   await installTauriMock(page, fixture, "main");
   await page.goto("/");
   await waitForBundledFonts(page);
-  await expect(page.locator(".inboxBand")).toBeVisible();
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await expect(page.locator(".inboxBody")).toBeVisible();
   await page.evaluate(async () => document.fonts.ready);
   await waitForStableRects(page, [".inboxBody"]);

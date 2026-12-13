@@ -188,6 +188,7 @@ test("P10-17 N3-5 5 Today3 Next Step card completion hides resume input and keep
     },
   ];
   await open(page, fixture);
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().getByRole("button", { name: "1分" }).click();
   await page.clock.fastForward(61_000);
   const dialog = page.getByRole("dialog", { name: "タイマー満了" });
@@ -314,17 +315,14 @@ test("P10-18 O1 initial focus lands on Continue (+15 min) with or without resume
   const input = dialogWithInput.getByLabel("次はここから(任意)");
   await expect(continueButton).toBeFocused();
 
-  // V163-B4: the extend minutes sit right before Continue. Shift+Tab goes to its ＋ first,
-  // then three more (the number, −) reach the resume input.
+  // The custom value and four presets precede Continue.
   await page.keyboard.press("Shift+Tab");
-  await expect(dialogWithInput.getByRole("button", { name: "延長タイマーを5分増やす" })).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
+  await expect(dialogWithInput.getByRole("spinbutton", { name: "延長タイマー分数" })).toBeFocused();
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press("Shift+Tab");
   await expect(input).toBeFocused();
 
   // Tab goes forward again to Continue (+15 min), and pressing Enter extends the timer by +15 min.
-  for (let step = 0; step < 4; step += 1) await page.keyboard.press("Tab");
+  for (let step = 0; step < 6; step += 1) await page.keyboard.press("Tab");
   await expect(continueButton).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialogWithInput).toHaveCount(0);
@@ -350,6 +348,7 @@ test("P10-18 O1 initial focus lands on Continue (+15 min) with or without resume
     },
   ];
   await open(page, todayFixture);
+  await page.locator(".todayRow").first().hover();
   await page.locator(".todayRow").first().getByRole("button", { name: "1分" }).click();
   await page.clock.fastForward(61_000);
   const dialogWithoutInput = page.getByRole("dialog", { name: "タイマー満了" });
@@ -364,6 +363,8 @@ test("P10-18 O1 initial focus lands on Continue (+15 min) with or without resume
 test("P10-17 N3-5 11 baseline screenshots for timer-complete-resume and main-do-now-resume", async ({
   page,
 }) => {
+  // Baselines use the mountain scene; the default picks a random one at launch.
+  await page.addInitScript(() => localStorage.setItem("life-launcher-v2-display-v1", JSON.stringify({ scene: 0, randomScene: false })));
   const fixture = createStandaloneNextStepFixture();
   fixture.config.projects[0].nextStep!.resumeNote = "3章の途中から";
   await open(page, fixture, { width: 1080, height: 680 }, true);

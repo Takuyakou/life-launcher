@@ -1,3 +1,4 @@
+import type { SwapRequest } from "../todaySwap";
 // V165 PR 2.7: the orchestration around a config write, kept out of the component so the order and
 // the restore rules can be tested without React.
 //
@@ -14,7 +15,7 @@ import { SaveQueue, type PersistResult } from "./saveQueue";
 
 export type ConfigSaveQueueDeps = {
   /** The real write (saveConfig). */
-  save: (config: AppConfig) => Promise<{ config: AppConfig }>;
+  save: (config: AppConfig, swap?: SwapRequest) => Promise<{ config: AppConfig }>;
   /** Re-applies the dashboard settings after a save when the caller asked for it. */
   applySettings: () => Promise<void>;
   readCurrent: () => AppConfig | null;
@@ -77,7 +78,7 @@ export class ConfigSaveQueue {
   persist(
     nextConfig: AppConfig,
     applySettingsAfterSave = false,
-    options?: { errorToastMessage?: string },
+    options?: { errorToastMessage?: string; swap?: SwapRequest },
   ): Promise<PersistResult> {
     const { commit, generation, resetInProgress } = this.deps;
     if (resetInProgress()) return Promise.resolve("stale");
@@ -91,7 +92,7 @@ export class ConfigSaveQueue {
       if (resetInProgress() || writeGeneration !== generation()) return "stale";
       let response: { config: AppConfig };
       try {
-        response = await this.deps.save(nextConfig);
+        response = await this.deps.save(nextConfig, options?.swap);
       } catch (error) {
         if (resetInProgress() || writeGeneration !== generation()) return "stale";
         // Only the newest optimistic write may fall back, so a newer pending write is not lost.

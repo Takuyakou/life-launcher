@@ -58,6 +58,7 @@ export type DashboardContextMenuProps = {
     openProjectEditDialog: (
       project: LauncherProject,
       origin?: "source" | "today" | "builder",
+      appearanceOnly?: boolean,
     ) => void;
     openProjectManagement: () => void;
     openSessionEditDialog: (session: SessionEntryRow) => void;
@@ -163,9 +164,28 @@ export function DashboardContextMenu({
           y={contextMenu.y}
         >
           {contextMenu.kind === "doNow" ? (
-            <ContextMenuItem onClick={showNextDoNowCandidate} type="button">
-              他の一手
-            </ContextMenuItem>
+            <>
+              <ContextMenuItem
+                disabled={sourceEditBlocked(`project:${contextMenu.project.id}`)}
+                onClick={() => openNextStepEditor(contextMenu.project)}
+                shortcut="F2"
+                aria-keyshortcuts="F2"
+                {...tip(sourceEditBlockReason(`project:${contextMenu.project.id}`) ?? undefined)}
+              >
+                次の一手を編集
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => openProjectEditDialog(contextMenu.project)}>
+                プロジェクトを編集
+              </ContextMenuItem>
+              {contextMenu.hasAlternate && (
+                <ContextMenuItem
+                  className="contextMenuSeparatorBefore"
+                  onClick={() => showNextDoNowCandidate()}
+                >
+                  他の一手
+                </ContextMenuItem>
+              )}
+            </>
           ) : contextMenu.kind === "window" ? (
             <>
               <ContextMenuItem onClick={minimizeCurrentWindow} type="button">
@@ -293,14 +313,14 @@ export function DashboardContextMenu({
                 onClick={() => void moveTodayItemByOffset(contextMenu.index, -1)}
                 type="button"
               >
-                左へ移動
+                上へ移動
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={contextMenu.index >= (config?.today.items.length ?? 0) - 1}
                 onClick={() => void moveTodayItemByOffset(contextMenu.index, 1)}
                 type="button"
               >
-                右へ移動
+                下へ移動
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={
@@ -416,6 +436,12 @@ export function DashboardContextMenu({
               >
                 プロジェクトを編集
               </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => openProjectEditDialog(contextMenu.project, "source", true)}
+                type="button"
+              >
+                色とアイコン
+              </ContextMenuItem>
               {contextMenu.project.nextStep?.text.trim() ? (
                 <>
                   <ContextMenuItem
@@ -491,6 +517,12 @@ export function DashboardContextMenu({
                 type="button"
               >
                 プロジェクトを編集
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => openProjectEditDialog(contextMenu.project, "source", true)}
+                type="button"
+              >
+                色とアイコン
               </ContextMenuItem>
               <ContextMenuItem
                 className="contextMenuSeparatorBefore"

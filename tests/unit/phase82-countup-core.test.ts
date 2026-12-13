@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { earlyCompletionItem } from "../../src/earlyCompletion";
 import {
   isSessionRecordable,
+  plannedEndAtMs,
   sessionMinutes,
   timerHasExpired,
   timerMetrics,
@@ -49,6 +50,18 @@ test("P82-02 countdown keeps its remaining and expiration behavior", () => {
   });
   expect(timerHasExpired(countdown, 300_999)).toBe(false);
   expect(timerHasExpired(countdown, 301_000)).toBe(true);
+});
+
+test("a rollback at expiry preserves the completed minute and the extension deadline", () => {
+  const running = timer({ mode: "countdown", targetMinutes: 1, pausedTotalMs: 5_000 });
+  const expired = { ...running, expiredAtMs: plannedEndAtMs(running) };
+  expect(expired.expiredAtMs).toBe(66_000);
+  expect(sessionMinutes(expired, 6_000)).toBe(1);
+  const continued = { ...running, targetMinutes: 16, clockRollbackMs: 60_000 };
+  expect(timerMetrics(continued, 6_000)).toEqual({ elapsedSeconds: 60, remainingSeconds: 900 });
+  expect(plannedEndAtMs(continued)).toBe(906_000);
+  expect(timerHasExpired(continued, 905_999)).toBe(false);
+  expect(sessionMinutes(continued, 906_000)).toBe(16);
 });
 
 test("P82-02 measure uses the Today snapshot threshold without an upper target", () => {

@@ -1,3 +1,4 @@
+import { ProjectIcon } from "./ProjectIcon";
 import { useEffect, useState } from "react";
 import { animate, useReducedMotion } from "motion/react";
 import type { LauncherProject, AppConfig, WeeklyReviewResponse } from "../types";
@@ -15,6 +16,7 @@ import { tip } from "../tooltip/tooltip";
 
 type WeeklyPlanningProps = {
   config: AppConfig;
+  reviewFailed: boolean;
   weeklyReview: WeeklyReviewResponse | null;
   staleNextStepProjects: LauncherProject[];
   staleNextStepDays: Map<string, number>;
@@ -32,6 +34,7 @@ const COMPLETED_LIMIT = 8;
 export function WeeklyPlanning({
   config,
   weeklyReview,
+  reviewFailed,
   staleNextStepProjects,
   staleNextStepDays,
   reviewingProjectId = null,
@@ -102,87 +105,6 @@ export function WeeklyPlanning({
       </div>
 
       <div className="weeklyPlanningColumns">
-        <div className="weeklyPlanningColumn weeklyPlanningFacts">
-          <div className="weeklyPlanningSection">
-            <h3 className="weeklyPlanningKicker">
-              先週の事実{weekRange ? ` ― ${weekRange}` : ""}
-            </h3>
-            <div className="weeklyPlanningStats">
-              <div>
-                <span>合計</span>
-                <strong aria-label={formatDuration(totalMinutes)}>
-                  <span aria-hidden="true">{formatDuration(counted.minutes)}</span>
-                </strong>
-              </div>
-              <div>
-                <span>動いた日</span>
-                <strong aria-label={`${activeDays}日`}>
-                  <span aria-hidden="true">{counted.days}日</span>
-                </strong>
-              </div>
-              <div>
-                <span>始めた回数</span>
-                <strong aria-label={`${sessionCount}回`}>
-                  <span aria-hidden="true">{counted.count}回</span>
-                </strong>
-              </div>
-            </div>
-          </div>
-
-          {projects.length === 0 ? (
-            <p className="weeklyPlanningEmpty">先週の実行記録はありません。</p>
-          ) : (
-            <div className="weeklyPlanningProjectList">
-              {projects.map((project) => (
-                <div
-                  className="weeklyPlanningProjectRow"
-                  data-project-color={
-                    project.project
-                      ? resolveProjectColorId(project.project.id, project.project.colorId)
-                      : undefined
-                  }
-                  key={project.key}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={
-                      project.project
-                        ? "weeklyPlanningDot"
-                        : "weeklyPlanningDot weeklyPlanningDot--missing"
-                    }
-                  />
-                  <span className="weeklyPlanningProjectName" {...tip(project.label, { overflow: true })}>
-                    {project.label}
-                  </span>
-                  <span className="weeklyPlanningProjectCount">{project.sessionCount}回</span>
-                  <span className="weeklyPlanningProjectMinutes">
-                    {formatDuration(project.totalMinutes)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="weeklyPlanningCompleted">
-            <h3 className="weeklyPlanningKicker">完了にした項目 {completed.length}件</h3>
-            {completed.length === 0 ? (
-              <p className="weeklyPlanningEmpty">先週、完了にした項目はありません。</p>
-            ) : (
-              <ul>
-                {visibleCompleted.map((item) => (
-                  <li key={item.id}>
-                    <UiIcon name="check" size={16} />
-                    <span {...tip(item.textSnapshot, { overflow: true })}>{item.textSnapshot}</span>
-                  </li>
-                ))}
-                {completed.length > COMPLETED_LIMIT && (
-                  <li className="weeklyPlanningMore">ほか {completed.length - COMPLETED_LIMIT}件</li>
-                )}
-              </ul>
-            )}
-          </div>
-        </div>
-
         <div className="weeklyPlanningColumn weeklyPlanningPlan">
           <section className="weeklyPlanningFocus" aria-labelledby="weekly-focus-title">
             <div className="weeklyPlanningFocusHead">
@@ -195,6 +117,12 @@ export function WeeklyPlanning({
               <div className="weeklyPlanningFocusButtons">
                 {config.projects.map((project) => (
                   <button
+                    aria-label={project.name}
+                    aria-description={
+                      focusProjects.length >= 3 && !project.weeklyFocus
+                        ? "重点は3件までです。選択中の重点を外すと選べます。"
+                        : project.nextStep?.text
+                    }
                     aria-pressed={project.weeklyFocus === true}
                     className="weeklyPlanningFocusButton"
                     data-project-color={resolveProjectColorId(project.id, project.colorId)}
@@ -202,14 +130,131 @@ export function WeeklyPlanning({
                     onClick={() => onWeeklyFocusChange(project.id, project.weeklyFocus !== true)}
                     type="button"
                   >
-                    <span aria-hidden="true" className="weeklyPlanningDot" />
-                    {project.name}
+                    {project?.iconId ? (
+                      <ProjectIcon iconId={project.iconId} />
+                    ) : (
+                      <span aria-hidden="true" className="weeklyPlanningDot" />
+                    )}
+                    <span className="weeklyChoiceCopy">
+                      <strong>{project.name}</strong>
+                      <span>{project.nextStep?.text || "次の一手は未設定"}</span>
+                    </span>
+                    <span className="weeklyChoiceCheck" aria-hidden="true">
+                      {project.weeklyFocus && <UiIcon name="check" size={16} />}
+                    </span>
                   </button>
                 ))}
               </div>
             )}
           </section>
 
+          <div className="weeklyPlanningDone">
+            <button className="primaryButton" onClick={onDone} type="button">
+              今やる一手へ
+            </button>
+            <span>重点のプロジェクトは「今やる一手」で先に出ます</span>
+          </div>
+        </div>
+        <div className="weeklyPlanningColumn weeklyPlanningFacts">
+          {!weeklyReview ? (
+            <p className="weeklyPlanningEmpty" role={reviewFailed ? "alert" : "status"}>
+              {reviewFailed
+                ? "先週の記録を読み込めませんでした。"
+                : "先週の記録を読み込んでいます…"}
+            </p>
+          ) : (
+            <>
+              <div className="weeklyPlanningSection">
+                <h3 className="weeklyPlanningKicker">
+                  先週の事実{weekRange ? ` ― ${weekRange}` : ""}
+                </h3>
+                <div className="weeklyPlanningStats">
+                  <div>
+                    <span>合計</span>
+                    <strong aria-label={formatDuration(totalMinutes)}>
+                      <span aria-hidden="true">{formatDuration(counted.minutes)}</span>
+                    </strong>
+                  </div>
+                  <div>
+                    <span>動いた日</span>
+                    <strong aria-label={`${activeDays}日`}>
+                      <span aria-hidden="true">{counted.days}日</span>
+                    </strong>
+                  </div>
+                  <div>
+                    <span>始めた回数</span>
+                    <strong aria-label={`${sessionCount}回`}>
+                      <span aria-hidden="true">{counted.count}回</span>
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {projects.length === 0 ? (
+                <p className="weeklyPlanningEmpty">先週の実行記録はありません。</p>
+              ) : (
+                <div className="weeklyPlanningProjectList">
+                  {projects.map((project) => (
+                    <div
+                      className="weeklyPlanningProjectRow"
+                      data-project-color={
+                        project.project
+                          ? resolveProjectColorId(project.project.id, project.project.colorId)
+                          : undefined
+                      }
+                      key={project.key}
+                    >
+                      {project.project?.iconId ? (
+                        <ProjectIcon iconId={project.project.iconId} />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className={
+                            project.project
+                              ? "weeklyPlanningDot"
+                              : "weeklyPlanningDot weeklyPlanningDot--missing"
+                          }
+                        />
+                      )}
+                      <span
+                        className="weeklyPlanningProjectName"
+                        {...tip(project.label, { overflow: true })}
+                      >
+                        {project.label}
+                      </span>
+                      <span className="weeklyPlanningProjectCount">{project.sessionCount}回</span>
+                      <span className="weeklyPlanningProjectMinutes">
+                        {formatDuration(project.totalMinutes)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="weeklyPlanningCompleted">
+                <h3 className="weeklyPlanningKicker">完了にした項目 {completed.length}件</h3>
+                {completed.length === 0 ? (
+                  <p className="weeklyPlanningEmpty">先週、完了にした項目はありません。</p>
+                ) : (
+                  <ul>
+                    {visibleCompleted.map((item) => (
+                      <li key={item.id}>
+                        <UiIcon name="check" size={16} />
+                        <span {...tip(item.textSnapshot, { overflow: true })}>
+                          {item.textSnapshot}
+                        </span>
+                      </li>
+                    ))}
+                    {completed.length > COMPLETED_LIMIT && (
+                      <li className="weeklyPlanningMore">
+                        ほか {completed.length - COMPLETED_LIMIT}件
+                      </li>
+                    )}
+                  </ul>
+                )}
+              </div>
+            </>
+          )}
           {stale.length > 0 && (
             <section className="weeklyPlanningStale" aria-labelledby="weekly-stale-title">
               <h3 id="weekly-stale-title">しばらく動いていないもの</h3>
@@ -220,7 +265,11 @@ export function WeeklyPlanning({
                     data-project-color={resolveProjectColorId(project.id, project.colorId)}
                     key={project.id}
                   >
-                    <span aria-hidden="true" className="weeklyPlanningDot" />
+                    {project?.iconId ? (
+                      <ProjectIcon iconId={project.iconId} />
+                    ) : (
+                      <span aria-hidden="true" className="weeklyPlanningDot" />
+                    )}
                     <div className="weeklyPlanningStaleCopy">
                       <strong>{project.name}</strong>
                       <span>
@@ -254,7 +303,7 @@ export function WeeklyPlanning({
             <div className="weeklyPlanningAiIntro">
               <h3>AIと相談して、今週の一手を足す</h3>
               <p>
-                コピーされるのは、プロジェクト(名前・色・目標)・次の一手・やりたいこと・今週の重点・先週の時間と完了した項目だけです。アプリから外へは何も送りません。
+                コピーされるのは、プロジェクト(名前・色・アイコン・目標)・次の一手・やりたいこと・今週の重点・先週の時間と完了した項目だけです。アプリから外へは何も送りません。
               </p>
             </div>
             <div className="weeklyPlanningAiStep">
@@ -273,22 +322,11 @@ export function WeeklyPlanning({
               <span aria-hidden="true" className="weeklyPlanningStepNumber">
                 3
               </span>
-              <button
-                className="weeklyPlanningImportButton"
-                onClick={onOpenImport}
-                type="button"
-              >
+              <button className="weeklyPlanningImportButton" onClick={onOpenImport} type="button">
                 貼り付けて、足す内容を確かめる
               </button>
             </div>
           </section>
-
-          <div className="weeklyPlanningDone">
-            <button className="primaryButton" onClick={onDone} type="button">
-              この重点で決定
-            </button>
-            <span>重点のプロジェクトは「今やる一手」で先に出ます</span>
-          </div>
         </div>
       </div>
     </div>

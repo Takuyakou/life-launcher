@@ -79,8 +79,8 @@ const BORDERLESS_BUTTONS: Array<{ name: string; selector: string; minWidth: numb
   },
   { name: "Do Now other step", selector: ".doNowAlternateButton", minWidth: 76.2, minHeight: 26 },
   { name: "Do Now instruction", selector: ".doNowContent .doNowOpenChip--button", minWidth: 76, minHeight: 26 },
-  { name: "Today instruction", selector: ".todayRow .todayInstructionButton", minWidth: 70, minHeight: 34 },
-  { name: "Today remove", selector: ".todayRow .todayRemoveButton", minWidth: 50.5, minHeight: 34 },
+  { name: "Today instruction", selector: ".todayRow .todayInstructionButton", minWidth: 30, minHeight: 28 },
+  { name: "Today remove", selector: ".todayRow .todayRemoveButton", minWidth: 30, minHeight: 28 },
 ];
 
 test("P9-07 frames that carry no role are gone", async ({ page }) => {
@@ -88,9 +88,9 @@ test("P9-07 frames that carry no role are gone", async ({ page }) => {
   for (const selector of [
     ".topPills",
     ".doNowBand",
-    ".focusBand",
+    ".sourceTabs",
     ".projectsBand",
-    ".inboxBand",
+    ".projectsTab",
     ...BORDERLESS_BUTTONS.map((entry) => entry.selector),
     ".todayTriggerButton--empty",
   ]) {
@@ -100,7 +100,7 @@ test("P9-07 frames that carry no role are gone", async ({ page }) => {
   // The top menu frame and the section bars are plain too (no tinted background).
   expect((await look(page, ".topPills")).background).toBe("rgba(0, 0, 0, 0)");
   // P10-14d (M4): the four section headers lost their frame and stay plain until hover.
-  for (const selector of [".todaySectionBar", ".projectsBand .disclosureHeader", ".inboxBand .disclosureHeader"]) {
+  for (const selector of [".todaySectionBar", ".sourceTabs", ".wishlistTab"]) {
     const found = await look(page, selector);
     expect(found.visibleBorder, `${selector} border`).toBe(false);
     expect(found.background, selector).toBe("rgba(0, 0, 0, 0)");
@@ -112,7 +112,7 @@ test("P9-07 the roles that keep a frame still have one", async ({ page }) => {
   for (const selector of [
     ".victoryBar",
     ".doNowContent",
-    ".todayRow",
+    ".focusBand",
     ".nextStepCard",
     ".doNowStartPrimary",
     ".doNowStartSecondary",
@@ -135,7 +135,7 @@ test("P9-07 the roles that keep a frame still have one", async ({ page }) => {
     const nextStepLine = getComputedStyle(document.querySelector(".nextStepCard")!, "::before");
     return {
       doNow: sides(".doNowContent", "left", "right"),
-      today: sides(".todayRow", "top", "bottom"),
+      today: sides(".todayRow", "bottom", "top"),
       nextStepLine: { width: parseFloat(nextStepLine.width), background: nextStepLine.backgroundColor },
     };
   });
@@ -153,7 +153,7 @@ test("P9-07 the roles that keep a frame still have one", async ({ page }) => {
   expect(accents.nextStepLine.background).not.toBe("rgba(0, 0, 0, 0)");
 
   // Input frame: the Project add dialog name field.
-  await page.locator(".projectsBand").getByRole("button", { name: "プロジェクトを追加", exact: true }).click();
+  await page.locator(".listToolbar").getByRole("button", { name: "プロジェクトを追加", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "プロジェクトを追加" })).toBeVisible();
   expect((await look(page, '[role="dialog"] .textInput')).visibleBorder).toBe(true);
   expect((await look(page, '[role="dialog"]')).visibleBorder).toBe(true);
@@ -174,13 +174,17 @@ test("P9-07 the Today picker entry keeps its dashed frame and loses the inner bo
 test("P9-07 border-less buttons still react to hover and show the yellow focus ring", async ({ page }) => {
   await open(page);
   const hoverBackground = await token(page, "--control-neutral-hover-bg", "backgroundColor");
+  // Remove warns on hover with the danger color (v2.0); the others stay neutral.
+  const dangerBackground = await token(page, "--control-danger-hover-bg", "backgroundColor");
   const accentStrong = await token(page, "--accent-strong");
 
   for (const entry of BORDERLESS_BUTTONS) {
+    if (entry.name.startsWith("Today")) await page.locator(".todayRow").first().hover();
     const rest = await look(page, entry.selector);
     await page.locator(entry.selector).first().hover();
-    await expectLook(page, entry.selector, { background: hoverBackground, visibleBorder: false }, `${entry.name} hover`);
-    expect(rest.background).not.toBe(hoverBackground);
+    const expected = entry.name === "Today remove" ? dangerBackground : hoverBackground;
+    await expectLook(page, entry.selector, { background: expected, visibleBorder: false }, `${entry.name} hover`);
+    expect(rest.background).not.toBe(expected);
     await page.mouse.move(0, 0);
 
     // Keyboard focus: land on the button with Shift+Tab then Tab.
@@ -198,7 +202,7 @@ test("P9-07 border-less buttons still react to hover and show the yellow focus r
   // Section bars: hover paints the bar, keyboard focus on the toggle rings the whole bar.
   for (const [bar, toggle] of [
     [".todaySectionBar", ".todaySectionDisclosure"],
-    [".projectsBand .disclosureHeader", ".projectsBand .disclosureHeader .disclosure"],
+    ["#listToggle", "#listToggle"],
   ] as const) {
     await page.locator(bar).first().hover();
     await expectLook(page, bar, { background: hoverBackground }, `${bar} hover`);
@@ -209,16 +213,11 @@ test("P9-07 border-less buttons still react to hover and show the yellow focus r
     await expectLook(page, bar, { outlineStyle: "solid", outlineColor: accentStrong }, `${bar} focus ring`);
   }
 
-  // Today "＋ きっかけ" appears when its zone is hovered, then reacts like the other text buttons.
+  // The flag is available with the other actions on row hover.
   const row = page.locator(".todayRow").first();
   const trigger = ".todayRow:first-child .todayTriggerButton--empty";
-  // The button only takes the pointer while its zone is hovered. Under load the page can still
-  // move after the zone hover (focus scrolling from the steps above), leaving the mouse outside
-  // the zone; each try therefore moves onto the zone again, the way a person reaches the button.
-  await expect(async () => {
-    await row.locator(".todayTriggerZone").hover();
-    await row.locator(".todayTriggerButton--empty").hover({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
+  await row.hover();
+  await row.locator(".todayTriggerButton--empty").hover();
   await expectLook(page, trigger, { background: hoverBackground, visibleBorder: false }, "trigger hover");
   await page.mouse.move(0, 0);
   await row.locator(".todayTriggerButton--empty").focus();
@@ -227,15 +226,15 @@ test("P9-07 border-less buttons still react to hover and show the yellow focus r
   await expectLook(page, trigger, { outlineStyle: "solid", outlineColor: accentStrong }, "trigger focus ring");
 });
 
-test("P9-07 hit areas never get smaller than before", async ({ page }) => {
+test("P9-07 header and icon hit areas fit the compact rows", async ({ page }) => {
   await open(page);
   for (const entry of BORDERLESS_BUTTONS) {
     const found = await look(page, entry.selector);
     expect(found.width, `${entry.name} width`).toBeGreaterThanOrEqual(entry.minWidth - 0.5);
     expect(found.height, `${entry.name} height`).toBeGreaterThanOrEqual(entry.minHeight - 0.5);
   }
-  expect((await look(page, ".todaySectionBar")).height).toBeGreaterThanOrEqual(47.5);
-  expect((await look(page, ".projectsBand .disclosureHeader")).height).toBeGreaterThanOrEqual(47.5);
+  expect((await look(page, ".todaySectionBar")).height).toBeGreaterThanOrEqual(37.5);
+  expect((await look(page, ".listToolbar")).height).toBeGreaterThanOrEqual(47.5);
 });
 
 for (const [name, options] of [

@@ -1,3 +1,4 @@
+import { Landscape } from "./Scenery";
 import { MINI_DONOW_SNAPSHOT_EVENT, MINI_READY_EVENT, MINI_RETURN_EVENT, MINI_TIMER_COMMAND_EVENT, MINI_TIMER_SNAPSHOT_EVENT } from "../app/constants";
 import type { MiniDoNowSnapshot, MiniTimerCommand, MiniTimerSnapshot } from "../app/dashboardTypes";
 import { formatClock } from "../app/helpers";
@@ -71,6 +72,7 @@ export function MiniModeApp() {
       onDoubleClick={requestMainFromMiniOnDoubleClick}
       onPointerDown={startMiniDrag}
     >
+      <Landscape />
       <TimerPanel
         active={snapshot.active}
         clock={snapshot.remainingClock}
@@ -78,6 +80,7 @@ export function MiniModeApp() {
           snapshot.projectId ? (
             <ProjectIdentity
               colorId={snapshot.projectColorId}
+              iconId={snapshot.projectIconId}
               compact
               name={snapshot.projectName}
               projectId={snapshot.projectId}
@@ -95,6 +98,7 @@ export function MiniModeApp() {
                 identity: (
                   <ProjectIdentity
                     colorId={doNow.projectColorId}
+                    iconId={doNow.projectIconId}
                     compact
                     name={doNow.projectName}
                     projectId={doNow.projectId}

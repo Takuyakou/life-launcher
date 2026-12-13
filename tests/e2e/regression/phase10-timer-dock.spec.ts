@@ -18,12 +18,13 @@ async function open(page: Page, fixture: VisualQaFixture = createFullTodayFixtur
   await installTauriMock(page, fixture, "main");
   await page.goto("/");
   await waitForBundledFonts(page);
-  await expect(page.locator(".timerDock")).toBeVisible();
+  await expect(page.locator(".normalMinutes")).toBeVisible();
 }
 
-const dock = (page: Page) => page.locator(".timerDock");
+const dock = (page: Page) => page.locator(".doNowBand");
 
 async function startTimer(page: Page) {
+  await page.locator(".todayRow").first().hover();
   await page
     .locator(".todayRow")
     .first()
@@ -44,11 +45,11 @@ async function setDisplaySize(page: Page, size: "standard" | "large" | "xlarge")
 
 async function measure(page: Page) {
   return page.evaluate(() => {
-    const dockElement = document.querySelector<HTMLElement>(".timerDock")!;
+    const dockElement = document.querySelector<HTMLElement>(".doNowContent")!;
     const clock = dockElement.querySelector<HTMLElement>(".timerClock")!;
     const footer =
       dockElement.querySelector<HTMLElement>(".timerControls") ??
-      dockElement.querySelector<HTMLElement>(".timerPresetRow")!;
+      dockElement.querySelector<HTMLElement>(".normalMinutes")!;
     const box = dockElement.getBoundingClientRect();
     return {
       height: Math.round(box.height * 10) / 10,
@@ -60,22 +61,20 @@ async function measure(page: Page) {
 }
 
 for (const size of ["standard"] as const) {
-  test(`G7 the idle dock is back to its short Phase 10 shape (${size})`, async ({ page }) => {
+  test(`G7 the central clock fits inside the action row (${size})`, async ({ page }) => {
     await open(page);
     await setDisplaySize(page, size);
     const sample = await measure(page);
-    expect(Math.abs(sample.height - 192)).toBeLessThanOrEqual(2);
+    expect(sample.height).toBeLessThanOrEqual(320);
     await expect(dock(page).locator(".timerTodaySummary")).toHaveCount(0);
     await expect(dock(page).locator(".timerProgress")).toHaveCount(0);
-    // V165 PR 2.6: the idle row is the compact -5分 / +5分 pair; the minute input moved into the
-    // big clock and only appears while it is being edited.
-    const presetButtons = dock(page).locator(".timerPresetButton");
-    await expect(presetButtons).toHaveCount(2);
-    const presetButton = (await presetButtons.first().boundingBox())!;
-    expect(Math.round(presetButton.height)).toBe(32);
-    expect(Math.round(presetButton.width)).toBeGreaterThanOrEqual(32);
+    // The visible number takes over the step buttons' keyboard and pointer input.
+    await expect(dock(page).locator(".timerPresetButton")).toHaveCount(0);
+    const adjust = (await dock(page).locator(".minuteAdjust").boundingBox())!;
+    expect(adjust.height).toBeGreaterThanOrEqual(32);
+    expect(adjust.width).toBeGreaterThanOrEqual(32);
     await dock(page).getByRole("button", { name: "通常タイマーの分数を編集" }).click();
-    const input = (await dock(page).locator(".timerClock--editing input").boundingBox())!;
+    const input = (await dock(page).locator(".minuteValue input").boundingBox())!;
     expect(Math.round(input.height)).toBeLessThanOrEqual(40);
     // The input sits in the clock's place, so the dock keeps its short shape while editing.
     const editingSample = await measure(page);
@@ -84,14 +83,14 @@ for (const size of ["standard"] as const) {
   });
 }
 
-test("G7 a running dock keeps its progress line and 34px controls", async ({ page }) => {
+test("G7 a running dock keeps its progress line and full-sized controls", async ({ page }) => {
   await open(page);
   await startTimer(page);
   await expect(dock(page).locator(".timerProgress")).toHaveCount(1);
   const controls = (await dock(page).locator(".timerControls").boundingBox())!;
   expect(Math.round(controls.height)).toBeGreaterThanOrEqual(34);
   const paused = dock(page).getByRole("button", { name: "一時停止" });
-  expect(Math.round((await paused.boundingBox())!.height)).toBe(34);
+  expect(Math.round((await paused.boundingBox())!.height)).toBe(42);
 });
 
 test("P10-07 the idle dock has the mini button; the other states keep the expand button", async ({
@@ -101,7 +100,7 @@ test("P10-07 the idle dock has the mini button; the other states keep the expand
   const mini = dock(page).getByRole("button", { name: "ミニタイマーにする" });
   await expect(mini).toBeVisible();
   await expect(mini).toHaveAttribute("data-tooltip", "ミニタイマーにする");
-  await expect(dock(page).getByRole("button", { name: "タイマーを大きく表示" })).toHaveCount(0);
+  await expect(dock(page).getByRole("button", { name: "タイマーを大きく表示" })).toBeVisible();
 
   await mini.click();
   const opened = await page.evaluate(
@@ -123,7 +122,7 @@ test("P10-07 the idle dock has the mini button; the other states keep the expand
   await expect(dock(page).getByRole("button", { name: "ミニタイマーにする" })).toBeDisabled();
 
   await startTimer(page);
-  await expect(dock(page).getByRole("button", { name: "ミニタイマーにする" })).toHaveCount(0);
+  await expect(dock(page).getByRole("button", { name: "ミニタイマーにする" })).toBeDisabled();
   await expect(dock(page).getByRole("button", { name: "タイマーを大きく表示" })).toBeVisible();
 });
 
@@ -144,7 +143,9 @@ test("P10-07 the idle minutes roll to the new value without leaving an old digit
     await page.emulateMedia({ reducedMotion });
     const clock = dock(page).locator(".timerClock");
     const before = Number((await clock.textContent())!.replace(/\D/g, ""));
-    await dock(page).getByRole("button", { name: "+5分", exact: true }).click();
+    await clock.hover();
+    await page.mouse.wheel(0, -120);
+    await expect(clock).toHaveText(String(before + 5) + "分");
     // Wait for the digit moves to finish; then only one redraw removes the old digit.
     await clock.evaluate((node) =>
       Promise.allSettled(

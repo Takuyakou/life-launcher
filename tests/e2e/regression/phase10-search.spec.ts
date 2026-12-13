@@ -163,7 +163,7 @@ test("P10-03 a composing Enter never runs anything", async ({ page }) => {
     element.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, isComposing: true, key: "Enter" }));
   });
   await expect(palette(page)).toBeVisible();
-  await expect(page.locator(".timerDock .timerClock")).toHaveText("25分");
+  await expect(page.locator(".minuteAdjust")).toHaveText("25分");
 });
 
 test("P10-03 an entry that disappeared is not run and the list is rebuilt", async ({ page }) => {
@@ -185,7 +185,8 @@ test("P10-03 an entry that disappeared is not run and the list is rebuilt", asyn
   // because the Next Step is gone from the reloaded config.
   await page.keyboard.press("Enter");
   await expect(page.locator(".toast", { hasText: "見つかりません。一覧を作り直しました" })).toBeVisible();
-  await expect(page.locator(".timerDock .timerClock")).toHaveText("25分");
+  await expect(page.locator(".timerDock")).toHaveCount(0);
+  await expect(page.locator(".doNowEmpty")).toBeVisible();
 });
 
 test("P10-03 an action runs from the palette", async ({ page }) => {

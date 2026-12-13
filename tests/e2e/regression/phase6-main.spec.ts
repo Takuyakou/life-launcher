@@ -64,9 +64,9 @@ for (const width of [1440]) {
           : undefined,
       });
     }
-    await page.setViewportSize({ width, height: 700 });
+    await page.setViewportSize({ width, height: 560 });
     await prepare(page, fixture);
-    await page.setViewportSize({ width, height: 700 });
+    await page.setViewportSize({ width, height: 560 });
 
     const scrollArea = page.locator(".mainScrollArea");
     await page.getByRole("button", { name: "今日の勝利条件を編集" }).click();
@@ -79,8 +79,8 @@ for (const width of [1440]) {
       node.scrollTop = 24;
     });
     const before = await scrollArea.evaluate((node) => node.scrollTop);
-    // Click without Playwright's scroll-into-view: the point is the app's own
-    // scroll restore, not the harness moving the page before the click.
+    expect(before).toBeGreaterThan(0);
+    await expect(suggestion).toBeVisible();
     await suggestion.evaluate((node) => (node as HTMLElement).click());
     await expect(page.getByRole("textbox", { name: "今日の勝利条件" })).not.toHaveValue("");
     await expect
@@ -102,9 +102,9 @@ test("NextStep and Wishlist use compact non-destructive Today actions", async ({
   await expect(projects.locator(".nextStepTodayButton")).toHaveCount(0);
 
   const wishlist = page.locator(".inboxBand");
-  await wishlist.locator(".disclosure").click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await expect(wishlist.locator(".inboxAddPrompt")).toHaveCount(0);
-  await expect(wishlist.getByRole("button", { name: "やりたいことを追加" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "やりたいことを追加" })).toBeVisible();
   await expect(wishlist.locator(".inboxRow .moveTodayButton")).toHaveCount(0);
   await page.getByRole("button", { name: "今日やるものを選ぶ" }).click();
   const picker = page.getByRole("dialog", { name: "今日やるものを選ぶ" });

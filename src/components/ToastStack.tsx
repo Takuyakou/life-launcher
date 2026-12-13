@@ -9,6 +9,7 @@ import { UiIcon } from "./UiIcon";
 
 type ToastStackProps = {
   toasts: Toast[];
+  preferTop?: boolean;
   onPause: (id: number, reason: "pointer" | "focus" | "document", paused: boolean) => void;
   onDismiss: (id: number) => void;
   onAction: (id: number) => void;
@@ -29,14 +30,14 @@ function dialogIsOpen() {
 /**
  * Renders visible notifications with pause-on-hover/focus and Undo action support.
  *
- * V165 PR 4b.1: each notification keeps the place where it first appeared. While a dialog stays
- * open it appears at the top centre (bottom right, it covered the dialog's Save / Cancel in a small
+ * V165 PR 4b.1: each notification keeps the place where it first appeared. While a dialog or the first-run
+ * guide is open it appears at the top centre (bottom right, it covered the dialog's Save / Cancel in a small
  * window; owner decision 2026-11-10); otherwise at the bottom right. The place is chosen after the
  * commit that shows it, so a save that closes its dialog in the same moment shows it at the bottom
  * right, and opening or closing a dialog later never moves it (it used to jump from the top centre
  * to the bottom right when the dialog closed).
  */
-export function ToastStack({ toasts, onPause, onDismiss, onAction }: ToastStackProps) {
+export function ToastStack({ toasts, preferTop, onPause, onDismiss, onAction }: ToastStackProps) {
   const [placements, setPlacements] = useState<Record<number, ToastPlacement>>({});
   const visible = toasts.filter((toast) => !toast.queued);
 
@@ -45,7 +46,7 @@ export function ToastStack({ toasts, onPause, onDismiss, onAction }: ToastStackP
     const unplaced = toasts.filter((toast) => !toast.queued && !(toast.id in placements));
     const stale = Object.keys(placements).some((id) => !ids.has(Number(id)));
     if (unplaced.length === 0 && !stale) return;
-    const placement: ToastPlacement = dialogIsOpen() ? "top" : "bottom";
+    const placement: ToastPlacement = preferTop || dialogIsOpen() ? "top" : "bottom";
     setPlacements((current) => {
       const next: Record<number, ToastPlacement> = {};
       for (const toast of toasts) {
@@ -55,7 +56,7 @@ export function ToastStack({ toasts, onPause, onDismiss, onAction }: ToastStackP
       }
       return next;
     });
-  }, [placements, toasts]);
+  }, [placements, preferTop, toasts]);
 
   if (visible.length === 0) return null;
 

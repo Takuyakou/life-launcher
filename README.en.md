@@ -15,7 +15,7 @@
 
 **[Download for Windows](https://github.com/Takuyakou/life-launcher/releases/latest)** · **[Try the Web Demo](https://life-launcher-web.takuyakou.workers.dev)** · [Architecture Overview](docs/OVERVIEW.md)
 
-<img src="docs/screenshots/demo-start.gif" alt="Life Launcher: start a step for 5 minutes, then leave a Resume here note when you finish" width="840" />
+<img src="docs/screenshots/demo-start.gif" alt="Start a five-minute session, finish it and see the note on the same step" width="840" />
 
 <sub>Generated from synthetic data. In the real app, the apps, files, and instructions attached to the step open as well.</sub>
 
@@ -25,7 +25,7 @@
 
 ## What is Life Launcher?
 
-**An all-in-one Windows launcher, timer, and next-step workspace built to remove the friction between knowing what you want to do and taking the first step.**
+**Pick one step in the center of the screen, open the tools it needs, and start a five-minute timer. Leave a note when you stop so you know where to pick up.**
 
 | Start without deciding | Open your workspace at once | Stay 100% local |
 | --- | --- | --- |
@@ -45,32 +45,36 @@ flowchart LR
 
 ### 1. Start without hesitation (main screen)
 
-<img src="docs/screenshots/main-dashboard.png" alt="Life Launcher main screen" width="840" />
+<img src="docs/screenshots/main-dashboard.png" alt="Sunset behind the central timer, Today's Three on the right and eight next steps below" width="840" />
 
-- **One thing to do now.** Suggests a single action from your active projects, with your “Resume here” note right underneath so you can pick up immediately.
-- **Today's Three.** Focus on up to three items a day. Filter by project or quick-add wishes inside “Choose today's work”, and reorder by drag or keyboard.
-- **Timers and Measure.** Start a short or regular timer, or track elapsed time with Measure. Sessions of one minute or more are logged locally; adjust extensions on the spot or launch your next step right from the idle mini timer.
-- **First launch and Bulk Import.** Start from a blank workspace with a 5-minute step, or bulk-import JSON generated with ChatGPT or Claude after previewing and selecting items by project.
+- **On your first launch.** Pick an example such as Reading to fill in both the project and its first step. Edit the suggestion or start a five-minute timer right away.
+- **One step in the center.** Start with five minutes, choose a regular timer or measure elapsed time. Your tools and instructions open with the step. Mini and expanded views are in the top right of the card.
+- **Set your pace.** Drag the minutes up or down, scroll in five-minute increments or click to type. The editor shows whether you are changing just this step or the default for all steps without their own duration.
+- **Today's Three.** Timer sessions mark items complete. Drag a step into a full list to swap it with an unfinished, inactive item. You can undo a swap. Hide duplicates from the lists below while keeping all three items on the right.
+- **Browse without losing your place.** The first six projects appear initially. Expand the list and scroll to the end while keeping your current step and timer in view. Use Other Step to cycle through suggestions, or right-click it to go back.
+- **Choose a setting.** By default, the app randomly picks mountains, sea or space at launch and whenever the time of day changes. Pick a scene yourself to keep it, or choose a plain background. You can also lock the light to any of seven times of day. Focus mode dims the surrounding controls while you work.
+- **Pick up where you stopped.** Extend a timer or finish and leave a note when prompted. Sessions of at least a minute are recorded locally. After three completions you can stop for the day or keep going.
+- **Projects and bulk import.** Combine colors with optional icons. Copy a prompt for ChatGPT or Claude and preview the returned JSON before adding anything.
 
 ### 2. Open your tools, instructions, and clip collections fast
 
 | Quick Launcher / Dictionary (`Ctrl+K`) | Instruction Viewer (`Ctrl+Alt+T`) |
 | --- | --- |
-| ![Searchable Dictionary](docs/screenshots/dictionary.png) | ![Instruction Viewer](docs/screenshots/instruction-viewer.png) |
+| ![Searchable Dictionary](docs/screenshots/dictionary.png) | ![Markdown guide with a file tree and a live outline](docs/screenshots/instruction-viewer.png) |
 
 <img src="docs/screenshots/clips.png" alt="Clip collection: saved X posts and articles shown as cards" width="840" />
 
 - **Quick Launcher / Dictionary (`Ctrl+K`).** Launch apps, folders, files, and URLs from the sidebar or the Dictionary window. If a registered folder, file, or app is renamed or moved, it is found again and opened, and the button is updated to the new place. Pin the Dictionary to the Windows taskbar on its own, show and hide it instantly with one key, open several items in a row without closing it (`Ctrl+Click` / `Ctrl+Enter`), color-code tabs, duplicate pages, and drag-and-drop items straight in.
-- **Instruction Viewer (`Ctrl+Alt+T`).** Read Markdown, plain text, HTML, and MHTML (`.mhtml` / `.mht`) in a dedicated window. Image ZIP archives open as books with two-page spreads, right-to-left reading, and automatic bookmarking. One key shows and hides it; closing it keeps the open instruction and scroll position. When unlocked, it also hides when you click elsewhere.
+- **Instruction Viewer (`Ctrl+Alt+T`).** Read Markdown, plain text, HTML, and MHTML (`.mhtml` / `.mht`) in a dedicated window. Image ZIP archives open as books with two-page spreads, right-to-left reading, and automatic bookmarking. One key shows and hides it; closing it keeps the open instruction and scroll position. When unlocked, it also hides when you click elsewhere. On wider screens, a Markdown outline tracks the current heading. Select a heading to jump to it.
 - **Clip collections (`.clips`).** Save X posts (photos, videos, GIFs, quotes, and replies; the whole text of long posts, and X articles with their pictures and videos) and web articles (the article text, without ads or related links) locally inside your instruction folder, shown as cards. Favorite, reorder, search, and import many links at once. Copy clips as Markdown, or use “Copy for AI” to put them on the clipboard as a PDF that you can paste into an AI chat.
 - **In-app search (`Ctrl+F`).** Search across Next Steps, launcher buttons, and instructions (normalizing hiragana/katakana, full-width/half-width, and case). Press `Enter` for a short timer or `Shift+Enter` for a regular timer.
 
 ### 3. Review records and plan your week
 
-<img src="docs/screenshots/weekly-planning.png" alt="Plan this week" width="840" />
+<img src="docs/screenshots/weekly-planning.png" alt="Weekly priorities beside last week's sessions and completed steps" width="840" />
 
 - **Review & Today's Activity.** See today's logged sessions at the top of the Records Review tab, edit any row inline, or add manual entries.
-- **Plan this week.** Review last week's total time, active days, and completed items, then pick up to three focus projects. Items untouched for 14+ days prompt you to make the next step smaller—grounded in facts, with no scores or ratings.
+- **Plan this week.** Review last week's total time, active days, and completed items, then pick up to three focus projects. Items untouched for 14+ days prompt you to make the next step smaller—grounded in facts, with no scores or ratings. Each selection saves immediately. Use the button below the list or the Life Launcher name at the top left to return without starting a timer.
 
 <sub>All screenshots use synthetic data and contain no real user settings, records, or local paths.</sub>
 
@@ -85,6 +89,10 @@ flowchart LR
 | `Ctrl+F` | Search within the app (inside an open clip collection, search the collection) |
 | `Enter` / `F2` / `Delete` | Start the selected row (promote a wish to Next Step) / Edit / Delete (remove from Today's Three) |
 | `T` (with a menu open) | Add to Today's Three |
+| `←` / `→` on Other Step | Previous / next candidate |
+| `↑` / `↓` on the main screen | Move between controls without changing the timer duration |
+| `Enter` on the regular timer duration | Start editing. Use `↑` / `↓` for one-minute steps, `Enter` to save or `Esc` to cancel |
+| `Shift+↑` / `Shift+↓` on the regular timer duration | Adjust by five minutes |
 | `Ctrl+Z` / `F1` / `Ctrl+W` | Undo / Open the guide / Close (the Dictionary and Instruction Viewer hide) |
 | `Menu key` / `Shift+F10` | Open the context menu |
 

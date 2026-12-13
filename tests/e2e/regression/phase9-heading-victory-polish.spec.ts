@@ -9,8 +9,7 @@ const DISPLAYS: Display[] = ["standard", "large", "xlarge"];
 
 const BARS = [
   ".todaySectionBar",
-  ".projectsBand .disclosureHeader",
-  ".inboxBand .disclosureHeader",
+  ".sourceTabs",
 ];
 
 async function open(page: Page, fixture: VisualQaFixture, display: Display = "standard") {
@@ -40,38 +39,36 @@ const token = (page: Page, name: string) =>
   }, name);
 
 for (const display of DISPLAYS) {
-  test(`P9-14 the four descriptions and names share their text style (${display})`, async ({ page }) => {
+  test(`P9-14 the summary and tab labels use consistent typography (${display})`, async ({ page }) => {
     await open(page, createFullTodayFixture(), display);
     const size = { standard: "12px", large: "13px", xlarge: "14px" }[display];
     const muted = await token(page, "--text-muted-readable");
-    for (const selector of BARS) {
-      const bar = page.locator(selector).first();
-      const description = bar.locator(".todaySectionDescription, .disclosureDescription");
-      await expect(description, selector).toHaveCSS("font-size", size);
-      await expect(description, selector).toHaveCSS("color", muted);
-      await expect(description, selector).toHaveCSS("font-weight", "400");
-      const name = bar.locator("h2, strong").first();
-      await expect(name, selector).toHaveCSS("font-weight", "700");
+    const description = page.locator(".todaySectionDescription");
+    await expect(description).toHaveCSS("font-size", size);
+    await expect(description).toHaveCSS("color", muted);
+    await expect(description).toHaveCSS("font-weight", "400");
+    const names = page.locator(".sourceTabs [role=tab]");
+    await expect(names).toHaveCount(2);
+    for (const name of await names.all()) {
+      await expect(name).toHaveCSS("font-weight", "700");
+      await expect(name).toHaveAccessibleName(/\d+件$/);
     }
-    const sizes = await page
-      .locator(BARS.map((selector) => `${selector} h2, ${selector} strong`).join(", "))
-      .evaluateAll((names) => names.map((name) => getComputedStyle(name).fontSize));
-    expect(new Set(sizes).size).toBe(1);
+    await expect(names.first()).toHaveCSS("font-size", await names.last().evaluate(el => getComputedStyle(el).fontSize));
   });
 }
 
-test("P9-14 the four section bars are frameless and the lines between sections stay transparent", async ({ page }) => {
+test("P9-14 the section bars are frameless and the lines between sections stay transparent", async ({ page }) => {
   await open(page, createFullTodayFixture());
   for (const selector of BARS) {
     const bar = page.locator(selector).first();
     await page.mouse.move(2, 2);
     await expect(bar, selector).toHaveCSS("border-top-width", "0px");
-    await bar.hover({ position: { x: 300, y: 10 } });
+    await bar.hover();
     // P10-14d (M4): the frame stays gone on hover; only the background changes.
     await expect(bar, `${selector} hover`).toHaveCSS("border-top-width", "0px");
   }
-  for (const selector of [".doNowBand", ".focusBand", ".projectsBand", ".inboxBand"]) {
-    await expect(page.locator(selector).first(), selector).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  for (const selector of [".doNowBand", ".projectsBand"]) {
+    await expect(page.locator(selector).first(), selector).toHaveCSS("border-top-width", "0px");
   }
 });
 
@@ -85,41 +82,33 @@ async function keyboardFocus(page: Page, target: ReturnType<Page["locator"]>) {
 
 test("P9-14 keyboard focus on a bar's toggle shows one square: the bar's ring only", async ({ page }) => {
   await open(page, createFullTodayFixture());
-  const toggles = [
-    ".todaySectionDisclosure",
-    ".projectsBand .disclosureHeader .disclosure",
-    ".inboxBand .disclosureHeader .disclosure",
-  ];
-  for (const [index, toggleSelector] of toggles.entries()) {
-    const toggle = page.locator(toggleSelector).first();
-    const bar = page.locator(BARS[index]).first();
-    await keyboardFocus(page, toggle);
-    await expect(bar, BARS[index]).toHaveCSS("outline-style", "solid");
-    await expect(bar, BARS[index]).toHaveCSS("outline-width", "2px");
-    await expect(toggle, `${toggleSelector} outline`).toHaveCSS("outline-style", "none");
-    await expect(toggle, `${toggleSelector} border`).toHaveCSS("border-top-width", "0px");
-    await expect(toggle, `${toggleSelector} background`).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  }
+  const today = page.locator(".todaySectionDisclosure");
+  await keyboardFocus(page, today);
+  await expect(page.locator(".todaySectionBar")).toHaveCSS("outline-style", "solid");
+  await expect(today).toHaveCSS("outline-style", "none");
+  const list = page.locator("#listToggle");
+  await keyboardFocus(page, list);
+  await expect(list).toHaveCSS("outline-style", "solid");
+  await expect(page.locator(".listToolbar")).toHaveCSS("outline-style", "none");
 });
 
 test("P9-14 keyboard focus on a button inside a bar rings that button only", async ({ page }) => {
   await open(page, createFullTodayFixture());
-  for (const [barSelector, buttonSelector] of [
-    [".projectsBand .disclosureHeader", ".projectsBand .disclosureHeader .sectionAddButton"],
-    [".projectsBand .disclosureHeader", ".projectsBand .disclosureHeader .sectionMenuButton"],
-    [".inboxBand .disclosureHeader", ".inboxBand .disclosureHeader .sectionAddButton"],
-    [".inboxBand .disclosureHeader", ".inboxBand .disclosureHeader .sectionMenuButton"],
-  ] as const) {
+  for (const name of [/^次の一手 /, /^やりたいこと /]) {
+    await page.getByRole("tab", { name }).click();
+    for (const buttonSelector of [".listToolbar .sectionAddButton", ".listToolbar .sectionMenuButton"]) {
+    const barSelector = ".listToolbar";
     const button = page.locator(buttonSelector).first();
     await keyboardFocus(page, button);
     await expect(button, buttonSelector).toHaveCSS("outline-style", "solid");
     await expect(page.locator(barSelector).first(), `${barSelector} has no ring`).toHaveCSS("outline-style", "none");
+    }
   }
 });
 
 const GOLD = "rgb(231, 185, 77)";
 const LIFT = "matrix(1, 0, 0, 1, 0, -1)";
-const RESTING_BORDER = "rgba(231, 185, 77, 0.5)";
+const RESTING_BORDER = "rgba(0, 0, 0, 0)";
 
 const bar = (page: Page) =>
   page.locator(".victoryBar").evaluate((element) => {
@@ -195,7 +184,7 @@ test("P9-14 an empty victory bar keeps its suggestion chips unchanged and unlit 
   await expect(chips.first()).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(chips.first()).toBeFocused();
-  await expect.poll(() => bar(page)).toMatchObject({ border: RESTING_BORDER, transform: "none" });
+  await expect.poll(() => bar(page)).toMatchObject({ border: "rgba(231, 185, 77, 0.5)", transform: "none" });
 });
 
 test("P9-14 keyboard focus inside a filled victory bar leaves the frame alone", async ({ page }) => {
@@ -203,11 +192,11 @@ test("P9-14 keyboard focus inside a filled victory bar leaves the frame alone", 
   const checkbox = page.getByRole("checkbox", { name: "勝利条件を達成" });
   await keyboardFocus(page, checkbox);
   await expect(checkbox).toHaveCSS("outline-style", "solid");
-  await expect.poll(() => bar(page)).toMatchObject({ border: RESTING_BORDER, transform: "none" });
+  await expect.poll(() => bar(page)).toMatchObject({ border: "rgba(231, 185, 77, 0.5)", transform: "none" });
   const text = page.locator(".victoryTextButton");
   await keyboardFocus(page, text);
   await expect(text).toHaveCSS("outline-style", "solid");
-  await expect.poll(() => bar(page)).toMatchObject({ border: RESTING_BORDER, transform: "none" });
+  await expect.poll(() => bar(page)).toMatchObject({ border: "rgba(231, 185, 77, 0.5)", transform: "none" });
   // Editing: the input has no ring, so the frame is the one square.
   await page.keyboard.press("Enter");
   await expect(page.locator(".victoryInput")).toBeFocused();

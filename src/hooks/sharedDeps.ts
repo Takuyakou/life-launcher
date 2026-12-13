@@ -1,3 +1,4 @@
+import type { SwapRequest } from "../todaySwap";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { ConfirmDialogRequest } from "../components/ConfirmDialog";
 import type { PersistResult } from "../app/saveQueue";
@@ -40,7 +41,7 @@ export interface SharedDeps {
   persistConfig: (
     nextConfig: AppConfig,
     applySettingsAfterSave?: boolean,
-    options?: { errorToastMessage?: string },
+    options?: { errorToastMessage?: string; swap?: SwapRequest },
   ) => Promise<PersistResult>;
   plannedCommitRef: MutableRefObject<boolean>;
   projectEditDraft: ProjectEditDraft | null;

@@ -25,19 +25,19 @@ test("a NextStep context menu exposes edit, change and unset without legacy regi
   await expect(page.getByRole("menuitem", { name: "やりたいことを追加" })).toHaveCount(0);
 });
 
-test("Today3 menus are always visible and use horizontal move labels", async ({ page }) => {
+test("Today3 menus are always visible and use vertical move labels", async ({ page }) => {
   await prepare(page);
   const menuButton = page.locator(".todayRow").first().locator(".todayRowMenu");
   await expect(menuButton).toHaveCSS("opacity", "1");
   await menuButton.click();
-  await expect(page.getByRole("menuitem", { name: "左へ移動" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "右へ移動" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "上へ移動" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "下へ移動" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "上へ移動" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "下へ移動" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "左へ移動" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "右へ移動" })).toHaveCount(0);
   const original = await page.locator(".todayTextButton").allTextContents();
-  await page.getByRole("menuitem", { name: "右へ移動" }).click();
+  await page.getByRole("menuitem", { name: "下へ移動" }).click();
   await expect(page.locator(".todayTextButton")).toHaveText([...original].reverse());
   await page.locator(".todayRow").last().locator(".todayRowMenu").click();
-  await page.getByRole("menuitem", { name: "左へ移動" }).click();
+  await page.getByRole("menuitem", { name: "上へ移動" }).click();
   await expect(page.locator(".todayTextButton")).toHaveText(original);
 });

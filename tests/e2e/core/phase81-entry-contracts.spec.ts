@@ -101,8 +101,8 @@ async function openNextStepSetter(page: Page, projectId: string) {
 }
 
 async function openWishlistSection(page: Page) {
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") {
+  const disclosure = page.locator(".wishlistTab");
+  if ((await disclosure.getAttribute("aria-selected")) !== "true") {
     await disclosure.click();
   }
   await expect(page.locator(".inboxBody")).toBeVisible();

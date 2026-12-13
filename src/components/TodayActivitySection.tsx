@@ -73,6 +73,7 @@ export function TodayActivitySection({
                   {project ? (
                     <ProjectIdentity
                       colorId={project.colorId}
+                      iconId={project.iconId}
                       compact
                       name={session.label || project.name}
                       projectId={project.id}

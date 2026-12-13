@@ -42,30 +42,24 @@ const config = (page: Page) =>
 
 // 1. Waiting sidebar Timer ------------------------------------------------------------------
 
-test("P9-09 the waiting sidebar Timer clock is neutral, the label shows once, and running keeps the accent", async ({
+test("P9-09 the central minutes show once, and running keeps the accent", async ({
   page,
 }) => {
   await open(page);
   const dock = page.locator(".timerDock");
   const clock = dock.locator(".timerClock");
 
-  await expect(dock.getByText("通常タイマー", { exact: true })).toHaveCount(1);
-  await expect(dock.locator(".timerHint")).toHaveCount(0);
-  // The group and its input keep their accessible name.
-  // V165 PR 2.6: the big "25分" is the main display and the way into that input; the input only
-  // exists while it is being edited.
-  await expect(dock.locator('[aria-label="通常タイマーの分数"]')).toHaveCount(0);
-  await expect(dock.getByRole("spinbutton", { name: "通常タイマーの分数" })).toHaveCount(0);
-  const clockButton = dock.getByRole("button", { name: "通常タイマーの分数を編集" });
-  await expect(clockButton).toBeVisible();
-  await clockButton.click();
-  await expect(dock.getByRole("spinbutton", { name: "通常タイマーの分数" })).toBeVisible();
-  await expect(dock.locator('[aria-label="通常タイマーの分数"]')).toHaveCount(1);
+  const minutes = page.locator(".minuteAdjust");
+  await expect(minutes).toHaveText("25分");
+  await expect(minutes).toHaveAccessibleName("通常タイマーの分数を編集");
+  expect(await colorOf(minutes)).toBe(await token(page, "--text"));
+  await expect(minutes).toHaveCSS("font-size", "16px");
+  const input = page.getByRole("spinbutton", { name: /通常タイマーの分数を入力/ });
+  await expect(input).toHaveCount(0);
+  await minutes.click();
+  await expect(input).toBeVisible();
   await page.keyboard.press("Escape");
-
-  expect(await colorOf(clock)).toBe(await token(page, "--text-muted-readable"));
-  // The size does not change.
-  await expect(clock).toHaveCSS("font-size", "34px");
+  await expect(minutes).toHaveText("25分");
 
   await page
     .locator(".todayRow")
@@ -74,7 +68,7 @@ test("P9-09 the waiting sidebar Timer clock is neutral, the label shows once, an
     .click();
   await expect(dock.locator(".timerStateBadge")).toHaveText("実行中");
   expect(await colorOf(clock)).toBe(await token(page, "--accent-strong"));
-  await expect(clock).toHaveCSS("font-size", "34px");
+  await expect(clock).toHaveCSS("font-size", "42px");
 
   await dock.getByRole("button", { name: /一時停止/ }).click();
   await expect(dock.locator(".timerStateBadge")).toHaveText("一時停止");
@@ -105,13 +99,13 @@ test("P9-09 Today3 shows only 0件 when it is empty", async ({ page }) => {
   await expect(bar.locator(".todaySectionCount")).toHaveText("0件");
   await expect(bar.locator(".todayCompletionSummary")).toHaveCount(0);
   await expect(bar).not.toContainText("0 / 0");
-  await expect(bar.locator(".todaySectionDescription")).toBeVisible();
+  await expect(page.locator(".todayEmptyState")).toBeVisible();
 });
 
 test("P9-09 the other sections keep their own count displays", async ({ page }) => {
   await open(page);
-  await expect(page.locator(".projectsBand .disclosureCount")).toBeVisible();
-  await expect(page.locator(".inboxBand .disclosureCount")).toBeVisible();
+  await expect(page.locator(".projectsTab .disclosureCount")).toBeVisible();
+  await expect(page.locator(".wishlistTab .disclosureCount")).toBeVisible();
   // V165 PR 2.5: the today activity list left the main screen; its count now lives in Records.
   await expect(page.locator(".todayActivityBand")).toHaveCount(0);
 });
@@ -122,8 +116,7 @@ test("P9-09 the other sections keep their own count displays", async ({ page }) 
 const openWithoutToday = (page: Page) => open(page, createPickerFixture());
 
 async function openWishlistSection(page: Page) {
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await expect(page.locator(".inboxBody")).toBeVisible();
 }
 
@@ -169,7 +162,7 @@ test("P9-09 the Next Step card menu has no 'manage Projects'; the Project menu s
   await card.getByRole("button", { name: `${PROJECT}の次の一手の操作` }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "プロジェクトを管理" })).toHaveCount(0);
-  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  await expect(menu.getByRole("menuitem")).toHaveCount(7);
   for (const name of [
     /プロジェクトを編集/,
     /次の一手を編集/,
@@ -258,9 +251,9 @@ async function expectCompleteHeading(page: Page) {
   expect(identityBox.bottom).toBeLessThanOrEqual(headingBox.top + 1);
   expect(identityBox.height).toBeLessThan(headingBox.height);
   // Buttons and behaviour are unchanged.
-  // V163-B4: the extend stepper adds − / ＋ buttons, so look at the action row only.
+  // V163-B4: the extension presets add buttons, so look at the action row only.
   await expect(dialog.locator(".dialogActions").getByRole("button")).toHaveText([
-    "続ける(+15分)",
+    "続ける",
     "終わる",
   ]);
   return dialog;

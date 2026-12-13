@@ -86,27 +86,27 @@ test("P83-01 Maintenance groups keep immediate and confirmed handlers at narrow 
   await expect(groups).toHaveCount(4);
   await expect(groups.locator("h4")).toHaveText([
     "データ・フォルダ",
-    "表示・キャッシュ",
+    "表示を直す",
     "手順書",
     "初期化",
   ]);
 
   const data = settings.getByRole("region", { name: "データ・フォルダ" });
-  const display = settings.getByRole("region", { name: "表示・キャッシュ" });
+  const display = settings.getByRole("region", { name: "表示を直す" });
   const instructions = settings.getByRole("region", { name: "手順書", exact: true });
   const reset = settings.getByRole("region", { name: "初期化" });
 
-  await expect(data.getByRole("button")).toHaveText([
+  await expect(data.locator("button > span")).toHaveText([
     "今日の活動ログをコピー",
-    "configフォルダを開く",
+    "データフォルダを開く",
     "バックアップフォルダを開く",
   ]);
-  await expect(display.getByRole("button")).toHaveText([
-    "アイコンキャッシュ再生成",
-    "ミニウィンドウ位置をリセット",
-    "手順書ウィンドウ位置をリセット",
+  await expect(display.locator("button > span")).toHaveText([
+    "アイコンを作り直す",
+    "ミニの位置を戻す",
+    "手順書の位置を戻す",
   ]);
-  await expect(instructions.getByRole("button")).toHaveText(["手順書一覧を再読み込み"]);
+  await expect(instructions.locator("button > span")).toHaveText(["手順書一覧を再読み込み"]);
   await expect(reset).toContainText("Life Launcherを初回起動時の状態へ戻します。");
   // V165 PR 3.8: 「タスクを初期化」 sits beside the software reset.
   await expect(reset.getByRole("button")).toHaveText(["タスクを初期化", "ソフトウェアリセット"]);
@@ -116,26 +116,26 @@ test("P83-01 Maintenance groups keep immediate and confirmed handlers at narrow 
   await expect(page.locator(".toast").last()).toContainText("今日の活動ログをコピーしました");
   expect(await commandCount(page, "load_session_entries")).toBeGreaterThan(0);
 
-  await data.getByRole("button", { name: "configフォルダを開く" }).click();
+  await data.getByRole("button", { name: "データフォルダを開く" }).click();
   expect(await commandCount(page, "open_data_folder")).toBe(1);
   await expect(page.locator(".toast").last()).toContainText("データフォルダを開きました");
   await data.getByRole("button", { name: "バックアップフォルダを開く" }).click();
   expect(await commandCount(page, "open_config_backups")).toBe(1);
   await expect(page.locator(".toast").last()).toContainText("バックアップフォルダを開きました");
 
-  await display.getByRole("button", { name: "アイコンキャッシュ再生成" }).click();
+  await display.getByRole("button", { name: "アイコンを作り直す" }).click();
   let confirmation = page.getByRole("dialog", { name: "アイコンキャッシュを再生成しますか？" });
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole("button", { name: "再生成する", exact: true }).click();
   await expect(page.locator(".toast").last()).toContainText("アイコンキャッシュを再生成しました");
   expect(await commandCount(page, "delete_button_icon_cache")).toBeGreaterThan(0);
-  await display.getByRole("button", { name: "ミニウィンドウ位置をリセット" }).click();
+  await display.getByRole("button", { name: "ミニの位置を戻す" }).click();
   confirmation = page.getByRole("dialog", { name: "ミニウィンドウ位置をリセットしますか？" });
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole("button", { name: "リセットする", exact: true }).click();
   await expect(page.locator(".toast").last()).toContainText("ミニウィンドウ位置をリセットしました");
   expect(await commandCount(page, "save_config")).toBeGreaterThan(0);
-  await display.getByRole("button", { name: "手順書ウィンドウ位置をリセット" }).click();
+  await display.getByRole("button", { name: "手順書の位置を戻す" }).click();
   confirmation = page.getByRole("dialog", {
     name: "手順書ウィンドウ位置をリセットしますか？",
   });
@@ -167,11 +167,11 @@ test("P83-01 Maintenance controls follow a complete keyboard tab sequence", asyn
   const settings = await openMaintenance(page);
   const expected = [
     "今日の活動ログをコピー",
-    "configフォルダを開く",
+    "データフォルダを開く",
     "バックアップフォルダを開く",
-    "アイコンキャッシュ再生成",
-    "ミニウィンドウ位置をリセット",
-    "手順書ウィンドウ位置をリセット",
+    "アイコンを作り直す",
+    "ミニの位置を戻す",
+    "手順書の位置を戻す",
     "手順書一覧を再読み込み",
     // V165 PR 3.8: 「タスクを初期化」 comes first, beside the software reset.
     "タスクを初期化",
@@ -188,4 +188,35 @@ test("P83-01 Maintenance controls follow a complete keyboard tab sequence", asyn
     await page.keyboard.press("Tab");
     await expect(settings.getByRole("button", { name: label, exact: true })).toBeFocused();
   }
+});
+
+test("maintenance arrows keep row order, return to the tab and reveal offscreen actions", async ({ page }) => {
+  await prepare(page, 860);
+  await page.setViewportSize({ width: 860, height: 560 });
+  const settings = await openMaintenance(page);
+  const tab = settings.getByRole("tab", { name: "メンテナンス" });
+  await tab.focus();
+  const move = async (key: string, label: string) => {
+    await page.keyboard.press("Arrow" + key);
+    const target = settings.getByRole("button", { name: label, exact: true });
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport({ ratio: 1 });
+  };
+  await move("Down", "今日の活動ログをコピー");
+  await move("Right", "データフォルダを開く");
+  await move("Left", "今日の活動ログをコピー");
+  await page.keyboard.press("ArrowUp");
+  await expect(tab).toBeFocused();
+  await move("Down", "今日の活動ログをコピー");
+  await move("Down", "データフォルダを開く");
+  await move("Right", "バックアップフォルダを開く");
+  await move("Down", "アイコンを作り直す");
+  await move("Right", "ミニの位置を戻す");
+  await move("Right", "手順書の位置を戻す");
+  await move("Down", "手順書一覧を再読み込み");
+  await move("Down", "タスクを初期化");
+  await move("Right", "ソフトウェアリセット");
+  await move("Left", "タスクを初期化");
+  await move("Up", "手順書一覧を再読み込み");
+  expect(await commandCount(page, "software_reset")).toBe(0);
 });

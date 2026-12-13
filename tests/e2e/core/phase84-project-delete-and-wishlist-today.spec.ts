@@ -72,7 +72,7 @@ test("Wishlist rows drag to Today3 with gold guidance and use the shared adoptio
 }) => {
   const fixture = createPublicFixture();
   await prepare(page, fixture, 1200);
-  await page.getByRole("button", { name: "やりたいこと", exact: true }).click();
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await waitForStableRects(page, [".inboxBand .inboxList"]);
   const row = page.locator('[data-inbox-id="sample-later"]');
   await expect(row).toBeVisible();
@@ -82,6 +82,9 @@ test("Wishlist rows drag to Today3 with gold guidance and use the shared adoptio
   await expect(grid).toHaveClass(/todayGrid--dropGuidance/);
   await expect(grid).toHaveClass(/todayGrid--dropTarget/);
   await expect(page.locator(".todayDropGuidanceOverlay")).toContainText("今日の3件");
+  // The right column stacks the rows. Drop on its empty final slot.
+  const slot = (await grid.locator(".todayPickerEntry").boundingBox())!;
+  await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 2, { steps: 4 });
   await page.mouse.up();
 
   await expect.poll(async () => (await currentConfig(page)).today.items.length).toBe(3);
@@ -201,8 +204,8 @@ test("Project deletion save failure rolls Project, NextStep, Wishlist and comple
   await expect(card).toBeVisible();
   await expect(card).toContainText(fixture.config.projects[1].nextStep!.text);
   await dialog.getByRole("button", { name: "キャンセル", exact: true }).click();
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
+  const disclosure = page.locator(".wishlistTab");
+  if ((await disclosure.getAttribute("aria-selected")) !== "true") await disclosure.click();
   await expect(page.locator('[data-inbox-id="stretch-rollback"]')).toContainText("姿勢を整える");
   expect(await currentConfig(page)).toEqual(before);
 });

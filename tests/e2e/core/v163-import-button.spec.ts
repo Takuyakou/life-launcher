@@ -3,7 +3,7 @@ import { createFullTodayFixture, FIXTURE_NOW } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 
-// V163-B5/V163-C2: 「＋ まとめて取り込む」 sits in the 「次の一手」 heading, left of ＋ プロジェクト.
+// V163-B5/V163-C2: 「まとめて取り込む」 sits in the 「次の一手」 heading, left of ＋ プロジェクト.
 // C2: it appears only while the heading is hovered or something in it has focus, and looks
 // exactly like the Next Step card's 編集 button when hovered / focused.
 
@@ -16,8 +16,8 @@ async function prepare(page: Page, width = 1366, height = 768) {
   await expect(page.locator(".doNowBand")).toBeVisible();
 }
 
-const IMPORT_LABEL = "＋ まとめて取り込む";
-const projectsHeader = (page: Page) => page.locator(".projectsBand .disclosureHeader").first();
+const IMPORT_LABEL = "まとめて取り込む";
+const projectsHeader = (page: Page) => page.locator(".listToolbar").first();
 const importButton = (page: Page) =>
   projectsHeader(page).getByRole("button", { name: IMPORT_LABEL, exact: true });
 const editButton = (page: Page) => page.locator(".nextStepCard .nextStepRowAction--change").first();
@@ -37,7 +37,7 @@ const readLook = (page: Page) =>
     };
     return {
       importButton: look(
-        document.querySelector(".projectsBand .disclosureHeader .sectionGhostButton"),
+        document.querySelector(".listToolbar .sectionGhostButton"),
       ),
       editButton: look(document.querySelector(".nextStepCard .nextStepRowAction--change")),
     };
@@ -51,7 +51,7 @@ test("V163-B5 1 the button opens the import without toggling the heading and get
   const names = await header
     .locator(".disclosureHeaderActions > button")
     .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim()));
-  expect(names).toEqual([IMPORT_LABEL, "プロジェクトを追加", "次の一手の操作"]);
+  expect(names).toEqual([IMPORT_LABEL, "今日の3件を隠す", "プロジェクトを追加", "次の一手の操作"]);
 
   const disclosure = header.locator("button[aria-expanded]").first();
   const expanded = await disclosure.getAttribute("aria-expanded");
@@ -64,9 +64,11 @@ test("V163-B5 1 the button opens the import without toggling the heading and get
   await expect(importButton(page)).toBeFocused();
 });
 
-test("V163-B5 2 Tab goes ＋ まとめて取り込む → ＋ プロジェクト → …", async ({ page }) => {
+test("V163-B5 2 Tab goes まとめて取り込む → 今日の3件を隠す → ＋ プロジェクト → …", async ({ page }) => {
   await prepare(page);
   await importButton(page).focus();
+  await page.keyboard.press("Tab");
+  await expect(projectsHeader(page).getByRole("switch", { name: "今日の3件を隠す" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(projectsHeader(page).getByRole("button", { name: "プロジェクトを追加" })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -93,12 +95,14 @@ test("V163-C2 3 it is hidden until the heading is hovered or focused, and looks 
     .toBe("1");
   await importButton(page).hover();
   await expect.poll(async () => (await readLook(page)).importButton!.opacity).toBe("1");
+  await expect(importButton(page)).toHaveCSS("background-color", "rgb(43, 41, 34)");
   const hoveredImport = (await readLook(page)).importButton!;
   await page.mouse.move(0, 0);
   await editButton(page).hover();
   await expect
     .poll(async () => (await readLook(page)).editButton!.opacity, { message: "編集 hover" })
     .toBe("1");
+  await expect(editButton(page)).toHaveCSS("background-color", "rgb(43, 41, 34)");
   const hoveredEdit = (await readLook(page)).editButton!;
   expect(hoveredImport.background).toBe(hoveredEdit.background);
   expect(hoveredImport.border).toBe(hoveredEdit.border);
@@ -125,11 +129,12 @@ test("V163-C2 3 it is hidden until the heading is hovered or focused, and looks 
   await expect
     .poll(async () => (await readLook(page)).importButton!.opacity, { message: "keyboard focus" })
     .toBe("1");
+  await expect(importButton(page)).toHaveCSS("background-color", "rgb(43, 41, 34)");
   const focusedImport = (await readLook(page)).importButton!;
   await editButton(page).focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
-  await page.clock.runFor(200);
+  await expect(editButton(page)).toHaveCSS("background-color", "rgb(43, 41, 34)");
   const focusedEdit = (await readLook(page)).editButton!;
   expect(focusedImport.background).toBe(focusedEdit.background);
   expect(focusedImport.border).toBe(focusedEdit.border);
@@ -140,7 +145,7 @@ for (const [width, height] of [
   [860, 720],
   [1366, 768],
 ]) {
-  test(`V163-B5 4 the three buttons stay on one line inside the heading at ${width}`, async ({
+  test(`V163-B5 4 the four buttons stay on one line inside the heading at ${width}`, async ({
     page,
   }) => {
     await prepare(page, width, height);
@@ -156,19 +161,20 @@ for (const [width, height] of [
         lefts: buttons.map((box) => box.left),
       };
     });
-    expect(layout.tops.length).toBe(3);
+    expect(layout.tops.length).toBe(4);
     expect(Math.max(...layout.tops) - Math.min(...layout.tops)).toBeLessThanOrEqual(1);
     expect(layout.lefts[0]).toBeLessThan(layout.lefts[1]);
     expect(layout.lefts[1]).toBeLessThan(layout.lefts[2]);
+    expect(layout.lefts[2]).toBeLessThan(layout.lefts[3]);
     expect(Math.max(...layout.rights)).toBeLessThanOrEqual(layout.headerRight + 0.5);
   });
 }
 
-test("V163-B5 5 the 「やりたいこと」 heading has no such button", async ({ page }) => {
+test("V163-B5 5 the two tabs share one import button", async ({ page }) => {
   await prepare(page);
-  await expect(
-    page.locator(".inboxBand .disclosureHeader").getByRole("button", { name: "まとめて取り込む" }),
-  ).toHaveCount(0);
+  await page.locator(".wishlistTab").click();
+  await expect(importButton(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: IMPORT_LABEL })).toHaveCount(1);
 });
 
 test("V163-C10 7 the import button wears the same frame and hover move as 編集", async ({
@@ -194,7 +200,7 @@ test("V163-C10 7 the import button wears the same frame and hover move as 編集
     };
     return {
       importButton: look(
-        document.querySelector(".projectsBand .disclosureHeader .sectionGhostButton"),
+        document.querySelector(".listToolbar .sectionGhostButton"),
       ),
       editButton: look(document.querySelector(".nextStepCard .nextStepRowAction--change")),
     };
@@ -220,7 +226,7 @@ test("V163-C10 7 the import button wears the same frame and hover move as 編集
     );
   await projectsHeader(page).hover();
   await importButton(page).hover();
-  await expect.poll(() => readTransform(".projectsBand .disclosureHeader .sectionGhostButton")).toBe(
+  await expect.poll(() => readTransform(".listToolbar .sectionGhostButton")).toBe(
     "matrix(1, 0, 0, 1, 0, -1)",
   );
   await page.mouse.move(0, 0);

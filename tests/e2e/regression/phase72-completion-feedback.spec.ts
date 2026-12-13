@@ -138,8 +138,9 @@ test("Victory completion rewards again after the completed text is cleared and r
   await page.locator(".victoryTextButton").click();
   const input = page.getByRole("textbox", { name: "今日の勝利条件" });
   await input.fill("");
-  await expect(checkbox).not.toBeChecked();
+  await expect(checkbox).toHaveCount(0);
   await input.fill("新しく入力した勝利条件");
+  await expect(checkbox).not.toBeChecked();
   await input.press("Enter");
   await checkbox.check();
   await expect(page.locator(".victoryBadge--reward")).toHaveText("✓ 今日の勝利、達成");
@@ -187,6 +188,7 @@ test("P72-05 removing and undoing a completed Today item never replays completio
   const fixture = plannedFixture(2);
   fixture.config.today.items[2].done = true;
   await prepare(page, fixture);
+  await page.locator(".todayRow").last().hover();
   await page.locator(".todayRemoveButton").last().click();
   const toast = page.locator(".toast", { hasText: "今日の3件から外しました" });
   await toast.getByRole("button", { name: "元に戻す" }).click();
@@ -222,11 +224,15 @@ test("P72-05 the third completion prioritizes one 3-of-3 milestone and keeps nex
 }) => {
   await prepare(page, plannedFixture(2));
   await finishPlannedToday(page);
-  await expect(page.locator(".todayRow--justCompleted")).toHaveCount(0, { timeout: 500 });
-  const milestone = page.locator(".todayAllCompletionReward");
-  await expect(milestone).toBeVisible();
-  await expect(milestone).toContainText("今日の3件、完了！");
+  await expect(page.getByRole("dialog", { name: /一手進みました/ })).toBeVisible();
+  await expect(page.locator(".completionParticleLayer")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(page.locator(".completionParticle")).toHaveCount(6);
+  await expect(page.locator(".todayRow--justCompleted")).toHaveCount(0, { timeout: 500 });
+  const milestone = page.locator(".todayRest");
+  await expect(milestone).toBeVisible();
+  await expect(milestone).toContainText("今日の3件を終えました");
+  await expect(page.getByText("もう少しやる")).toBeVisible();
   await expect(page.locator(".doNowContent--hold")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "次の3件を選ぶ" })).toBeEnabled();
   await expect(page.locator(".todayRow")).toHaveCount(3);

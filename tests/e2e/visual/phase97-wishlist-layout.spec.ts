@@ -21,8 +21,8 @@ async function prepare(
   await page.goto("/");
   await waitForBundledFonts(page);
   await expect(page.locator(".doNowBand")).toBeVisible();
-  const disclosure = page.locator(".inboxBand .disclosure");
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") {
+  const disclosure = page.locator(".wishlistTab");
+  if ((await disclosure.getAttribute("aria-selected")) !== "true") {
     await disclosure.click();
   }
   await expect(page.locator(".inboxBody")).toBeVisible();

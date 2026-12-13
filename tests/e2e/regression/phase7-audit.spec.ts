@@ -57,7 +57,7 @@ for (const { short, planned, elapsed } of boundaries) {
       await page.clock.fastForward(seconds * 1000);
       const reachedPlanned = seconds >= planned * 60;
       if (reachedPlanned) {
-        await expect(page.getByText("予定時間になりました", { exact: true })).toBeVisible();
+        await expect(page.getByText("おつかれさまでした", { exact: true })).toBeVisible();
         expect(
           (await state(page)).calls.filter((c) => c.command === "record_session"),
         ).toHaveLength(0);

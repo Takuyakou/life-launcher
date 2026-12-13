@@ -122,6 +122,37 @@ extern "system" {
     ) -> i32;
 }
 
+// Closing the dashboard only hides it. Only quitting the process loses
+// the in-memory opportunity to retry a failed Today write.
+static TODAY_RETRY_PENDING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+fn set_today_retry_pending(window: tauri::WebviewWindow, pending: bool) {
+    if window.label() == "main" {
+        TODAY_RETRY_PENDING.store(pending, std::sync::atomic::Ordering::Release);
+    }
+}
+
+fn allow_tray_quit() -> bool {
+    #[cfg(windows)]
+    if TODAY_RETRY_PENDING.load(std::sync::atomic::Ordering::Acquire) {
+        let text: Vec<u16> = "今日の完了が未保存です。終了すると、記録は残りますが完了の再試行はできなくなります。終了しますか？"
+            .encode_utf16().chain([0]).collect();
+        let title: Vec<u16> = "Life Launcher".encode_utf16().chain([0]).collect();
+        // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND. Only IDYES quits.
+        return unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                text.as_ptr(),
+                title.as_ptr(),
+                0x0001_0134,
+            ) == 6
+        };
+    }
+    true
+}
+
 /// P97-04: the tray tooltip carries the app version, and the test profile stays distinguishable.
 fn tray_tooltip_text(test_profile: bool, version: &str) -> String {
     if test_profile {
@@ -298,7 +329,13 @@ pub fn run() {
                     .show_menu_on_left_click(false)
                     .on_menu_event(|app, event| match event.id.as_ref() {
                         "open" => focus_main_window(app),
-                        "quit" => app.exit(0),
+                        "quit" => {
+                            if allow_tray_quit() {
+                                app.exit(0);
+                            } else {
+                                focus_main_window(app);
+                            }
+                        }
                         _ => {}
                     })
                     .on_tray_icon_event(|tray, event| {
@@ -355,6 +392,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            set_today_retry_pending,
             load_config,
             load_missing_launch_targets,
             load_next_step_freshness,

@@ -48,7 +48,9 @@ test("the project editor shows twelve colors", async ({ page }) => {
 // on a busy machine (23 s alone on Linux). Each color is still saved, reloaded and checked.
 for (const color of PROJECT_COLOR_IDS) {
   test(`the project color ${color} survives save and reload`, async ({ page }) => {
-    await prepare(page);
+    const fixture = createFullTodayFixture();
+    delete fixture.config.projects.find((project) => project.id === "sample-learning")!.colorId;
+    await prepare(page, fixture);
 
     const open = await openProjectEditor(page, "sample-learning");
     await open
@@ -136,4 +138,82 @@ test("mixed old and new project colors survive reload and editing", async ({ pag
   await editor.getByRole("button", { name: "保存", exact: true }).click();
   await expect(editor).toHaveCount(0);
   expect(await colorsOf()).toEqual(PROJECT_COLOR_IDS);
+});
+
+test("icons preserve automatic color and project data across save, reload and removal", async ({ page }) => {
+  const fixture = createFullTodayFixture();
+  const project = fixture.config.projects.find((item) => item.id === "sample-learning")!;
+  delete project.colorId;
+  await prepare(page, fixture);
+  const original = (await currentConfig(page)).projects;
+  const tile = page.locator('.nextStepCard[data-project-id="sample-learning"] .projectAppearanceButton');
+  const dialog = page.getByRole("dialog", { name: "色とアイコン", exact: true });
+  const save = dialog.getByRole("button", { name: "保存", exact: true });
+  await tile.click();
+  await expect(save).toBeDisabled();
+  await expect(dialog.getByRole("group", { name: "プロジェクトアイコン" }).getByRole("button")).toHaveCount(18);
+  await dialog.getByRole("button", { name: "開発", exact: true }).click();
+  await expect(dialog.locator('.appearancePreview [data-project-icon="code"]')).toBeVisible();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect((await currentConfig(page)).projects).toEqual(
+    original.map((item) => item.id === project.id ? { ...item, iconId: "code" } : item),
+  );
+
+  await page.reload();
+  await expect(tile.locator('[data-project-icon="code"]')).toBeVisible();
+  await expect(page.locator('.doNowBand [data-project-icon="code"]')).toBeVisible();
+  await tile.click();
+  await dialog.getByRole("button", { name: "色のみ", exact: true }).click();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect((await currentConfig(page)).projects).toEqual(original);
+});
+
+test("a failed appearance save retains the selection for retry", async ({ page }) => {
+  await prepare(page);
+  const original = (await currentConfig(page)).projects;
+  const failSave = (failed: boolean) => page.evaluate((value) => {
+    (window as Window & {
+      __LIFE_LAUNCHER_VISUAL_QA__: { setSaveConfigFailure: (failed: boolean) => void };
+    }).__LIFE_LAUNCHER_VISUAL_QA__.setSaveConfigFailure(value);
+  }, failed);
+  await page.locator('.nextStepCard[data-project-id="sample-learning"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "色とアイコン" }).click();
+  const dialog = page.getByRole("dialog", { name: "色とアイコン", exact: true });
+  const icon = dialog.getByRole("button", { name: "開発", exact: true });
+  const save = dialog.getByRole("button", { name: "保存", exact: true });
+  await icon.click();
+  await failSave(true);
+  await save.click();
+  await expect(page.locator(".toast").filter({ hasText: /失敗|できません/ }).first()).toBeVisible();
+  await expect(icon).toHaveAttribute("aria-pressed", "true");
+  expect((await currentConfig(page)).projects).toEqual(original);
+  await failSave(false);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect((await currentConfig(page)).projects.find((item) => item.id === "sample-learning")?.iconId).toBe("code");
+});
+
+test("editing an icon keeps changes received from another window while the form is open", async ({ page }) => {
+  await prepare(page);
+  const editor = await openProjectEditor(page, "sample-learning");
+  await editor.getByRole("button", { name: "仕事", exact: true }).click();
+  const updated = await currentConfig(page);
+  const project = updated.projects.find((item) => item.id === "sample-learning")!;
+  project.weeklyFocus = !project.weeklyFocus;
+  project.name = "別窓で更新";
+  updated.settings.miniWindowPosition = { x: 225, y: 314 };
+  await page.evaluate((config) => {
+    (window as Window & {
+      __LIFE_LAUNCHER_VISUAL_QA__: { updateConfig: (config: AppConfig) => void };
+    }).__LIFE_LAUNCHER_VISUAL_QA__.updateConfig(config);
+  }, updated);
+  await expect(page.locator('.nextStepCard[data-project-id="sample-learning"] .projectIdentityName'))
+    .toHaveText(project.name);
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  const saved = await currentConfig(page);
+  expect(saved.projects.find((item) => item.id === project.id)).toEqual({ ...project, iconId: "caseWork" });
+  expect(saved.settings.miniWindowPosition).toEqual(updated.settings.miniWindowPosition);
 });

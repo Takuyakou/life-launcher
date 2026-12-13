@@ -28,7 +28,7 @@ test("static chrome cannot be text-selected while editable fields remain selecta
     sidebar: getComputedStyle(document.querySelector(".sidebar")!).userSelect,
     main: getComputedStyle(document.querySelector(".mainPanel")!).userSelect,
     topBar: getComputedStyle(document.querySelector(".topBar")!).userSelect,
-    disclosure: getComputedStyle(document.querySelector(".disclosureHeader")!).userSelect,
+    disclosure: getComputedStyle(document.querySelector(".listToolbar")!).userSelect,
     brandDraggable: (document.querySelector(".topBrandIcon") as HTMLImageElement).draggable,
   }));
   expect(styles).toMatchObject({
@@ -269,7 +269,7 @@ test("creating an empty group shows it immediately; deleting the last button kee
   fixture.config.groups = ["最後の1件"];
   fixture.config.buttons = [{ ...fixture.config.buttons[0], group: "最後の1件" }];
   await prepare(page, fixture);
-  await page.locator(".timerDock").click({ button: "right", position: { x: 6, y: 6 } });
+  await page.locator(".normalMinutes").click({ button: "right", position: { x: 6, y: 6 } });
   await expect(page.getByRole("menuitem", { name: "グループを追加" })).toHaveCount(0);
   await page.locator(".topBrand").click({ button: "right" });
   await page.getByRole("menuitem", { name: "グループを追加" }).click();
@@ -297,13 +297,9 @@ test("creating an empty group shows it immediately; deleting the last button kee
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "削除", exact: true }).click();
   await page.getByRole("button", { name: "削除する" }).click();
-  await expect(page.locator(".quickGroupHeader", { hasText: "最後の1件" })).toContainText("0");
+  await expectEmptyGroups(page, ["最後の1件", "新しい空グループ"]);
   await page.reload();
-  await expect(page.locator(".quickGroupHeader", { hasText: "最後の1件" })).toContainText("0");
-  await expect(page.locator(".quickGroupHeader", { hasText: "新しい空グループ" })).toContainText(
-    "0",
-  );
-  await expect(page.locator(".quickButton")).toHaveCount(0);
+  await expectEmptyGroups(page, ["最後の1件", "新しい空グループ"]);
   await page.evaluate(() => {
     const qa = (
       window as Window & {
@@ -319,6 +315,16 @@ test("creating an empty group shows it immediately; deleting the last button kee
   await expect(page.getByText("サイドバー表示の項目がありません")).toBeVisible();
 });
 
+// With every group empty, v2 shows one shared hint instead of a "0" per group.
+async function expectEmptyGroups(page: Page, names: string[]) {
+  await expect(page.locator(".quickGroupHeader")).toHaveText(names);
+  await expect(page.locator(".quickGroupAddButton")).toHaveCount(names.length);
+  await expect(page.locator(".quickButton")).toHaveCount(0);
+  await expect(page.locator(".quickGroupEmpty")).toHaveCount(0);
+  await expect(page.locator(".quickListHint")).toHaveCount(1);
+  await expect(page.locator(".quickListHint")).toBeVisible();
+}
+
 test("explicitly deleting an empty group removes only that group", async ({ page }) => {
   const fixture = createPublicFixture();
   fixture.config.groups = ["空A", "空B"];
@@ -328,5 +334,5 @@ test("explicitly deleting an empty group removes only that group", async ({ page
   await page.getByRole("menuitem", { name: "空Aを削除" }).click();
   await page.getByRole("button", { name: "削除する" }).click();
   await expect(page.locator(".quickGroupHeader", { hasText: "空A" })).toHaveCount(0);
-  await expect(page.locator(".quickGroupHeader", { hasText: "空B" })).toContainText("0");
+  await expectEmptyGroups(page, ["空B"]);
 });

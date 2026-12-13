@@ -415,8 +415,7 @@
 
 /* V151: the running buttons move like the start buttons — lift, shadow, the bottom line, and the
    small press. Only in the Do Now band; the Today card's small buttons keep their own look. */
-.doNowActions .runningPauseButton,
-.doNowActions .runningStopButton {
+.launchDeck .timerControls button {
   position: relative;
   overflow: hidden;
   transition:
@@ -426,8 +425,7 @@
     box-shadow 130ms ease;
 }
 
-.doNowActions .runningPauseButton::after,
-.doNowActions .runningStopButton::after {
+.launchDeck .timerControls button::after {
   position: absolute;
   right: 12px;
   bottom: 0;
@@ -440,43 +438,29 @@
   transition: transform 150ms ease;
 }
 
-.doNowActions .runningPauseButton:hover:not(:disabled),
-.doNowActions .runningPauseButton:focus-visible,
-.doNowActions .runningStopButton:hover:not(:disabled),
-.doNowActions .runningStopButton:focus-visible {
+.launchDeck .timerControls button:is(:hover,:focus-visible):not(:disabled) {
   transform: translateY(-1px);
   box-shadow:
     0 7px 16px rgba(0, 0, 0, 0.22),
     inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
-.doNowActions .runningPauseButton:hover:not(:disabled)::after,
-.doNowActions .runningPauseButton:focus-visible::after,
-.doNowActions .runningStopButton:hover:not(:disabled)::after,
-.doNowActions .runningStopButton:focus-visible::after {
+.launchDeck .timerControls button:is(:hover,:focus-visible):not(:disabled)::after {
   transform: scaleX(1);
 }
 
-.doNowActions .runningPauseButton:active:not(:disabled),
-.doNowActions .runningStopButton:active:not(:disabled) {
+.launchDeck .timerControls button:active:not(:disabled) {
   transform: translateY(0) scale(0.985);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .doNowActions .runningPauseButton,
-  .doNowActions .runningStopButton,
-  .doNowActions .runningPauseButton::after,
-  .doNowActions .runningStopButton::after {
+  .launchDeck .timerControls button,
+  .launchDeck .timerControls button::after {
     transition: none !important;
   }
 
-  .doNowActions .runningPauseButton:hover:not(:disabled),
-  .doNowActions .runningPauseButton:focus-visible,
-  .doNowActions .runningStopButton:hover:not(:disabled),
-  .doNowActions .runningStopButton:focus-visible,
-  .doNowActions .runningPauseButton:active:not(:disabled),
-  .doNowActions .runningStopButton:active:not(:disabled) {
+  .launchDeck .timerControls button:is(:hover,:focus-visible,:active):not(:disabled) {
     transform: none;
   }
 }
@@ -845,7 +829,7 @@
 }
 
 .expandedTimerBackdrop > .expandedTimer {
-  animation: ui-expanded-timer-enter 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: ui-expanded-timer-enter 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
 .dictionaryTitlebarMenu,
@@ -855,12 +839,33 @@
 }
 
 @keyframes ui-expanded-timer-enter {
-  from {
-    opacity: 0;
+  from { clip-path: var(--timer-origin, inset(8% round 16px)); }
+  to { clip-path: inset(0 round 0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .expandedTimerBody {
+    animation: ui-timer-content-enter 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
   }
-  to {
-    opacity: 1;
+  .expandedTimerBackdrop[data-exiting="true"] .expandedTimerBody {
+    animation: ui-timer-content-exit 220ms cubic-bezier(0.45, 0, 0.55, 1) both;
   }
+  .expandedTimerBody[data-started="true"] .expandedTimerActions button {
+    animation: ui-timer-controls-enter 210ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
+@keyframes ui-timer-content-enter {
+  from { opacity: 0; transform: translate(var(--timer-x, 0px), var(--timer-y, 0px)) scale(.72); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-timer-content-exit {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translate(var(--timer-x, 0px), var(--timer-y, 0px)) scale(.72); }
+}
+@keyframes ui-timer-controls-enter {
+  from { opacity: 0; transform: translateY(5px) scale(.96); }
+  to { opacity: 1; transform: none; }
 }
 
 /* V164 (E1): the close motions. `<ExitPresence>` puts `data-exiting="true"` on the surface
@@ -880,7 +885,7 @@
 }
 
 .expandedTimerBackdrop[data-exiting="true"] > .expandedTimer {
-  animation: ui-expanded-timer-exit 150ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: ui-expanded-timer-exit 220ms cubic-bezier(0.45, 0, 0.55, 1) both;
 }
 
 .uiMenuEnter[data-exiting="true"],
@@ -919,13 +924,14 @@
   }
 }
 
+.expandedTimerBackdrop[data-exiting="true"] {
+  animation-duration: 100ms;
+  animation-delay: 120ms;
+}
+
 @keyframes ui-expanded-timer-exit {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
+  from { clip-path: inset(0 round 0); }
+  to { clip-path: var(--timer-origin, inset(8% round 16px)); }
 }
 
 @keyframes ui-menu-exit {

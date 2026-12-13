@@ -196,15 +196,68 @@
 
 /* V163-B4: the 「続ける」 minutes on the timer prompt, right above the actions. */
 .timerCompleteExtendRow {
+  display: grid;
+  gap: 9px;
+  margin-top: 4px;
+}
+.timerCompleteExtendLabel { color: var(--muted); font-size: 13px; }
+.timerCompleteExtendRow small { color: var(--error); }
+.extensionChoices {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 8px;
+}
+.extensionChoices :is(button,label) {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: center;
+  min-width: 0;
+  height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  transition: border-color 130ms, background-color 130ms, box-shadow 130ms;
 }
-
-.timerCompleteExtendLabel {
-  color: var(--muted);
-  font-size: var(--dashboard-font-meta);
+.extensionChoices :is([aria-pressed="true"], [data-active="true"]) {
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent-strong) 14%, transparent);
+}
+.extensionChoices :is(button:enabled,label:has(:enabled)):is(:hover,:focus-within) {
+  border-color: var(--accent-strong);
+  background-color: color-mix(in srgb, var(--accent-strong) 20%, transparent);
+  box-shadow: 0 3px 9px #0003;
+}
+.extensionChoices label { position: relative; }
+.extensionChoices label span { position:absolute; right:6px; pointer-events:none; font-size:12px; }
+.extensionChoices input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: none;
+  color: inherit;
+  background: transparent;
+  text-align: center;
+  font: inherit;
+  touch-action: none;
+  cursor: ns-resize;
+  border-radius: inherit;
+}
+.extensionChoices input:focus { cursor: text; }
+.extensionChoices input::placeholder { color: var(--muted); }
+.extensionChoices input:has(+ span) { padding-right: 14px; }
+.extensionChoices label:hover::before {
+  position: absolute;
+  content: "";
+  left: 5px;
+  width: 4px;
+  height: 21px;
+  background: repeating-linear-gradient(currentColor 0 1px,transparent 1px 5px);
+  opacity: .6;
+  pointer-events: none;
 }
 
 .shortcutCaptureField {
@@ -424,6 +477,50 @@
 .maintenanceGroup h4 {
   color: var(--text);
   font-size: 13px;
+}
+
+.settingsButtonRow.maintenanceActions {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+.maintenanceActions .maintenanceAction {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 11px 12px;
+  text-align: left;
+  white-space: normal;
+  border-radius: 10px;
+  scroll-margin-block: 24px;
+}
+.maintenanceAction > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.maintenanceAction .uiIcon { flex: none; color: var(--accent-strong); }
+.maintenanceAction small {
+  font-size: 12px;
+  line-height: 1.55;
+  font-weight: 500;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.maintenanceAction:is(:hover, :focus-visible) > span { color: var(--accent-strong); }
+.maintenanceActions .maintenanceAction:only-child {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+@media (max-width: 700px) {
+  .settingsButtonRow.maintenanceActions { grid-auto-flow: row; }
 }
 
 .maintenanceGroup--reset {
@@ -822,6 +919,188 @@
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.projectIcon {
+  flex: none;
+  color: var(--project-color, var(--muted));
+  vertical-align: middle;
+}
+
+.projectAppearanceButton {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -5px -4px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  transition: background-color 120ms, transform 120ms;
+}
+
+.projectAppearanceButton:has(.projectIdentityDot) {
+  margin-inline: -8.5px;
+}
+
+.projectAppearanceButton:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--project-color) 18%, transparent);
+  transform: translateY(-1px);
+}
+
+.projectAppearanceButton:active {
+  transform: scale(0.94);
+}
+
+.editDialog.appearanceDialog {
+  width: min(460px, 100%);
+  max-height: calc(100vh - 32px);
+}
+
+.projectAppearance {
+  display: grid;
+  gap: 9px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.appearancePreview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.appearanceTile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--project-color) 12%, transparent);
+}
+
+.appearanceTile .projectIcon {
+  width: 23px;
+  height: 23px;
+}
+
+.appearancePreview small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.appearanceLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 5px;
+}
+
+.appearanceIcons {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.appearanceIcons button,
+.appearanceLabel button {
+  display: grid;
+  place-items: center;
+  background: var(--surface-soft);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  height: 41px;
+  padding: 0;
+  transition: background-color 140ms, color 140ms, transform 140ms, border-color 140ms;
+}
+
+.appearanceIcons .projectIcon {
+  width: 19px;
+  height: 19px;
+  color: inherit;
+}
+
+.appearanceLabel button {
+  height: 27px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+
+.projectAppearance button[aria-pressed="true"] {
+  color: var(--project-color);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--project-color) 12%, var(--surface-soft));
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.projectAppearance button[aria-pressed]:is(:hover, :focus-visible):enabled {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--project-color) 18%, var(--surface-strong));
+  color: var(--text);
+  border-color: var(--project-color);
+}
+
+.projectAppearance button[aria-pressed]:active:enabled {
+  transform: scale(.96);
+}
+
+.appearanceDialog .projectColorPalette {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0;
+}
+
+.appearanceDialog .projectColorSwatch {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  width: 100%;
+}
+
+.appearanceDialog .projectColorSwatch > span {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  color: var(--control-primary-text);
+  transition: transform 120ms;
+}
+
+.appearanceDialog .projectColorSwatch--selected > span {
+  outline: 1px solid var(--project-color);
+  outline-offset: 2px;
+}
+
+.appearanceDialog .projectColorSwatch:is(:hover, :focus-visible) > span {
+  transform: scale(1.14);
+}
+
+@media (max-width: 440px) {
+  .appearanceDialog .projectColorPalette {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projectAppearanceButton,
+  .projectAppearance button,
+  .projectAppearance button > span {
+    transition: none !important;
+    transform: none !important;
+  }
 }
 
 .projectColorPalette {
@@ -1228,42 +1507,59 @@
   overflow-wrap: anywhere;
 }
 
-.timerCompleteDialog {
-  max-width: 440px;
+.dropDialog.timerCompleteDialog {
+  width: min(472px, 100%);
+  max-width: 100%;
+  padding: 0 24px 24px;
+  gap: 14px;
+  overflow: auto;
+  max-height: calc(100dvh - 40px);
+  border-radius: 18px;
 }
-
-/* V151: same header shape as the 一手進みました dialog — mark, eyebrow, title. */
 .timerCompleteHeader {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: end;
+  min-height: 124px;
+  margin-inline: -24px;
+  padding: 22px 24px 15px;
+  gap: 9px;
+  background: var(--surface);
+}
+.timerCompleteText { margin: 0; font-size: 23px; color: #fffdf4; text-shadow: 0 1px 10px #0008; }
+.timerCompleteSubject { display: grid; min-width: 0; gap: 5px; }
+.timerCompleteDialog .timerCompleteMinutes {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 7px;
+  color: #ffe2a7;
+  font-size: 13px;
+  font-weight: 600;
 }
-
-.timerCompleteMark {
+.timerCompleteDialog .dialogActions {
   display: grid;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent-strong) 16%, transparent);
-  color: var(--accent-strong);
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 18px;
+  gap: 12px;
+  margin-top: 4px;
 }
-
-.timerCompleteText {
-  margin: 0;
-}
-
-/* V151: what the timer was for — project and minutes on the first row, the action below. */
-.timerCompleteSubject {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+.timerCompleteDialog .dialogActions button {
+  font-size: 14px;
+  font-weight: 600;
+  width: 100%;
+  height: 44px;
+  display: flex;
   align-items: center;
-  gap: 6px 14px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  padding: 12px 14px;
-  background: var(--surface);
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9px;
+}
+@media (max-height: 650px) {
+  .dropDialog.timerCompleteDialog { gap: 9px; padding-bottom: 15px; }
+  .timerCompleteHeader { min-height: 90px; padding-block: 13px; }
+  .timerCompleteDialog .dialogActions { padding-top: 12px; }
 }
 
 .timerCompleteMinutes {
@@ -2048,3 +2344,51 @@
   height: 3px;
 }
 
+
+.swapBackdrop { backdrop-filter: blur(3px); }
+.dropDialog.swapDialog {
+  width: min(470px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  gap: 6px;
+  padding: 20px 24px;
+  border-radius: 16px;
+}
+.swapDialog .modalTitleRow { margin: 0 0 8px; align-items: center; }
+.swapDialog h2 { font-size: 18px; }
+.swapPrompt { margin: 12px 0 2px; font-size: 14px; }
+.swapIncoming, .swapRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 9px;
+  min-height: 60px;
+  font-size: 14px;
+  text-align: left;
+}
+.swapIncoming { background: var(--surface-strong); }
+.swapLabel { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.swapLabel .projectIdentity { color: var(--muted); font-size: 12px; font-weight: 500; }
+.swapRow {
+  color: var(--text);
+  border: 1px solid var(--line);
+  background: transparent;
+  transition: background-color 130ms, border-color 130ms;
+}
+.swapRow:is(:hover,:focus-visible):enabled {
+  background: var(--surface-strong);
+  border-color: var(--accent-strong);
+}
+.swapRow:active:enabled { background: var(--line-soft); }
+.swapAction {
+  flex-shrink: 0;
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 700;
+}
+.swapFooter { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.swapFooter small { color: var(--muted); font-size: 12px; }
+.swapFooter button { flex-shrink: 0; }

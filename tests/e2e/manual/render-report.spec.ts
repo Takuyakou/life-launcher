@@ -257,6 +257,7 @@ test("@manual @render project-edit-typing", async ({ page }) => {
 // V170 A7: ten keys typed into やりたいことを追加.
 test("@manual @render wishlist-add-typing", async ({ page }) => {
   await prepare(page);
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await page.getByRole("button", { name: "やりたいことを追加" }).click();
   const dialog = page.getByRole("dialog", { name: "やりたいことを追加" });
   const input = dialog.getByRole("textbox", { name: "やりたいこと" });

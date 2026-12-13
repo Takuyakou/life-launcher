@@ -47,7 +47,7 @@ const showCalls = (page: Page) =>
 
 const scrim = (page: Page) => page.locator(".dictionaryMainScrim");
 const addProjectButton = (page: Page) =>
-  page.locator(".projectsBand .disclosureHeader").getByRole("button", { name: "プロジェクトを追加" });
+  page.locator(".listToolbar").getByRole("button", { name: "プロジェクトを追加" });
 
 async function clickThroughScrim(page: Page) {
   const box = await addProjectButton(page).boundingBox();

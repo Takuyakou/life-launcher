@@ -48,61 +48,25 @@ test("Today header collapses and dashboard metadata keeps one vertical rhythm", 
   await todayToggle.click();
   await expect(page.locator(".todayGridRegion")).toBeVisible();
 
-  const offsets = await page
-    .locator(".projectsBand, .inboxBand")
-    .evaluateAll((bands) =>
-      bands.map((band) => {
-        const header = band.querySelector(".disclosureHeader")!.getBoundingClientRect();
-        const center = (selector: string) => {
-          const box = band.querySelector(selector)!.getBoundingClientRect();
-          return box.top + box.height / 2 - header.top;
-        };
-        return [
-          center(".disclosureLabel strong"),
-          center(".disclosureCount"),
-          center(".disclosureDescription"),
-        ];
-      }),
-    );
-  offsets
-    .flat()
-    .forEach((offset) => expect(Math.abs(offset - offsets[0][0])).toBeLessThanOrEqual(3));
-
-  const horizontalColumns = await page
-    .locator(".todaySectionBar, .projectsBand, .inboxBand")
-    .evaluateAll((bands) =>
-      bands.map((band) => {
-        const title = band.querySelector(".todaySectionDisclosure h2, .disclosureLabel strong")!;
-        const count = band.querySelector(".todaySectionCount, .todayCompletionSummary, .disclosureCount")!;
-        // P9-14: the count sits right after the name (no shared count column), so the name-to-count gap is what lines up.
-        return [title.getBoundingClientRect().x, count.getBoundingClientRect().x - title.getBoundingClientRect().right];
-      }),
-    );
-  horizontalColumns.forEach(([titleX, gap]) => {
-    expect(Math.abs(titleX - horizontalColumns[0][0])).toBeLessThanOrEqual(2);
-    expect(Math.abs(gap - horizontalColumns[0][1])).toBeLessThanOrEqual(1);
-  });
-
-  const todayTitle = page.locator(".todaySectionDisclosure h2");
-  const titleColor = await todayTitle.evaluate((element) => getComputedStyle(element).color);
-  const todayHeader = page.locator(".todaySectionBar");
-  const nextStepHeader = page.locator(".projectsBand .disclosureHeader");
-  await page.mouse.move(0, 0);
-  const normalNextStepSurface = await nextStepHeader.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return [style.backgroundColor, style.borderColor];
-  });
-  await expect(todayHeader).toHaveCSS("background-color", normalNextStepSurface[0]);
-  await expect(todayHeader).toHaveCSS("border-color", normalNextStepSurface[1]);
-  await nextStepHeader.hover();
-  const hoveredNextStepSurface = await nextStepHeader.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return [style.backgroundColor, style.borderColor];
-  });
-  await todayHeader.hover();
-  await expect(todayTitle).toHaveCSS("color", titleColor);
-  await expect(todayHeader).toHaveCSS("background-color", hoveredNextStepSurface[0]);
-  await expect(todayHeader).toHaveCSS("border-color", hoveredNextStepSurface[1]);
+  const toolbar = page.locator(".listToolbar");
+  const offsets = await toolbar.locator('[role="tab"], .disclosureCount').evaluateAll(nodes =>
+    nodes.map(node => {
+      const box = node.getBoundingClientRect();
+      return box.top + box.height / 2;
+    }));
+  expect(offsets).toHaveLength(4);
+  expect(Math.max(...offsets) - Math.min(...offsets)).toBeLessThanOrEqual(3);
+  const active = page.locator(".projectsTab");
+  const inactive = page.locator(".wishlistTab");
+  const color = (el: typeof active) => el.evaluate(node => getComputedStyle(node).color);
+  const muted = await color(inactive);
+  await inactive.hover();
+  await expect.poll(() => color(inactive)).not.toBe(muted);
+  await inactive.click();
+  await expect(inactive).toHaveAttribute("aria-selected", "true");
+  await expect(active).toHaveAttribute("aria-selected", "false");
+  await expect( toolbar.locator(".disclosureCount").last()).toBeVisible();
+  await expect(page.locator(".todaySectionBar")).toBeVisible();
 });
 
 test("Dictionary entry aligns with item rows and Guide footer stays inside its dialog", async ({
