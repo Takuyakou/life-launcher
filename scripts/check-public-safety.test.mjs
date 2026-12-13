@@ -412,14 +412,16 @@ test("a link is checked by where it points, without following it", (t) => {
   const repository = makeRepository();
   try {
     try {
-      symlinkSync(fake("/", "home", "/", "x", "/", "missing.txt"), join(repository.root, "pointer"));
+      // A relative target: Windows keeps it as written. An absolute target that starts with "/"
+      // is stored there with the drive of the folder, and is found as a drive path instead.
+      symlinkSync(fake("..", "/", "Users", "/", "x", "/", "missing.txt"), join(repository.root, "pointer"));
     } catch {
       t.skip("this system does not let the test make a link");
       return;
     }
     const result = repository.run();
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /pointer: Linux user profile path/);
+    assert.match(result.stderr, /pointer: macOS user profile path/);
   } finally {
     repository.cleanup();
   }
