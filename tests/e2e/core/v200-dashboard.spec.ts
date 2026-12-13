@@ -243,9 +243,21 @@ test("expanded timer can start the shown step from idle and return without stopp
 }) => {
   await prepare(page);
   await page.locator(".cardTools button").last().click();
-  await expect(page.locator(".expandedTimerClock")).toContainText("20");
-  await page.locator(".expandedTimerActions button").click();
+  const clock = page.locator(".expandedTimerClock");
+  await expect(clock).toHaveText("20:00");
+  const dialog = page.locator(".expandedTimer");
+  await dialog.evaluate(async (el) => {
+    await Promise.all(el.getAnimations({ subtree: true })
+      .filter((a) => a instanceof CSSAnimation && a.animationName.endsWith("-enter"))
+      .map((a) => a.finished));
+  });
+  const initialClock = await clock.boundingBox();
+  const originalDialog = await dialog.elementHandle();
+  await dialog.getByRole("button", { name: "20分で開始" }).click();
   await expect(page.locator(".expandedTimerActions button")).toHaveCount(2);
+  expect(await originalDialog.evaluate((el) => el === document.querySelector(".expandedTimer"))).toBe(true);
+  expect(await clock.boundingBox()).toEqual(initialClock);
+  await expect(dialog.getByRole("button", { name: "一時停止" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator(".expandedTimer")).toHaveCount(0);
   await expect(page.locator(".timerStateBadge")).toHaveText("実行中");
@@ -479,4 +491,24 @@ test("Today keeps text and the complete menu border clear of all hover controls"
     probe.remove();
     return accent;
   }));
+});
+
+test("idle expansion travels to and from the card without starting a timer", async ({ page }) => {
+  await page.setViewportSize({ width: 860, height: 560 });
+  await prepare(page, false);
+  const expand = page.locator(".cardTools button").last();
+  await expand.click();
+  const dialog = page.locator(".expandedTimer");
+  await expect(dialog).toHaveCSS("animation-name", "ui-expanded-timer-enter");
+  const origin = await dialog.evaluate((el) => el.style.getPropertyValue("--timer-origin"));
+  expect(origin).toMatch(/^inset\(.+round 16px\)$/);
+  await expect(dialog.locator(".expandedTimerClock")).toHaveText("25:00");
+  await expect(dialog.getByRole("button", { name: "25分で開始" })).toBeVisible();
+  await page.setViewportSize({ width: 1200, height: 680 });
+  await page.locator(".expandedTimerClose").click();
+  await expect(dialog).toHaveCSS("animation-name", "ui-expanded-timer-exit");
+  expect(await dialog.evaluate((el) => el.style.getPropertyValue("--timer-origin"))).not.toBe(origin);
+  await expect(dialog).toHaveCount(0);
+  await expect(expand).toBeFocused();
+  await expect(page.locator(".timerDock")).toHaveCount(0);
 });

@@ -829,7 +829,7 @@
 }
 
 .expandedTimerBackdrop > .expandedTimer {
-  animation: ui-expanded-timer-enter 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: ui-expanded-timer-enter 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
 .dictionaryTitlebarMenu,
@@ -839,12 +839,33 @@
 }
 
 @keyframes ui-expanded-timer-enter {
-  from {
-    opacity: 0;
+  from { clip-path: var(--timer-origin, inset(8% round 16px)); }
+  to { clip-path: inset(0 round 0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .expandedTimerBody {
+    animation: ui-timer-content-enter 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
   }
-  to {
-    opacity: 1;
+  .expandedTimerBackdrop[data-exiting="true"] .expandedTimerBody {
+    animation: ui-timer-content-exit 220ms cubic-bezier(0.45, 0, 0.55, 1) both;
   }
+  .expandedTimerBody[data-started="true"] .expandedTimerActions button {
+    animation: ui-timer-controls-enter 210ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
+@keyframes ui-timer-content-enter {
+  from { opacity: 0; transform: translate(var(--timer-x, 0px), var(--timer-y, 0px)) scale(.72); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-timer-content-exit {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translate(var(--timer-x, 0px), var(--timer-y, 0px)) scale(.72); }
+}
+@keyframes ui-timer-controls-enter {
+  from { opacity: 0; transform: translateY(5px) scale(.96); }
+  to { opacity: 1; transform: none; }
 }
 
 /* V164 (E1): the close motions. `<ExitPresence>` puts `data-exiting="true"` on the surface
@@ -864,7 +885,7 @@
 }
 
 .expandedTimerBackdrop[data-exiting="true"] > .expandedTimer {
-  animation: ui-expanded-timer-exit 150ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: ui-expanded-timer-exit 220ms cubic-bezier(0.45, 0, 0.55, 1) both;
 }
 
 .uiMenuEnter[data-exiting="true"],
@@ -903,13 +924,14 @@
   }
 }
 
+.expandedTimerBackdrop[data-exiting="true"] {
+  animation-duration: 100ms;
+  animation-delay: 120ms;
+}
+
 @keyframes ui-expanded-timer-exit {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
+  from { clip-path: inset(0 round 0); }
+  to { clip-path: var(--timer-origin, inset(8% round 16px)); }
 }
 
 @keyframes ui-menu-exit {

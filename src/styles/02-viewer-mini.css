@@ -966,7 +966,6 @@ h3 {
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: var(--surface-soft);
 }
 
 .appShell:has(.expandedTimerBackdrop) > .modalBackdrop {
@@ -974,6 +973,7 @@ h3 {
 }
 
 .expandedTimer {
+  background: var(--surface-soft);
   container-type: inline-size;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -1098,6 +1098,26 @@ h3 {
   min-width: 132px;
   min-height: 48px;
   font-size: 16px;
+}
+
+.expandedTimerProgress[data-idle="true"] { visibility: hidden; }
+.expandedTimerActions .expandedTimerStart {
+  --main-action-bg: var(--accent-strong);
+  --main-action-border: transparent;
+  --main-action-color: var(--control-primary-text);
+  --main-action-hover-bg: #ffdb85;
+  --main-action-hover-color: var(--control-primary-text);
+  --main-action-active-bg: #f5ba4d;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 184px;
+  padding: 0 24px;
+  border-radius: 12px;
+  font-weight: 700;
+  box-shadow: 0 5px 18px #0003;
+  transition: transform 140ms ease-out, background-color 140ms, box-shadow 140ms;
 }
 
 .expandedTimerHint {

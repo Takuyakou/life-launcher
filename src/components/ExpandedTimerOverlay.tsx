@@ -1,5 +1,6 @@
 import { Landscape } from "./Scenery";
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { formatClock } from "../app/helpers";
 import { timerClockText, timerPercent, useTimerNow } from "../app/timerClockStore";
 import type { ActiveTimer } from "../app/dashboardTypes";
 import { UiIcon } from "./UiIcon";
@@ -7,15 +8,13 @@ import type { ExitPresenceAttributes } from "./ExitPresence";
 import { tip } from "../tooltip/tooltip";
 
 type ExpandedTimerOverlayProps = {
-  /** Only a fallback: while a timer runs the overlay draws the live clock itself. */
-  clock?: string;
+  idleMinutes: number;
   /** V165 PR 2.7: the overlay draws the running clock itself instead of App re-rendering. */
   activeTimer?: ActiveTimer | null;
   identity?: ReactNode;
   label: string;
   complete: boolean;
   paused: boolean;
-  progressPercent?: number | null;
   onClose: () => void;
   onStart?: () => void;
   onFinish?: () => void;
@@ -31,13 +30,12 @@ type ExpandedTimerOverlayProps = {
 };
 
 export function ExpandedTimerOverlay({
-  clock = "00:00",
+  idleMinutes,
   activeTimer = null,
   identity,
   label,
   complete,
   paused,
-  progressPercent = null,
   onClose,
   onStart,
   onFinish,
@@ -51,15 +49,28 @@ export function ExpandedTimerOverlay({
   const closeRef = useRef<HTMLButtonElement>(null);
   // V165 PR 2.7: subscribe here so a tick redraws the clock and the bar, not the dashboard.
   const now = useTimerNow();
-  const liveClock = activeTimer ? timerClockText(activeTimer, now, clock) : clock;
-  const liveProgressPercent = activeTimer ? timerPercent(activeTimer, now) : progressPercent;
+  const liveClock = timerClockText(activeTimer, now, formatClock(idleMinutes * 60));
+  const liveProgressPercent = timerPercent(activeTimer, now);
+  const openedIdle = useRef(!activeTimer);
+  const exiting = exitProps?.["data-exiting"] === "true";
+
+  // Measure at each end: the card can move after a resize or a timer start.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const card = document.querySelector(".launchDeck .doNowContent")?.getBoundingClientRect();
+    if (!dialog || !card?.width || !card.height) return;
+    const right = window.innerWidth - card.right;
+    const bottom = window.innerHeight - card.bottom;
+    dialog.style.setProperty("--timer-origin", `inset(${card.top}px ${right}px ${bottom}px ${card.left}px round 16px)`);
+    dialog.style.setProperty("--timer-x", `${(card.left - right) / 2}px`);
+    dialog.style.setProperty("--timer-y", `${(card.top - bottom) / 2}px`);
+  }, [exiting]);
 
   useEffect(() => {
     closeRef.current?.focus({ preventScroll: true });
   }, []);
 
   // V164: while the close motion plays, the overlay no longer takes Escape.
-  const exiting = exitProps?.["data-exiting"] === "true";
   useEffect(() => {
     if (exiting) return;
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
@@ -109,7 +120,7 @@ export function ExpandedTimerOverlay({
             戻る so the existing Tab / Shift+Tab path stays exactly the same; the
             header container reverses the row so 戻る sits left of ミニ on screen. */}
         <Landscape />
-      <header className="expandedTimerHeader">
+        <header className="expandedTimerHeader">
           <div className="expandedTimerBrand">
             <span className="topBrandIcon" aria-hidden="true">
               <img alt="" draggable={false} src="/life-launcher-icon.svg" />
@@ -153,37 +164,41 @@ export function ExpandedTimerOverlay({
             </button>
           </div>
         </header>
-        <div className="expandedTimerBody">
+        <div className="expandedTimerBody" data-started={openedIdle.current && !!activeTimer}>
           <div className="expandedTimerIdentity">{identity}</div>
           <p className="expandedTimerTask" {...tip(label, { overflow: true })}>{label}</p>
 
           <strong className={paused || complete ? "expandedTimerClock expandedTimerClock--paused" : "expandedTimerClock"}>
             {liveClock}
           </strong>
-          {/* P10-08 (§7.2): plan line under the clock. */}
-          {!complete && planLabel !== "" && (
+          {/* Reserve the plan and progress lines so starting or pausing never shifts the clock. */}
+          {!complete && (planLabel ? (
             <p className="expandedTimerPlan">{planLabel}</p>
-          )}
-          {/* D12: there is no "あとで" column here. */}
-          {liveProgressPercent !== null && (
-            <div aria-hidden="true" className="expandedTimerProgress">
-              <span style={{ width: `${liveProgressPercent}%` }} />
+          ) : (
+            <span aria-hidden="true" className="expandedTimerPlanSpace">&nbsp;</span>
+          ))}
+          {(liveProgressPercent !== null || !activeTimer) && (
+            <div aria-hidden="true" className="expandedTimerProgress" data-idle={!activeTimer}>
+              <span style={{ width: `${liveProgressPercent ?? 0}%` }} />
             </div>
           )}
-          {!activeTimer && onStart && <div className="expandedTimerActions">
-            <button className="mainActionButton mainActionButton--gold" onClick={onStart} type="button">
-              <UiIcon name="play" size={20} /> {clock}で開始
-            </button>
-          </div>}
-          {activeTimer && !complete && <div className="expandedTimerActions">
-            <button className="secondaryButton" onClick={onPause} type="button">
-              <UiIcon name={paused ? "play" : "pause"} size={20} />
-              {paused ? "再開" : "一時停止"}
-            </button>
-            <button className="secondaryButton secondaryButton--finish" onClick={onFinish} type="button">
-              <UiIcon name="stop" size={20} /> 終了
-            </button>
-          </div>}
+          {!complete && (activeTimer || onStart) && (
+            <div className="expandedTimerActions">
+              <button
+                className={activeTimer ? "secondaryButton" : "mainActionButton mainActionButton--gold expandedTimerStart"}
+                onClick={activeTimer ? onPause : onStart}
+                type="button"
+              >
+                <UiIcon name={!activeTimer || paused ? "play" : "pause"} size={20} />
+                {!activeTimer ? `${idleMinutes}分で開始` : paused ? "再開" : "一時停止"}
+              </button>
+              {activeTimer && (
+                <button className="secondaryButton secondaryButton--finish" onClick={onFinish} type="button">
+                  <UiIcon name="stop" size={20} /> 終了
+                </button>
+              )}
+            </div>
+          )}
         </div>
         <p className="expandedTimerHint">{activeTimer ? "Escで戻る（タイマーは継続します）" : "Escで戻る"}</p>
       </section>

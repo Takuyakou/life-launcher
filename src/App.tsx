@@ -9,7 +9,6 @@ import { minuteOwner, matchesOwner, updateMinutes, type MinuteOwner } from "./no
 import { NormalMinutes } from "./components/NormalMinutes";
 import { TimerPanel } from "./components/TimerPanel";
 import { ProjectIdentity } from "./components/ProjectIdentity";
-import { ExpandedTimerOverlay } from "./components/ExpandedTimerOverlay";
 import { TodaySwapDialog } from "./components/TodaySwapDialog";
 import { invalidateSwaps, type SwapRequest } from "./todaySwap";
 import { isTauri } from "@tauri-apps/api/core";
@@ -3808,24 +3807,6 @@ function DashboardApp() {
         </div>
       )}
 
-      {expandedTimerOpen && !activeTimer && (
-        <ExpandedTimerOverlay
-          complete={false} paused={false} status="待機中" planLabel=""
-          label={selected?.nextStep?.text ?? "通常タイマー"}
-          clock={String(doNowDefaultTimerMinutes) + "分"}
-          identity={selected && <ProjectIdentity name={selected.name} projectId={selected.id}
-            colorId={selected.colorId} iconId={selected.iconId} />}
-          onClose={() => {
-            setExpandedTimerOpen(false);
-            window.requestAnimationFrame(() => expandTimerButtonRef.current?.focus({ preventScroll: true }));
-          }}
-          onMini={config.settings.miniMode ? () => {
-            setExpandedTimerOpen(false);
-            void toggleMiniMode();
-          } : undefined}
-          onStart={selected && !doNowCompletionHold ? () => startDoNowProject(selected, "normal") : undefined}
-        />
-      )}
       <TodaySwapDialog choice={swapChoice} busy={swapSaving} close={closeSwap} select={selectSwap} />
       <ToastStack
         preferTop={firstRunVisible}
@@ -4008,7 +3989,11 @@ function DashboardApp() {
         searchOpenRef={searchOpenRef}
         expandedTimerOpen={expandedTimerOpen}
         completionPrompt={completionPrompt}
-        activeTimerProject={activeTimerProject}
+        expandedTimerProject={activeTimer ? activeTimerProject : selected}
+        idleTimerMinutes={doNowDefaultTimerMinutes}
+        startExpandedTimer={selected && !doNowCompletionHold
+          ? () => startDoNowProject(selected, "normal")
+          : undefined}
         setExpandedTimerOpen={setExpandedTimerOpen}
         expandTimerButtonRef={expandTimerButtonRef}
         finishActiveTimer={finishActiveTimer}

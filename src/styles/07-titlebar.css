@@ -1021,7 +1021,9 @@
 }
 
 /* P10-08: the plan line never widens the overlay. */
+.expandedTimerPlanSpace,
 .expandedTimerPlan {
+  line-height: 19px;
   margin: 2px 0 0;
   color: var(--text-muted-readable);
   font-size: 13px;

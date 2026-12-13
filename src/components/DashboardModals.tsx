@@ -71,7 +71,9 @@ type SessionEditBoundaryProps = {
 // own live clock, so it needs the timer itself and no longer a clock string.
 type TimerBoundaryProps = {
   activeTimer: ActiveTimer | null;
-  activeTimerProject: LauncherProject | undefined;
+  expandedTimerProject: LauncherProject | undefined;
+  idleTimerMinutes: number;
+  startExpandedTimer?: () => void;
   completionPrompt: TimerCompletionPrompt | null;
   expandTimerButtonRef: RefObject<HTMLButtonElement>;
   expandedTimerOpen: boolean;
@@ -356,7 +358,9 @@ export function DashboardModals(props: Props) {
     resolveEarlyStop,
     expandedTimerOpen,
     completionPrompt,
-    activeTimerProject,
+    expandedTimerProject,
+    idleTimerMinutes,
+    startExpandedTimer,
     setExpandedTimerOpen,
     expandTimerButtonRef,
     finishActiveTimer,
@@ -738,42 +742,44 @@ export function DashboardModals(props: Props) {
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
-        {expandedTimerOpen && activeTimer && (
+        {expandedTimerOpen && (
           <ExitPresence key="expanded-timer">
             {(_exiting, exitProps) => (
               <ExpandedTimerOverlay
                 activeTimer={activeTimer}
+                idleMinutes={idleTimerMinutes}
+                onStart={activeTimer ? undefined : startExpandedTimer}
                 exitProps={exitProps}
                 complete={Boolean(completionPrompt)}
-                identity={activeTimerProject ? (
+                identity={expandedTimerProject ? (
                   <ProjectIdentity
-                    colorId={activeTimerProject.colorId}
-                    iconId={activeTimerProject.iconId}
+                    colorId={expandedTimerProject.colorId}
+                    iconId={expandedTimerProject.iconId}
                     compact
-                    name={activeTimerProject.name}
-                    projectId={activeTimerProject.id}
+                    name={expandedTimerProject.name}
+                    projectId={expandedTimerProject.id}
                   />
                 ) : undefined}
-                label={timerActionText(activeTimer)}
+                label={activeTimer ? timerActionText(activeTimer) : expandedTimerProject?.nextStep?.text ?? "通常タイマー"}
                 onClose={() => {
                   setExpandedTimerOpen(false);
                   window.requestAnimationFrame(() =>
                     expandTimerButtonRef.current?.focus({ preventScroll: true }),
                   );
                 }}
-                onFinish={() => {
+                onFinish={activeTimer ? () => {
                   setExpandedTimerOpen(false);
                   finishActiveTimer(activeTimer);
-                }}
-                onMini={() => {
+                } : undefined}
+                onMini={activeTimer || config.settings.miniMode ? () => {
                   setExpandedTimerOpen(false);
                   void toggleMiniMode();
-                }}
+                } : undefined}
                 onPause={togglePause}
-                paused={activeTimer.paused}
+                paused={activeTimer?.paused ?? false}
                 planLabel={expandedTimerPlanLabel}
                 status={
-                  activeTimer.paused
+                  !activeTimer ? "待機中" : activeTimer.paused
                     ? "一時停止中"
                     : activeTimer.mode === "measure"
                       ? "計測中"
