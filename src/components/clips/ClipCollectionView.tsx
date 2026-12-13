@@ -77,6 +77,7 @@ import {
   writeClipSort,
   type ClipSort,
 } from "./clipUtils";
+import { capturePointer } from "../../app/pointerCapture";
 
 type ClipCollectionViewProps = {
   collection: ClipCollection;
@@ -876,7 +877,7 @@ export function ClipCollectionView({
       if (!canReorder || event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
-      event.currentTarget.setPointerCapture(event.pointerId);
+      capturePointer(event.currentTarget, event.pointerId);
       reorderRef.current = {
         id: item.id,
         pointerId: event.pointerId,

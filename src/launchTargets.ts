@@ -31,6 +31,61 @@ export function launchTargetPaths(config: AppConfig): string[] {
   return paths;
 }
 
+/** v2.0.1 R1 (H-03): actions that only open, so a path found by a similar name may follow. */
+function runsProgram(action: LauncherAction): boolean {
+  return action.type === "open_app" || action.type === "run_script";
+}
+
+/**
+ * v2.0.1 R1 (敵対的レビュー H-03): an app or a script that was found only by a similar name. It was
+ * not run; the screen asks, and runs it (and writes the new path back) only when the user says so.
+ */
+export type GuessedLaunch = {
+  action: PathAction;
+  from: string;
+  to: string;
+  fileId: string | null;
+};
+
+export function guessedLaunchFromResults(
+  actions: LauncherAction[],
+  results: ActionResult[],
+): GuessedLaunch | null {
+  for (const result of results) {
+    if (!result.needsConfirmation || !result.relocatedFrom || !result.relocatedPath) continue;
+    const action = actions[result.index];
+    if (!action || !isPathAction(action) || !runsProgram(action)) continue;
+    return {
+      action: {
+        ...action,
+        payload: { ...action.payload, path: result.relocatedPath },
+      } as PathAction,
+      from: result.relocatedFrom,
+      to: result.relocatedPath,
+      fileId: result.fileId ?? null,
+    };
+  }
+  return null;
+}
+
+/** The last part of a Windows or other path (what the dialog names). */
+export function pathName(path: string): string {
+  const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
+/** v2.0.1 R1 (H-03): the words of the question, the same in the main window and the dictionary. */
+export function guessedLaunchQuestion(guess: GuessedLaunch) {
+  return {
+    title: "名前の似たファイルを開きますか？",
+    message: `登録した「${pathName(guess.from)}」が見つかりません。名前の似た次のファイルを開くと、ボタンの場所もこれに直します。`,
+    subject: guess.to,
+    confirmLabel: "開く",
+    cancelLabel: "開かない",
+    initialFocus: "cancel" as const,
+  };
+}
+
 /** What the launch results say moved (for the same writing back as a check). */
 export function relocationsFromResults(results: ActionResult[]): LaunchTarget[] {
   return results
@@ -46,7 +101,9 @@ function sameIds(left: Record<string, string>, right: Record<string, string>): b
   const leftKeys = Object.keys(left);
   return (
     leftKeys.length === Object.keys(right).length &&
-    leftKeys.every((key) => right[key] === left[key])
+    leftKeys.every(
+      (key) => Object.prototype.hasOwnProperty.call(right, key) && right[key] === left[key],
+    )
   );
 }
 
@@ -67,11 +124,13 @@ export function applyLaunchTargets(
   targets: LaunchTarget[],
 ): AppliedLaunchTargets {
   const moves = new Map<string, string>();
+  const guessed = new Set<string>();
   const reported = new Map<string, string>();
   for (const target of targets) {
     const now = target.relocatedPath || target.path;
     if (target.relocatedPath && target.relocatedPath !== target.path) {
       moves.set(target.path, target.relocatedPath);
+      if (target.guessed) guessed.add(target.path);
     }
     if (target.fileId) reported.set(now, target.fileId);
   }
@@ -81,6 +140,9 @@ export function applyLaunchTargets(
     let touched = false;
     const actions = button.actions.map((action) => {
       if (!isPathAction(action)) return action;
+      // v2.0.1 R1 (敵対的レビュー H-03): an app or a script found only by a similar name is not
+      // written back on its own; it is asked about when the button is pressed.
+      if (runsProgram(action) && guessed.has(action.payload.path)) return action;
       const next = moves.get(action.payload.path);
       if (!next) return action;
       touched = true;
@@ -91,18 +153,21 @@ export function applyLaunchTargets(
   });
 
   const previous = config.launchTargetIds ?? {};
-  const ids: Record<string, string> = {};
+  const ids: Record<string, string> = Object.create(null);
   const used = launchTargetPaths({ ...config, buttons });
   for (const path of used) {
-    const id = reported.get(path) ?? previous[path];
-    if (id) ids[path] = id;
+    // v2.0.1 R2 (敵対的レビュー H-13): only the map's own entries count (a path such as
+    // "constructor" must not find a function on the object's prototype).
+    const own = Object.prototype.hasOwnProperty.call(previous, path) ? previous[path] : undefined;
+    const id = reported.get(path) ?? own;
+    if (typeof id === "string" && id) ids[path] = id;
   }
 
   const relocated = applied.size;
   const idsChanged = !sameIds(previous, ids);
   if (relocated === 0 && !idsChanged) return { config, changed: false, relocated: 0 };
   const next: AppConfig = { ...config, buttons };
-  if (Object.keys(ids).length > 0) next.launchTargetIds = ids;
+  if (Object.keys(ids).length > 0) next.launchTargetIds = { ...ids };
   else delete next.launchTargetIds;
   return { config: next, changed: true, relocated };
 }

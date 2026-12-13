@@ -422,6 +422,12 @@ export type SidebarGroupDragPreview = {
 
 export type TodayPointerDrag = {
   index: number;
+  /**
+   * v2.0.1 R2 (敵対的レビュー H-18): the row is followed by its key on its day, not by the place it
+   * had when the drag began (a timer end or a new day can change the rows under the drag).
+   */
+  sourceKey: string;
+  date: string;
   startX: number;
   startY: number;
   hasMoved: boolean;

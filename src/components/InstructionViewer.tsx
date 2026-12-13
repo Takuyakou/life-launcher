@@ -63,6 +63,7 @@ import { useToasts } from "../hooks/useToasts";
 import { INSTRUCTION_TOAST_MS } from "../constants";
 import { useHoverSuppressionAfterResize } from "../hoverSuppression";
 import { tip } from "../tooltip/tooltip";
+import { capturePointer, releasePointer } from "../app/pointerCapture";
 
 
 type PendingTransition = {
@@ -890,7 +891,7 @@ export function InstructionViewer() {
 
   const startSidebarResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget, event.pointerId);
     splitDragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -911,7 +912,7 @@ export function InstructionViewer() {
     splitDragRef.current = null;
     setResizingSidebar(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+      releasePointer(event.currentTarget, event.pointerId);
     }
   };
 
@@ -1403,7 +1404,11 @@ export function InstructionViewer() {
                           ? { ...current, modifiedAt: collection.modifiedAt, clipCollection: collection }
                           : current,
                       );
-                      setExternalDocument(null);
+                      // v2.0.1 R2 (敵対的レビュー M-28): a save that ends after another document
+                      // was opened leaves that document's "changed outside" notice alone.
+                      setExternalDocument((current) =>
+                        current && current.path !== collection.path ? current : null,
+                      );
                     }}
                     onNativeDialog={(open) => {
                       nativeDialogRef.current = open;

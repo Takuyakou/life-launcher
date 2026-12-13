@@ -1,3 +1,4 @@
+import { CSS_URL_PATTERN } from "./cssUrl";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 
@@ -84,8 +85,9 @@ function sanitizeCssReferences(source: string): string {
     (rule, _quote: string, url: string) => (isSafeDocumentAsset(url) ? rule : ""),
   );
   return withoutRemoteImports.replace(
-    /url\(\s*(["']?)(.*?)\1\s*\)/gi,
-    (value, _quote: string, url: string) => (isSafeDocumentAsset(url) ? value : "none"),
+    CSS_URL_PATTERN,
+    (value: string, doubleQuoted?: string, singleQuoted?: string, bare?: string) =>
+      isSafeDocumentAsset(doubleQuoted ?? singleQuoted ?? bare ?? "") ? value : "none",
   );
 }
 

@@ -302,6 +302,9 @@ fn powershell_shortcut_command(script: &str, path: &Path) -> Command {
     command
 }
 
+/// v2.0.1 R1 (M-03): how long a dropped shortcut is waited for.
+const SHORTCUT_RESOLVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
 fn resolve_shortcut(path: &Path) -> Result<DropButtonDraft, String> {
     let script = r#"
 $shortcutPath = $env:LIFE_LAUNCHER_SHORTCUT_PATH
@@ -315,9 +318,13 @@ $shortcut = $shell.CreateShortcut($shortcutPath)
 } | ConvertTo-Json -Compress
 "#;
 
-    let output = powershell_shortcut_command(script, path)
-        .output()
-        .map_err(|error| format!("failed to resolve shortcut: {error}"))?;
+    // v2.0.1 R1 (敵対的レビュー M-03): a shortcut to a place that does not answer (a network drive
+    // that is gone) no longer keeps the drop waiting for ever.
+    let output = crate::system_exe::output_with_timeout(
+        &mut powershell_shortcut_command(script, path),
+        SHORTCUT_RESOLVE_TIMEOUT,
+    )
+    .map_err(|error| format!("failed to resolve shortcut: {error}"))?;
 
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());

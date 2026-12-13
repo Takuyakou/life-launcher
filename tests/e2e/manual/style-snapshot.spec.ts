@@ -221,6 +221,13 @@ function emptyFixture(): VisualQaFixture {
   return fixture;
 }
 
+/** Registered projects, but nothing chosen for today (the empty box of the today list). */
+function todayEmptyFixture(): VisualQaFixture {
+  const fixture = createPublicFixture();
+  fixture.config.today.items = [];
+  return fixture;
+}
+
 function firstRunFixture(): VisualQaFixture {
   const fixture = emptyFixture();
   delete fixture.config.settings.firstRunDoneAt;
@@ -467,7 +474,9 @@ const SCENES: Scene[] = [
     ready: ".mainScrollContent",
     fixture: createFullTodayFixture,
     act: async (page) => {
-      await page.locator(".todayRemoveButton").first().click();
+      // v2.0.1: the row's buttons take the pointer only while the row is hovered (v2.0.0).
+      await hover(page, ".todayRow");
+      await page.locator(".todayRow").first().locator(".todayRemoveButton").click();
       await expect(page.locator(".toast").last()).toBeVisible();
       await settle(page);
     },
@@ -511,7 +520,8 @@ const SCENES: Scene[] = [
     id: "hover-empty-box",
     viewport: VIEW,
     ready: ".mainScrollContent",
-    fixture: emptyFixture,
+    // v2.0.1: with nothing registered, v2.0.0 shows the empty home instead of this box.
+    fixture: todayEmptyFixture,
     act: async (page) => {
       await hover(page, ".todayEmptyState");
     },
@@ -971,6 +981,15 @@ async function capture(page: Page, scene: Scene) {
   await page.setViewportSize(scene.viewport);
   const fixture = scene.fixture?.() ?? createPublicFixture();
   await installTauriMock(page, fixture, scene.windowLabel ?? "main");
+  // v2.0.1: v2.0.0 picks a scene at random on every start, and the chip's name changed the
+  // widths in the top bar between the two sides. Both sides take the mountain scene, as the
+  // visual project does (a scene that changes it later keeps its own choice).
+  await page.addInitScript(() => {
+    const key = "life-launcher-v2-display-v1";
+    if (!localStorage.getItem(key)) {
+      localStorage.setItem(key, JSON.stringify({ scene: 0, randomScene: false }));
+    }
+  });
   await page.goto(scene.route ?? "/");
   await waitForBundledFonts(page);
   await expect(page.locator(scene.ready).first()).toBeVisible();

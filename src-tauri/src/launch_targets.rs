@@ -35,6 +35,11 @@ pub struct LaunchTarget {
     pub file_id: Option<String>,
     /// The path it has now, when it was not where the config said.
     pub relocated_path: Option<String>,
+    /// v2.0.1 R1 (敵対的レビュー H-03): found again only by a similar name, not by its identity. An
+    /// app or a script found this way is neither run nor written back until the user says it is
+    /// the right one (another file with a similar name may be there).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub guessed: bool,
 }
 
 /// A path that is looked at: local, with no `%VARIABLE%` left and not a network path.
@@ -60,6 +65,7 @@ pub fn locate(raw: &str, known_id: Option<&str>) -> LaunchTarget {
         path: raw.to_string(),
         file_id: None,
         relocated_path: None,
+        guessed: false,
     };
     let Some(expanded) = local_path(raw) else {
         return target;
@@ -72,13 +78,14 @@ pub fn locate(raw: &str, known_id: Option<&str>) -> LaunchTarget {
     if !matches!(path.try_exists(), Ok(false)) {
         return target;
     }
-    let found = known_id
+    let by_identity = known_id
         .and_then(platform::path_of_identity)
-        .filter(|found| !is_in_recycle_bin(found))
-        .or_else(|| find_renamed(path));
-    if let Some(found) = found {
+        .filter(|found| !is_in_recycle_bin(found));
+    let guessed = by_identity.is_none();
+    if let Some(found) = by_identity.or_else(|| find_renamed(path)) {
         target.file_id = platform::file_identity(&found);
         target.relocated_path = Some(found.to_string_lossy().to_string());
+        target.guessed = guessed;
     }
     target
 }
@@ -522,6 +529,30 @@ mod tests {
         scratch.dir("Docs/notes-old");
         assert_eq!(find_renamed(&scratch.0.join("Docs/notes.md")), None);
         assert_eq!(find_renamed(&scratch.0.join("Docs/report")), None);
+    }
+
+    #[test]
+    fn a_path_found_by_its_name_is_marked_as_guessed() {
+        // v2.0.1 R1 (敵対的レビュー H-03): the screen asks before it runs an app or a script found so.
+        let scratch = Scratch::new("guessed");
+        let found = scratch.file("Tools/backup-old.ps1");
+        let missing = scratch.0.join("Tools/backup.ps1");
+        let target = locate(&missing.to_string_lossy(), None);
+        // The answer comes back with this platform's separators; `found` keeps the "/" it was made with.
+        let expected = found
+            .to_string_lossy()
+            .replace('/', std::path::MAIN_SEPARATOR_STR);
+        assert_eq!(target.relocated_path, Some(expected));
+        assert!(target.guessed);
+        let json = serde_json::to_value(&target).unwrap();
+        assert_eq!(json["guessed"], serde_json::json!(true));
+        // A path that is where it was is not a guess (and does not say so).
+        let here = locate(&found.to_string_lossy(), None);
+        assert!(!here.guessed);
+        assert!(serde_json::to_value(&here)
+            .unwrap()
+            .get("guessed")
+            .is_none());
     }
 
     #[test]

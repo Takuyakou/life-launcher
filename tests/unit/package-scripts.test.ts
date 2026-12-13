@@ -22,6 +22,8 @@ for (const path of SCRIPTS) {
       .filter((line) => line.includes("npm.cmd run tauri"));
     expect(buildLines.length).toBe(1);
     expect(buildLines[0]).toMatch(/^Invoke-NativeBuild \{ npm\.cmd run tauri -- build .+ \}$/);
+    // v2.0.1 R3 (敵対的レビュー M-39): cargo builds exactly what Cargo.lock names.
+    expect(buildLines[0]).toMatch(/ -- --locked \}$/);
 
     // The exit code still decides, right after the build.
     const lines = source.split(/\r?\n/).map((line) => line.trim());
@@ -52,3 +54,18 @@ for (const path of SCRIPTS) {
     );
   });
 }
+
+// v2.0.1 R3 (敵対的レビュー M-39 / L-18): CI builds what Cargo.lock names and keeps no token.
+test("CI runs cargo with --locked and checks out without keeping a token", () => {
+  const source = readFileSync(".github/workflows/ci.yml", "utf8");
+  const cargoRuns = source
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^- run: cargo (check|clippy|test)\b/.test(line));
+  expect(cargoRuns).toHaveLength(3);
+  for (const line of cargoRuns) expect(line).toContain(" --locked ");
+  const checkouts = source.match(
+    /uses: actions\/checkout@[^\n]*\n\s+with:\n\s+persist-credentials: false/g,
+  );
+  expect(checkouts?.length).toBe(source.match(/uses: actions\/checkout@/g)?.length);
+});

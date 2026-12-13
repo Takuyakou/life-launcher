@@ -543,3 +543,29 @@ fn bad_import_icons_are_ignored_and_duplicate_names_use_first_valid_icon() {
     assert!(after.projects[1..].iter().all(|p| p.icon_id.is_none()));
     assert_eq!(preview.ignored.len(), 3);
 }
+
+#[test]
+fn only_a_json_file_is_read_for_the_import() {
+    // v2.0.1 R1 (敵対的レビュー H-04).
+    let dir =
+        std::env::temp_dir().join(format!("life-launcher-read-import-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let json = dir.join("plan.JSON");
+    fs::write(&json, b"\xEF\xBB\xBF{\"projects\": [").unwrap();
+    // A JSON with a mistake is still returned (the dialog shows where it is wrong).
+    assert_eq!(read_import_json_at(&json).unwrap(), "{\"projects\": [");
+    let other = dir.join("secret.txt");
+    fs::write(&other, b"{}").unwrap();
+    assert!(read_import_json_at(&other).unwrap_err().contains(".json"));
+    let no_extension = dir.join("json");
+    fs::write(&no_extension, b"{}").unwrap();
+    assert!(read_import_json_at(&no_extension).is_err());
+    let large = dir.join("large.json");
+    fs::write(&large, vec![b' '; MAX_IMPORT_BYTES + 1]).unwrap();
+    assert!(read_import_json_at(&large).unwrap_err().contains("256 KB"));
+    let folder = dir.join("folder.json");
+    fs::create_dir_all(&folder).unwrap();
+    assert!(read_import_json_at(&folder).is_err());
+    let _ = fs::remove_dir_all(&dir);
+}

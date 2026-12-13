@@ -367,6 +367,15 @@ export function useExternalFileDrop(deps: DashboardDragAndDropDeps) {
     setDragActive(true);
   };
 
+  // v2.0.1 R2 (敵対的レビュー H-16): a drag that leaves the window without dropping (a link from
+  // the browser passed over it) clears the drop look; moving between parts inside does not.
+  const handleDomDragLeave = (event: DragEvent<HTMLElement>) => {
+    if (dragLeftElement(event)) {
+      setDragActive(false);
+      setJsonDrop(null);
+    }
+  };
+
   const handleDomDrop = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
@@ -404,9 +413,21 @@ export function useExternalFileDrop(deps: DashboardDragAndDropDeps) {
 
   return {
     closeImportDialog,
+    handleDomDragLeave,
     handleDomDragOver,
     handleDomDrop,
     handleImported,
     openImportDialog,
   };
+}
+
+/** v2.0.1 R2 (H-16): true when a drag left `currentTarget` (not just moved to a part inside it). */
+export function dragLeftElement(event: {
+  currentTarget: EventTarget | null;
+  relatedTarget: EventTarget | null;
+}): boolean {
+  const related = event.relatedTarget;
+  const current = event.currentTarget;
+  if (!(related instanceof Node) || !(current instanceof Node)) return true;
+  return !current.contains(related);
 }

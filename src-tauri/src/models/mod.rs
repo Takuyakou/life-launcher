@@ -28,6 +28,10 @@ pub struct ActionResult {
     /// v1.8.0 D6: its identity, for the config's `launchTargetIds`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_id: Option<String>,
+    /// v2.0.1 R1 (敵対的レビュー H-03): an app or a script was found only by a similar name, so it was
+    /// not run; `relocated_path` is the file found, for the screen to ask about.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub needs_confirmation: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

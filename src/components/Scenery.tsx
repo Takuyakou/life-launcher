@@ -11,7 +11,12 @@ function Canvas({ scene, time, small = false }: { scene: number; time: number; s
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = ref.current!;
-    if (scene !== 3) drawLandscape(canvas, scene, time);
+    if (scene !== 3) {
+      drawLandscape(canvas, scene, time);
+      return;
+    }
+    // v2.0.1 R2 (敵対的レビュー L-15): 「無地」 leaves no picture behind from the scene before.
+    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
   }, [scene, time]);
   return (
     <canvas aria-hidden="true" ref={ref} width={small ? 168 : 1400} height={small ? 72 : 600} />

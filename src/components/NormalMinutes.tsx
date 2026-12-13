@@ -3,6 +3,7 @@ import { RollingClock } from "./TimerPanel";
 import type { MinuteOwner } from "../normalMinutes";
 import { tip } from "../tooltip/tooltip";
 import { UiIcon } from "./UiIcon";
+import { capturePointer } from "../app/pointerCapture";
 
 type Props = {
   owner: MinuteOwner;
@@ -57,16 +58,25 @@ export function NormalMinutes({ owner, save, start }: Props) {
     const minutes = clamp(Number(current.text));
     if (minutes === current.owner.minutes) return Promise.resolve(true);
     setBusy(true);
-    const pending = latest.current.save(current.owner, minutes);
-    saving.current = pending;
-    void pending.then(() => {
-      setBusy(false);
-      window.clearTimeout(hintTimer.current);
-      setHint(true);
-      hintTimer.current = window.setTimeout(() => {
-        setHint(false);
+    // v2.0.1 R2 (敵対的レビュー H-17): a save that throws counts as not saved, the control is
+    // always given back, and the save is finished as soon as it is answered (the 1 second hint
+    // only shows where it went; it no longer keeps 開始 waiting on an old answer).
+    const pending = latest.current
+      .save(current.owner, minutes)
+      .catch(() => false)
+      .finally(() => {
+        setBusy(false);
         if (saving.current === pending) saving.current = null;
-      }, 1000);
+      });
+    saving.current = pending;
+    void pending.then((saved) => {
+      window.clearTimeout(hintTimer.current);
+      if (!saved) {
+        setHint(false);
+        return;
+      }
+      setHint(true);
+      hintTimer.current = window.setTimeout(() => setHint(false), 1000);
     });
     return pending;
   }
@@ -183,7 +193,7 @@ export function NormalMinutes({ owner, save, start }: Props) {
               if (busy || event.button !== 0 || !event.isPrimary) return;
               skipClick.current = false;
               window.clearTimeout(timer.current);
-              event.currentTarget.setPointerCapture(event.pointerId);
+              capturePointer(event.currentTarget, event.pointerId);
               drag.current = {
                 id: event.pointerId,
                 y: event.clientY,

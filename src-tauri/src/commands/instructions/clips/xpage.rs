@@ -76,6 +76,16 @@ fn tag_end(bytes: &[u8], from: usize, end: usize) -> Option<usize> {
     None
 }
 
+/// v2.0.1 R1 (M-09): where `needle` (lower case ASCII) starts in `haystack`, case ignored.
+fn find_ascii_case_insensitive(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || haystack.len() < needle.len() {
+        return None;
+    }
+    haystack
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle))
+}
+
 fn tag_name(tag: &str) -> String {
     tag.chars()
         .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
@@ -130,10 +140,11 @@ impl<'a> Scanner<'a> {
             }
             if name == "script" || name == "style" {
                 let ending = format!("</{name}");
-                let after = self.html[self.pos..self.end]
-                    .to_ascii_lowercase()
-                    .find(&ending)
-                    .map(|found| self.pos + found);
+                // v2.0.1 R1 (敵対的レビュー M-09): looked for in place, without a lowered copy of the
+                // rest of the page for every script (a page of many short scripts took minutes).
+                let after =
+                    find_ascii_case_insensitive(&bytes[self.pos..self.end], ending.as_bytes())
+                        .map(|found| self.pos + found);
                 self.pos = match after.and_then(|start| tag_end(bytes, start, self.end)) {
                     Some(close) => close + 1,
                     None => self.end,
@@ -634,6 +645,10 @@ pub fn article_body(html: &str, preview: &str) -> Option<Vec<ClipXArticleBlock>>
                     "pre" => "code",
                     "figure" => "figure",
                     "hr" => {
+                        // v2.0.1 R1 (M-10): a rule counts toward the block limit like the rest.
+                        if blocks.len() >= BLOCKS_MAX {
+                            continue;
+                        }
                         blocks.push(ClipXArticleBlock {
                             kind: "rule".to_string(),
                             text: String::new(),
@@ -882,6 +897,32 @@ pub(super) mod tests {
     }
 
     /// One X article's page the way X writes it for a reader who is not signed in (2026-12).
+    #[test]
+    fn a_page_of_many_scripts_and_rules_stays_within_its_limits() {
+        // v2.0.1 R1 (敵対的レビュー M-09・M-10): an upper-case ending closes a script, and rules
+        // count toward the block limit like the rest.
+        assert_eq!(
+            find_ascii_case_insensitive(b"ab</SCRIPT>", b"</script"),
+            Some(2)
+        );
+        assert_eq!(find_ascii_case_insensitive(b"</scrip", b"</script"), None);
+        let scripts = "<script>var a = 1;</SCRIPT>".repeat(20_000);
+        let rules = "<hr>".repeat(BLOCKS_MAX + 500);
+        let body = format!(
+            "{scripts}<p class=\"font-article\">はじめの段落です。この記事は音楽の話をします。</p>{rules}"
+        );
+        let blocks = article_body(
+            &article_page(&body),
+            "はじめの段落です。この記事は音楽の話を…",
+        )
+        .expect("the body");
+        assert_eq!(
+            blocks[0].text,
+            "はじめの段落です。この記事は音楽の話をします。"
+        );
+        assert!(blocks.len() <= BLOCKS_MAX);
+    }
+
     pub fn article_page(body: &str) -> String {
         format!(
             r#"<!DOCTYPE html><html><body><main><article class="flex"><div data-article-part="cover"><img alt="" src="https://pbs.twimg.com/media/COVER?format=jpg&amp;name=medium"></div><div data-article-part="title"><h1>題名</h1></div><div data-article-part="byline"><a href="/author_demo">author_demo</a><p>12月11日</p></div><div class="mt-7" data-article-part="body"><div class="x-article-body break-words [&amp;>p]:mb-4"><div class="contents [&amp;>p]:mb-4" data-article-body-html="">{body}</div></div></div><div><p>この後ろは本文ではない</p><a href="/author_demo/status/77">16:06</a></div></article></main><script>var p = "<p>no</p>";</script></body></html>"#

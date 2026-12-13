@@ -1958,6 +1958,51 @@ fn restores_backup_zip_into_clean_appdata() {
 }
 
 #[test]
+fn a_backup_from_before_the_inbox_name_is_restored() {
+    // v2.0.1 R1 (敵対的レビュー M-06): the app reads such a config at start ("later" becomes inbox),
+    // so its backup is not refused either.
+    let _guard = ENV_LOCK.lock().expect("env lock");
+    let root = std::env::temp_dir().join(format!(
+        "life-launcher-restore-later-test-{}",
+        datetime::timestamp_nanos(datetime::now_local())
+    ));
+    let previous_appdata = std::env::var_os("APPDATA");
+    std::env::set_var("APPDATA", &root);
+    fs::create_dir_all(&root).expect("create root");
+    let mut value = serde_json::to_value(sample_config()).expect("config value");
+    let inbox = value
+        .as_object_mut()
+        .unwrap()
+        .remove("inbox")
+        .expect("inbox");
+    value
+        .as_object_mut()
+        .unwrap()
+        .insert("later".to_string(), inbox);
+    let backup_path = root.join("lifelauncher-backup-later.zip");
+    write_zip(
+        &backup_path,
+        &[ZipEntry {
+            name: CONFIG_FILE_NAME.to_string(),
+            data: serde_json::to_vec_pretty(&value).expect("serialize"),
+        }],
+    )
+    .expect("write backup zip");
+    let data_dir = config_dir_path().expect("config dir");
+    let _ = fs::remove_dir_all(&data_dir);
+    let restored = restore_backup_from_path(&backup_path);
+    if let Some(previous) = previous_appdata {
+        std::env::set_var("APPDATA", previous);
+    } else {
+        std::env::remove_var("APPDATA");
+    }
+    let written = fs::read_to_string(data_dir.join(CONFIG_FILE_NAME)).unwrap_or_default();
+    let _ = fs::remove_dir_all(root);
+    restored.expect("restore a backup with later");
+    assert!(written.contains("\"later\""));
+}
+
+#[test]
 fn restore_retreats_existing_runtime_files_before_overwrite() {
     let _guard = ENV_LOCK.lock().expect("env lock");
     let root = std::env::temp_dir().join(format!(
@@ -2866,6 +2911,18 @@ fn swap_today_is_one_checked_delta_and_undo_cannot_be_replayed() {
     let mut edited = swapped.clone();
     edited.projects[1].next_step.as_mut().unwrap().generation_id = Some("new".into());
     assert!(swap::apply(edited, &config, &undo).is_err());
+    // v2.0.1 R1 (敵対的レビュー M-04): the row that comes back is checked against its source in the
+    // file, even when the screen already has the same change (so the snapshots agree).
+    let rewrite = |mut config: AppConfig| {
+        let project = config
+            .projects
+            .iter_mut()
+            .find(|p| p.id == "compose")
+            .unwrap();
+        project.next_step.as_mut().unwrap().text = "別の一手".into();
+        config
+    };
+    assert!(swap::apply(rewrite(swapped.clone()), &rewrite(config.clone()), &undo).is_err());
     swapped.settings.backup_keep = 17;
     swapped.today.items.swap(1, 2);
     let result = swap::apply(swapped, &config, &undo).unwrap();

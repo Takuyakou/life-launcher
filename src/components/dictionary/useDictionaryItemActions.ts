@@ -96,6 +96,8 @@ export function useDictionaryItemActions({
     },
     [],
   );
+  // v2.0.1 R2 (敵対的レビュー M-31): the save that is running now, so a drop can wait for it.
+  const inFlight = useRef<Promise<boolean> | null>(null);
   const persist = useCallback(
     async (
       next: AppConfig,
@@ -106,12 +108,18 @@ export function useDictionaryItemActions({
       if (saving.current) return false;
       saving.current = true;
       setError(null);
+      let finish: (saved: boolean) => void = () => undefined;
+      inFlight.current = new Promise<boolean>((resolve) => {
+        finish = resolve;
+      });
+      let saved = false;
       try {
         const response = await saveConfigAndNotifyDashboard(next);
         await afterSave?.();
         configRef.current = response.config;
         setConfig(response.config);
         showStatus(message);
+        saved = true;
         return true;
       } catch (cause) {
         const failure = `保存できません: ${cause instanceof Error ? cause.message : String(cause)}`;
@@ -120,9 +128,27 @@ export function useDictionaryItemActions({
         return false;
       } finally {
         saving.current = false;
+        inFlight.current = null;
+        finish(saved);
       }
     },
     [setConfig, showStatus],
+  );
+  /**
+   * v2.0.1 R2 (敵対的レビュー M-31): a save built from the settings as they are when its turn
+   * comes. Drops that arrive one after another wait for the save before them (before, the second
+   * one was thrown away without a word while the first was still saving).
+   */
+  const persistFromLatest = useCallback(
+    async (build: (latest: AppConfig) => AppConfig | null, message: string | null) => {
+      while (inFlight.current) await inFlight.current;
+      const latest = configRef.current;
+      if (!latest) return false;
+      const next = build(latest);
+      if (!next) return false;
+      return persist(next, message);
+    },
+    [persist],
   );
   const reorderVisibleButtons = useCallback(
     async (input: {
@@ -263,10 +289,8 @@ export function useDictionaryItemActions({
     },
     [persist],
   );
-  const {
-    onDragOver,
-    onDrop,
-  } = useDictionaryFileDrop({
+  const { onDragLeave, onDragOver, onDrop } = useDictionaryFileDrop({
+    persistFromLatest,
     showRegisteredButton,
     setDragActive,
     setError,
@@ -275,7 +299,6 @@ export function useDictionaryItemActions({
     searchActiveRef,
     recentDropRef,
     showStatus,
-    persist,
   });
   const pageError = (name: string, pageId?: string) => {
     const clean = name.trim();
@@ -757,6 +780,7 @@ export function useDictionaryItemActions({
     movePageTo,
     moveButton,
     moveButtonToPage,
+    onDragLeave,
     onDragOver,
     onDrop,
     pageDraft,

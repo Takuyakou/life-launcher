@@ -71,7 +71,7 @@ export async function installTauriMock(
      * answers from this (a path not listed: no identity, not moved), and `execute_actions` opens
      * a moved path where it is now and says so in its result.
      */
-    launchTargets?: Record<string, { fileId?: string; relocatedPath?: string }>;
+    launchTargets?: Record<string, { fileId?: string; relocatedPath?: string; guessed?: boolean }>;
     /** v1.8.0 D6: the check after a config change finds nothing; only the launch finds the paths. */
     launchTargetsFoundOnLaunchOnly?: boolean;
   } = {},
@@ -1556,6 +1556,7 @@ export async function installTauriMock(
                   path,
                   fileId: known[path]?.fileId ?? null,
                   relocatedPath: known[path]?.relocatedPath ?? null,
+                  ...(known[path]?.guessed ? { guessed: true } : {}),
                 }));
               }
               case "execute_actions": {
@@ -1565,6 +1566,24 @@ export async function installTauriMock(
                   actions.map((action, index) => {
                     const path = action.payload?.path;
                     const moved = path ? known[path] : undefined;
+                    // v2.0.1 R1 (H-03): an app or a script found only by a similar name is not run.
+                    if (
+                      path &&
+                      moved?.guessed &&
+                      moved.relocatedPath &&
+                      (action.type === "open_app" || action.type === "run_script")
+                    ) {
+                      return {
+                        index,
+                        actionType: action.type,
+                        ok: false,
+                        message: "Public demo mock: found only by a similar name",
+                        relocatedFrom: path,
+                        relocatedPath: moved.relocatedPath,
+                        ...(moved.fileId ? { fileId: moved.fileId } : {}),
+                        needsConfirmation: true,
+                      };
+                    }
                     return {
                       index,
                       actionType: action.type,

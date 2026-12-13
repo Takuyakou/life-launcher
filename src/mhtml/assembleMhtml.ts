@@ -1,3 +1,4 @@
+import { CSS_URL_PATTERN } from "../cssUrl";
 import { MhtmlError, type MhtmlParseResult } from "./parseMhtml";
 import type { MhtmlLimits } from "./limits";
 
@@ -85,8 +86,9 @@ function rewriteCss(
     "",
   );
   return withoutImports.replace(
-    /url\(\s*(["']?)(.*?)\1\s*\)/gi,
-    (match: string, _quote: string, reference: string) => {
+    CSS_URL_PATTERN,
+    (match: string, doubleQuoted?: string, singleQuoted?: string, bare?: string) => {
+      const reference = doubleQuoted ?? singleQuoted ?? bare ?? "";
       const resource = lookupResource(index, reference, base);
       if (resource?.kind !== "image") return match;
       const replacement = `url("${resource.dataUrl}")`;

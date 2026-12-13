@@ -331,6 +331,11 @@ export type ActionResult = {
   relocatedPath?: string;
   /** v1.8.0 D6: its identity. */
   fileId?: string;
+  /**
+   * v2.0.1 R1 (敵対的レビュー H-03): an app or a script was found only by a similar name, so it was
+   * not run; `relocatedPath` is the file found, for the screen to ask about.
+   */
+  needsConfirmation?: boolean;
 };
 
 /** v1.8.0 D6: what became of one path a button opens (src-tauri/src/launch_targets.rs). */
@@ -338,6 +343,8 @@ export type LaunchTarget = {
   path: string;
   fileId?: string | null;
   relocatedPath?: string | null;
+  /** v2.0.1 R1 (H-03): found again only by a similar name, not by its identity. */
+  guessed?: boolean;
 };
 
 export type DropResolveInput =

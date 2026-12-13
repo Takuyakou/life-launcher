@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { tip } from "../tooltip/tooltip";
+import { capturePointer, releasePointer } from "../app/pointerCapture";
 
 const presets = [5, 10, 15, 25];
 const limit = (value: number) => String(Math.max(1, Math.min(240, value)));
@@ -50,7 +51,7 @@ export function ExtensionMinutes({
       drag.current = null;
       setDragging(false);
       latest.current.onChange(current.start);
-      if (field.hasPointerCapture(current.id)) field.releasePointerCapture(current.id);
+      if (field.hasPointerCapture(current.id)) releasePointer(field, current.id);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing) return;
@@ -133,7 +134,7 @@ export function ExtensionMinutes({
             onPointerDown={(event) => {
               if (editing || event.button !== 0 || !event.isPrimary) return;
               event.preventDefault();
-              event.currentTarget.setPointerCapture(event.pointerId);
+              capturePointer(event.currentTarget, event.pointerId);
               drag.current = { id: event.pointerId, y: event.clientY, start: value, moved: false };
             }}
             onPointerMove={(event) => {

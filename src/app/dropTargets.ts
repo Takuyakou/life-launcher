@@ -364,6 +364,24 @@ export function wishlistGroupDropTargetFromPoint(
   };
 }
 
+/**
+ * v2.0.1 R2 (敵対的レビュー M-32): the line for a wishlist row with the side the drop will really
+ * use (moving down lands after the row, moving up before it, as the projects do).
+ */
+export function inboxDropIndicator(
+  index: number,
+  placement: "before" | "after",
+): { left: number; top: number; width: number } | undefined {
+  const row = document.querySelector<HTMLElement>(`[data-inbox-index="${index}"]`);
+  if (!row) return undefined;
+  const rect = row.getBoundingClientRect();
+  return {
+    left: rect.left + 6,
+    top: placement === "before" ? rect.top - 2 : rect.bottom + 1,
+    width: Math.max(0, rect.width - 12),
+  };
+}
+
 export function inboxDropTargetFromPoint(
   x: number,
   y: number,

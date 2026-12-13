@@ -76,7 +76,8 @@ if (Test-Path (Join-Path $CargoBin "cargo.exe")) {
 }
 
 if (-not $SkipBuild) {
-  Invoke-NativeBuild { npm.cmd run tauri -- build --no-bundle }
+  # v2.0.1 R3 (adversarial review M-39): cargo builds exactly what Cargo.lock names.
+  Invoke-NativeBuild { npm.cmd run tauri -- build --no-bundle -- --locked }
   if ($LASTEXITCODE -ne 0) {
     throw "Tauri standalone build failed with exit code $LASTEXITCODE"
   }
