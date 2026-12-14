@@ -1545,6 +1545,11 @@
   gap: 12px;
   margin-top: 4px;
 }
+/* Only the automatic first focus is quiet. Tab navigation keeps its focus ring. */
+@media (forced-colors: none) {
+  .timerCompleteDialog [data-auto-focus]:focus-visible { outline: none; }
+}
+
 .timerCompleteDialog .dialogActions button {
   font-size: 14px;
   font-weight: 600;

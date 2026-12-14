@@ -25,13 +25,11 @@ export function NormalMinutes({ owner, save, start }: Props) {
       adjust.current?.focus({ preventScroll: true });
     }
   }, [typing]);
-  const [hint, setHint] = useState(false);
   const [busy, setBusy] = useState(false);
   const edit = useRef<{ owner: MinuteOwner; text: string } | null>(null);
   const drag = useRef<{ id: number; y: number; value: number; moved: boolean } | null>(null);
   const skipClick = useRef(false);
   const timer = useRef<number>();
-  const hintTimer = useRef<number>();
   const saving = useRef<Promise<boolean> | null>(null);
   const starting = useRef(false);
   const lastWheel = useRef(-Infinity);
@@ -58,9 +56,6 @@ export function NormalMinutes({ owner, save, start }: Props) {
     const minutes = clamp(Number(current.text));
     if (minutes === current.owner.minutes) return Promise.resolve(true);
     setBusy(true);
-    // v2.0.1 R2 (敵対的レビュー H-17): a save that throws counts as not saved, the control is
-    // always given back, and the save is finished as soon as it is answered (the 1 second hint
-    // only shows where it went; it no longer keeps 開始 waiting on an old answer).
     const pending = latest.current
       .save(current.owner, minutes)
       .catch(() => false)
@@ -69,15 +64,6 @@ export function NormalMinutes({ owner, save, start }: Props) {
         if (saving.current === pending) saving.current = null;
       });
     saving.current = pending;
-    void pending.then((saved) => {
-      window.clearTimeout(hintTimer.current);
-      if (!saved) {
-        setHint(false);
-        return;
-      }
-      setHint(true);
-      hintTimer.current = window.setTimeout(() => setHint(false), 1000);
-    });
     return pending;
   }
 
@@ -138,7 +124,6 @@ export function NormalMinutes({ owner, save, start }: Props) {
       window.removeEventListener("keydown", escape, true);
       window.removeEventListener("blur", blur);
       window.clearTimeout(timer.current);
-      window.clearTimeout(hintTimer.current);
     };
   }, []);
 
@@ -188,7 +173,7 @@ export function NormalMinutes({ owner, save, start }: Props) {
             className="minuteAdjust"
             aria-label="通常タイマーの分数を編集"
             aria-description={value + "分、1〜240分、" + destination}
-            {...tip(destination + "。上下ドラッグで1分、ホイール・Shift＋上下で5分、Enter・クリックで入力")}
+            {...tip("上下ドラッグで分数変更")}
             onPointerDown={(event) => {
               if (busy || event.button !== 0 || !event.isPrimary) return;
               skipClick.current = false;
@@ -254,9 +239,6 @@ export function NormalMinutes({ owner, save, start }: Props) {
       >
         <UiIcon name="play" size={16} />
       </button>
-      <small className="minuteOwner" data-visible={hint || busy || draft !== null}>
-        {destination}
-      </small>
     </div>
   );
 }

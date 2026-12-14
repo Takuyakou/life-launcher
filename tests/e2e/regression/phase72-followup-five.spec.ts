@@ -87,7 +87,8 @@ test("follow-up: the waiting clock opens the minute input, and a drag only confi
   const clock = page.locator(".minuteAdjust");
   const input = page.getByRole("spinbutton", { name: "通常タイマーの分数" });
   await expect(clock).toHaveText("25分");
-  await expect(clock).toHaveAttribute("data-tooltip", /全体の既定値.*上下ドラッグ.*クリックで入力/);
+  await expect(clock).toHaveAttribute("data-tooltip", "上下ドラッグで分数変更");
+  await expect(page.locator(".minuteOwner")).toHaveCount(0);
   await expect(clock).toHaveCSS("cursor", "ns-resize");
   await expect(clock).toHaveCSS("user-select", "none");
   // V165 PR 2.6: the input is not always on screen any more; the big value is the display.

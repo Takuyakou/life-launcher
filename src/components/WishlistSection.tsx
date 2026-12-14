@@ -408,7 +408,7 @@ groupNeedsNextStep
                               {...tip("操作メニュー")}
                               type="button"
                             >
-                              <span aria-hidden="true">…</span>
+                              <UiIcon name="more" size={20} />
                             </button>
                           </div>
                         </div>

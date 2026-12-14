@@ -262,20 +262,27 @@
   color: inherit;
   background: transparent;
 }
-.minuteOwner {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  left: 0;
-  padding: 3px 7px;
-  border-radius: 5px;
-  pointer-events: none;
-  font-size: 11px;
-  white-space: nowrap;
-  color: var(--accent-strong);
-  background: var(--surface-soft);
-  opacity: 0;
+.launchDeck .doNowBand:has(> .doNowHeading) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  align-items: center;
 }
-.minuteOwner[data-visible="true"], .minuteValue:focus-within ~ .minuteOwner { opacity: 1; }
+.launchDeck .doNowBand > .doNowHeading {
+  grid-area: 1 / 1;
+}
+.launchDeck .doNowBand:has(> .doNowHeading) > .cardTools {
+  grid-area: 1 / 2;
+  position: static;
+  margin-right: 14px;
+}
+.launchDeck .doNowBand > .doNowEmpty {
+  grid-column: 1 / -1;
+  align-self: stretch;
+}
+.inboxRow .wishlistRowActions .sourceRowMenu {
+  display: inline-grid;
+  place-items: center;
+}
 .cardTools, .launchDeck .timerMetaTop.cardTools {
   position: absolute;
   width: auto;

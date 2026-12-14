@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Landscape } from "./Scenery";
 import { ExtensionMinutes } from "./ExtensionMinutes";
 import type { TimerCompletionPrompt } from "../app/dashboardTypes";
@@ -38,6 +39,7 @@ export function TimerCompletionDialog({
   onFinish,
   exitProps,
 }: TimerCompletionDialogProps) {
+  const [initialFocus, setInitialFocus] = useState(true);
   return (
     <div className="modalBackdrop" role="presentation" {...exitProps}>
       <div aria-hidden="true" className="modalDragBand" data-tauri-drag-region="" />
@@ -105,6 +107,8 @@ export function TimerCompletionDialog({
           <button
             className="confirmDialogButton confirmDialogButton--positive"
             data-initial-focus=""
+            data-auto-focus={initialFocus || undefined}
+            onBlur={() => setInitialFocus(false)}
             aria-label={extendMinutes ? "続ける(+" + extendMinutes + "分)" : "続ける"}
             disabled={saving || !extendMinutes}
             onClick={onContinue}
