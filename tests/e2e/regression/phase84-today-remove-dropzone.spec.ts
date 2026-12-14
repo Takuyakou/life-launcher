@@ -89,7 +89,7 @@ test("P84-02 remove Drop Zone stays hidden until the actual drag threshold and E
   await expect(page.locator(".todayRemoveDropZone")).toHaveCount(0);
   await page.mouse.move(x + 12, y);
   await expect(page.locator(".todayRemoveDropZone")).toContainText(
-    "↓ ここにドロップして今日の3件から外す",
+    "今日から外す",
   );
   await page.keyboard.press("Escape");
   await expect(page.locator(".todayRemoveDropZone")).toHaveCount(0);

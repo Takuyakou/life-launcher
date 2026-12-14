@@ -26,6 +26,7 @@ export type ActiveView = "main" | "records";
 export type RecordsDateScope = "today" | "week" | "all";
 
 export type Toast = {
+  retry?: boolean;
   id: number;
   tone: ToastTone;
   message: string;
@@ -46,6 +47,7 @@ export type Toast = {
 };
 
 export type ToastOptions = {
+  retry?: boolean;
   detail?: string;
   actionLabel?: string;
   onAction?: () => Promise<boolean>;
@@ -381,6 +383,7 @@ export type SidebarPointerDrag = InternalButtonDrag & {
 };
 
 export type SidebarDragPreview = InternalButtonDrag & {
+  placement?: "before" | "after";
   pointerX: number;
   pointerY: number;
   offsetX: number;
@@ -422,6 +425,12 @@ export type SidebarGroupDragPreview = {
 
 export type TodayPointerDrag = {
   index: number;
+  /**
+   * v2.0.1 R2 (敵対的レビュー H-18): the row is followed by its key on its day, not by the place it
+   * had when the drag began (a timer end or a new day can change the rows under the drag).
+   */
+  sourceKey: string;
+  date: string;
   startX: number;
   startY: number;
   hasMoved: boolean;
@@ -466,6 +475,7 @@ export type ProjectPointerDrag = {
 };
 
 export type ProjectDragPreview = {
+  rowLeft?: number;
   id: string;
   pointerX: number;
   pointerY: number;
@@ -508,6 +518,7 @@ export type InboxPointerDrag = {
 };
 
 export type InboxDragPreview = {
+  rowLeft?: number;
   index: number;
   sourceKey: string;
   pointerX: number;

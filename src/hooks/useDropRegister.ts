@@ -65,6 +65,8 @@ export function useDropRegister({
   close,
 }: DropRegisterDeps) {
   const [state, setState] = useState(() => fresh(opening, config.overlayPages));
+  const latestConfigRef = useRef(config);
+  latestConfigRef.current = config;
   const [builderBusy, setBuilderBusy] = useState(false);
   // Opened again with a new value (for example a second drop): start from it, as App's setters did.
   const current = state.opening === opening ? state : fresh(opening, config.overlayPages);
@@ -145,8 +147,11 @@ export function useDropRegister({
       dropDraft.groupMode === "existing"
         ? dropDraft.existingGroup.trim()
         : dropDraft.newGroup.trim();
+    // v2.0.1 R2 (敵対的レビュー M-20): the settings as they are now, not as they were when the
+    // registration began (finding the item can take seconds, and a change made meanwhile stays).
+    const latest = latestConfigRef.current;
     const button: LauncherButton = {
-      id: uniqueButtonId(label, config.buttons),
+      id: uniqueButtonId(label, latest.buttons),
       label,
       icon: iconForAction(resolved.action),
       iconSource: resolved.iconSource ?? undefined,
@@ -159,12 +164,12 @@ export function useDropRegister({
     };
 
     const saved = await persistConfig({
-      ...config,
+      ...latest,
       groups:
-        group && !config.groups.includes(group) && group !== DEFAULT_BUTTON_GROUP
-          ? [...config.groups, group]
-          : config.groups,
-      buttons: [...config.buttons, button],
+        group && !latest.groups.includes(group) && group !== DEFAULT_BUTTON_GROUP
+          ? [...latest.groups, group]
+          : latest.groups,
+      buttons: [...latest.buttons, button],
     });
     if (saved !== "ok") return;
     close();

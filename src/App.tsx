@@ -34,6 +34,8 @@ import { springSnappy } from "./motion";
 import { nextStepStaleDays } from "./nextStepFreshness";
 import {
   applyLaunchTargets,
+  guessedLaunchFromResults,
+  guessedLaunchQuestion,
   launchTargetPaths,
   relocatedMessage,
   relocationsFromResults,
@@ -1149,12 +1151,6 @@ function DashboardApp() {
     async (toastOnSuccess = false) => {
       if (resetInProgressRef.current) return;
       try {
-        // v1.8.0 E3 (敵対的レビュー H-17): read after the saves already queued, through the same
-        // queue, so the screen does not go back to the file as it was before them.
-        const saver = configSaverRef.current;
-        const response = saver ? await saver.reload(() => loadConfig()) : await loadConfig();
-        // リセットの間に読み終わった古い設定を入れない。
-        if (resetInProgressRef.current) return;
         const registration = await loadShortcutRegistrationStatus().catch(() => ({
           main: false,
           launcher: false,
@@ -1162,14 +1158,32 @@ function DashboardApp() {
           instruction: false,
         }));
         if (resetInProgressRef.current) return;
-        configSaveBlockedRef.current = response.saveBlocked;
-        setConfigSaveBlocked(response.saveBlocked);
         setShortcutRegistration(registration);
-        adoptions.observe(response.config);
-        if (!response.saveBlocked) observeRest(response.config, true);
-        configSaverRef.current?.noteCommitted(response.config);
-        configRef.current = response.config;
-        setConfig(response.config);
+        // v1.8.0 E3 (敵対的レビュー H-17): read after the saves already queued, through the same
+        // queue, so the screen does not go back to the file as it was before them.
+        // v2.0.1 R2 (敵対的レビュー H-12): what was read is put on the screen inside the same turn of
+        // the queue, with no wait in between, and only when nothing was changed on the screen (or
+        // restored) while the file was read; a newer change stays.
+        const readAndCommit = async () => {
+          const before = configRef.current;
+          const generation = writeGenerationRef.current;
+          const read = await loadConfig();
+          // リセットの間に読み終わった古い設定を入れない。
+          if (resetInProgressRef.current) return null;
+          if (generation !== writeGenerationRef.current || before !== configRef.current)
+            return null;
+          configSaveBlockedRef.current = read.saveBlocked;
+          setConfigSaveBlocked(read.saveBlocked);
+          adoptions.observe(read.config);
+          if (!read.saveBlocked) observeRest(read.config, true);
+          configSaverRef.current?.noteCommitted(read.config);
+          configRef.current = read.config;
+          setConfig(read.config);
+          return read;
+        };
+        const saver = configSaverRef.current;
+        const response = saver ? await saver.reload(readAndCommit) : await readAndCommit();
+        if (!response) return;
         setBackupPath(response.backupPath);
         setBanner(response.error ?? null);
         if (response.backupError && response.backupError !== lastBackupErrorRef.current) {
@@ -1798,6 +1812,7 @@ function DashboardApp() {
     closeInboxEditDialog,
     openInboxAddDialog,
   } = useWishlistAndSources({
+    openList: () => setProjectsOpen(true),
     config,
     configRef,
     persistConfig,
@@ -1901,6 +1916,8 @@ function DashboardApp() {
     startNextTodayBatch,
   } = useTodayAndVictory({
     commitServerConfig,
+    runInSaveQueue: (task) =>
+      configSaverRef.current ? configSaverRef.current.reload(task) : task(),
     setBanner,
     todayPickerDraftItems,
     setTodayPickerDraftItems,
@@ -2120,9 +2137,38 @@ function DashboardApp() {
       setPendingActionId(id);
       try {
         const results = await executeActions(actions, configRef.current?.launchTargetIds);
-        const summary = formatActionSummary(results);
-        showToast(summary.tone, summary.message);
+        // v2.0.1 R2 (敵対的レビュー H-03): an app or a script found only by a similar name was not
+        // run; the rest is reported as before and the user is asked about that one.
+        const guess = guessedLaunchFromResults(actions, results);
+        const others = results.filter((result) => !result.needsConfirmation);
+        if (others.length > 0) {
+          const summary = formatActionSummary(others);
+          showToast(summary.tone, summary.message);
+        }
         void writeBackLaunchTargets(relocationsFromResults(results));
+        if (guess) {
+          requestConfirmation({
+            ...guessedLaunchQuestion(guess),
+            onConfirm: async () => {
+              try {
+                const opened = await executeActions(
+                  [guess.action],
+                  configRef.current?.launchTargetIds,
+                );
+                const summary = formatActionSummary(opened);
+                showToast(summary.tone, summary.message);
+                if (opened.every((result) => result.ok)) {
+                  void writeBackLaunchTargets([
+                    { path: guess.from, relocatedPath: guess.to, fileId: guess.fileId },
+                  ]);
+                }
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                showToast("error", `実行できません: ${message}`);
+              }
+            },
+          });
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         showToast("error", `実行できません: ${message}`);
@@ -2130,7 +2176,7 @@ function DashboardApp() {
         setPendingActionId(null);
       }
     },
-    [showToast, writeBackLaunchTargets],
+    [requestConfirmation, showToast, writeBackLaunchTargets],
   );
 
   const revealButtonInExplorer = useCallback(
@@ -2167,6 +2213,7 @@ function DashboardApp() {
     finishSidebarPointerDrag,
     finishTodayPointerDrag,
     finishWishlistGroupPointerDrag,
+    handleDomDragLeave,
     handleDomDragOver,
     handleDomDrop,
     handleImported,
@@ -2519,12 +2566,19 @@ function DashboardApp() {
   useEffect(() => {
     const projects = filteredProjects;
     const anchor = projectListAnchorRef.current;
-    if (!anchor || projects.length === 0) return;
+    if (!anchor) return;
     const mayRestoreFocus = () => {
       const active = document.activeElement;
       return document.hasFocus() && (active === document.body || active?.matches(".nextStepCard"));
     };
     if (!mayRestoreFocus()) return;
+    if (projects.length === 0) {
+      projectListAnchorRef.current = null;
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLButtonElement>("#list .showHidden")?.focus();
+      }
+      return;
+    }
     let index = projects.findIndex((project) => project.id === anchor.id);
     if (index < 0) index = Math.min(anchor.index, projects.length - 1);
     const project = projects[index];
@@ -2593,6 +2647,8 @@ function DashboardApp() {
         todayPointerDragRef.current ||
         projectPointerDragRef.current ||
         inboxPointerDragRef.current ||
+        sidebarPointerDragRef.current ||
+        sidebarGroupPointerDragRef.current ||
         wishlistGroupPointerDragRef.current,
       );
       if (!hadDrag) return;
@@ -2600,6 +2656,10 @@ function DashboardApp() {
       todayPointerDragRef.current = null;
       projectPointerDragRef.current = null;
       inboxPointerDragRef.current = null;
+      sidebarPointerDragRef.current = null;
+      sidebarGroupPointerDragRef.current = null;
+      setSidebarPointerDrag(null);
+      setSidebarGroupPointerDrag(null);
       wishlistGroupPointerDragRef.current = null;
       setTodayPointerDrag(null);
       setProjectPointerDrag(null);
@@ -3238,6 +3298,7 @@ function DashboardApp() {
           finishMainEnter();
         }
       }}
+      onDragLeave={handleDomDragLeave}
       onDragOver={handleDomDragOver}
       onDrop={handleDomDrop}
     >
@@ -3370,15 +3431,11 @@ function DashboardApp() {
               activeView === "main" ? (config.settings.mainDisplaySize ?? "standard") : undefined
             }
           >
-            <h1
-              className={
-                activeView === "records"
-                  ? "topTitle topTitle--records"
-                  : "topTitle topTitle--main visuallyHidden"
-              }
-            >
-              {activeView === "records" ? "記録" : formatDateKeyForHeader(displayedDayKey)}
-            </h1>
+            {activeView !== "records" && (
+              <h1 className="topTitle topTitle--main visuallyHidden">
+                {formatDateKeyForHeader(displayedDayKey)}
+              </h1>
+            )}
             {banner && (
               <section className="banner">
                 <span>{banner}</span>
@@ -3396,6 +3453,8 @@ function DashboardApp() {
 
             {activeView === "records" ? (
               <RecordsView
+                onCopyActivity={copyTodayActivityLog}
+                copyingActivity={dailyActivityCopying}
                 allSessions={recordsAllSessions}
                 config={config}
                 filteredSessions={sessionEntries}

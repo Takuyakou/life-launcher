@@ -15,6 +15,7 @@ import {
   buttonId,
   firstUrl,
 } from "./dictionaryItemModel";
+import { dragLeftElement } from "../../hooks/dnd/useExternalFileDrop";
 
 type UseDictionaryFileDropInput = {
   showRegisteredButton: (buttonId: string) => void;
@@ -25,11 +26,10 @@ type UseDictionaryFileDropInput = {
   searchActiveRef: MutableRefObject<boolean>;
   recentDropRef: MutableRefObject<{ key: string; at: number } | null>;
   showStatus: (message: string | null) => void;
-  persist: (
-    next: AppConfig,
+  /** v2.0.1 R2 (M-31): a save built from the settings as they are when its turn comes. */
+  persistFromLatest: (
+    build: (latest: AppConfig) => AppConfig | null,
     message: string | null,
-    afterSave?: () => Promise<void>,
-    throwOnFailure?: boolean,
   ) => Promise<boolean>;
 };
 
@@ -43,7 +43,7 @@ export function useDictionaryFileDrop({
   searchActiveRef,
   recentDropRef,
   showStatus,
-  persist,
+  persistFromLatest,
 }: UseDictionaryFileDropInput) {
   const currentDropPage = useCallback(() => {
     if (searchActiveRef.current) return null;
@@ -66,52 +66,58 @@ export function useDictionaryFileDrop({
   // new tile is selected and scrolled into view. The name can be changed later with 編集.
   const registerDropped = useCallback(
     async (draft: DropButtonDraft) => {
-      const current = configRef.current;
-      if (!current) return;
-      const sameTarget = current.buttons.find((button) => {
-        const only = button.actions[0];
-        return (
-          button.showInOverlay !== false &&
-          button.actions.length === 1 &&
-          only !== undefined &&
-          only.type === draft.action.type &&
-          valueOf(only).trim().toLocaleLowerCase() ===
-            valueOf(draft.action).trim().toLocaleLowerCase()
-        );
-      });
-      if (sameTarget) {
-        showRegisteredButton(sameTarget.id);
-        showStatus(`「${sameTarget.label}」はもう辞書にあります`);
+      // v2.0.1 R2 (敵対的レビュー M-31): built when its turn comes, so drops made one after another
+      // each find the item before them (and the duplicate check sees it too).
+      let existing: LauncherButton | null = null;
+      let added: LauncherButton | null = null;
+      const saved = await persistFromLatest((current) => {
+        const sameTarget = current.buttons.find((button) => {
+          const only = button.actions[0];
+          return (
+            button.showInOverlay !== false &&
+            button.actions.length === 1 &&
+            only !== undefined &&
+            only.type === draft.action.type &&
+            valueOf(only).trim().toLocaleLowerCase() ===
+              valueOf(draft.action).trim().toLocaleLowerCase()
+          );
+        });
+        if (sameTarget) {
+          existing = sameTarget;
+          return null;
+        }
+        const label = draft.label.trim() || "名前のない項目";
+        const group = draft.group?.trim() || groupsOf(current)[0] || DEFAULT_BUTTON_GROUP;
+        const pageId = currentDropPage();
+        const button: LauncherButton = {
+          id: buttonId(label, current.buttons),
+          label,
+          icon: iconFor(draft.action),
+          iconSource: draft.iconSource ?? undefined,
+          group: group !== DEFAULT_BUTTON_GROUP ? group : undefined,
+          showInSidebar: false,
+          showInOverlay: true,
+          overlayPageId: pageId ?? undefined,
+          aliases: [],
+          actions: [draft.action],
+        };
+        added = button;
+        const nextGroups =
+          group !== DEFAULT_BUTTON_GROUP && !current.groups.includes(group)
+            ? [...current.groups, group]
+            : current.groups;
+        return { ...current, groups: nextGroups, buttons: [...current.buttons, button] };
+      }, null);
+      const already = existing as LauncherButton | null;
+      if (already) {
+        showRegisteredButton(already.id);
+        showStatus(`「${already.label}」はもう辞書にあります`);
         return;
       }
-      const label = draft.label.trim() || "名前のない項目";
-      const group = draft.group?.trim() || groupsOf(current)[0] || DEFAULT_BUTTON_GROUP;
-      const pageId = currentDropPage();
-      const button: LauncherButton = {
-        id: buttonId(label, current.buttons),
-        label,
-        icon: iconFor(draft.action),
-        iconSource: draft.iconSource ?? undefined,
-        group: group !== DEFAULT_BUTTON_GROUP ? group : undefined,
-        showInSidebar: false,
-        showInOverlay: true,
-        overlayPageId: pageId ?? undefined,
-        aliases: [],
-        actions: [draft.action],
-      };
-      const nextGroups =
-        group !== DEFAULT_BUTTON_GROUP && !current.groups.includes(group)
-          ? [...current.groups, group]
-          : current.groups;
-      if (
-        await persist(
-          { ...current, groups: nextGroups, buttons: [...current.buttons, button] },
-          null,
-        )
-      )
-        showRegisteredButton(button.id);
+      const registered = added as LauncherButton | null;
+      if (saved && registered) showRegisteredButton(registered.id);
     },
-    [configRef, currentDropPage, persist, showRegisteredButton, showStatus],
+    [currentDropPage, persistFromLatest, showRegisteredButton, showStatus],
   );
   const openDrop = useCallback(
     async (input: DropResolveInput, suggestedLabel?: string | null) => {
@@ -213,6 +219,11 @@ export function useDictionaryFileDrop({
     event.preventDefault();
     setDragActive(true);
   };
+  // v2.0.1 R2 (敵対的レビュー H-16): a drag that leaves the dictionary without dropping clears the
+  // drop look (left on, it also kept the dictionary taking the focus back).
+  const onDragLeave = (event: DragEvent<HTMLElement>) => {
+    if (dragLeftElement(event)) setDragActive(false);
+  };
   const onDrop = (event: DragEvent<HTMLElement>) => {
     if (event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return;
     event.preventDefault();
@@ -225,6 +236,7 @@ export function useDictionaryFileDrop({
   };
 
   return {
+    onDragLeave,
     onDragOver,
     onDrop,
   };

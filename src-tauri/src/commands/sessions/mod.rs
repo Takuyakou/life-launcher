@@ -545,8 +545,11 @@ fn append_session_entry(path: &PathBuf, entry: &SessionLogEntry) -> Result<(), S
             .map_err(|error| format!("failed to create {}: {error}", parent.display()))?;
     }
 
-    let line = serde_json::to_string(entry)
+    // v2.0.1 R1 (敵対的レビュー H-05): the line and its end are written in one write, so a stop in
+    // between cannot leave a line without its end for the next one to run into.
+    let mut line = serde_json::to_string(entry)
         .map_err(|error| format!("failed to serialize session: {error}"))?;
+    line.push('\n');
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -554,8 +557,6 @@ fn append_session_entry(path: &PathBuf, entry: &SessionLogEntry) -> Result<(), S
         .map_err(|error| format!("failed to open {}: {error}", path.display()))?;
     file.write_all(line.as_bytes())
         .map_err(|error| format!("failed to write session: {error}"))?;
-    file.write_all(b"\n")
-        .map_err(|error| format!("failed to finish session line: {error}"))?;
     Ok(())
 }
 

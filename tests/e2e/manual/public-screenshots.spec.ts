@@ -25,8 +25,35 @@ async function prepare(
   fixture.config.projects[1].iconId = "heart";
   fixture.config.projects[0].nextStep!.generationId = "gen-learning-1";
   fixture.config.projects[0].name = "読書";
+  const reading = "気になっていた本を1ページ読む";
+  fixture.config.projects[0].nextStep!.text = reading;
+  fixture.config.today.items[0].text = reading;
   fixture.config.projects[0].nextStep!.trigger = "コーヒーを入れたら";
-  fixture.config.today.victory.text = "朝の読書を始める";
+  fixture.config.today.victory.text = "本を開いて、ひとことメモを残す";
+  const { buttons } = fixture.config;
+  fixture.config.overlayPages = [
+    { id: "tools", name: "ツール", colorId: "cyan" },
+    { id: "reference", name: "参考資料", colorId: "amber" },
+    { id: "reading", name: "読書", colorId: "violet" },
+  ];
+  buttons[0].label = "エディター";
+  buttons[1].label = "読書フォルダ";
+  buttons[1].overlayPageId = "reading";
+  buttons[2].showInSidebar = true;
+  for (const button of buttons) button.icon = null;
+  for (const [id, label, group, overlayPageId, action] of [
+    ["notes", "読書ノート", "資料", "reading", { type: "open_file", payload: { path: "C:\\PublicDemo\\Documents\\Notes.md" } }],
+    ["calculator", "電卓", "ショートカット", "tools", { type: "open_app", payload: { path: "C:\\PublicDemo\\Apps\\Calculator.exe" } }],
+    ["photos", "写真フォルダ", "資料", "reference", { type: "open_folder", payload: { path: "C:\\PublicDemo\\Photos" } }],
+    ["library", "図書館", "リンク", "reading", { type: "open_url", payload: { url: "https://library.example/" } }],
+    ["list", "読みたい本リスト", "資料", "reading", { type: "open_file", payload: { path: "C:\\PublicDemo\\Documents\\Books.txt" } }],
+  ] as const) {
+    buttons.push({
+      id, label, group, overlayPageId, actions: [action], aliases: [],
+      showInSidebar: id !== "list" && id !== "photos", showInOverlay: true,
+    });
+  }
+  fixture.config.dictionaryOrder = buttons.map(button => button.id);
   fixture.config.projects.push(
     {
       id: "writing",
@@ -87,12 +114,12 @@ async function settle(page: Page) {
 }
 
 test("@manual capture public main dashboard", async ({ page }) => {
-  const errors = await prepare(page, "/", "main", { width: 1366, height: 768 }, ({ config }) => {
+  const errors = await prepare(page, "/", "main", { width: 1366, height: 864 }, ({ config }) => {
     for (const [id, name, text, iconId] of [
-      ["code", "個人開発", "設定画面のラフを描く", "code"],
-      ["piano", "ピアノ", "最初の4小節を弾く", "music"],
-      ["photo", "写真", "週末に撮った写真を3枚選ぶ", "camera"],
       ["home", "暮らし", "机の引き出しを1段片づける", "home"],
+      ["photo", "写真", "週末に撮った写真を3枚選ぶ", "camera"],
+      ["walk", "散歩", "公園まで歩く", "heart"],
+      ["writing-notes", "日記", "今日の出来事を一つ書く", "pen"],
     ] as const) {
       config.projects.push({
         id,
@@ -121,17 +148,14 @@ test("@manual capture public main dashboard", async ({ page }) => {
 
 test("@manual capture public dictionary", async ({ page }) => {
   const errors = await prepare(page, "/?view=dictionary", "dictionary", {
-    width: 1000,
-    height: 640,
-  }, ({ config }) => {
-    const samples = [
-      ["エディター", "✎"],
-      ["資料フォルダ", "📁"],
-      ["参考サイト", "🌐"],
-    ] as const;
-    samples.forEach(([label, icon], i) => Object.assign(config.buttons[i]!, { label, icon }));
+    width: 810,
+    height: 544,
   });
   await expect(page.locator(".dictionaryWindowShell")).toBeVisible();
+  await page.getByRole("button", { name: "リスト表示" }).click();
+  await page.mouse.move(1, 1);
+  await expect(page.locator(".dictionaryListTarget")).toHaveCount(8);
+  await expect(page.locator(".dictionaryListTarget").last()).toBeInViewport({ ratio: 1 });
   await expect(page.getByText("エディター", { exact: true })).toBeVisible();
   await settle(page);
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "dictionary.png") });
@@ -145,7 +169,7 @@ test("@manual capture public instruction viewer", async ({ page }) => {
     "life-launcher-instruction",
     {
       width: 1080,
-      height: 680,
+      height: 800,
     },
     (fixture) => {
       fixture.instructionDocuments = {
@@ -183,7 +207,7 @@ test("@manual capture public instruction viewer", async ({ page }) => {
 
 test("@manual capture public weekly planning", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const errors = await prepare(page, "/", "main", { width: 1366, height: 1000 }, (fixture) => {
+  const errors = await prepare(page, "/", "main", { width: 1280, height: 768 }, (fixture) => {
     fixture.config.sourceCompletions = [
       {
         id: "done-1",
@@ -334,7 +358,7 @@ test("@manual record the start and resume sequence", async ({ page }) => {
   const frames = process.env.PUBLIC_DEMO_FRAMES;
   if (!frames) return;
   mkdirSync(frames, { recursive: true });
-  const errors = await prepare(page, "/", "main", { width: 960, height: 570 }, ({ config }) => {
+  const errors = await prepare(page, "/", "main", { width: 1160, height: 620 }, ({ config }) => {
     config.today.items = [];
     config.projects = config.projects.slice(0, 1);
     config.inbox = [];
@@ -342,9 +366,10 @@ test("@manual record the start and resume sequence", async ({ page }) => {
   let i = 0;
   const shot = async () => {
     await settle(page);
-    const close = page.locator(".toastClose").first();
+    const close = page.getByRole("button", { name: "通知を閉じる" }).first();
     if (await close.isVisible()) await close.click();
-    await page.mouse.move(1, 550);
+    await expect(page.locator(".toastStack .toast")).toHaveCount(0);
+    await page.mouse.move(1, 600);
     await settle(page);
     await page.screenshot({ path: resolve(frames, `${i++}.png`) });
   };

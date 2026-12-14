@@ -1,6 +1,8 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 import type { LauncherProject, SessionEntryRow } from "../types";
+import { UiIcon } from "./UiIcon";
 import { ProjectIdentity } from "./ProjectIdentity";
+import { tip } from "../tooltip/tooltip";
 
 // V165 PR 2.5: "今日やったこと" — the sessions the timer recorded today. It used to be a collapsible
 // band on the main screen; it now lives in the Records "ふりかえり" tab and is always open there, so
@@ -9,6 +11,8 @@ import { ProjectIdentity } from "./ProjectIdentity";
 // opens the edit dialog, and the row end "⋯" / right click / Shift+F10 open only the menu.
 
 type TodayActivitySectionProps = {
+  onCopy: () => void;
+  copying: boolean;
   count: number;
   entries: SessionEntryRow[];
   projects: LauncherProject[];
@@ -17,6 +21,8 @@ type TodayActivitySectionProps = {
 };
 
 export function TodayActivitySection({
+  onCopy,
+  copying,
   count,
   entries,
   projects,
@@ -40,6 +46,10 @@ export function TodayActivitySection({
       <div className="sectionHeading">
         <h2>今日やったこと</h2>
         <span>{count}件</span>
+        <button type="button" className="recordLink" disabled={copying} onClick={onCopy}>
+          <UiIcon name="copy" size={16} />
+          今日のログをコピー
+        </button>
       </div>
       <p className="todayActivitySummaryLine">
         <span>タイマーで実行した内容</span>
@@ -60,6 +70,7 @@ export function TodayActivitySection({
                 onClick={() => onOpenSessionEdit(session)}
                 onContextMenu={(event) => openMenuFromPointer(event, session)}
                 onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget && event.key === "Enter") return;
                   if (event.key === "Enter") {
                     event.preventDefault();
                     onOpenSessionEdit(session);
@@ -84,6 +95,9 @@ export function TodayActivitySection({
                       <span>{session.label || "記録"}</span>
                     </>
                   )}
+                  <span className="recordSnapshot" {...tip(session.note, { overflow: true })}>
+                    {session.note.trim() || "実行内容の記録なし"}
+                  </span>
                 </div>
                 <span className="todayActivityStartedAt">{session.startedAt}</span>
                 <strong>{session.minutes}分</strong>

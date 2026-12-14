@@ -53,7 +53,13 @@ test("V163-B4 1 the prompt starts at 15 minutes with 続ける(+15分) focused",
   await open(page);
   await startAndExpire(page);
   await expect(dialogOf(page).getByRole("button", { name: "15分", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(dialogOf(page).getByRole("button", { name: "続ける(+15分)" })).toBeFocused();
+  const extend = dialogOf(page).getByRole("button", { name: "続ける(+15分)" });
+  await expect(extend).toBeFocused();
+  await expect(extend).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(extend).toBeFocused();
+  await expect(extend).toHaveCSS("outline-style", "solid");
   await expect(dialogOf(page).locator(".dialogActions").getByRole("button")).toHaveText([
     "続ける",
     "終わる",

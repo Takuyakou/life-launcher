@@ -3,6 +3,7 @@ import { RollingClock } from "./TimerPanel";
 import type { MinuteOwner } from "../normalMinutes";
 import { tip } from "../tooltip/tooltip";
 import { UiIcon } from "./UiIcon";
+import { capturePointer } from "../app/pointerCapture";
 
 type Props = {
   owner: MinuteOwner;
@@ -24,13 +25,11 @@ export function NormalMinutes({ owner, save, start }: Props) {
       adjust.current?.focus({ preventScroll: true });
     }
   }, [typing]);
-  const [hint, setHint] = useState(false);
   const [busy, setBusy] = useState(false);
   const edit = useRef<{ owner: MinuteOwner; text: string } | null>(null);
   const drag = useRef<{ id: number; y: number; value: number; moved: boolean } | null>(null);
   const skipClick = useRef(false);
   const timer = useRef<number>();
-  const hintTimer = useRef<number>();
   const saving = useRef<Promise<boolean> | null>(null);
   const starting = useRef(false);
   const lastWheel = useRef(-Infinity);
@@ -57,17 +56,14 @@ export function NormalMinutes({ owner, save, start }: Props) {
     const minutes = clamp(Number(current.text));
     if (minutes === current.owner.minutes) return Promise.resolve(true);
     setBusy(true);
-    const pending = latest.current.save(current.owner, minutes);
-    saving.current = pending;
-    void pending.then(() => {
-      setBusy(false);
-      window.clearTimeout(hintTimer.current);
-      setHint(true);
-      hintTimer.current = window.setTimeout(() => {
-        setHint(false);
+    const pending = latest.current
+      .save(current.owner, minutes)
+      .catch(() => false)
+      .finally(() => {
+        setBusy(false);
         if (saving.current === pending) saving.current = null;
-      }, 1000);
-    });
+      });
+    saving.current = pending;
     return pending;
   }
 
@@ -128,7 +124,6 @@ export function NormalMinutes({ owner, save, start }: Props) {
       window.removeEventListener("keydown", escape, true);
       window.removeEventListener("blur", blur);
       window.clearTimeout(timer.current);
-      window.clearTimeout(hintTimer.current);
     };
   }, []);
 
@@ -178,12 +173,12 @@ export function NormalMinutes({ owner, save, start }: Props) {
             className="minuteAdjust"
             aria-label="通常タイマーの分数を編集"
             aria-description={value + "分、1〜240分、" + destination}
-            {...tip(destination + "。上下ドラッグで1分、ホイール・Shift＋上下で5分、Enter・クリックで入力")}
+            {...tip("上下ドラッグで分数変更", { alwaysDelay: true })}
             onPointerDown={(event) => {
               if (busy || event.button !== 0 || !event.isPrimary) return;
               skipClick.current = false;
               window.clearTimeout(timer.current);
-              event.currentTarget.setPointerCapture(event.pointerId);
+              capturePointer(event.currentTarget, event.pointerId);
               drag.current = {
                 id: event.pointerId,
                 y: event.clientY,
@@ -226,7 +221,7 @@ export function NormalMinutes({ owner, save, start }: Props) {
         className="doNowStartSecondary"
         type="button"
         aria-label={"通常タイマー" + value + "分で開始"}
-        {...tip("通常タイマーで開始")}
+        {...tip("通常タイマーで開始", { alwaysDelay: true })}
         onPointerDown={(event) => {
           if (edit.current) event.preventDefault();
         }}
@@ -244,9 +239,6 @@ export function NormalMinutes({ owner, save, start }: Props) {
       >
         <UiIcon name="play" size={16} />
       </button>
-      <small className="minuteOwner" data-visible={hint || busy || draft !== null}>
-        {destination}
-      </small>
     </div>
   );
 }

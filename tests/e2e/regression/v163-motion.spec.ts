@@ -26,6 +26,8 @@ const sidebarState = (page: Page) =>
     const aside = document.querySelector<HTMLElement>(".instructionSidebar")!;
     return {
       frame: frame.getBoundingClientRect().width,
+      left: aside.getBoundingClientRect().left - frame.getBoundingClientRect().left,
+      scroll: frame.scrollLeft,
       hidden: aside.hidden,
       ariaHidden: aside.getAttribute("aria-hidden"),
       inert: aside.hasAttribute("inert"),
@@ -41,6 +43,8 @@ test("V163-M1 the list frame springs shut and open, then rests like before", asy
   await page.getByRole("button", { name: "手順書一覧を閉じる" }).click();
   await page.clock.runFor(60);
   const middle = await sidebarState(page);
+  expect(middle.left).toBeLessThanOrEqual(open.left);
+  expect(middle.left).toBeGreaterThanOrEqual(open.left - 8);
   // Half way: narrower than the list, wider than the bar; the list is still drawn but inert.
   expect(middle.frame).toBeLessThan(open.frame - 1);
   expect(middle.frame).toBeGreaterThan(28 + 1);
@@ -55,6 +59,9 @@ test("V163-M1 the list frame springs shut and open, then rests like before", asy
   await page.getByRole("button", { name: "手順書一覧を開く" }).click();
   await page.clock.runFor(60);
   const opening = await sidebarState(page);
+  expect(opening.scroll).toBe(0);
+  expect(opening.left).toBeGreaterThanOrEqual(open.left - 8);
+  expect(opening.left).toBeLessThanOrEqual(open.left);
   expect(opening.frame).toBeGreaterThan(28 + 1);
   expect(opening.frame).toBeLessThan(open.frame - 1);
   await page.clock.runFor(500);

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -294,5 +302,141 @@ test("outside a Git work tree every file under the folder is scanned", () => {
     assert.match(result.stderr, /notes\.txt: absolute D drive path/);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// --- v2.0.1 R3 (敵対的レビュー H-20 / L-16): what used to slip through ----------------------
+
+test("a word written in full width or with an invisible character inside is still found", () => {
+  const word = "synthname";
+  const fullWidth = [...word].map((c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0)).join("");
+  assert.equal(containsPrivateTerm(`by ${fullWidth}.`, word), true);
+  assert.equal(containsPrivateTerm(`by synth${"​"}name.`, word), true);
+  assert.equal(containsPrivateTerm(`by synth${"­"}name.`, word), true);
+  // Half-width katakana and the word written in full width are the same word too.
+  const katakana = ["テ", "ス", "ト", "太郎"].join("");
+  const halfWidth = ["ﾃ", "ｽ", "ﾄ", "太郎"].join("");
+  assert.equal(containsPrivateTerm(`これは${halfWidth}の物`, katakana), true);
+  assert.equal(containsPrivateTerm(`by synthnames`, fullWidth), false);
+});
+
+function scanWith(root, word) {
+  return spawnSync(process.execPath, ["scripts/check-public-safety.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, PUBLIC_SAFETY_PRIVATE_TERMS: word },
+  });
+}
+
+test("text in UTF-16 without a byte order mark, or in UTF-32, is read as text", () => {
+  const repository = makeRepository();
+  try {
+    writeFileSync(join(repository.root, "wide.txt"), Buffer.from(`see ${blockerPath}\r\n`, "utf16le"));
+    const utf32 = Buffer.alloc(4 + 4 * `see ${blockerPath}`.length);
+    utf32.writeUInt32LE(0xfeff, 0);
+    [...`see ${blockerPath}`].forEach((c, i) => utf32.writeUInt32LE(c.codePointAt(0), 4 + i * 4));
+    writeFileSync(join(repository.root, "wider.dat"), utf32);
+    const result = repository.run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /wide\.txt: absolute D drive path/);
+    assert.match(result.stderr, /wider\.dat: absolute D drive path/);
+  } finally {
+    repository.cleanup();
+  }
+});
+
+test("a binary file is checked for private words and user paths in the words it carries", () => {
+  const repository = makeRepository();
+  const word = runtimeWord();
+  try {
+    const noise = Buffer.from([0x00, 0x01, 0x02, 0xff, 0x00]);
+    const carried = (text) => Buffer.concat([noise, Buffer.from(text), noise]);
+    writeFileSync(join(repository.root, "picture.bin"), carried(`Author: ${word} (made with a tool)`));
+    writeFileSync(
+      join(repository.root, "font.bin"),
+      Buffer.concat([noise, Buffer.from(`kept ${fake("C:", "\\", "Users", "\\", "x", "\\", "fonts")}`, "utf16le"), noise]),
+    );
+    // A short run is noise: compressed data spells short words by chance.
+    writeFileSync(join(repository.root, "short.bin"), carried(`x${word.slice(0, 4)}x`));
+    const result = scanWith(repository.root, word);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /picture\.bin: private term #\d+ from the private list \(in the binary\)/);
+    assert.match(result.stderr, /font\.bin: Windows user profile path/);
+    assert.doesNotMatch(result.stderr, /short\.bin/);
+    assert.equal(result.stderr.includes(word), false);
+  } finally {
+    repository.cleanup();
+  }
+});
+
+function pngWithNote(type, data) {
+  const chunk = (name, body) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(body.length);
+    return Buffer.concat([length, Buffer.from(name, "latin1"), body, Buffer.alloc(4)]);
+  };
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", Buffer.alloc(13)),
+    chunk(type, data),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+test("a PNG's notes are checked like text, compressed ones too", async () => {
+  const { deflateSync } = await import("node:zlib");
+  const repository = makeRepository();
+  try {
+    const address = fake("someone", "@", "example", ".test");
+    writeFileSync(
+      join(repository.root, "note.png"),
+      pngWithNote("tEXt", Buffer.concat([Buffer.from("Author\0"), Buffer.from(address)])),
+    );
+    writeFileSync(
+      join(repository.root, "packed.png"),
+      pngWithNote(
+        "zTXt",
+        Buffer.concat([Buffer.from("Source\0\0"), deflateSync(Buffer.from(`at ${fake("/", "home", "/", "x")}`))]),
+      ),
+    );
+    const result = repository.run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /note\.png: email address \(in the picture's notes\)/);
+    assert.match(result.stderr, /packed\.png: Linux user profile path \(in the binary\)/);
+  } finally {
+    repository.cleanup();
+  }
+});
+
+test("relative profile paths with Windows separators are stopped even without symlink support", () => {
+  const repository = makeRepository();
+  try {
+    for (const dir of ["Users", "home"]) {
+      writeFileSync(join(repository.root, dir + ".txt"), ["..", dir, "x", "missing.txt"].join("\\"));
+    }
+    const result = repository.run();
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes("Users.txt: macOS user profile path"));
+    assert.ok(result.stderr.includes("home.txt: Linux user profile path"));
+  } finally {
+    repository.cleanup();
+  }
+});
+
+test("a link is checked by where it points, without following it", (t) => {
+  const repository = makeRepository();
+  try {
+    try {
+      // Keep the target relative so Windows cannot add a drive letter. It may change separators.
+      symlinkSync(fake("..", "/", "Users", "/", "x", "/", "missing.txt"), join(repository.root, "pointer"));
+    } catch {
+      t.skip("this system does not let the test make a link");
+      return;
+    }
+    const result = repository.run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /pointer: macOS user profile path/);
+  } finally {
+    repository.cleanup();
   }
 });

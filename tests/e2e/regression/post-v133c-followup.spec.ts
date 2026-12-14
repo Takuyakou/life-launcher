@@ -247,14 +247,15 @@ test("Record tabs stay opaque and unobstructed while scrolling at desktop and na
       const scrollTop = await scrollArea.evaluate((element) => element.scrollTop);
       expect(headerBox.y).toBeGreaterThanOrEqual(areaBox.y - 1);
       expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(areaBox.y + areaBox.height);
-      // The records title now sits above the sticky header, so the header only reaches
-      // the top once the title has scrolled away.
+      // The title and all four controls now move together as one sticky header.
       if (position !== "top" && scrollTop > 48) {
         expect(Math.abs(headerBox.y - areaBox.y)).toBeLessThanOrEqual(1);
       }
 
       const controls = header.locator("button");
-      await expect(controls).toHaveCount(3);
+      await expect(header.getByRole("tab")).toHaveCount(3);
+      await expect(header.getByRole("button", { name: "実行記録を追加" })).toBeVisible();
+      await expect(controls).toHaveCount(4);
       const boxes = [];
       for (const control of await controls.all()) {
         const box = (await control.boundingBox())!;

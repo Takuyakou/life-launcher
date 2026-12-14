@@ -1478,8 +1478,9 @@
   transition: all 0.2s;
 }
 .firstRunPage [data-current="true"] .firstRunStepNumber {
-  background: #ffcf70;
-  color: #231d12;
+  background: var(--control-checked-bg);
+  box-shadow: inset 0 0 0 1px var(--control-checked-border);
+  color: var(--control-checked-mark);
 }
 .firstRunPage .firstRunFieldLabel {
   font-size: 15px;
@@ -1552,9 +1553,6 @@
 }
 .firstRunPage .firstRunStartActions .doNowStartPrimary {
   width: 141px;
-  background: #ffcf70;
-  border-color: #ffcf70;
-  color: #231d12;
 }
 .firstRunPage .timerStartDuration {
   font-size: 14px;
@@ -1564,8 +1562,6 @@
   left: 15px;
 }
 .firstRunPage .doNowStartPrimary:hover:enabled {
-  background: #ffdb85;
-  border-color: #ffdb85;
   transform: translateY(-2px);
   box-shadow: 0 5px 16px #0005;
 }
@@ -1574,9 +1570,9 @@
 }
 .firstRunPage .doNowStartPrimary:disabled {
   opacity: 1;
-  background: #413621;
-  color: #d2b579;
-  border-color: #66512c;
+  background: var(--surface-strong);
+  color: var(--text-muted-readable);
+  border-color: var(--line);
 }
 .firstRunPage .firstRunImport {
   display: flex;

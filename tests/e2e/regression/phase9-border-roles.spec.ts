@@ -109,8 +109,9 @@ test("P9-07 frames that carry no role are gone", async ({ page }) => {
 
 test("P9-07 the roles that keep a frame still have one", async ({ page }) => {
   await open(page);
+  expect((await look(page, ".victoryBar")).visibleBorder).toBe(false);
   for (const selector of [
-    ".victoryBar",
+    ".victoryToggle",
     ".doNowContent",
     ".focusBand",
     ".nextStepCard",

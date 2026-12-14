@@ -448,7 +448,7 @@ export function DictionaryActionModals({
             {(exiting, exitProps) => (
               <div className="modalBackdrop" role="presentation" {...exitProps}>
                 <section
-                  aria-label="ボタン編集"
+                  aria-label={buttonDraft.creating ? "辞書に登録" : "ボタン編集"}
                   className="dropDialog editDialog dictionaryParityDialog buttonEditDialog"
                   role="dialog"
                   tabIndex={-1}
@@ -461,10 +461,10 @@ export function DictionaryActionModals({
                   <div className="buttonEditDialogHeader modalTitleRow">
                     <div>
                       <p className="eyebrow">Button</p>
-                      <h2>ボタンを編集</h2>
+                      <h2>{buttonDraft.creating ? "辞書に登録" : "ボタンを編集"}</h2>
                     </div>
                     <button
-                      aria-label="ボタン編集を閉じる"
+                      aria-label={buttonDraft.creating ? "登録を閉じる" : "ボタン編集を閉じる"}
                       className="iconButton"
                       onClick={requestCloseButtonEdit}
                       {...tip("閉じる")}
@@ -522,6 +522,7 @@ export function DictionaryActionModals({
                         <label className="displayTargetItem">
                           <input
                             checked={buttonDraft.showInOverlay}
+                            disabled={buttonDraft.creating}
                             onChange={(event) =>
                               setButtonDraft({ ...buttonDraft, showInOverlay: event.target.checked })
                             }
@@ -697,7 +698,7 @@ export function DictionaryActionModals({
                   </div>
                   <div className="dialogActions formDialogActions buttonEditDialogFooter">
                     <button className="primaryButton" onClick={() => void saveButton()} type="button">
-                      保存
+                      {buttonDraft.creating ? "登録" : "保存"}
                     </button>
                     <button
                       className="secondaryButton dialogCancelButton"

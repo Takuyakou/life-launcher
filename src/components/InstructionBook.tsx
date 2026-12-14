@@ -29,6 +29,7 @@ import {
   saveInstructionBookState,
 } from "../tauri";
 import type { InstructionBookOpenResult, InstructionBookState } from "../types";
+import { capturePointer, releasePointer } from "../app/pointerCapture";
 
 type PageEntry = {
   status: "loading" | "ready" | "error";
@@ -869,7 +870,7 @@ export function InstructionBook({ path, name }: { path: string; name: string }) 
         startTop: event.currentTarget.scrollTop,
       };
       setPanning(true);
-      event.currentTarget.setPointerCapture(event.pointerId);
+      capturePointer(event.currentTarget, event.pointerId);
     }
   };
 
@@ -891,7 +892,7 @@ export function InstructionBook({ path, name }: { path: string; name: string }) 
   const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!panRef.current || panRef.current.pointerId !== event.pointerId) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+      releasePointer(event.currentTarget, event.pointerId);
     }
     panRef.current = null;
     setPanning(false);
@@ -1215,7 +1216,7 @@ export function InstructionBook({ path, name }: { path: string; name: string }) 
                   return;
                 }
                 setHoverSide(null);
-                event.currentTarget.setPointerCapture(event.pointerId);
+                capturePointer(event.currentTarget, event.pointerId);
                 const point = readScrubPoint(event.clientX, event.currentTarget);
                 setScrub({ ...point, dragging: true });
               }}
@@ -1237,7 +1238,7 @@ export function InstructionBook({ path, name }: { path: string; name: string }) 
                 event.stopPropagation();
                 if (!scrub?.dragging) return;
                 if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                  event.currentTarget.releasePointerCapture(event.pointerId);
+                  releasePointer(event.currentTarget, event.pointerId);
                 }
                 const point = readScrubPoint(event.clientX, event.currentTarget);
                 setScrub({ ...point, dragging: false });

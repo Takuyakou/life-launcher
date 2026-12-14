@@ -185,7 +185,7 @@ export function ExpandedTimerOverlay({
           {!complete && (activeTimer || onStart) && (
             <div className="expandedTimerActions">
               <button
-                className={activeTimer ? "secondaryButton" : "mainActionButton mainActionButton--gold expandedTimerStart"}
+                className={activeTimer ? "secondaryButton" : "expandedTimerStart"}
                 onClick={activeTimer ? onPause : onStart}
                 type="button"
               >

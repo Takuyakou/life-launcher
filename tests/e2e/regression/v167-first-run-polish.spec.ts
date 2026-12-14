@@ -3,7 +3,7 @@ import { createPublicFixture, FIXTURE_NOW } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 
-// v2.0 keeps the three-step guide, with the dashboard gold start action.
+// The three-step guide uses the dashboard's short timer action.
 async function openFirstRun(page: Page, size: { width: number; height: number }) {
   const fixture = createPublicFixture();
   fixture.config.projects = [];
@@ -33,7 +33,7 @@ test("5分で始める is the Do Now start button and あとで始める is a ne
   const startBox = (await start.boundingBox())!;
   expect(Math.round(startBox.width)).toBe(141);
   expect(Math.round(startBox.height)).toBe(43);
-  await expect(start).toHaveCSS("border-top-color", "rgb(102, 81, 44)");
+  await expect(start).toHaveCSS("border-top-color", "rgb(74, 70, 57)");
 
   // Not ready yet: it cannot be pressed and says why.
   await expect(start).toBeDisabled();
@@ -51,7 +51,7 @@ test("5分で始める is the Do Now start button and あとで始める is a ne
   await band.locator("#first-run-project").fill("英語");
   await band.locator("#first-run-step").fill("英語の動画を1本見る");
   await expect(start).toBeEnabled();
-  await expect(start).toHaveCSS("background-color", "rgb(255, 207, 112)");
+  await expect(start).toHaveCSS("background-color", "rgb(39, 52, 43)");
   await expect(later).toHaveText("保存してあとで始める");
   await expect(start).not.toHaveAttribute("data-tooltip", /.*/);
 });

@@ -121,9 +121,9 @@
   border-radius: 6px;
 }
 [aria-pressed="true"] .weeklyChoiceCheck {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-  color: #211a10;
+  background: var(--control-checked-bg);
+  border-color: var(--control-checked-border);
+  color: var(--control-checked-mark);
 }
 .weeklyPlanningFacts {
   gap: 22px;

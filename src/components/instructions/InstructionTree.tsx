@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { springCollapse, staggerMax, staggerStep } from "../../motion";
 import {
@@ -12,6 +12,7 @@ import {
   renameInstructionFile,
   renameInstructionFolder,
   revealInstructionInExplorer,
+  searchInstructionFiles,
   saveConfigAndNotifyDashboard,
   updateInstructionReferences,
 } from "../../tauri";
@@ -21,6 +22,7 @@ import { resolveProjectColorId } from "../../projectIdentity";
 import { SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../../sourceEdit";
 import { ContextMenu } from "../ContextMenu";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { SectionCollapse } from "../SectionCollapse";
 import {
   BOOKMARKLET_COPIED,
   BOOKMARKLET_HELP,
@@ -63,6 +65,8 @@ import { InstructionTreeDialogs } from "./InstructionTreeDialogs";
 
 type InstructionTreeProps = {
   selectedPath: string | null;
+  onRelated: (entries: InstructionEntry[]) => void;
+  onReadFailure: (message: string, retry: () => Promise<void>) => void;
   onChooseInstructionRoot: () => Promise<InstructionRoot | null>;
   onSelectFile: (path: string) => void;
   onEditFile: (path: string) => void;
@@ -92,6 +96,8 @@ function MenuIcon({ name, tone }: { name: UiIconName; tone?: "folder" | "markdow
 
 export function InstructionTree({
   selectedPath,
+  onRelated,
+  onReadFailure,
   onChooseInstructionRoot,
   onSelectFile,
   onEditFile,
@@ -138,6 +144,52 @@ export function InstructionTree({
     focusNode,
     focusSearchField,
   } = useInstructionTreeState({ selectedPath, onSelectFile, focusToken });
+  const [indexedClips, setIndexedClips] = useState<InstructionEntry[]>([]);
+  const [clipsOpen, setClipsOpen] = useState(true);
+  const clipsId = useId();
+  const [clipIndexVersion, setClipIndexVersion] = useState(0);
+  useEffect(() => {
+    let active = true;
+    if (!roots.length) {
+      setIndexedClips([]);
+      return;
+    }
+    void searchInstructionFiles(".clips")
+      .then((entries) => {
+        if (active) setIndexedClips(entries);
+      })
+      .catch(() => {
+        if (active) setIndexedClips([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [roots, clipIndexVersion]);
+  const clips = Array.from(
+    new Map(
+      [...indexedClips, ...Object.values(childrenByPath).flat()]
+        .filter(
+          (entry) =>
+            entry.kind === "file" &&
+            isClipCollectionName(entry.name) &&
+            roots.some((root) => root.available && isWithinPath(entry.path, root.path)),
+        )
+        .map((entry) => [pathKey(entry.path), entry]),
+    ).values(),
+  );
+  useEffect(() => {
+    const group = Object.values(childrenByPath).find((entries) =>
+      entries.some((entry) => selectedPath && pathKey(entry.path) === pathKey(selectedPath)),
+    );
+    onRelated(
+      (group ?? [])
+        .filter(
+          (entry) =>
+            entry.kind === "file" && (!selectedPath || pathKey(entry.path) !== pathKey(selectedPath)),
+        )
+        .slice(0, 4),
+    );
+  }, [childrenByPath, selectedPath, onRelated]);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [operationDialog, setOperationDialog] = useState<OperationDialogState | null>(null);
   const [operationName, setOperationName] = useState("");
@@ -355,8 +407,11 @@ export function InstructionTree({
     setOperationDialog({ kind, parentPath, extension: "md" });
   };
 
+  const registering = useRef(false);
+  const registerFolderRef = useRef<() => Promise<void>>(async () => undefined);
   const registerInstructionFolder = async () => {
-    if (registeringRoot) return;
+    if (registering.current) return;
+    registering.current = true;
     setRegisteringRoot(true);
     try {
       const selected = await onChooseInstructionRoot();
@@ -381,17 +436,22 @@ export function InstructionTree({
           },
         });
       }
-      await refreshTree();
-      await setFolderExpanded(selected.path, true);
+      if (!(await refreshTree())) return;
+      await loadDirectory(selected.path, true);
+      setExpanded((current) => ({ ...current, [pathKey(selected.path)]: selected.path }));
       setActivePath(selected.path);
+      onNotice("手順書を読み込みました");
     } catch (error) {
-      showError(
+      onReadFailure(
         `手順書フォルダを読み込めません: ${error instanceof Error ? error.message : String(error)}`,
+        () => registerFolderRef.current(),
       );
     } finally {
+      registering.current = false;
       setRegisteringRoot(false);
     }
   };
+  registerFolderRef.current = registerInstructionFolder;
 
   const replaceExpandedPaths = (oldPath: string, newPath: string | null) => {
     const next: Record<string, string> = {};
@@ -450,6 +510,7 @@ export function InstructionTree({
       } else if (operationDialog.kind === "create-clips") {
         if (!operationParent) throw new Error("作成先フォルダを選んでください");
         const entry = await createClipCollection(operationParent, name);
+        setClipsOpen(true);
         onSelectFile(entry.path);
         setActivePath(entry.path);
         setOperationDialog(null);
@@ -676,6 +737,7 @@ export function InstructionTree({
         if (target.kind === "root" || target.kind === "folder") {
           await loadDirectory(target.path, true);
           await setFolderExpanded(target.path, true);
+          setClipIndexVersion((version) => version + 1);
         } else {
           await refreshTree();
         }
@@ -802,7 +864,7 @@ export function InstructionTree({
       <div className="instructionTreeTools">
         <label className="instructionSearchField">
           <span className="srOnly">手順書名またはフォルダ名を検索</span>
-          <span aria-hidden="true">⌕</span>
+          <UiIcon name="search" size={16} />
           <input
             autoComplete="off"
             aria-activedescendant={
@@ -815,7 +877,7 @@ export function InstructionTree({
             aria-autocomplete="list"
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={handleSearchKeyDown}
-            placeholder="検索"
+            placeholder="手順書を検索"
             ref={searchInputRef}
             role="combobox"
             type="search"
@@ -824,6 +886,7 @@ export function InstructionTree({
         </label>
         <button
           className="instructionTreeLoad"
+          aria-label="手順書を読み込む"
           disabled={treeLoading || registeringRoot || roots.length >= INSTRUCTION_FOLDER_LIMIT}
           onClick={() => void registerInstructionFolder()}
           {...tip(
@@ -834,7 +897,8 @@ export function InstructionTree({
           type="button"
         >
           <UiIcon name="folder" size={16} />
-          <span>読み込み</span>
+          <span>手順書を読み込む</span>
+          <span className="instructionTreeLoadShort">読み込み</span>
         </button>
         <button
           aria-label="手順書一覧を再読み込み"
@@ -917,12 +981,73 @@ export function InstructionTree({
             <span>Markdown・Text・HTML・MHTML・画像のZIPをまとめたフォルダを読み込めます。</span>
           </div>
         ) : (
-          <div aria-label="手順書フォルダ" role="tree">
-            {renderTreeLevel()}
-          </div>
+          <>
+            <div className="guideGroup">
+              <button
+                type="button"
+                className="guideClipsToggle"
+                aria-controls={clipsId}
+                aria-expanded={clipsOpen}
+                onClick={() => setClipsOpen((open) => !open)}
+                onKeyDown={(event) => {
+                  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setClipsOpen(event.key === "ArrowRight");
+                }}
+              >
+                クリップ集
+                <UiIcon name="chevronRight" size={12} />
+              </button>
+              <button
+                type="button"
+                aria-label="クリップ集を作成"
+                {...tip("クリップ集を作成")}
+                onClick={() => openCreateDialog("create-clips")}
+              >
+                <UiIcon name="add" size={16} />
+              </button>
+            </div>
+            <div id={clipsId} {...(clipsOpen ? {} : { inert: "" })}>
+              <SectionCollapse open={clipsOpen} dragActive={reducedMotion}>
+                {clips.map((entry) => (
+                  <button
+                    className="guideShortcut"
+                    key={entry.path}
+                    type="button"
+                    {...tip(entry.path)}
+                    aria-current={
+                      selectedPath && pathKey(selectedPath) === pathKey(entry.path)
+                        ? "page"
+                        : undefined
+                    }
+                    onClick={() => onSelectFile(entry.path)}
+                  >
+                    <UiIcon name="clips" size={16} />
+                    <span>{fileStem(entry.name)}</span>
+                  </button>
+                ))}
+                {!clips.length && <small className="guideHint">＋ からクリップ集を作れます</small>}
+              </SectionCollapse>
+            </div>
+            <div className="guideGroup">
+              フォルダ
+              <button
+                type="button"
+                aria-label="手順書を作成"
+                {...tip("手順書を作成")}
+                onClick={() => openCreateDialog("create-file")}
+              >
+                <UiIcon name="add" size={16} />
+              </button>
+            </div>
+            <div aria-label="手順書フォルダ" role="tree">
+              {renderTreeLevel()}
+            </div>
+          </>
         )}
       </div>
-
 
       {contextMenu ? (
         <ContextMenu

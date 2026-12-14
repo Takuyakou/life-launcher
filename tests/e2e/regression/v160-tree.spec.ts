@@ -4,7 +4,7 @@ import { waitForBundledFonts } from "../support/bundledFonts";
 import { installTauriMock } from "../support/tauriMock";
 
 const ROOT = "C:\\PublicDemo\\Instructions";
-const ROW_HEIGHT = 32;
+const ROW_HEIGHT = 36;
 
 function treeFixture(): VisualQaFixture {
   const fixture = createPublicFixture();

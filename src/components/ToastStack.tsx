@@ -9,6 +9,7 @@ import { UiIcon } from "./UiIcon";
 
 type ToastStackProps = {
   toasts: Toast[];
+  instruction?: boolean;
   preferTop?: boolean;
   onPause: (id: number, reason: "pointer" | "focus" | "document", paused: boolean) => void;
   onDismiss: (id: number) => void;
@@ -37,7 +38,14 @@ function dialogIsOpen() {
  * right, and opening or closing a dialog later never moves it (it used to jump from the top centre
  * to the bottom right when the dialog closed).
  */
-export function ToastStack({ toasts, preferTop, onPause, onDismiss, onAction }: ToastStackProps) {
+export function ToastStack({
+  toasts,
+  instruction,
+  preferTop,
+  onPause,
+  onDismiss,
+  onAction,
+}: ToastStackProps) {
   const [placements, setPlacements] = useState<Record<number, ToastPlacement>>({});
   const visible = toasts.filter((toast) => !toast.queued);
 
@@ -46,7 +54,8 @@ export function ToastStack({ toasts, preferTop, onPause, onDismiss, onAction }: 
     const unplaced = toasts.filter((toast) => !toast.queued && !(toast.id in placements));
     const stale = Object.keys(placements).some((id) => !ids.has(Number(id)));
     if (unplaced.length === 0 && !stale) return;
-    const placement: ToastPlacement = preferTop || dialogIsOpen() ? "top" : "bottom";
+    const placement: ToastPlacement =
+      preferTop || (!instruction && dialogIsOpen()) ? "top" : "bottom";
     setPlacements((current) => {
       const next: Record<number, ToastPlacement> = {};
       for (const toast of toasts) {
@@ -56,7 +65,7 @@ export function ToastStack({ toasts, preferTop, onPause, onDismiss, onAction }: 
       }
       return next;
     });
-  }, [placements, preferTop, toasts]);
+  }, [placements, instruction, preferTop, toasts]);
 
   if (visible.length === 0) return null;
 
@@ -68,7 +77,11 @@ export function ToastStack({ toasts, preferTop, onPause, onDismiss, onAction }: 
   return (
     <>
       {top.length > 0 && (
-        <div aria-live="polite" aria-relevant="additions text" className="toastStack toastStack--top">
+        <div
+          aria-live="polite"
+          aria-relevant="additions text"
+          className="toastStack toastStack--top"
+        >
           {top.map(renderToast)}
         </div>
       )}
@@ -85,6 +98,7 @@ export function ToastStack({ toasts, preferTop, onPause, onDismiss, onAction }: 
       <div
         className={`toast toast--${toast.tone}${toast.leaving ? " toast--leaving" : ""}${toast.paused ? " toast--paused" : ""}`}
         data-toast-id={toast.id}
+        data-running={toast.sticky || undefined}
         key={toast.id}
         onBlurCapture={(event: ReactFocusEvent<HTMLDivElement>) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -101,11 +115,21 @@ export function ToastStack({ toasts, preferTop, onPause, onDismiss, onAction }: 
         <span aria-hidden="true" className="toastIconBadge">
           <UiIcon
             name={
-              toast.tone === "ok"
-                ? "play"
-                : toast.tone === "error" || toast.tone === "danger"
-                  ? "close"
-                  : "clock"
+              instruction
+                ? toast.sticky
+                  ? "refresh"
+                  : toast.tone === "error"
+                    ? "alert"
+                    : toast.tone === "ok"
+                      ? "check"
+                      : toast.onAction
+                        ? "back"
+                        : "help"
+                : toast.tone === "ok"
+                  ? "play"
+                  : toast.tone === "error" || toast.tone === "danger"
+                    ? "close"
+                    : "clock"
             }
             size={16}
           />
@@ -121,7 +145,7 @@ export function ToastStack({ toasts, preferTop, onPause, onDismiss, onAction }: 
             onClick={() => onAction(toast.id)}
             type="button"
           >
-            <UiIcon name="back" size={16} />
+            {!instruction && <UiIcon name="back" size={16} />}
             {toast.actionPending ? "処理中…" : (toast.actionLabel ?? "元に戻す")}
           </button>
         )}

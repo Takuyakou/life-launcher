@@ -10,9 +10,6 @@ import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
 import { probeRender } from "../app/renderProbe";
 
-// V164-A1: the date and the victory condition row, moved out of App.tsx
-// (same DOM, text and handlers).
-
 export type MainHeaderVictoryBandProps = {
   controls: React.ReactNode;
   actions: {
@@ -95,7 +92,7 @@ export function MainHeaderVictoryBand({
           className={[
             "victoryBar",
             done ? "victoryBar--done" : "",
-            text || editing ? "" : "victoryBar--empty",
+            editing ? "" : text ? "victoryBar--set" : "victoryBar--empty",
             completionFeedback?.kind === "victory" ? "victoryBar--reward" : "",
           ]
             .filter(Boolean)
@@ -108,13 +105,12 @@ export function MainHeaderVictoryBand({
           <span className="victoryIcon" aria-hidden="true">
             <UiIcon name="flag" size={16} />
           </span>
-          <span className="victoryLabel">今日の勝利条件</span>
           <div className="victoryContent">
             {editing ? (
               <>
                 <input autoComplete="off"
                   aria-label="今日の勝利条件"
-                  className={done ? "victoryInput victoryInput--done" : "victoryInput"}
+                  className="victoryInput"
                   maxLength={90}
                   onBlur={(event) => {
                     const next = event.relatedTarget;
@@ -135,6 +131,7 @@ export function MainHeaderVictoryBand({
             ) : (
               <button
                 aria-label="今日の勝利条件を編集"
+                {...tip(text ? "今日の勝利条件を編集" : undefined)}
                 className={
                   done
                     ? "victoryTextButton victoryTextButton--done"
@@ -148,30 +145,40 @@ export function MainHeaderVictoryBand({
                 ref={refs.navigation}
                 type="button"
               >
-                {value || "今日の勝利条件を決める"}
+                {text ? (
+                  <>
+                    <span {...tip(text, { overflow: true })}>{text}</span>
+                    <UiIcon name="edit" size={16} />
+                  </>
+                ) : "今日の勝利条件を決める"}
               </button>
             )}
           </div>
-          {done ? (
-            <span
-              className={
-                completionFeedback?.kind === "victory"
-                  ? "victoryBadge victoryBadge--reward"
-                  : "victoryBadge"
-              }
-              role={completionFeedback?.kind === "victory" ? "status" : undefined}
-            >
-              ✓ 今日の勝利、達成
-            </span>
-          ) : null}
-          {text && <input
-            aria-label="勝利条件を達成"
-            checked={done}
-            className="check victoryCheck"
-            disabled={!text}
-            onChange={toggleVictoryDone}
-            type="checkbox"
-          />}
+          {text && (
+            <label className="victoryToggle" {...tip(done ? "達成を取り消す" : "勝利条件を達成")}>
+              <input
+                aria-label="勝利条件を達成"
+                checked={done}
+                className="check victoryCheck"
+                // Keep the target still until click. Blurring the editor shrinks the row.
+                onMouseDown={editing ? event => event.preventDefault() : undefined}
+                onChange={event => {
+                  if (editing) event.currentTarget.focus({ preventScroll: true });
+                  toggleVictoryDone();
+                }}
+                type="checkbox"
+              />
+              <span className="victoryTick" aria-hidden="true"><UiIcon name="check" size={12} /></span>
+              {done ? (
+                <span
+                  className={completionFeedback?.kind === "victory" ? "victoryBadge victoryBadge--reward" : "victoryBadge"}
+                  role={completionFeedback?.kind === "victory" ? "status" : undefined}
+                >
+                  達成済み
+                </span>
+              ) : "達成"}
+            </label>
+          )}
         </section>
         {editing && !text && suggestions.length > 0 && (
           <div

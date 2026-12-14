@@ -8,8 +8,14 @@ export type { DashboardDragAndDropDeps } from "./dnd/shared";
 // moved out of App.tsx. The body is the same code in the same order; every input arrives in one
 // deps object. V170 S1: the two parts live in dnd/; this hook calls both and returns the same object.
 export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
-  const { closeImportDialog, handleDomDragOver, handleDomDrop, handleImported, openImportDialog } =
-    useExternalFileDrop(deps);
+  const {
+    closeImportDialog,
+    handleDomDragLeave,
+    handleDomDragOver,
+    handleDomDrop,
+    handleImported,
+    openImportDialog,
+  } = useExternalFileDrop(deps);
   const {
     announceReorder,
     cancelInboxPointerDrag,
@@ -58,6 +64,7 @@ export function useDashboardDragAndDrop(deps: DashboardDragAndDropDeps) {
     finishSidebarPointerDrag,
     finishTodayPointerDrag,
     finishWishlistGroupPointerDrag,
+    handleDomDragLeave,
     handleDomDragOver,
     handleDomDrop,
     handleImported,

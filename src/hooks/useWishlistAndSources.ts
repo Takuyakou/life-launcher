@@ -24,6 +24,7 @@ import type { PersistResult } from "../app/saveQueue";
 const ITEM_CHANGED_MESSAGE = "項目が変わったため、もう一度操作してください";
 
 type WishlistDeps = {
+  openList: () => void;
   config: AppConfig | null;
   configRef: MutableRefObject<AppConfig | null>;
   persistConfig: (next: AppConfig) => Promise<PersistResult>;
@@ -42,6 +43,7 @@ type WishlistDeps = {
 };
 
 export function useWishlistAndSources({
+  openList,
   config,
   configRef,
   persistConfig,
@@ -54,7 +56,6 @@ export function useWishlistAndSources({
   sourceEditBusyRef,
   refreshInstructionChoices,
   withoutSourceFromToday,
-  projectsById,
 }: WishlistDeps) {
   // V170 A7: the add dialog keeps the line being typed and the edit dialog the text being edited
   // (InboxAddHost / InboxEditHost); these links reach them. inboxEditDraft below is the text the
@@ -119,6 +120,7 @@ export function useWishlistAndSources({
       setInboxAddError("保存できませんでした。内容を残したまま、もう一度お試しください");
       return;
     }
+    openList();
     closeInboxAddDialog(true);
   };
 
@@ -260,6 +262,21 @@ export function useWishlistAndSources({
     return atPlace && !atPlace.id && atPlace.text === item.text ? index : -1;
   };
 
+  // v2.0.1 R2 (敵対的レビュー M-22): the checks made before a dialog, made again when it is confirmed.
+  const blockedNow = (
+    latest: AppConfig,
+    primaryKey: string,
+    keys: string[],
+    action: "完了" | "削除",
+  ) => {
+    if (warnSourceEditBlocked(canonicalSourceKey(latest, primaryKey) ?? primaryKey)) return true;
+    if (isTimerActiveForSource(keys)) {
+      showToast("warn", `タイマーを停止してから${action}してください`);
+      return true;
+    }
+    return false;
+  };
+
   const completeInboxItem = (index: number) => {
     if (!config) return;
     const item = config.inbox[index];
@@ -276,7 +293,6 @@ export function useWishlistAndSources({
       showToast("warn", "タイマーを停止してから完了してください");
       return;
     }
-    const project = item.projectId ? projectsById.get(item.projectId) : undefined;
     setContextMenu(null);
     requestConfirmation({
       title: "完了にしますか？",
@@ -295,12 +311,20 @@ export function useWishlistAndSources({
         }
         const latestPrimaryKey = wishlistSourceKey(latestItem, latestIndex);
         const latestKeys = [latestPrimaryKey, legacyWishlistSourceKey(latestItem)];
+        // v2.0.1 R2 (敵対的レビュー M-22): a timer started (or an edit opened) while the dialog
+        // was open still stops it, and the record keeps the text and project as they are now.
+        if (blockedNow(latest, latestPrimaryKey, latestKeys, "完了")) return false;
+        const latestProject = latestItem.projectId
+          ? latest.projects.find((candidate) => candidate.id === latestItem.projectId)
+          : undefined;
         const completion: SourceCompletion = {
           id: createStableId(),
           sourceType: "wishlist",
           sourceIdentity: latestPrimaryKey,
-          textSnapshot: item.text,
-          ...(project ? { projectId: project.id, projectNameSnapshot: project.name } : {}),
+          textSnapshot: latestItem.text,
+          ...(latestProject
+            ? { projectId: latestProject.id, projectNameSnapshot: latestProject.name }
+            : {}),
           completedAt: new Date().toISOString(),
         };
         return (await persistConfig({
@@ -347,6 +371,8 @@ export function useWishlistAndSources({
         }
         const latestPrimaryKey = wishlistSourceKey(latestItem, latestIndex);
         const latestKeys = [latestPrimaryKey, legacyWishlistSourceKey(latestItem)];
+        // v2.0.1 R2 (M-22): checked again now, like before the dialog.
+        if (blockedNow(latest, latestPrimaryKey, latestKeys, "削除")) return false;
         return (await persistConfig({
           ...latest,
           today: withoutSourceFromToday(latest, latestKeys),

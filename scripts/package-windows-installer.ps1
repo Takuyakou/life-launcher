@@ -70,7 +70,8 @@ if (Test-Path (Join-Path $CargoBin "cargo.exe")) {
 }
 
 if (-not $SkipBuild) {
-  Invoke-NativeBuild { npm.cmd run tauri -- build --bundles nsis }
+  # v2.0.1 R3 (adversarial review M-39): cargo builds exactly what Cargo.lock names.
+  Invoke-NativeBuild { npm.cmd run tauri -- build --bundles nsis -- --locked }
   if ($LASTEXITCODE -ne 0) {
     throw "Tauri NSIS build failed with exit code $LASTEXITCODE"
   }

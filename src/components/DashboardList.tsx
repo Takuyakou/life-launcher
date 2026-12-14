@@ -8,6 +8,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { PROJECT_CARD_COMPACT_LIMIT } from "../app/constants";
+import { SlidingFace } from "./SlidingFace";
 import { UiIcon } from "./UiIcon";
 import { tip } from "../tooltip/tooltip";
 
@@ -214,13 +215,13 @@ export function DashboardList({
                   requestAnimationFrame(focusTab);
                 }}
               >
-                {label}
+                {active && <SlidingFace className="sourceTabFace" layoutId="source-tab-face" />}
+                <span className="sourceTabLabel">{label}</span>
                 <span className="disclosureCount">{count}</span>
                 {dropTarget && (
                   <span className="tabDropHint">
-                    {i
-                      ? "ここにドロップしてやりたいことへ戻す"
-                      : "ここにドロップして次の一手を設定する"}
+                    <UiIcon name={i ? "back" : "add"} size={16} />
+                    {i ? "やりたいことへ戻す" : "次の一手にする"}
                   </span>
                 )}
               </button>

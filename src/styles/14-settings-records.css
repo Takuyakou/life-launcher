@@ -1,0 +1,1059 @@
+/* Settings and Records share the tab hover, while retaining their sliding active faces. */
+.settingsDialog {
+  width: min(830px, 100%);
+  height: min(93vh, 754px);
+  padding: 20px 23px 18px;
+  border-radius: 17px;
+}
+.settingsDialog .modalTitleRow h2,
+.recordsViewHeader h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 21px;
+  white-space: nowrap;
+}
+.settingsDialog .modalTitleRow h2 svg,
+.recordsViewHeader h1 svg,
+.reviewDate svg {
+  color: var(--accent-strong);
+}
+.settingsUnsaved {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.settingsDialog > .settingsTabs {
+  padding: 3px 3px 8px;
+  gap: 6px;
+}
+.settingsDialog .settingsTab,
+.recordsTabs .recordsTab {
+  padding: 0 15px;
+  border: 0;
+  border-radius: 8px;
+  min-height: 40px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+.settingsTabLabel,
+.settingsToggle > span,
+.settingsGrid--timers .fieldStack > span:first-child,
+.reviewDate,
+.recordLink,
+.weeklyAssistant summary,
+.recordsFirst {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.settingsTabLabel {
+  white-space: nowrap;
+}
+.settingsTab[data-changed]::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--control-checked-mark);
+}
+.settingsDialog .settingsTab[aria-selected="true"],
+.recordsTabs .recordsTab[aria-selected="true"] {
+  color: var(--text);
+  background: #ffffff08;
+}
+.settingsTabLabel:after,
+.recordsTabLabel:after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -9px;
+  height: 2px;
+  background: var(--accent-strong);
+  border-radius: 3px;
+  transform: scaleX(0.35);
+  opacity: 0;
+  transition:
+    transform 200ms ease-out,
+    opacity 160ms;
+}
+.recordsTabLabel {
+  position: relative;
+  display: inline-block;
+}
+.settingsTab[aria-selected="true"] .settingsTabLabel:after {
+  opacity: 0.78;
+  transform: scaleX(0.94);
+}
+.settingsTab .settingsTabFace {
+  border: 0;
+  border-bottom: 2px solid var(--accent-strong);
+  border-radius: 0;
+  inset: 0 15px 2px;
+}
+.settingsTab:has([data-moving]) .settingsTabLabel:after {
+  opacity: 0;
+}
+.recordsTabs .recordsTabFace:after {
+  inset: auto 16px 3px;
+  border-radius: 2px;
+  background: var(--accent-strong);
+  opacity: 0.78;
+}
+:is(.settingsDialog .settingsTab, .recordsTabs .recordsTab):is(:hover, :focus-visible) {
+  color: var(--accent-strong);
+  background: #ffce5b0b;
+}
+:is(.settingsTab, .recordsTab):is(:hover, :focus-visible)
+  :is(.recordsTabLabel, .settingsTabLabel):after {
+  opacity: 1;
+  transform: scaleX(1.1);
+}
+:is(.settingsTab, .recordsTab):focus-visible {
+  outline-offset: -2px;
+}
+.settingsDialog .settingsGuideRow {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.settingsGuideRow > div {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.settingsGuideRow h3 {
+  font-size: 16px;
+}
+.settingsGuideRow .settingsGuideButton {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: auto;
+  min-height: 30px;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+.settingsGuideRow .settingsGuideButton:hover {
+  color: var(--accent-strong);
+  background: #ffce5b10;
+}
+.settingsSection .settingsGrid--timers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.settingsGrid--timers .fieldStack {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #1c1b17;
+  transition: border-color 130ms;
+}
+.settingsGrid--timers .fieldStack:is(:hover, :focus-within) {
+  border-color: var(--accent-strong);
+}
+.settingsGrid--timers .fieldStack > span:first-child {
+  color: #81d7ac;
+  font-size: 13px;
+  font-weight: 650;
+}
+.settingsGrid--timers .fieldStack:nth-child(2) > span:first-child {
+  color: #9bc9ff;
+}
+.settingsGrid--timers .fieldStack:nth-child(3) > span:first-child {
+  color: #ebc47e;
+}
+.settingsGrid--timers .fieldStack:last-child {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 15px;
+}
+.settingsGrid--timers .fieldStack:last-child > span:first-child {
+  color: var(--text);
+}
+.settingsGrid--timers .fieldStack:last-child > span:first-child:after {
+  content: "この時刻より前の記録は前日分になります";
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.settingsGrid--timers .fieldStack:last-child .numberDragInput {
+  width: 112px;
+}
+.settingsGrid--timers .fieldStack:not(:last-child) .textInput {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 36px 0 1px;
+  font-size: 27px;
+  font-weight: 700;
+  background: transparent;
+  border-color: transparent;
+}
+.settingsGrid--timers .fieldStack:not(:last-child) .numberDragInput:after {
+  content: "分";
+  color: var(--muted);
+  position: absolute;
+  left: 72px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.settingsGrid--timers .numberDragAffordance {
+  border: none;
+}
+.settingsSection .settingsToggleGrid {
+  display: grid;
+  gap: 0;
+  background: #1c1b17;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 0 14px;
+}
+.settingsToggleGrid .settingsToggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  min-height: 48px;
+  padding: 7px 4px;
+  gap: 4px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.settingsToggle + .settingsToggle {
+  border-top: 1px solid var(--line-soft);
+}
+.settingsToggle > span svg {
+  color: var(--muted);
+}
+.settingsToggle:hover > span svg {
+  color: var(--accent-strong);
+}
+.settingsToggleGrid .settingsToggle input {
+  appearance: none;
+  cursor: pointer;
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 22px;
+  border: 1px solid #635e53;
+  background: #393730;
+  transition:
+    background-color 0.18s,
+    border-color 0.18s;
+}
+.settingsToggle > input:before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ccc6ba;
+  transition:
+    transform 0.21s cubic-bezier(0.2, 0.75, 0.24, 1),
+    background-color 0.18s;
+}
+.settingsToggle > input:checked {
+  background: var(--control-checked-bg);
+  border-color: var(--control-checked-border);
+}
+.settingsToggle > input:checked:before {
+  transform: translateX(16px);
+  background: var(--control-checked-mark);
+}
+.settingsToggle:hover > input {
+  border-color: var(--accent-strong);
+}
+.settingsToggle input:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+}
+.settingsDisplay .settingsDisplayFieldset legend {
+  float: left;
+  line-height: 34px;
+}
+.settingsDisplay .settingsDisplayChoices {
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(54px, 1fr));
+  float: right;
+  margin-left: 12px;
+  width: fit-content;
+  border-radius: 9px;
+}
+.settingsDisplay .settingsDisplayChoices input:checked + span {
+  background: var(--control-checked-bg);
+  color: var(--control-checked-mark);
+}
+.settingsSections--more:before {
+  content: "";
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  z-index: 1;
+  pointer-events: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid var(--muted);
+  border-bottom: 1px solid var(--muted);
+  transform: rotate(45deg);
+}
+@media (max-width: 760px) {
+  .settingsDialog .settingsTab {
+    padding-inline: 8px;
+  }
+  .settingsTabLabel svg,
+  .settingsGrid--timers .fieldStack:last-child > span:first-child:after {
+    display: none;
+  }
+}
+
+.recordsView {
+  gap: 20px;
+  max-width: 1260px;
+  width: 100%;
+  margin: auto;
+  container-type: inline-size;
+}
+.recordsViewHeader {
+  padding-block: 8px 14px;
+  gap: 22px;
+}
+.recordsViewHeader > .sectionLinkButton,
+.recordLink {
+  margin-left: auto;
+}
+.recordsView :is(button, [tabindex="0"], input, select, summary) {
+  scroll-margin-block: 80px 16px;
+}
+.recordsView .sectionLinkButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  min-height: 38px;
+  white-space: nowrap;
+}
+.recordsPanorama,
+.weeklyPlanningFacts .weeklyPlanningSection {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 14px;
+  align-content: center;
+  background: #211f1b;
+  min-height: 154px;
+  padding: 22px 28px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  color: var(--text);
+}
+:is(.recordsPanorama, .weeklyPlanningSection) > canvas,
+:is(.recordsPanorama, .weeklyPlanningSection):has(canvas):after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 75% 44%;
+  z-index: -2;
+  pointer-events: none;
+}
+:is(.recordsPanorama, .weeklyPlanningSection):has(canvas):after {
+  content: "";
+  background: linear-gradient(90deg, #16151bef 5%, #17161aa8 48%, transparent 82%);
+  z-index: -1;
+}
+.reviewDate {
+  font-weight: 650;
+  font-size: 14px;
+}
+.recordsPanorama .recordsStats {
+  display: flex;
+  gap: 0;
+  flex-wrap: wrap;
+}
+.recordsPanorama .recordsStats > div {
+  border: 0;
+  background: none;
+  padding: 0 27px;
+  border-radius: 0;
+}
+.recordsPanorama .recordsStats > div:first-child {
+  padding-left: 0;
+}
+.recordsPanorama .recordsStats > div + div {
+  border-left: 1px solid #fff3;
+}
+.recordsPanorama .recordsStats span,
+.weeklyPlanningFacts .weeklyPlanningStats div > span {
+  color: #dcd6cc;
+  font-size: 12px;
+}
+.recordsStats strong {
+  font-variant-numeric: tabular-nums;
+}
+.recordsFirst {
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.recordsFirst .primaryButton {
+  background: #29382e;
+  color: #83d9a1;
+  border: 1px solid #558963;
+}
+.reviewColumns,
+.recordsView .weeklyPlanningColumns {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  gap: clamp(20px, 3cqw, 36px);
+}
+.reviewColumns > * {
+  min-width: 0;
+}
+.reviewColumns .recordsSection {
+  display: grid;
+  gap: 10px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.reviewColumns .recordsSection > .sectionHeading {
+  min-height: 37px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: start;
+  margin: 0;
+}
+.reviewColumns .sectionHeading h2,
+.recordDays h3,
+.recordsView .weeklyPlanningFocusHead h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text);
+}
+.reviewProjects .sectionHeading > .segmentRow,
+.sourceCompletionSection .sectionHeading > span {
+  margin-left: auto;
+}
+.recordLink {
+  display: flex;
+  gap: 6px;
+  padding: 7px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--muted);
+  border-radius: 7px;
+  font-size: 12px;
+  transition:
+    color 0.15s,
+    background 0.15s;
+}
+.recordLink:is(:hover, :focus-visible):enabled,
+.weeklyAssistant summary:is(:hover, :focus-visible) {
+  color: var(--accent-strong);
+  background: #ffce5b0c;
+}
+.reviewColumns .sectionHeading:has(.recordLink) {
+  padding-right: 0;
+}
+.reviewColumns .todayActivityRow {
+  grid-template-columns: 46px minmax(0, 1fr) auto 28px;
+  gap: 10px;
+  min-height: 66px;
+  padding: 9px 2px;
+}
+.reviewColumns .todayActivityStartedAt {
+  grid-row: 1;
+  grid-column: 1;
+  font-size: 12px;
+}
+.reviewColumns .todayActivityIdentity {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.todayActivityIdentity > .projectIdentity {
+  max-width: 100%;
+  color: var(--project-color);
+}
+.todayActivityIdentity .projectIdentityName {
+  color: var(--project-color);
+  font-size: 12px;
+}
+.todayActivityIdentity .recordSnapshot {
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.todayActivityIdentity:has(.todayActivityDot) {
+  display: flex;
+  flex-wrap: wrap;
+}
+.todayActivityIdentity .todayActivityDot ~ .recordSnapshot {
+  flex-basis: 100%;
+}
+.todayActivitySection .todayActivitySummaryLine {
+  order: 3;
+  font-size: 12px;
+}
+.recordsView
+  :is(
+    .recordsAccordionList,
+    .recordsCompactList,
+    .sourceCompletionList,
+    .weeklyPlanningProjectList
+  ) {
+  border: 1px solid var(--line-soft);
+  background: var(--surface);
+  border-radius: 13px;
+  overflow: hidden;
+}
+.reviewColumns .recordsAccordionSummary {
+  min-height: 56px;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+}
+.reviewColumns .recordsAccordionSummary > .projectIdentity {
+  color: var(--text);
+  font-size: 13px;
+}
+.reviewColumns .recordsAccordionSummary:focus-visible,
+.recordDays .recordsCompactRow:focus-visible {
+  outline-offset: -3px;
+}
+.reviewColumns .recordsAccordionSummary > span:not(.projectIdentity) {
+  display: block;
+}
+.reviewColumns .sourceCompletionSection {
+  margin-top: 19px;
+}
+.sourceCompletionSection .recordsInlineHeading > span {
+  font-size: 11px;
+}
+.sourceCompletionSection .sourceCompletionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap-reverse;
+  gap: 6px;
+  padding: 12px 10px;
+  border-radius: 0;
+}
+.sourceCompletionRow > strong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  order: -1;
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sourceCompletionRow > strong svg {
+  color: var(--good);
+  flex: none;
+}
+.recordsView .weeklyPlanningColumn {
+  min-width: 0;
+  gap: 18px;
+}
+.weeklyPlanningPlan .weeklyPlanningFocusHead small {
+  color: var(--muted);
+  margin-left: auto;
+  font-size: 12px;
+}
+.weeklyPlanningFocus > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.weeklyPlanningFacts .weeklyPlanningSection {
+  min-height: 132px;
+  padding: 16px 18px;
+}
+.weeklyPlanningFacts .weeklyPlanningSection:has(canvas):after {
+  background: linear-gradient(100deg, #111426dd, #15162770 78%, transparent);
+}
+.weeklyPlanningSection .weeklyPlanningKicker {
+  color: var(--text);
+}
+.weeklyPlanningSection .weeklyPlanningStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.weeklyPlanningSection .weeklyPlanningStats div {
+  background: none;
+  border: 0;
+  padding: 0;
+  flex: 0 1 auto;
+}
+.weeklyPlanningSection .weeklyPlanningStats strong {
+  font-size: 19px;
+}
+.weeklyPlanningFacts .weeklyPlanningProjectList {
+  padding: 4px 14px;
+  gap: 0;
+}
+.weeklyPlanningFacts .weeklyPlanningProjectRow {
+  min-height: 49px;
+}
+.weeklyPlanningProjectRow + .weeklyPlanningProjectRow {
+  border-top: 1px solid var(--line-soft);
+}
+.weeklyAssistant {
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface);
+  min-width: 0;
+}
+.weeklyAssistant summary {
+  padding: 16px;
+  font-size: 13px;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.weeklyAssistant summary svg:first-child {
+  color: var(--accent-strong);
+}
+.weeklyAssistant summary svg:last-child {
+  margin-left: auto;
+  transition: transform 0.2s;
+}
+.weeklyAssistant[open] summary svg:last-child {
+  transform: rotate(90deg);
+}
+.weeklyAssistant .weeklyPlanningAi {
+  border: 0;
+  padding: 0 16px 16px;
+}
+.recordsView .recordsFilters {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: auto minmax(110px, 164px) minmax(120px, 1fr) auto;
+  margin: 0;
+  padding: 0;
+}
+.recordsFilters .textInput {
+  min-width: 0;
+  width: 100%;
+  height: 40px;
+  font-size: 13px;
+}
+.recordsFilters select {
+  color-scheme: dark;
+  cursor: pointer;
+}
+.recordsView .segmentRow {
+  padding: 3px;
+  background: #161512;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  display: flex;
+  width: auto;
+}
+.recordsView .segmentButton {
+  min-height: 30px;
+  min-width: 48px;
+  border: 0;
+  font-size: 12px;
+  padding: 0 10px;
+}
+.recordsView .segmentFace {
+  border: 1px solid #e9b95e4d;
+  border-radius: 6px;
+  background: #ffdc9324;
+}
+.recordsView .segmentButton--active {
+  color: var(--control-checked-mark);
+}
+.recordDays h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 20px 0 10px;
+  font-size: 14px;
+}
+.recordDays h3 span,
+.recordDays > .quietText {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.recordDays .recordsCompactList {
+  display: grid;
+  gap: 0;
+  padding: 4px 12px;
+  max-height: none;
+}
+.recordDays .recordsCompactRow {
+  grid-template-columns: 48px minmax(84px, 21%) minmax(0, 1fr) auto 28px;
+  min-height: 53px;
+  cursor: pointer;
+  padding: 6px 4px;
+}
+.recordDays .recordsCompactRow > .projectIdentity,
+.recordDays .recordsCompactRow > strong {
+  display: flex;
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+}
+.recordDays .recordsCompactAction {
+  font-size: 13px;
+  color: var(--text);
+}
+.recordDays .recordsSessionMenuButton,
+.reviewColumns .todayActivityMenuButton {
+  opacity: 0.62;
+}
+@container (max-width:780px) {
+  .reviewColumns,
+  .recordsView .weeklyPlanningColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recordsView .recordsFilters {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .recordsFilters input {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .recordsViewHeader {
+    gap: 6px;
+  }
+  .recordsViewHeader h1 {
+    font-size: 16px;
+  }
+  .recordsViewHeader h1 svg {
+    display: none;
+  }
+  .recordsTabs .recordsTab {
+    min-width: auto;
+    padding-inline: 10px;
+  }
+  .recordsPanorama:has(canvas):after {
+    background: linear-gradient(90deg, #16151bef, #17161aa8 65%, transparent);
+  }
+  .recordsPanorama .recordsStats > div {
+    padding-inline: 16px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .recordsTabPanel,
+  .settingsSection:not(.settingsSection--hidden),
+  .weeklyAssistant[open] .weeklyPlanningAi {
+    animation: recordReveal 0.19s ease-out;
+  }
+  @keyframes recordReveal {
+    from {
+      opacity: 0.3;
+      transform: translateY(3px);
+    }
+  }
+}
+
+.settingsDialog > .modalTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.settingsDialog > .modalTitleRow .iconButton {
+  margin-left: auto;
+}
+.settingsWeeklyFocusChecklist input[type="checkbox"] {
+  display: grid;
+  place-items: center;
+  appearance: none;
+  background: #181714;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.settingsWeeklyFocusChecklist input:checked {
+  background: var(--control-checked-bg);
+  border-color: var(--control-checked-border);
+}
+.settingsWeeklyFocusChecklist input:checked:before {
+  content: "";
+  transform: rotate(45deg) translate(-1px, -1px);
+  width: 5px;
+  height: 9px;
+  border: solid var(--control-checked-mark);
+  border-width: 0 2px 2px 0;
+}
+.settingsWeeklyFocusChecklist label:has(input:checked) {
+  background: #ffce5b0a;
+  border-color: #ebbf5e69;
+}
+.settingsWeeklyFocusChecklist label:has(input:focus-visible) {
+  outline: 2px solid var(--accent-strong);
+}
+.recordsView .recordsTab--active .recordsTabLabel:after {
+  display: none;
+}
+.recordsView .recordsTab--active .recordsTabFace:after {
+  transition:
+    transform 0.18s,
+    opacity 0.18s;
+}
+.recordsView .recordsTab--active:is(:hover, :focus-visible) .recordsTabFace:after {
+  transform: scaleX(1.13);
+  opacity: 1;
+}
+.recordsView .recordsTab--active:hover {
+  background: transparent;
+}
+.recordsView .recordsTab--active:hover .recordsTabFace {
+  background: #ffce5b0b;
+}
+.recordsView .recordsTabPanel {
+  gap: 20px;
+}
+.recordDays .recordsCompactRow:not(:hover, :focus-within) {
+  background: none;
+}
+.recordsView .weeklyPlanningStats > div {
+  min-width: 0;
+}
+@container (max-width:490px) {
+  .recordsViewHeader {
+    flex-wrap: wrap;
+  }
+  .recordsTabs {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .recordsView .recordsFilters {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .recordsFilters .filterGroup {
+    grid-column: 1/-1;
+  }
+  .recordsFilters input {
+    grid-row: 3;
+  }
+  .reviewColumns .sectionHeading {
+    flex-wrap: wrap;
+  }
+  .recordDays .recordsCompactRow {
+    grid-template-columns: 40px minmax(0, 1fr) auto 28px;
+  }
+  .recordDays .recordsCompactAction {
+    grid-row: 2;
+    grid-column: 2/-1;
+  }
+}
+
+.settingsSection .settingsGrid:has(.shortcutCaptureField),
+.settingsSection .instructionFolderSettingsList,
+.backupSetting,
+.restoreSetting {
+  background: #1c1b17;
+  border: 1px solid var(--line-soft);
+  padding: 0 14px;
+  border-radius: 12px;
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.settingsGrid .shortcutCaptureField,
+.settingsSection .backupSetting {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(280px, 1.4fr);
+  align-items: center;
+  gap: 6px;
+  padding: 12px 5px;
+}
+.settingsSection .backupSetting {
+  padding: 14px;
+}
+.settingsSection .backupSetting > .textInput {
+  width: 114px;
+  justify-self: end;
+}
+.shortcutCaptureField + .shortcutCaptureField {
+  box-shadow: inset 0 1px var(--line-soft);
+}
+.settingsSection .instructionFolderSettingsRow + .instructionFolderSettingsRow {
+  border-top: 1px solid var(--line-soft);
+}
+.shortcutCaptureField > small {
+  grid-column: 2;
+}
+.settingsSection .instructionFolderSettingsRow {
+  background: transparent;
+  border: 0;
+  padding: 12px 0;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  border-radius: 0;
+}
+.instructionFolderSettingsRow > svg {
+  color: var(--accent-strong);
+}
+.settingsSection .instructionFolderAddButton {
+  padding: 8px 12px;
+  border-color: #e9b95e69;
+  color: var(--control-checked-mark);
+  background: #ffce5b0b;
+}
+.settingsSection .instructionFolderAddButton:hover:enabled {
+  background: #ffce5b19;
+  border-color: var(--accent-strong);
+}
+.settingsSection .fieldStack > p {
+  margin: 4px 0 8px;
+}
+.folderCount,
+.restoreSetting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.folderCount small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.restoreSetting {
+  width: 100%;
+  margin-top: 14px;
+  padding: 16px;
+}
+.restoreSetting p {
+  margin: 5px 0 0;
+}
+.settingsSection .settingsButtonRow:has(.restoreSetting) {
+  gap: 10px;
+}
+.recordsView .recordsViewHeader {
+  flex-direction: row;
+  align-items: center;
+}
+.recordsViewHeader .recordsTabs {
+  width: auto;
+  flex: 0 1 auto;
+}
+@container (max-width:490px) {
+  .recordsViewHeader .recordsTabs {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .recordsViewHeader .recordsTab {
+    flex: 0 0 auto;
+  }
+}
+@container (max-width:370px) {
+  .recordsViewHeader .recordsTabs {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 2px;
+  }
+  .recordsViewHeader .recordsTab {
+    padding-inline: 7px;
+    min-height: 34px;
+    font-size: 12px;
+  }
+  .recordsView .recordsFilters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .recordDays .recordsCompactRow,
+  .reviewColumns .todayActivityRow {
+    grid-template-columns: 1fr auto 28px;
+    gap: 4px;
+  }
+  .recordDays .recordsCompactRow > time,
+  .reviewColumns .todayActivityStartedAt {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .recordDays .recordsCompactRow > .projectIdentity,
+  .reviewColumns .todayActivityIdentity {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .recordDays .recordsCompactAction {
+    grid-row: 3;
+    grid-column: 1/-1;
+  }
+  .recordsPanorama {
+    padding: 16px;
+  }
+  .recordsPanorama .recordsStats > div {
+    padding: 0;
+    width: 100%;
+  }
+  .recordsPanorama .recordsStats > div + div {
+    border: 0;
+  }
+  .reviewProjects .sectionHeading > .segmentRow {
+    margin: 0;
+  }
+  .reviewColumns .recordsAccordionSummary {
+    gap: 4px;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+  }
+  .reviewColumns .recordsAccordionSummary > span:not(.projectIdentity) {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}
+@media (max-width: 600px) {
+  .settingsGrid .shortcutCaptureField,
+  .settingsSection .backupSetting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settingsSection .backupSetting > .textInput {
+    justify-self: start;
+  }
+  .shortcutCaptureField > small {
+    grid-column: 1;
+  }
+  .settingsGrid--timers .fieldStack {
+    padding: 8px;
+  }
+  .settingsGrid--timers .fieldStack:not(:last-child) .numberDragInput:after {
+    left: 50px;
+  }
+  .settingsGrid--timers .fieldStack:not(:last-child) .textInput {
+    font-size: 20px;
+  }
+  .settingsGrid--timers .numberDragInput .numberDragAffordance {
+    right: 4px;
+  }
+  .restoreSetting {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .settingsSection .settingsGrid--timers {
+    gap: 6px;
+  }
+  .settingsSection .settingsGuideRow p {
+    display: none;
+  }
+}

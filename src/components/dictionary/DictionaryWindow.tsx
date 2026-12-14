@@ -12,7 +12,11 @@ import {
   searchOverlayButtons,
 } from "../../overlayPages";
 import { executeActions, notifyMainLaunchTargetsRelocated } from "../../tauri";
-import { relocationsFromResults } from "../../launchTargets";
+import {
+  guessedLaunchFromResults,
+  guessedLaunchQuestion,
+  relocationsFromResults,
+} from "../../launchTargets";
 import type { LauncherButton } from "../../types";
 import { useDictionaryItemActions } from "./useDictionaryItemActions";
 import { DictionaryActionModals } from "./DictionaryActionModals";
@@ -81,6 +85,7 @@ export function DictionaryWindow() {
     tileSizeDraft,
     setTileSizeDraft,
     viewMode,
+    changeViewMode,
     viewModeDraft,
     setViewModeDraft,
     settingsOpen,
@@ -143,8 +148,9 @@ export function DictionaryWindow() {
   const [pendingReveal, setPendingReveal] = useState<string | null>(null);
   const showRegisteredButton = useCallback((buttonId: string) => {
     setSearchQuery("");
+    setSearchCursorHere(false);
     setPendingReveal(buttonId);
-  }, [setSearchQuery]);
+  }, [setSearchCursorHere, setSearchQuery]);
   const parity = useDictionaryItemActions({
     config,
     setConfig,
@@ -154,6 +160,8 @@ export function DictionaryWindow() {
     showRegisteredButton,
   });
   dictionaryBlockingRef.current = parity.blocking || parity.dragActive;
+  // v2.0.1 R2 (H-03): the dictionary's own confirm dialog asks about a file found by its name.
+  const setGuessConfirmation = parity.setConfirmation;
   const pageCounts = useMemo(
     () => getOverlayPageCounts(config?.buttons ?? [], overlayPages),
     [config?.buttons, overlayPages],
@@ -330,6 +338,38 @@ export function DictionaryWindow() {
         const moved = relocationsFromResults(results);
         if (moved.length > 0) void notifyMainLaunchTargetsRelocated(moved);
 
+        // v2.0.1 R2 (敵対的レビュー H-03): an app or a script found only by a similar name was not
+        // run. The dictionary asks; it opens it (and the main window writes the path back) only
+        // when the user says so.
+        const guess = guessedLaunchFromResults(button.actions, results);
+        if (guess) {
+          if (keepOpen) keepOpenRef.current = "idle";
+          setGuessConfirmation({
+            ...guessedLaunchQuestion(guess),
+            onConfirm: async () => {
+              try {
+                const opened = await executeActions([guess.action], launchTargetIds);
+                const failed = opened.find((result) => !result.ok);
+                if (failed) {
+                  setLaunchError(failed.message.trim() || "項目を起動できませんでした。");
+                  return;
+                }
+                void notifyMainLaunchTargetsRelocated([
+                  { path: guess.from, relocatedPath: guess.to, fileId: guess.fileId },
+                ]);
+                if (!keepOpen) await hideWindow().catch(() => undefined);
+              } catch (error) {
+                setLaunchError(
+                  error instanceof Error && error.message.trim()
+                    ? error.message
+                    : "項目を起動できませんでした。",
+                );
+              }
+            },
+          });
+          return;
+        }
+
         const failedResult = results.find((result, index) => result.index !== index || !result.ok);
         if (results.length !== button.actions.length || failedResult) {
           if (keepOpen) keepOpenRef.current = "idle";
@@ -355,6 +395,7 @@ export function DictionaryWindow() {
       keepOpenRef,
       launchInFlightRef,
       launchTargetIds,
+      setGuessConfirmation,
       setLaunchError,
       setLaunchingButtonId,
     ],
@@ -506,9 +547,16 @@ export function DictionaryWindow() {
     if (source) {
       return <img alt="" className={className + " buttonIconImage"} draggable={false} src={source} />;
     }
+    const action = button.actions[0];
+    const fallback = iconForAction(action);
+    const kind = action?.type;
+    const glyph = kind === "open_url" ? "link" : kind === "open_folder" ? "folder"
+      : kind === "run_script" ? "fileCode" : kind === "open_file" ? "fileText"
+      : "grid";
     return (
-      <span aria-hidden="true" className={className}>
-        {button.icon ?? iconForAction(button.actions[0])}
+      <span aria-hidden="true" className={className} data-kind={kind}>
+        {kind === "open_shell_special" || (button.icon && button.icon !== fallback)
+          ? button.icon ?? fallback : <UiIcon name={glyph} size={24} />}
       </span>
     );
   };
@@ -528,6 +576,7 @@ export function DictionaryWindow() {
         if (event.target === event.currentTarget && event.animationName === "dictionary-window-enter")
           setPresence("shown");
       }}
+      onDragLeave={parity.onDragLeave}
       onDragOver={parity.onDragOver}
       onDrop={parity.onDrop}
     >
@@ -555,6 +604,8 @@ export function DictionaryWindow() {
           {parity.reorderAnnouncement}
         </div>
         <DictionaryPageTabBar
+          viewMode={viewMode}
+          changeViewMode={changeViewMode}
           config={config}
           setSelectedPageKey={setSelectedPageKey}
           setFocusedPageKey={setFocusedPageKey}

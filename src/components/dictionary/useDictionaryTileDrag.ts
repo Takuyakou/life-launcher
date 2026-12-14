@@ -19,6 +19,7 @@ import {
 import type { DictionaryWindowLifecycle } from "./useDictionaryWindowLifecycle";
 import type { DictionaryFocusMoves } from "./useDictionaryKeyboardNav";
 import type { DictionaryItemActionsController } from "./useDictionaryItemActions";
+import { capturePointer, releasePointer } from "../../app/pointerCapture";
 
 type UseDictionaryTileDragInput = {
   config: DictionaryWindowLifecycle["config"];
@@ -307,7 +308,7 @@ export function useDictionaryTileDrag({
       updateTilePointer(next);
       if (target && capturedPointerId !== null && target.hasPointerCapture(capturedPointerId)) {
         try {
-          target.releasePointerCapture(capturedPointerId);
+          releasePointer(target, capturedPointerId);
         } catch {
           // Capture can already be released by the browser during cancellation.
         }
@@ -338,7 +339,7 @@ export function useDictionaryTileDrag({
       if (next === tilePointerRef.current) return;
       const captureTarget = tileGridRef.current ?? event.currentTarget;
       try {
-        captureTarget.setPointerCapture(event.pointerId);
+        capturePointer(captureTarget, event.pointerId);
       } catch {
         resetTilePointer();
         return;

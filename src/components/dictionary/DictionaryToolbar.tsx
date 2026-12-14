@@ -1,5 +1,6 @@
 import type { PointerEvent } from "react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import {
   OVERLAY_ALL_PAGE_KEY,
   OVERLAY_UNCLASSIFIED_PAGE_KEY,
@@ -112,6 +113,8 @@ export function DictionaryToolbar({
 }
 
 type DictionaryPageTabBarProps = {
+  viewMode: DictionaryWindowLifecycle["viewMode"];
+  changeViewMode: DictionaryWindowLifecycle["changeViewMode"];
   config: DictionaryWindowLifecycle["config"];
   setSelectedPageKey: DictionaryWindowLifecycle["setSelectedPageKey"];
   setFocusedPageKey: DictionaryWindowLifecycle["setFocusedPageKey"];
@@ -147,6 +150,8 @@ type DictionaryPageTabBarProps = {
 
 /** The page tabs and the search box under the title bar. */
 export function DictionaryPageTabBar({
+  viewMode,
+  changeViewMode,
   config,
   setSelectedPageKey,
   setFocusedPageKey,
@@ -325,46 +330,87 @@ export function DictionaryPageTabBar({
           <UiIcon name="add" size={16} />
         </button>
       </div>
-      <label className="dictionarySearchField">
-        <span className="dictionarySearchLabel">辞書を検索</span>
-        <input
-          aria-activedescendant={
-            searchQuery.trim() && selectedResultIndex >= 0 && !searchCursorHere
-              ? "dictionary-search-result-" + selectedResultIndex
-              : undefined
-          }
-          aria-busy={launchingButtonId !== null}
-          aria-controls={searchQuery.trim() ? "dictionary-search-results" : undefined}
-          aria-label="辞書を検索"
-          autoComplete="off"
-          className={
-            searchCursorHere && !pointerFocus
-              ? "dictionarySearchInput"
-              : "dictionarySearchInput dictionarySearchInput--below"
-          }
-          onBlur={() => setPointerFocus(false)}
-          onChange={(event) => {
-            setSearchQuery(event.target.value);
-            setSelectedButtonId(null);
-            // V165 PR 4a.11: typing chooses the first result, so the frame goes below.
-            setSearchCursorHere(false);
-          }}
-          onPointerDown={() => {
-            setSearchCursorHere(true);
-            setPointerFocus(true);
-          }}
-          onKeyDown={(event) => {
-            if (event.key.startsWith("Arrow") || event.key === "Tab") setPointerFocus(false);
-            if (selectedButton)
-              parity.keyboardMenu(event, { kind: "button", button: selectedButton });
-          }}
-          placeholder="ラベル・グループ・ページ・キーワードから検索"
-          ref={searchInputRef}
-          spellCheck={false}
-          type="search"
-          value={searchQuery}
-        />
-      </label>
+      <div className="dictionaryToolsRow">
+        <label className="dictionarySearchField">
+          <UiIcon name="search" size={16} />
+          <input
+            aria-activedescendant={
+              searchQuery.trim() && selectedResultIndex >= 0 && !searchCursorHere
+                ? "dictionary-search-result-" + selectedResultIndex
+                : undefined
+            }
+            aria-busy={launchingButtonId !== null}
+            aria-controls={searchQuery.trim() ? "dictionary-search-results" : undefined}
+            aria-label="辞書を検索"
+            autoComplete="off"
+            className={
+              searchCursorHere && !pointerFocus
+                ? "dictionarySearchInput"
+                : "dictionarySearchInput dictionarySearchInput--below"
+            }
+            onBlur={() => setPointerFocus(false)}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              setSelectedButtonId(null);
+              // V165 PR 4a.11: typing chooses the first result, so the frame goes below.
+              setSearchCursorHere(false);
+            }}
+            onPointerDown={() => {
+              setSearchCursorHere(true);
+              setPointerFocus(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key.startsWith("Arrow") || event.key === "Tab") setPointerFocus(false);
+              if (selectedButton)
+                parity.keyboardMenu(event, { kind: "button", button: selectedButton });
+            }}
+            placeholder="名前や別名で検索"
+            ref={searchInputRef}
+            spellCheck={false}
+            type="search"
+            value={searchQuery}
+          />
+        </label>
+        <div role="group" className="dictionaryModes" aria-label="表示形式">
+          {(["tile", "list"] as const).map(mode => {
+            const label = mode === "tile" ? "タイル表示" : "リスト表示";
+            return (
+              <button
+                type="button"
+                key={mode}
+                aria-label={label}
+                aria-pressed={viewMode === mode}
+                {...tip(label)}
+                onClick={() => {
+                  setFocusLayer("item");
+                  setSearchCursorHere(false);
+                  searchInputRef.current?.focus({ preventScroll: true });
+                  if (mode === viewMode) return;
+                  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                    changeViewMode(mode);
+                    return;
+                  }
+                  // The browser snapshots only the results. Keep the search field and
+                  // the real grid live, with a single set of keyboard and drag targets.
+                  document.startViewTransition(() => flushSync(() => changeViewMode(mode)));
+                }}
+              >
+                <UiIcon name={mode === "tile" ? "grid" : "list"} size={16} />
+              </button>
+            );
+          })}
+        </div>
+        <button
+          className="dictionaryRegister"
+          type="button"
+          aria-label="辞書に登録"
+          {...tip("辞書に登録")}
+          disabled={!config || launchingButtonId !== null}
+          onClick={parity.createButton}
+        >
+          <UiIcon name="add" size={16} /><span>登録</span>
+        </button>
+      </div>
     </>
   );
 }

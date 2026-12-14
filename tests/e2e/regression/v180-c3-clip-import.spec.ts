@@ -62,11 +62,11 @@ function importFixture(): VisualQaFixture {
   return fixture;
 }
 
-async function openCollection(page: Page) {
+async function openCollection(page: Page, fixture = importFixture()) {
   await page.setViewportSize({ width: 1180, height: 780 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
-  await installTauriMock(page, importFixture(), "life-launcher-instruction");
+  await installTauriMock(page, fixture, "life-launcher-instruction");
   await page.goto(`/?view=instruction&path=${encodeURIComponent(READING)}`);
   await waitForBundledFonts(page);
   await expect(page.locator(".clipCard").first()).toBeVisible();
@@ -88,6 +88,103 @@ const invokes = (page: Page, command: string) =>
         .map((call) => call.args),
     command,
   );
+
+async function removeClip(page: Page, id: string) {
+  const card = page.locator(`.clipCard[data-clip-id="${id}"]`);
+  await card.getByRole("button", { name: /の操作$/ }).click();
+  await page.getByRole("menuitem", { name: "このクリップ集から消す" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "消す", exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await page.mouse.move(0, 0);
+}
+
+for (const delay of [0, 5600]) {
+  test(`reimport during Undo preserves the original clip and media (delay ${delay}ms)`, async ({ page }) => {
+    const fixture = importFixture();
+    const item = sampleClips()[1]!;
+    const link = item.url + "?s=20";
+    fixture.clipImports![link] = { status: "added", item };
+    fixture.clipImportDelayMs = delay;
+    await openCollection(page, fixture);
+    const card = page.locator('.clipCard[data-clip-id="x-102"]');
+    await removeClip(page, item.id);
+    await field(page).fill(link);
+    await field(page).press("Enter");
+    await expect.poll(() => invokes(page, "import_clip")).toHaveLength(1);
+    await page.clock.runFor(delay + 6000);
+    await expect(card).toHaveCount(1);
+    await expect(page.locator(".toastAction")).toHaveCount(0);
+    expect(await invokes(page, "edit_clip_collection")).toHaveLength(0);
+    await page.getByRole("button", { name: "手順書を再読み込み", exact: true }).click();
+    await expect.poll(() => cardIds(page)).toEqual(["x-101", "x-102", "x-103"]);
+  });
+}
+
+test("an automatic paste revives only its own clip, leaving a different Undo available", async ({ page }) => {
+  const fixture = importFixture();
+  const item = sampleClips()[1]!;
+  fixture.clipCollections![READING]!.autoImport = true;
+  fixture.clipImports![item.url] = { status: "added", item };
+  await openCollection(page, fixture);
+  await removeClip(page, "x-103");
+  await removeClip(page, item.id);
+  await field(page).evaluate((el, url) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", url);
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, item.url);
+  await expect.poll(() => cardIds(page)).toEqual(["x-101", "x-102"]);
+  await expect(page.locator(".toastAction")).toHaveCount(1);
+  await page.locator(".toastAction").click();
+  await page.clock.runFor(6000);
+  expect(await cardIds(page)).toEqual(["x-101", "x-102", "x-103"]);
+  expect(await invokes(page, "edit_clip_collection")).toHaveLength(0);
+});
+
+test("a bulk import preserves a clip awaiting removal", async ({ page }) => {
+  const fixture = importFixture();
+  const item = sampleClips()[1]!;
+  fixture.clipImports![item.url] = { status: "added", item };
+  await openCollection(page, fixture);
+  await removeClip(page, item.id);
+  await field(page).fill(NEW_LINK + "\n" + item.url);
+  await field(page).press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "取り込む" }).click();
+  await expect(page.locator(".clipBulk")).toContainText("1 / 2");
+  await page.clock.runFor(6500);
+  await expect.poll(() => cardIds(page)).toEqual(["x-201", "x-101", "x-102", "x-103"]);
+  expect(await invokes(page, "edit_clip_collection")).toHaveLength(0);
+});
+
+test("an import waits for an already submitted removal", async ({ page }) => {
+  const fixture = importFixture();
+  const item = sampleClips()[1]!;
+  fixture.clipImports![item.url] = { status: "added", item };
+  await openCollection(page, fixture);
+  await page.evaluate(() => {
+    const api = (window as unknown as { __TAURI_INTERNALS__: {
+      invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
+    } }).__TAURI_INTERNALS__;
+    const invoke = api.invoke;
+    api.invoke = async (cmd, args) => {
+      if (cmd === "edit_clip_collection") {
+        await new Promise(resolve => window.setTimeout(resolve, 3000)); // simulated-latency
+      }
+      return invoke(cmd, args);
+    };
+  });
+  await removeClip(page, item.id);
+  await page.clock.runFor(5700);
+  await expect(page.locator(".toastAction")).toHaveCount(0);
+  await field(page).fill(item.url);
+  await field(page).press("Enter");
+  await expect(field(page)).toBeDisabled();
+  expect(await invokes(page, "import_clip")).toHaveLength(0);
+  await page.clock.runFor(3500);
+  await expect.poll(() => cardIds(page)).toEqual(["x-102", "x-101", "x-103"]);
+  expect(await invokes(page, "edit_clip_collection")).toHaveLength(1);
+  expect(await invokes(page, "import_clip")).toHaveLength(1);
+});
 
 test("v1.8.0 C3 a pasted post link is taken in at the top, and the field empties", async ({
   page,

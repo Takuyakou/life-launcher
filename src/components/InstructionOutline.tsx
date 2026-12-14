@@ -1,9 +1,17 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-type Props = { content: RefObject<HTMLDivElement | null>; markup: string };
+import type { InstructionEntry } from "../types";
+import { UiIcon } from "./UiIcon";
+
+type Props = {
+  content: RefObject<HTMLDivElement | null>;
+  markup: string;
+  related: InstructionEntry[];
+  onSelect: (path: string) => void;
+};
 
 // Use the already sanitized DOM. Heading text and IDs need not be unique.
-export function InstructionOutline({ content, markup }: Props) {
+export function InstructionOutline({ content, markup, related, onSelect }: Props) {
   const [headings, setHeadings] = useState<HTMLElement[]>([]);
   const [active, setActive] = useState(0);
   const nav = useRef<HTMLElement>(null);
@@ -58,26 +66,39 @@ export function InstructionOutline({ content, markup }: Props) {
 
   if (headings.length < 2) return null;
   return (
-    <nav aria-label="ページ内目次" className="instructionOutline app-scrollbar" ref={nav}>
-      <strong>このページ</strong>
-      {headings.map((row, index) => (
-        <button
-          type="button"
-          key={index}
-          data-level={row.tagName}
-          aria-current={active === index ? "location" : undefined}
-          onClick={() => {
-            const body = content.current;
-            if (!body || !body.contains(row)) return;
-            body.scrollTop +=
-              row.getBoundingClientRect().top - body.getBoundingClientRect().top - 26;
-            jump.current = { index, top: body.scrollTop };
-            setActive(index);
-          }}
-        >
-          {row.textContent}
-        </button>
-      ))}
-    </nav>
+    <aside className="instructionOutline app-scrollbar" ref={nav}>
+      <nav aria-label="ページ内目次">
+        <strong>このページの目次</strong>
+        {headings.map((row, index) => (
+          <button
+            type="button"
+            key={index}
+            data-level={row.tagName}
+            aria-current={active === index ? "location" : undefined}
+            onClick={() => {
+              const body = content.current;
+              if (!body || !body.contains(row)) return;
+              body.scrollTop +=
+                row.getBoundingClientRect().top - body.getBoundingClientRect().top - 26;
+              jump.current = { index, top: body.scrollTop };
+              setActive(index);
+            }}
+          >
+            {row.textContent}
+          </button>
+        ))}
+      </nav>
+      {related.length > 0 && (
+        <div className="guideRelated">
+          <strong>関連する資料</strong>
+          {related.map((entry) => (
+            <button key={entry.path} type="button" onClick={() => onSelect(entry.path)}>
+              <UiIcon name={entry.extension === "clips" ? "clips" : "fileText"} size={16} />
+              {entry.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </aside>
   );
 }

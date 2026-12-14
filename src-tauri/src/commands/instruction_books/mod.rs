@@ -494,25 +494,40 @@ fn state_file_path(dir: &Path) -> PathBuf {
     dir.join(BOOK_STATE_FILE_NAME)
 }
 
-fn read_state_file(dir: &Path) -> (BookStateFile, bool) {
+/// v2.0.1 R1 (敵対的レビュー M-16): a file that cannot be read just now (another program has it
+/// open) is an error, not a broken file: before, the next save started from nothing and every
+/// other book's page was forgotten. Only a file that is read and is not this JSON counts as broken
+/// (kept beside it, as before). A file larger than any real one is not read either.
+fn read_state_file(dir: &Path) -> Result<(BookStateFile, bool), String> {
+    use std::io::Read;
     let path = state_file_path(dir);
     if !path.exists() {
-        return (BookStateFile::default(), false);
+        return Ok((BookStateFile::default(), false));
     }
-    match fs::read_to_string(&path)
+    let mut bytes = Vec::new();
+    fs::File::open(&path)
+        .and_then(|file| file.take(MAX_STATE_FILE_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|error| format!("failed to read the book state: {error}"))?;
+    if bytes.len() as u64 > MAX_STATE_FILE_BYTES {
+        return Err("the book state file is too large".to_string());
+    }
+    match std::str::from_utf8(&bytes)
         .map_err(|error| error.to_string())
         .and_then(|text| {
-            serde_json::from_str::<BookStateFile>(&text).map_err(|error| error.to_string())
+            serde_json::from_str::<BookStateFile>(text).map_err(|error| error.to_string())
         }) {
         Ok(mut file) => {
             if file.version == 0 {
                 file.version = BOOK_STATE_VERSION;
             }
-            (file, false)
+            Ok((file, false))
         }
-        Err(_) => (BookStateFile::default(), true),
+        Err(_) => Ok((BookStateFile::default(), true)),
     }
 }
+
+/// v2.0.1 R1 (M-16): far above 500 books' pages and settings.
+const MAX_STATE_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
 fn write_state_file(dir: &Path, file: &BookStateFile, broken: bool) -> Result<(), String> {
     let path = state_file_path(dir);
@@ -548,7 +563,9 @@ fn same_state_key(left: &str, right: &str) -> bool {
 }
 
 fn load_state_in_dir(dir: &Path, path_key: &str) -> InstructionBookState {
-    let (file, _) = read_state_file(dir);
+    let Ok((file, _)) = read_state_file(dir) else {
+        return InstructionBookState::default();
+    };
     file.books
         .get(path_key)
         .or_else(|| {
@@ -573,7 +590,7 @@ fn save_state_in_dir(
     }
     state = sanitize_state(state);
     state.updated_at = Some(updated_at.to_string());
-    let (mut file, broken) = read_state_file(dir);
+    let (mut file, broken) = read_state_file(dir)?;
     file.books.retain(|key, _| !same_state_key(key, path_key));
     file.books.insert(path_key.to_string(), state.clone());
     if file.books.len() > MAX_BOOKS {
@@ -629,7 +646,9 @@ fn rewrite_state_key(key: &str, old_path: &str, new_path: Option<&str>) -> Optio
 }
 
 fn rename_state_in_dir(dir: &Path, old_path: &str, new_path: Option<&str>) {
-    let (mut file, broken) = read_state_file(dir);
+    let Ok((mut file, broken)) = read_state_file(dir) else {
+        return;
+    };
     let moves: Vec<(String, Option<String>)> = file
         .books
         .keys()

@@ -55,14 +55,6 @@
   font-weight: 700;
 }
 
-/* v1.6.7: the first-run guide uses the same 5分で始める. */
-:is(.doNowActions, .firstRunStartActions) .doNowStartPrimary {
-  border-color: rgba(111, 207, 151, 0.45);
-  background: var(--dashboard-action-start-bg);
-  color: var(--good);
-  font-size: 12px;
-}
-
 .doNowActions .doNowStartPrimary,
 .doNowActions .doNowStartSecondary,
 .firstRunStartActions .doNowStartPrimary {
@@ -487,15 +479,15 @@
   color: var(--text);
 }
 
-.quickButtonDrag--dragging {
-  min-height: 42px;
-  border: 1px solid transparent;
+.sidebar :is(.quickButtonDrag--dragging, .quickGroup--dragging) {
   border-radius: var(--radius);
-  background: transparent;
+  background: rgba(231, 185, 77, .05);
+  outline: 1px dashed rgba(231, 185, 77, .45);
+  outline-offset: -1px;
 }
 
-.quickButtonDrag--dragging .quickButton {
-  opacity: 0;
+.sidebar :is(.quickButtonDrag--dragging, .quickGroup--dragging) > * {
+  visibility: hidden;
 }
 
 .sidebarDropIndicator {
@@ -511,25 +503,25 @@
 .sidebarDragGhost,
 .sidebarGroupDragGhost {
   position: fixed;
-  z-index: 60;
   pointer-events: none;
   user-select: none;
   border: 1px solid var(--accent-strong);
   border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.42);
-  transform: rotate(1deg) scale(1.04);
+  z-index: 71;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  box-shadow: inset 3px 0 var(--accent-strong), 0 10px 22px #0006;
 }
 
 .sidebarDragGhost {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 20px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
+  gap: 10px;
+  padding: 0 5px;
   color: var(--text);
-  font-size: 12px;
-  font-weight: 760;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.15;
 }
 
 .sidebarDragGhost > span:last-child,
@@ -545,7 +537,7 @@
   grid-template-columns: 20px minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  padding: 5px 6px;
+  padding: 0 5px;
   color: var(--text);
   font-size: 13px;
 }
@@ -694,13 +686,17 @@
     box-shadow 130ms ease;
 }
 
+.doNowActions .doNowStartPrimary,
+.firstRunStartActions .doNowStartPrimary,
 .todayStartButton--short {
   border-color: rgba(117, 196, 143, 0.36);
   background: var(--control-positive-bg);
   color: var(--good);
 }
 
-.todayStartButton--normal {
+.todayStartButton--normal,
+.normalMinutes,
+.expandedTimerStart {
   background: var(--control-short-bg);
   color: #a9d0ff;
 }
@@ -915,7 +911,9 @@
 }
 
 .doNowStartSecondary:hover:not(:disabled),
-.todayStartButton--normal:hover:not(:disabled) {
+.todayStartButton--normal:hover:not(:disabled),
+.normalMinutes:has(button:hover:enabled),
+.expandedTimerStart:hover:not(:disabled) {
   border-color: var(--control-short-hover-border);
   background: var(--control-short-hover-bg);
 }
@@ -932,13 +930,17 @@
 }
 
 .doNowStartSecondary:focus-visible,
-.todayStartButton--normal:focus-visible {
+.todayStartButton--normal:focus-visible,
+.normalMinutes:has(:focus-visible),
+.expandedTimerStart:focus-visible {
   border-color: var(--control-short-hover-border);
   background: var(--control-short-hover-bg);
 }
 
 .doNowStartSecondary:active:not(:disabled),
-.todayStartButton--normal:active:not(:disabled) {
+.todayStartButton--normal:active:not(:disabled),
+.normalMinutes:has(button:active:enabled),
+.expandedTimerStart:active:not(:disabled) {
   border-color: var(--control-short-active-border);
   background: var(--control-short-active-bg);
   box-shadow: var(--control-press-shadow);
@@ -954,7 +956,9 @@
 .doNowStartPrimary:focus-visible,
 .doNowStartSecondary:hover:not(:disabled),
 .doNowStartSecondary:focus-visible,
+.expandedTimerStart:hover:not(:disabled),
 .todayStartButton:hover:not(:disabled),
+.expandedTimerStart:focus-visible,
 .todayStartButton:focus-visible {
   transform: translateY(-1px);
   box-shadow:
@@ -964,6 +968,7 @@
 
 .doNowStartPrimary:active:not(:disabled),
 .doNowStartSecondary:active:not(:disabled),
+.expandedTimerStart:active:not(:disabled),
 .todayStartButton:active:not(:disabled) {
   transform: translateY(0) scale(0.985);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);

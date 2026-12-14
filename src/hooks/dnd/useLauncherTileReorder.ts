@@ -3,6 +3,7 @@ import { DEFAULT_BUTTON_GROUP } from "../../constants";
 import { SIDEBAR_DRAG_THRESHOLD_PX } from "../../app/constants";
 import {
   draggedCardTopWithinTodayRemoveDropZone,
+  inboxDropIndicator,
   inboxDropTargetFromPoint,
   isReorderBlockedTarget,
   pointWithinSelector,
@@ -20,13 +21,14 @@ import {
   showButtonInSidebar,
   todaySourceKey,
   todayTimerSourceId,
-  uniqueGroupNames,
+  sidebarGroupNames,
 } from "../../app/helpers";
 import { reorderWishlistGroups, wishlistGroupKey } from "../../nextStepWishlist";
 import { todayCandidateFromConfig } from "../../todayCandidates";
 import type { InternalButtonDrag } from "../../app/dashboardTypes";
 import type { LauncherButton } from "../../types";
 import type { DashboardDragAndDropDeps } from "./shared";
+import { capturePointer } from "../../app/pointerCapture";
 
 /** Moving things inside the app: sidebar buttons and groups, today, projects, inbox and wishlist groups (pointer and keys). */
 export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
@@ -113,7 +115,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
   ) => {
     if (!config || draggedGroupName === targetGroupName) return;
 
-    const orderedGroups = uniqueGroupNames(config);
+    const orderedGroups = sidebarGroupNames(config);
     const withoutDragged = orderedGroups.filter((name) => name !== draggedGroupName);
     const targetIndex = withoutDragged.indexOf(targetGroupName);
     if (targetIndex < 0) return;
@@ -173,6 +175,17 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     projects.splice(insertIndex, 0, draggedProject);
     void persistConfig({ ...config, projects });
   };
+
+  // The side a wishlist row lands on: after the row when moving down, before it when moving up.
+  const inboxDropPlacement = (
+    sourceIndex: number,
+    target: { index: number; placement: "before" | "after" },
+  ): "before" | "after" =>
+    sourceIndex === target.index
+      ? target.placement
+      : sourceIndex < target.index
+        ? "after"
+        : "before";
 
   const moveInboxItem = (
     draggedIndex: number,
@@ -254,7 +267,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const moveSidebarGroupByOffset = async (groupName: string, offset: -1 | 1) => {
     if (!config) return;
-    const groups = uniqueGroupNames(config);
+    const groups = sidebarGroupNames(config);
     const index = groups.indexOf(groupName);
     const target = groups[index + offset];
     if (index < 0 || !target) return;
@@ -318,7 +331,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget, event.pointerId);
     const rect = event.currentTarget.getBoundingClientRect();
     sidebarPointerDragRef.current = {
       ...drag,
@@ -349,6 +362,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
         offsetY: drag.offsetY,
         width: drag.width,
         height: drag.height,
+        placement: target?.placement,
         targetIndicator: target?.indicator,
         targetButtonId: target?.buttonId,
         targetGroupName: target?.groupName,
@@ -389,7 +403,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget, event.pointerId);
     const rect = event.currentTarget.getBoundingClientRect();
     sidebarGroupPointerDragRef.current = {
       group: groupName,
@@ -451,14 +465,29 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     setSidebarGroupPointerDrag(null);
   };
 
+  // v2.0.1 R2 (敵対的レビュー H-18): where the dragged row is now, found by its key on the same day;
+  // -1 when it is gone or the day changed (the drag then does nothing).
+  const todayDragIndexNow = (drag: { sourceKey: string; date: string }) => {
+    const current = configRef.current;
+    if (!current || current.today.date !== drag.date) return -1;
+    return current.today.items.findIndex(
+      (item, itemIndex) => todaySourceKey(item, itemIndex) === drag.sourceKey,
+    );
+  };
+
   const startTodayPointerDrag = (event: PointerEvent<HTMLElement>, index: number) => {
     if (event.button !== 0 || isReorderBlockedTarget(event.target)) return;
+    const startConfig = configRef.current;
+    const startItem = startConfig?.today.items[index];
+    if (!startConfig || !startItem) return;
     event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget, event.pointerId);
     const rect = event.currentTarget.getBoundingClientRect();
     todayPointerDragRef.current = {
       index,
+      sourceKey: todaySourceKey(startItem, index),
+      date: startConfig.today.date,
       startX: event.clientX,
       startY: event.clientY,
       hasMoved: false,
@@ -477,6 +506,12 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (!drag.hasMoved && distance >= SIDEBAR_DRAG_THRESHOLD_PX) drag.hasMoved = true;
     if (!drag.hasMoved) return;
 
+    const indexNow = todayDragIndexNow(drag);
+    if (indexNow < 0) {
+      cancelTodayPointerDrag();
+      return;
+    }
+    drag.index = indexNow;
     const current = configRef.current;
     const item = current?.today.items[drag.index];
     const removeEligible = Boolean(
@@ -511,6 +546,15 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const finishTodayPointerDrag = (event: PointerEvent<HTMLElement>) => {
     const drag = todayPointerDragRef.current;
+    const indexNow = drag ? todayDragIndexNow(drag) : -1;
+    if (drag && indexNow < 0) {
+      todayPointerDragRef.current = null;
+      setTodayPointerDrag(null);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (drag) drag.index = indexNow;
     const current = configRef.current;
     const item = current?.today.items[drag?.index ?? -1];
     const sourceKey = item && drag ? todaySourceKey(item, drag.index) : null;
@@ -613,7 +657,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (!current) return;
     event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget, event.pointerId);
     const rect = event.currentTarget.getBoundingClientRect();
     projectPointerDragRef.current = {
       id: projectId,
@@ -669,6 +713,9 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
         overWishlist || overToday ? null : projectDropTargetFromPoint(event.clientX, event.clientY);
       const placement = target ? resolveProjectDropPlacement(drag.id, target) : undefined;
       setProjectPointerDrag({
+        rowLeft: pointWithinSelector(event.clientX, event.clientY, "#list")
+          ? event.currentTarget.getBoundingClientRect().left
+          : undefined,
         id: drag.id,
         pointerX: event.clientX,
         pointerY: event.clientY,
@@ -756,7 +803,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (!current || !item?.id) return;
     event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget, event.pointerId);
     const rect = event.currentTarget.getBoundingClientRect();
     inboxPointerDragRef.current = {
       index,
@@ -832,7 +879,13 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
       wishlistGroupKey(sourceItem, projectIds) === wishlistGroupKey(targetItem, projectIds)
         ? candidateTarget
         : null;
+    // v2.0.1 R2 (敵対的レビュー M-32): the line shows the side the drop really uses (the same rule
+    // as the finish below and as the projects); before, it could show the other side of the row.
+    const placement = target ? inboxDropPlacement(sourceIndex, target) : undefined;
     setInboxPointerDrag({
+      rowLeft: pointWithinSelector(event.clientX, event.clientY, "#list")
+        ? event.currentTarget.getBoundingClientRect().left
+        : undefined,
       index: sourceIndex,
       sourceKey: drag.sourceKey,
       pointerX: event.clientX,
@@ -842,9 +895,11 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
       width: drag.width,
       height: drag.height,
       targetIndex: todayTarget ? undefined : target?.index,
-      placement: todayTarget ? undefined : target?.placement,
+      placement: todayTarget ? undefined : placement,
       targetIndicator:
-        !todayTarget && target && target.index !== drag.index ? target.indicator : undefined,
+        !todayTarget && target && placement && target.index !== drag.index
+          ? (inboxDropIndicator(target.index, placement) ?? target.indicator)
+          : undefined,
       nextStepEligible,
       nextStepTargetProjectId,
       todayTargetIndex: todayTarget?.insertionIndex,
@@ -917,13 +972,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     }
     const target = inboxDropTargetFromPoint(event.clientX, event.clientY);
     if (!target) return;
-    const placement =
-      sourceIndex === target.index
-        ? target.placement
-        : sourceIndex < target.index
-          ? "after"
-          : "before";
-    moveInboxItem(sourceIndex, target.index, placement);
+    moveInboxItem(sourceIndex, target.index, inboxDropPlacement(sourceIndex, target));
   };
 
   const cancelInboxPointerDrag = () => {
@@ -953,7 +1002,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (!header || !event.currentTarget.contains(header)) return;
     event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget, event.pointerId);
     const rect = header.getBoundingClientRect();
     wishlistGroupPointerDragRef.current = {
       key,

@@ -192,11 +192,11 @@ test("P9-14 keyboard focus inside a filled victory bar leaves the frame alone", 
   const checkbox = page.getByRole("checkbox", { name: "勝利条件を達成" });
   await keyboardFocus(page, checkbox);
   await expect(checkbox).toHaveCSS("outline-style", "solid");
-  await expect.poll(() => bar(page)).toMatchObject({ border: "rgba(231, 185, 77, 0.5)", transform: "none" });
+  await expect.poll(() => bar(page)).toMatchObject({ border: RESTING_BORDER, transform: "none" });
   const text = page.locator(".victoryTextButton");
   await keyboardFocus(page, text);
   await expect(text).toHaveCSS("outline-style", "solid");
-  await expect.poll(() => bar(page)).toMatchObject({ border: "rgba(231, 185, 77, 0.5)", transform: "none" });
+  await expect.poll(() => bar(page)).toMatchObject({ border: RESTING_BORDER, transform: "none" });
   // Editing: the input has no ring, so the frame is the one square.
   await page.keyboard.press("Enter");
   await expect(page.locator(".victoryInput")).toBeFocused();

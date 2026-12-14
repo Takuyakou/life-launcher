@@ -8,6 +8,7 @@ import {
 
 import type { DictionaryWindowLifecycle } from "./useDictionaryWindowLifecycle";
 import type { DictionaryItemActionsController } from "./useDictionaryItemActions";
+import { capturePointer, releasePointer } from "../../app/pointerCapture";
 
 type UseDictionaryPageTabDragInput = {
   pagePointerDragRef: DictionaryWindowLifecycle["pagePointerDragRef"];
@@ -41,7 +42,7 @@ export function useDictionaryPageTabDrag({
     (event: PointerEvent<HTMLButtonElement>, pageId: string) => {
       if (event.button !== 0 || !event.isPrimary || pagePointerDragRef.current) return;
       try {
-        event.currentTarget.setPointerCapture(event.pointerId);
+        capturePointer(event.currentTarget, event.pointerId);
       } catch {
         return;
       }
@@ -90,7 +91,7 @@ export function useDictionaryPageTabDrag({
       const current = pagePointerDragRef.current;
       if (!current || current.pointerId !== event.pointerId) return;
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId);
+        releasePointer(event.currentTarget, event.pointerId);
       }
       setPageDragState(null);
       if (!current.dragging) {

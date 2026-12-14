@@ -5,6 +5,8 @@ import { loadSoftwareResetRecovery } from "../tauri";
 export const SOFTWARE_RESET_TIMER_MESSAGE = "実行中のタイマーを終了してからリセットしてください。";
 /** V165 PR 3.8: 「タスクを初期化」 keeps the sidebar, dictionary and settings, so only the Today builder memory goes. */
 export const TASK_RESET_TIMER_MESSAGE = "実行中のタイマーを終了してから初期化してください。";
+/** v2.0.1 R2 (敵対的レビュー H-11): a restore waits for the timer like the resets. */
+export const BACKUP_RESTORE_TIMER_MESSAGE = "実行中のタイマーを終了してから復元してください。";
 export const TASK_RESET_STORAGE_KEYS = [
   "life-launcher-v2-rest-v1",
   "life-launcher-today-builder-order",

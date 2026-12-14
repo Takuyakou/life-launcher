@@ -90,7 +90,11 @@ pub(super) fn apply(
             return Err(CONFLICT.into());
         }
     }
-    if !request.undo {
+    // v2.0.1 R1 (敵対的レビュー M-04): the row that comes back by 元に戻す is checked against its
+    // source too (the screen already drops the undo when the source changes; this is the second
+    // check, in the file). A row from before today items had a source key has nothing to check.
+    let checkable = entering.starts_with("project:") || entering.starts_with("wishlist:");
+    if !request.undo || checkable {
         let valid = if let Some(project_id) = entering.strip_prefix("project:") {
             disk.projects
                 .iter()

@@ -30,6 +30,7 @@ import {
 import { instructionPathKey, instructionPathWithin } from "../app/dropTargets";
 import { normalizeTimerMinutes, validateShortcutSettings } from "../app/helpers";
 import {
+  BACKUP_RESTORE_TIMER_MESSAGE,
   SOFTWARE_RESET_TIMER_MESSAGE,
   TASK_RESET_STORAGE_KEYS,
   TASK_RESET_TIMER_MESSAGE,
@@ -64,6 +65,7 @@ import type {
 import type { AppConfig, SoftwareResetStorageSnapshot } from "../types";
 import { INSTRUCTION_FOLDER_LIMIT } from "../types";
 import type { PersistResult } from "../app/saveQueue";
+import { capturePointer, releasePointer } from "../app/pointerCapture";
 
 // V164-A5: the settings centre, the maintenance actions and the software reset, moved out of
 // App.tsx. The body is the same code in the same order; every input arrives in one deps object.
@@ -364,7 +366,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       startValue: value,
       moved: false,
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget, event.pointerId);
   };
 
   const updateNumberInputDrag = (event: PointerEvent<HTMLElement>) => {
@@ -394,7 +396,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     if (!drag || drag.pointerId !== event.pointerId) return;
     numberInputDragRef.current = null;
     setNumberInputDragging(null);
-    event.currentTarget.releasePointerCapture(event.pointerId);
+    releasePointer(event.currentTarget, event.pointerId);
     if (!drag.moved) return;
 
     // V163-C11: a drag that changed the number must not leave the focus (and its yellow ring)
@@ -798,6 +800,9 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     const backup = await createSoftwareResetBackup();
     if (!backup?.path) throw new Error("バックアップを作成できませんでした");
 
+    // v2.0.1 R2 (敵対的レビュー M-23): a timer started while the folder was chosen or the backup
+    // was made (from the mini window or a shortcut) stops the reset here too, not only at the start.
+    if (rejectTaskResetForTimer()) return false;
     const current = configRef.current;
     if (!current) throw new Error("現在の設定を確認できませんでした");
     const saved = await persistConfig(
@@ -1044,7 +1049,18 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     }
   };
 
+  // v2.0.1 R2 (敵対的レビュー H-11): a restore while a timer runs (or its end is still asked about)
+  // left the timer's inner state behind the restored data (the resets then refused for good, and
+  // the next start could record the old timer). It is refused like the resets, before the file is
+  // chosen and again when the restore is confirmed.
+  const rejectBackupRestoreForTimer = () => {
+    if (!softwareResetIsTimerBlocked()) return false;
+    showToast("warn", BACKUP_RESTORE_TIMER_MESSAGE);
+    return true;
+  };
+
   const chooseBackupZipForRestore = async () => {
+    if (rejectBackupRestoreForTimer()) return;
     try {
       const selected = await selectBackupZip();
       if (selected) {
@@ -1065,6 +1081,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   };
 
   const confirmBackupRestore = async (zipPath: string) => {
+    if (rejectBackupRestoreForTimer()) return false;
     let shortcutsSuspended = false;
     let response: Awaited<ReturnType<typeof restoreBackup>>;
     // v1.8.0 E3 (敵対的レビュー H-17): before the restore starts (not after it), the saves still

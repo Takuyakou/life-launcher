@@ -109,6 +109,31 @@ test("V165-PR3.6 2 an icon-only button shows after 0.5s below it, in the menu co
   await expect(power).not.toHaveAttribute("aria-describedby");
 });
 
+test("the minute picker and start arrow share one underline and each wait for their hint", async ({ page }) => {
+  await prepare(page);
+  const timer = page.locator(".normalMinutes");
+  const line = () => timer.evaluate(el => {
+    const style = getComputedStyle(el, "::after");
+    return new DOMMatrix(style.transform).a * parseFloat(style.width);
+  });
+  const width = await timer.evaluate(el => el.clientWidth - 24);
+  for (const [selector, message] of [
+    [".minuteAdjust", "上下ドラッグで分数変更"],
+    [".doNowStartSecondary", "通常タイマーで開始"],
+    [".minuteAdjust", "上下ドラッグで分数変更"],
+  ] as const) {
+    await timer.locator(selector).hover();
+    await page.clock.runFor(499);
+    await expect(tooltip(page)).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(tooltip(page)).toHaveText(message);
+    await expect(tooltip(page)).not.toHaveClass(/appTooltip--quick/);
+    await expect.poll(line).toBeCloseTo(width, 0);
+  }
+  await page.mouse.move(5, 400);
+  await expect.poll(line).toBe(0);
+});
+
 test("V165-PR3.6 3 moving straight to the next button shows it at once, without the fade", async ({
   page,
 }) => {

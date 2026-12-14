@@ -1,4 +1,5 @@
-import type { ReactElement } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { UiIcon } from "../UiIcon";
 import type { MouseEvent, PointerEvent } from "react";
 import { DEFAULT_BUTTON_GROUP } from "../../constants";
 import { getOverlayPageNameForButton, OVERLAY_ALL_PAGE_KEY } from "../../overlayPages";
@@ -6,7 +7,7 @@ import type { AppConfig, LauncherButton } from "../../types";
 import { AnimatePresence, motion } from "motion/react";
 import { springSnappy } from "../../motion";
 import { tip } from "../../tooltip/tooltip";
-import { DictionaryPageTab } from "./dictionaryWindowShared";
+import { dictionaryDestination, DictionaryPageTab } from "./dictionaryWindowShared";
 import type { DictionaryWindowLifecycle } from "./useDictionaryWindowLifecycle";
 import type { DictionaryFocusMoves } from "./useDictionaryKeyboardNav";
 import type { DictionaryItemActionsController } from "./useDictionaryItemActions";
@@ -82,7 +83,30 @@ export function DictionaryTileGrid({
   clickTile,
   renderButtonIcon,
 }: DictionaryTileGridProps) {
+  // Keep the same scroller and pointer capture across page and density changes.
+  const previous = useRef({ page: effectiveSelectedPageKey, viewMode });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { page: effectiveSelectedPageKey, viewMode };
+    const body = dictionaryBodyRef.current;
+    if (!body || tileDragActive) return;
+    if (before.viewMode !== viewMode) {
+      body.querySelector(".dictionaryTile--selected, .dictionarySearchResult--selected")
+        ?.scrollIntoView({ block: "nearest" });
+      if (CSS.supports("selector(:active-view-transition)") &&
+          document.documentElement.matches(":active-view-transition")) return;
+    } else if (searchQuery.trim() || before.page === effectiveSelectedPageKey) {
+      return;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const transition = body.animate([{ opacity: 0.42 }, { opacity: 1 }], {
+      duration: 165, easing: "cubic-bezier(.2,.78,.23,1)",
+    });
+    return () => transition.cancel();
+  }, [dictionaryBodyRef, effectiveSelectedPageKey, searchQuery, tileDragActive, viewMode]);
+
   return (
+    <>
     <div
       aria-labelledby={
         "dictionary-page-tab-" +
@@ -254,6 +278,22 @@ export function DictionaryTileGrid({
                   type="button"
                 >
                   {renderButtonIcon(button)}
+                  {viewMode === "list" && (
+                    <>
+                      <small className="dictionaryListTarget" aria-hidden="true">
+                        {dictionaryDestination(button)}
+                      </small>
+                      <small
+                        className="dictionaryListPage"
+                        data-project-color={button.overlayPageId
+                          ? overlayPages.find(p => p.id === button.overlayPageId)?.colorId ?? undefined
+                          : config.overlayFixedPageColors?.unclassified ?? undefined}
+                        aria-hidden="true"
+                      >
+                        {getOverlayPageNameForButton(button, overlayPages)}
+                      </small>
+                    </>
+                  )}
                   <span {...tip(button.label, { overflow: true })}>{button.label}</span>
                 </button>
               </li>
@@ -270,6 +310,52 @@ export function DictionaryTileGrid({
           <span>ファイル・フォルダ・URLをドロップして登録できます。</span>
         </div>
       )}
+    </div>
+    <DictionaryDestinationLine
+      body={dictionaryBodyRef}
+      buttons={searchQuery.trim() ? searchResults : selectedButtons}
+      selectedId={effectiveSelectedButtonId}
+    />
+    </>
+  );
+}
+
+// Keep hover previews local. Moving across a large grid must not redraw the grid or change Enter.
+function DictionaryDestinationLine({ body, buttons, selectedId }: {
+  body: DictionaryTileGridProps["dictionaryBodyRef"];
+  buttons: LauncherButton[];
+  selectedId: string | null;
+}) {
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  useEffect(() => {
+    const node = body.current;
+    if (!node) return;
+    const clear = () => setHoverId(null);
+    const preview = (event: globalThis.PointerEvent) => {
+      const item = event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-dictionary-button-id]") : null;
+      setHoverId(item?.dataset.dictionaryButtonId ?? null);
+    };
+    node.addEventListener("pointerover", preview);
+    node.addEventListener("pointerleave", clear);
+    window.addEventListener("keydown", clear);
+    return () => {
+      node.removeEventListener("pointerover", preview);
+      node.removeEventListener("pointerleave", clear);
+      window.removeEventListener("keydown", clear);
+    };
+  }, [body]);
+  const item = (hoverId && buttons.find(b => b.id === hoverId)) || buttons.find(b => b.id === selectedId);
+  const destination = item ? dictionaryDestination(item) : "";
+  const action = item?.actions[0]?.type;
+  const icon = action === "open_url" ? "link" : action === "open_folder" ? "folder"
+    : action === "open_file" ? "fileText" : "grid";
+  return (
+    <div className="dictionaryDestination">
+      {item && <>
+        <UiIcon name={icon} size={16} />
+        <span {...tip(destination, { overflow: true })}>{destination}</span>
+      </>}
     </div>
   );
 }

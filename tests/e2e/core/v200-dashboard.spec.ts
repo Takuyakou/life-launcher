@@ -14,6 +14,22 @@ type Controls = Window & {
   };
 };
 
+test("sending the last visible project to Today keeps keyboard focus in the list", async ({ page }) => {
+  const fixture = createPublicFixture();
+  await page.clock.install({ time: new Date(FIXTURE_NOW) });
+  await installTauriMock(page, fixture, "main");
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  await page.locator(".hideToday").click();
+  await expect(page.locator(".nextStepCard")).toHaveCount(1);
+  await page.locator(".nextStepTodayAdd").press("Enter");
+  await expect(page.locator(".todayRow")).toHaveCount(3);
+  await expect(page.locator("#list .showHidden")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".hideToday")).toBeFocused();
+  await expect(page.locator(".nextStepCard")).toHaveCount(2);
+});
+
 async function prepare(page: Page, individual = true, count = 5) {
   const fixture = createFullTodayFixture();
   const step = fixture.config.projects[0]!.nextStep!;

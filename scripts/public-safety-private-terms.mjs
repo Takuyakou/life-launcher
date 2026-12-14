@@ -56,16 +56,34 @@ export function loadPrivateTerms(env = process.env, home = homedir()) {
 }
 
 const asciiWordCharacter = /[A-Za-z0-9]/;
+// Characters that show nothing (soft hyphen, zero-width space and joiners, word joiner, BOM).
+const invisibleCharacters = /[\u00ad\u200b-\u200d\u2060\ufeff]/g;
 
 /**
- * True when `term` appears in `body` (case ignored). A term that starts or ends with an ASCII
- * letter or digit must not run into another ASCII letter or digit there, so a short name inside a
- * longer word (or inside a checksum) does not count. "_" and characters outside ASCII are
+ * v2.0.1 R3 (敵対的レビュー L-16): text as the search compares it. NFKC makes full-width letters
+ * and digits, half-width katakana and similar look-alike forms the plain ones; characters that
+ * show nothing are dropped; case is ignored. Both the word and the text go through it, so a word
+ * written in another width, or with an invisible character inside, is still found.
+ */
+export function normalizeForSearch(text) {
+  return String(text ?? "")
+    .normalize("NFKC")
+    .replace(invisibleCharacters, "")
+    .toLocaleLowerCase();
+}
+
+/**
+ * True when `term` appears in `body` (see normalizeForSearch). A term that starts or ends with an
+ * ASCII letter or digit must not run into another ASCII letter or digit there, so a short name
+ * inside a longer word (or inside a checksum) does not count. "_" and characters outside ASCII are
  * boundaries: a Japanese word inside a Japanese sentence, or a word joined with "_", is found.
  */
 export function containsPrivateTerm(body, term) {
-  const haystack = body.toLocaleLowerCase();
-  const needle = term.toLocaleLowerCase();
+  return containsNormalized(normalizeForSearch(body), normalizeForSearch(term));
+}
+
+function containsNormalized(haystack, needle) {
+  if (!needle) return false;
   const guardStart = asciiWordCharacter.test(needle.at(0) ?? "");
   const guardEnd = asciiWordCharacter.test(needle.at(-1) ?? "");
   let from = 0;
@@ -83,7 +101,10 @@ export function containsPrivateTerm(body, term) {
 
 /** Labels for the private words found in one file: only their number in the list. */
 export function findPrivateTermFindings(body, terms) {
+  const haystack = normalizeForSearch(body);
   return terms.flatMap((term, index) =>
-    containsPrivateTerm(body, term) ? [`private term #${index + 1} from the private list`] : [],
+    containsNormalized(haystack, normalizeForSearch(term))
+      ? [`private term #${index + 1} from the private list`]
+      : [],
   );
 }

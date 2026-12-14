@@ -55,6 +55,8 @@ import {
   CLIP_SORTS,
   buildReplyTree,
   clipLabel,
+  clipRailLabel,
+  formatStorage,
   clipScrollHost,
   clipToolbarHeight,
   countReplies,
@@ -77,6 +79,7 @@ import {
   writeClipSort,
   type ClipSort,
 } from "./clipUtils";
+import { capturePointer } from "../../app/pointerCapture";
 
 type ClipCollectionViewProps = {
   collection: ClipCollection;
@@ -85,6 +88,9 @@ type ClipCollectionViewProps = {
   onNativeDialog?: (open: boolean) => void;
   onCollectionChange: (collection: ClipCollection) => void;
   onOpenUrl: (url: string) => void;
+  onRemove: (id: string) => void;
+  withImport: (path: string, run: () => Promise<ClipImportResult>) => Promise<ClipImportResult>;
+  onFlushPendingRemovals?: () => Promise<void>;
   onStatus: (message: string, tone?: "neutral" | "error") => void;
 };
 
@@ -155,10 +161,14 @@ export function ClipCollectionView({
   onNativeDialog,
   onCollectionChange,
   onOpenUrl,
+  onRemove,
+  withImport,
+  onFlushPendingRemovals,
   onStatus,
 }: ClipCollectionViewProps) {
   const [sort, setSort] = useState<ClipSort>(readClipSort);
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [filter, setFilter] = useState<"all" | "favorites" | "articles">("all");
+  const favoritesOnly = filter === "favorites";
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number; opener: HTMLElement } | null>(
@@ -215,17 +225,26 @@ export function ClipCollectionView({
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const items = collection.items;
+  const articles = useMemo(
+    () => items.filter((item) => item.kind === "article" || item.post?.xArticle),
+    [items],
+  );
   const favoriteCount = items.filter((item) => item.favorite).length;
   const searching = query.trim().length > 0;
   const visible = useMemo(
-    () => sortClips(filterClips(items, { favoritesOnly, query }), sort),
-    [favoritesOnly, items, query, sort],
+    () =>
+      sortClips(
+        filterClips(filter === "articles" ? articles : items, { favoritesOnly, query }),
+        sort,
+      ),
+    [articles, favoritesOnly, filter, items, query, sort],
   );
-  const canReorder = sort === "custom" && !favoritesOnly && !searching;
+  const canReorder = sort === "custom" && filter === "all" && !searching;
   // v1.8.0 C5: replies hang under their post, except while the list is narrowed.
-  const nested = !favoritesOnly && !searching;
+  const nested = filter === "all" && !searching;
   const tree = useMemo(
-    () => (nested ? buildReplyTree(visible) : { top: visible, replies: new Map<string, ClipItem[]>() }),
+    () =>
+      nested ? buildReplyTree(visible) : { top: visible, replies: new Map<string, ClipItem[]>() },
     [nested, visible],
   );
 
@@ -253,6 +272,9 @@ export function ClipCollectionView({
 
   const runEdit = async (edit: ClipEdit): Promise<boolean> => {
     try {
+      if (edit.type === "move" && onFlushPendingRemovals) {
+        await onFlushPendingRemovals();
+      }
       onCollectionChange(await editClipCollection(collection.path, edit));
       return true;
     } catch (error) {
@@ -322,7 +344,7 @@ export function ClipCollectionView({
     }
     if (result.id) {
       // A filter or search may hide the clip; show everything so it can be seen.
-      setFavoritesOnly(false);
+      setFilter("all");
       setQuery("");
       // A reply under a folded post: open the posts above it.
       const { replies } = buildReplyTree(result.collection.items);
@@ -371,9 +393,7 @@ export function ClipCollectionView({
     setImporting(true);
     onStatus(retry ? "取り込み直しています…" : "取り込んでいます…");
     try {
-      const result = isXPostLink(url)
-        ? await importClip(collection.path, url, { replace: retry })
-        : await importArticle(url, retry);
+      const result = await importOne(url, retry);
       applyImport(result, retry);
       return result;
     } catch (error) {
@@ -391,28 +411,34 @@ export function ClipCollectionView({
     setImporting(true);
     onStatus("記事の本文を取り込んでいます…");
     try {
-      let result = await saveClipXArticle(collection.path, draft);
+      const saveArticle = () => withImport(collection.path, () => saveClipXArticle(collection.path, draft));
+      let result = await saveArticle();
       // v1.8.1 X4: an article's page under its writer is its post's link, too.
       const postLink =
-        draft.postUrl && isXPostLink(draft.postUrl) ? draft.postUrl : isXPostLink(draft.url) ? draft.url : "";
+        draft.postUrl && isXPostLink(draft.postUrl)
+          ? draft.postUrl
+          : isXPostLink(draft.url)
+            ? draft.url
+            : "";
       if (result.status === "notFound" && postLink) {
-        const post = await importClip(collection.path, postLink);
+        const post = await importOne(postLink);
         onCollectionChange(post.collection);
         if (post.status === "added" || post.status === "duplicate" || post.status === "updated") {
-          result = await saveClipXArticle(collection.path, draft);
+          result = await saveArticle();
         }
       }
       onCollectionChange(result.collection);
       switch (result.status) {
         case "updated": {
           const body =
-            result.collection.items.find((item) => item.id === result.id)?.post?.xArticle?.body ?? [];
+            result.collection.items.find((item) => item.id === result.id)?.post?.xArticle?.body ??
+            [];
           const pictures = body.filter((block) => block.kind === "image").length;
           onStatus(
             `記事の本文を取り込みました(${body.length - pictures} 段落${pictures ? `・画像 ${pictures} 枚` : ""})`,
           );
           if (result.id) {
-            setFavoritesOnly(false);
+            setFilter("all");
             setQuery("");
             showCard(result.id);
           }
@@ -444,12 +470,13 @@ export function ClipCollectionView({
     setImporting(true);
     onStatus("ポストの全文を取り込んでいます…");
     try {
-      let result = await saveClipXPostText(collection.path, draft);
+      const saveText = () => withImport(collection.path, () => saveClipXPostText(collection.path, draft));
+      let result = await saveText();
       if (result.status === "notFound" && isXPostLink(draft.url)) {
-        const post = await importClip(collection.path, draft.url);
+        const post = await importOne(draft.url);
         onCollectionChange(post.collection);
         if (post.status === "added" || post.status === "duplicate" || post.status === "updated") {
-          result = await saveClipXPostText(collection.path, draft);
+          result = await saveText();
         }
       }
       onCollectionChange(result.collection);
@@ -459,7 +486,7 @@ export function ClipCollectionView({
           const letters = post ? postText(post).length : 0;
           onStatus(`ポストの全文を取り込みました(${letters} 字)`);
           if (result.id) {
-            setFavoritesOnly(false);
+            setFilter("all");
             setQuery("");
             showCard(result.id);
           }
@@ -545,9 +572,10 @@ export function ClipCollectionView({
     return true;
   };
 
-  /** v1.8.0 C5: one link of a bulk import (no messages; the bulk shows its own). */
-  const importOne = async (url: string): Promise<ClipImportResult> =>
-    isXPostLink(url) ? importClip(collection.path, url) : importArticle(url, false);
+  const importOne = (url: string, retry = false) =>
+    withImport(collection.path, () =>
+      isXPostLink(url) ? importClip(collection.path, url, { replace: retry }) : importArticle(url, retry),
+    );
 
   const runBulk = async (links: string[]) => {
     if (busyElsewhere()) return;
@@ -730,9 +758,7 @@ export function ClipCollectionView({
 
   const focusCard = (id: string) => {
     window.requestAnimationFrame(() => {
-      listRef.current
-        ?.querySelector<HTMLElement>(`[data-clip-id="${CSS.escape(id)}"]`)
-        ?.focus();
+      listRef.current?.querySelector<HTMLElement>(`[data-clip-id="${CSS.escape(id)}"]`)?.focus();
     });
   };
 
@@ -832,9 +858,12 @@ export function ClipCollectionView({
 
   // v1.8.0 G1: dragging a card by its handle, with the pointer (see ClipCard). The card under the
   // pointer and its half (before / after) are the drop place; near the list's edges it scrolls.
-  const reorderRef = useRef<{ id: string; pointerId: number; startY: number; moved: boolean } | null>(
-    null,
-  );
+  const reorderRef = useRef<{
+    id: string;
+    pointerId: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
   const reorderScrollRef = useRef(0);
   const stopReorderScroll = () => {
     if (reorderScrollRef.current) window.cancelAnimationFrame(reorderScrollRef.current);
@@ -876,7 +905,7 @@ export function ClipCollectionView({
       if (!canReorder || event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
-      event.currentTarget.setPointerCapture(event.pointerId);
+      capturePointer(event.currentTarget, event.pointerId);
       reorderRef.current = {
         id: item.id,
         pointerId: event.pointerId,
@@ -909,7 +938,8 @@ export function ClipCollectionView({
       if (from < 0 || at < 0) return;
       let to = place.position === "before" ? at : at + 1;
       if (from < to) to -= 1;
-      if (to !== from) void runEdit({ type: "move", id: sourceId, toIndex: to }).then(() => focusCard(sourceId));
+      if (to !== from)
+        void runEdit({ type: "move", id: sourceId, toIndex: to }).then(() => focusCard(sourceId));
       return;
     }
     // pointerup without a move, pointercancel, lostpointercapture: nothing moves.
@@ -967,6 +997,13 @@ export function ClipCollectionView({
       data-clip-count={items.length}
     >
       <div className="clipToolbar">
+        <div className="guideClipTitle">
+          <strong>{collection.name.replace(/\.clips$/i, "")}</strong>
+          <span>クリップ集</span>
+          <small>
+            {items.length} 件 ・ {formatStorage(collection.mediaBytes)}
+          </small>
+        </div>
         <form
           className="clipToolbarRow clipImportRow"
           onSubmit={(event) => {
@@ -1049,7 +1086,11 @@ export function ClipCollectionView({
             aria-pressed={autoImport}
             className="clipImportButton clipAutoButton"
             onClick={() => void runEdit({ type: "autoImport", value: !autoImport })}
-            {...tip(autoImport ? "自動取り込み: オン(リンクを貼るとすぐ取り込みます)" : "自動取り込み: オフ(押すと、貼るとすぐ取り込みます)")}
+            {...tip(
+              autoImport
+                ? "自動取り込み: オン(リンクを貼るとすぐ取り込みます)"
+                : "自動取り込み: オフ(押すと、貼るとすぐ取り込みます)",
+            )}
             type="button"
           >
             <UiIcon name="bolt" size={16} />
@@ -1087,7 +1128,9 @@ export function ClipCollectionView({
                   <span>
                     {bulk.stopped ? "止めました" : "終わりました"}:{bulk.added} 件を取り込みました
                     {bulk.duplicates > 0 ? ` ・すでに保存 ${bulk.duplicates} 件` : ""}
-                    {bulk.failed.length > 0 ? ` ・取り込めなかったリンク ${bulk.failed.length} 件` : ""}
+                    {bulk.failed.length > 0
+                      ? ` ・取り込めなかったリンク ${bulk.failed.length} 件`
+                      : ""}
                   </span>
                   <button
                     aria-label="結果を閉じる"
@@ -1158,21 +1201,22 @@ export function ClipCollectionView({
           <div aria-label="表示する範囲" className="segmentRow clipFilter" role="group">
             {(
               [
-                [false, "すべて", items.length],
-                [true, "お気に入り", favoriteCount],
+                ["all", "すべて", items.length],
+                ["favorites", "お気に入り", favoriteCount],
+                ["articles", "記事", articles.length],
               ] as const
-            ).map(([favorites, label, count]) => (
+            ).map(([scope, label, count]) => (
               <button
                 aria-label={`${label} ${count}`}
-                aria-pressed={favoritesOnly === favorites}
+                aria-pressed={filter === scope}
                 className={`segmentButton clipFilterButton${
-                  favoritesOnly === favorites ? " segmentButton--active" : ""
-                }${favorites ? " clipFilterButton--favorite" : ""}`}
+                  filter === scope ? " segmentButton--active" : ""
+                }${scope === "favorites" ? " clipFilterButton--favorite" : ""}`}
                 key={label}
-                onClick={() => setFavoritesOnly(favorites)}
+                onClick={() => setFilter(scope)}
                 type="button"
               >
-                {favoritesOnly === favorites && (
+                {filter === scope && (
                   <motion.span
                     aria-hidden="true"
                     className="segmentFace"
@@ -1181,7 +1225,7 @@ export function ClipCollectionView({
                   />
                 )}
                 <span className="segmentLabel clipFilterLabel">
-                  {favorites ? <UiIcon name="heart" size={12} /> : null}
+                  {scope === "favorites" ? <UiIcon name="heart" size={12} /> : null}
                   {label} <span className="clipFilterCount">{count}</span>
                 </span>
               </button>
@@ -1252,18 +1296,39 @@ export function ClipCollectionView({
         ) : visible.length === 0 ? (
           <div className="instructionEmptyState">
             <strong>
-              {searching ? "見つかりません" : "お気に入りはまだありません"}
+              {searching
+                ? "見つかりません"
+                : filter === "articles"
+                  ? "記事はまだありません"
+                  : "お気に入りはまだありません"}
             </strong>
             <span>
               {searching
                 ? "ほかの言葉で探すか、Esc で検索を消してください。"
-                : "カードの ♥ を押すと、ここに集まります。"}
+                : filter === "articles"
+                  ? "記事のリンクを取り込むとここに集まります。"
+                  : "カードの ♥ を押すと、ここに集まります。"}
             </span>
           </div>
         ) : (
           tree.top.map((item) => renderCard(item, 0))
         )}
       </div>
+      {tree.top.length > 0 && (
+        <nav className="guideClipNav app-scrollbar" aria-label="このクリップ集">
+          <strong>このクリップ集</strong>
+          {tree.top.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => jumpToCard(item.id)}
+              {...tip(clipRailLabel(item))}
+            >
+              {clipRailLabel(item)}
+            </button>
+          ))}
+        </nav>
+      )}
       {visible.length > 0 ? (
         <ClipRail items={tree.top} listRef={listRef} onJump={jumpToCard} />
       ) : null}
@@ -1474,7 +1539,10 @@ export function ClipCollectionView({
                   disabled={visible.length === 0}
                   onClick={() => {
                     setMoreMenu(null);
-                    void copy(clipsMarkdown(visible), `${visible.length} 件のテキストをコピーしました(Markdown)`);
+                    void copy(
+                      clipsMarkdown(visible),
+                      `${visible.length} 件のテキストをコピーしました(Markdown)`,
+                    );
                   }}
                 >
                   表示中の {visible.length} 件のテキストだけコピー
@@ -1548,10 +1616,9 @@ export function ClipCollectionView({
         onConfirm={async () => {
           const target = removing;
           if (!target) return true;
-          const done = await runEdit({ type: "remove", id: target.id });
-          if (done) onStatus("クリップを消しました");
+          onRemove(target.id);
           setRemoving(null);
-          return done;
+          return true;
         }}
         open={Boolean(removing)}
         subject={removing ? clipLabel(removing) : undefined}
@@ -1667,7 +1734,9 @@ export function ClipCollectionView({
           collectionPath={collection.path}
           index={lightbox.index}
           onClose={() => setLightbox(null)}
-          onIndexChange={(index) => setLightbox((current) => (current ? { ...current, index } : null))}
+          onIndexChange={(index) =>
+            setLightbox((current) => (current ? { ...current, index } : null))
+          }
           photos={lightbox.photos}
         />
       ) : null}

@@ -52,7 +52,9 @@ test("P9-09 the central minutes show once, and running keeps the accent", async 
   const minutes = page.locator(".minuteAdjust");
   await expect(minutes).toHaveText("25分");
   await expect(minutes).toHaveAccessibleName("通常タイマーの分数を編集");
-  expect(await colorOf(minutes)).toBe(await token(page, "--text"));
+  // The central duration shares the blue of the normal timer in Today.
+  await expect(minutes).toHaveCSS("color", "rgb(169, 208, 255)");
+  expect(await colorOf(minutes)).toBe(await colorOf(page.locator(".todayStartButton--normal").first()));
   await expect(minutes).toHaveCSS("font-size", "16px");
   const input = page.getByRole("spinbutton", { name: /通常タイマーの分数を入力/ });
   await expect(input).toHaveCount(0);
@@ -183,6 +185,49 @@ test("P9-09 the Next Step card menu has no 'manage Projects'; the Project menu s
 });
 
 // 5. Empty sidebar group --------------------------------------------------------------------
+
+test("Sidebar group drag previews the full section and commits the same order", async ({ page }) => {
+  await open(page);
+  const groups = page.locator(".quickList > .quickGroup");
+  const getNames = () => groups.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-sidebar-group-section")));
+  const [first, second, ...rest] = await getNames();
+  const heading = (await groups.nth(1).locator(".quickGroupHeader").boundingBox())!;
+  const target = (await groups.first().boundingBox())!;
+  await page.mouse.move(heading.x + 22, heading.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(target.x + 22, target.y + 8, { steps: 8 });
+  await expect(page.locator(".sidebarGroupDragGhost")).toBeVisible();
+  const offsets = await page.locator(".sidebarDragGhost, .sidebarGroupDragGhost").evaluate(ghost => {
+    const frame = ghost.getBoundingClientRect();
+    return Array.from(ghost.children, child => {
+      const box = child.getBoundingClientRect();
+      return Math.abs(box.y + box.height / 2 - (frame.y + frame.height / 2));
+    });
+  });
+  expect(offsets).toHaveLength(2);
+  expect(Math.max(...offsets)).toBeLessThanOrEqual(0.5);
+  await expect.poll(async () => Math.abs((await groups.nth(1).boundingBox())!.y - target.y)).toBeLessThan(1);
+  await page.mouse.up();
+  await expect.poll(getNames).toEqual([second, first, ...rest]);
+  await expect(page.locator(".sidebarGroupDragGhost, .sidebar [data-reordering]")).toHaveCount(0);
+});
+
+test("Sidebar group keyboard menu stops at the last visible group", async ({ page }) => {
+  await open(page);
+  const groups = page.locator(".quickList > .quickGroup");
+  const last = groups.last().locator(".quickGroupHeader");
+  const names = await groups.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-sidebar-group-section")));
+  await last.focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByText("下へ移動", { exact: true })).toBeDisabled();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const expected = [...names];
+  expected.splice(names.length - 2, 0, expected.pop()!);
+  await expect.poll(() => groups.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-sidebar-group-section")))).toEqual(expected);
+  await expect(groups.nth(names.length - 2).locator(".quickGroupHeader")).toBeFocused();
+});
 
 test("P9-09 an open sidebar group without buttons shows a guide, and a button can still be dragged into it", async ({
   page,

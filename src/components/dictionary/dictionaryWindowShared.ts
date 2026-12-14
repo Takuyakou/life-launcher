@@ -34,7 +34,7 @@ export type DictionaryTileDragPreview = {
 
 export type DictionaryFocusLayer = "page" | "item";
 
-export type DictionaryTileSize = "auto" | "small" | "medium" | "large";
+export type DictionaryTileSize = "auto" | "tiny" | "small" | "medium" | "large";
 export type DictionaryViewMode = "tile" | "list";
 
 export type DictionaryTitlebarMenu = {
@@ -70,7 +70,7 @@ export function readDictionaryFocusLock(): boolean {
 export function readDictionaryTileSize(): DictionaryTileSize {
   try {
     const value = window.localStorage.getItem(DICTIONARY_TILE_SIZE_STORAGE_KEY);
-    return value === "small" || value === "medium" || value === "large" ? value : "auto";
+    return value === "tiny" || value === "small" || value === "medium" || value === "large" ? value : "auto";
   } catch {
     return "auto";
   }
@@ -136,6 +136,23 @@ export function actionValue(action: LauncherAction): string {
   if (action.type === "open_url") return action.payload.url;
   if (action.type === "open_shell_special") return "recycle_bin";
   return action.payload.path;
+}
+
+/** The destination line never shows command arguments or URL credentials/query strings. */
+export function dictionaryDestination(button: LauncherButton) {
+  const first = button.actions[0];
+  if (!first) return "";
+  let target = actionValue(first);
+  if (first.type === "open_shell_special") target = "ごみ箱";
+  if (first.type === "open_url") {
+    try {
+      const url = new URL(target);
+      target = url.host ? url.host + (url.pathname === "/" ? "" : url.pathname) : url.protocol;
+    } catch {
+      target = "URL";
+    }
+  }
+  return button.actions.length > 1 ? target + "　ほか" + (button.actions.length - 1) + "件" : target;
 }
 
 export function iconForAction(action: LauncherAction | undefined): string {

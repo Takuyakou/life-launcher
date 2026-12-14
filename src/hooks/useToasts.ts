@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TOAST_TIMEOUT_MS, TOAST_UNDO_TIMEOUT_MS } from "../constants";
-import type {
-  Toast,
-  ToastOptions,
-  ToastTimerState,
-  ToastTone,
-} from "../app/dashboardTypes";
+import type { Toast, ToastOptions, ToastTimerState, ToastTone } from "../app/dashboardTypes";
 
 /**
  * Manages toast notification queueing, pause-on-hover/focus/visibility timers,
@@ -48,26 +43,29 @@ export function useToasts() {
   useEffect(() => {
     for (const toast of toasts) {
       if (toast.queued || toast.leaving || toastTimersRef.current.has(toast.id)) continue;
+      const node = document.querySelector<HTMLElement>(`[data-toast-id="${toast.id}"]`);
+      const pointerInside = Boolean(toast.revision && node?.matches(":hover"));
+      const focusInside = Boolean(toast.revision && node?.matches(":focus-within"));
       const timerState: ToastTimerState = {
         dismissTimer: null,
         removeTimer: null,
         remainingMs: toast.durationMs,
         startedAt: Date.now(),
-        pointerInside: false,
-        focusInside: false,
+        pointerInside,
+        focusInside,
         documentHidden: document.hidden,
       };
       // P10-12 (D15): failures stay until their × is pressed; they never lose a time line.
       // v1.8.0 T1: so does a step that is still running, until its result replaces it.
       const sticky = toast.tone === "error" || Boolean(toast.sticky);
       timerState.sticky = sticky;
-      if (!document.hidden && !sticky) {
+      if (!document.hidden && !sticky && !pointerInside && !focusInside) {
         timerState.dismissTimer = window.setTimeout(() => dismissToast(toast.id), toast.durationMs);
       } else {
         timerState.startedAt = null;
       }
       toastTimersRef.current.set(toast.id, timerState);
-      if (document.hidden) {
+      if (document.hidden || pointerInside || focusInside) {
         setToasts((current) =>
           current.map((item) => (item.id === toast.id ? { ...item, paused: true } : item)),
         );
@@ -173,6 +171,7 @@ export function useToasts() {
         tone,
         message,
         detail: options.detail,
+        retry: options.retry,
         actionLabel: options.actionLabel,
         onAction: options.onAction,
         actionPending: false,
@@ -208,7 +207,7 @@ export function useToasts() {
         .then(Boolean, () => false);
       if (succeeded) {
         dismissToast(id);
-        showToast("neutral", "元に戻しました");
+        if (!toast.retry) showToast("neutral", "元に戻しました");
         return;
       }
       toastActionLocksRef.current.delete(id);
@@ -251,7 +250,7 @@ export function useToasts() {
       )
         return;
       const newest = [...toastsRef.current]
-        .filter((toast) => toast.onAction && !toast.leaving && !toast.actionPending)
+        .filter((toast) => toast.onAction && !toast.retry && !toast.leaving && !toast.actionPending)
         .sort((left, right) => right.id - left.id)[0];
       if (!newest) return;
       event.preventDefault();

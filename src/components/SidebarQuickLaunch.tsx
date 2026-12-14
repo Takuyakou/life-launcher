@@ -3,6 +3,7 @@ import type {
   PointerEvent,
   ReactNode,
 } from "react";
+import { useReorderMotion } from "../hooks/dnd/useReorderMotion";
 import { AnimatePresence, motion } from "motion/react";
 import type {
   ContextMenuTarget,
@@ -99,6 +100,14 @@ export function SidebarQuickLaunch({ actions, data, timer }: SidebarQuickLaunchP
     sidebarPointerDrag,
     visibleGroups: visibleSidebarButtonGroups,
   } = data;
+  useReorderMotion(
+    "data-sidebar-button-id", sidebarPointerDrag?.id,
+    sidebarPointerDrag?.targetButtonId, sidebarPointerDrag?.placement,
+  );
+  useReorderMotion(
+    "data-sidebar-group-section", sidebarGroupPointerDrag?.group,
+    sidebarGroupPointerDrag?.targetGroupName, sidebarGroupPointerDrag?.placement,
+  );
   const allEmpty = visibleSidebarButtonGroups.length > 0 &&
     visibleSidebarButtonGroups.every((group) => group.buttons.length === 0);
   return (
@@ -152,13 +161,8 @@ export function SidebarQuickLaunch({ actions, data, timer }: SidebarQuickLaunchP
             className={[
               "quickGroup",
               sidebarGroupPointerDrag?.group === group.name ? "quickGroup--dragging" : "",
-              sidebarGroupPointerDrag?.targetGroupName === group.name
-                ? sidebarGroupPointerDrag.placement === "after"
-                  ? "quickGroup--drop-after"
-                  : "quickGroup--drop-before"
-                : "",
               sidebarPointerDrag?.targetGroupName === group.name &&
-              !sidebarPointerDrag.targetButtonId
+              sidebarPointerDrag.group !== group.name
                 ? "quickGroup--item-drop-target"
                 : "",
             ]

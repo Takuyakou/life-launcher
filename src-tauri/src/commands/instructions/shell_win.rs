@@ -114,6 +114,150 @@ fn plain_shell_path(path: &Path) -> String {
     }
 }
 
+/// v2.0.1 R1 (M-15): what the user reads when the item was kept because the recycle bin cannot take it.
+#[cfg(windows)]
+pub(super) const NOT_RECYCLABLE: &str =
+    "ごみ箱に入れられない場所か大きさのため、消しませんでした。完全に消すときは、エクスプローラーで消してください";
+
+/// v2.0.1 R1 (M-15): a progress sink that lets an item be deleted only when it goes to the recycle bin.
+#[cfg(windows)]
+mod recycle_sink {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use windows::core::implement;
+    use windows::Win32::Foundation::E_ABORT;
+    use windows::Win32::UI::Shell::{
+        IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
+        TSF_DELETE_RECYCLE_IF_POSSIBLE,
+    };
+    use windows_core::{Ref, HRESULT, PCWSTR};
+
+    #[implement(IFileOperationProgressSink)]
+    pub(super) struct RecycleOnly {
+        pub(super) refused: Arc<AtomicBool>,
+    }
+
+    impl IFileOperationProgressSink_Impl for RecycleOnly_Impl {
+        fn StartOperations(&self) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn FinishOperations(&self, _hrresult: HRESULT) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PreRenameItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+        ) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PostRenameItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+            _hrrename: HRESULT,
+            _psinewlycreated: Ref<'_, IShellItem>,
+        ) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PreMoveItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+        ) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PostMoveItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+            _hrmove: HRESULT,
+            _psinewlycreated: Ref<'_, IShellItem>,
+        ) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PreCopyItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+        ) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PostCopyItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+            _hrcopy: HRESULT,
+            _psinewlycreated: Ref<'_, IShellItem>,
+        ) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PreDeleteItem(
+            &self,
+            dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+        ) -> windows_core::Result<()> {
+            // Without this flag the shell would delete the item for good instead of recycling it.
+            if dwflags & (TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32) == 0 {
+                self.refused.store(true, Ordering::Release);
+                return Err(E_ABORT.into());
+            }
+            Ok(())
+        }
+        fn PostDeleteItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _hrdelete: HRESULT,
+            _psinewlycreated: Ref<'_, IShellItem>,
+        ) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PreNewItem(
+            &self,
+            _dwflags: u32,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+        ) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PostNewItem(
+            &self,
+            _dwflags: u32,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+            _psztemplatename: &PCWSTR,
+            _dwfileattributes: u32,
+            _hrnew: HRESULT,
+            _psinewitem: Ref<'_, IShellItem>,
+        ) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn UpdateProgress(&self, _iworktotal: u32, _iworksofar: u32) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn ResetTimer(&self) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn PauseTimer(&self) -> windows_core::Result<()> {
+            Ok(())
+        }
+        fn ResumeTimer(&self) -> windows_core::Result<()> {
+            Ok(())
+        }
+    }
+}
+
 #[cfg(windows)]
 pub(super) fn recycle_path_sta(path: &Path) -> Result<(), String> {
     // The tree's paths are canonicalized with a `\\?\` prefix the shell item refuses; without
@@ -138,12 +282,22 @@ pub(super) fn recycle_path_sta(path: &Path) -> Result<(), String> {
                     | FOF_SILENT,
             )
             .map_err(|error| format!("failed to configure recycle bin operation: {error}"))?;
+        // v2.0.1 R1 (敵対的レビュー M-15): the shell deletes for good, without asking, what cannot
+        // go to the recycle bin (a USB stick, a file bigger than the bin). The sink stops that one
+        // item before it is deleted, so nothing is ever lost here without the recycle bin.
+        let refused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let sink: IFileOperationProgressSink = recycle_sink::RecycleOnly {
+            refused: refused.clone(),
+        }
+        .into();
         operation
-            .DeleteItem(&item, None::<&IFileOperationProgressSink>)
+            .DeleteItem(&item, &sink)
             .map_err(|error| format!("failed to queue recycle bin operation: {error}"))?;
-        operation
-            .PerformOperations()
-            .map_err(|error| format!("recycle bin operation failed: {error}"))?;
+        let performed = operation.PerformOperations();
+        if refused.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(NOT_RECYCLABLE.to_string());
+        }
+        performed.map_err(|error| format!("recycle bin operation failed: {error}"))?;
         if operation
             .GetAnyOperationsAborted()
             .map_err(|error| format!("failed to verify recycle bin operation: {error}"))?
@@ -161,4 +315,23 @@ pub(super) fn recycle_path_sta(path: &Path) -> Result<(), String> {
 #[cfg(not(windows))]
 pub(super) fn recycle_path(_path: PathBuf) -> Result<(), String> {
     Err("moving instructions to the recycle bin is unsupported on this platform".to_string())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    // v2.0.1 R1 (敵対的レビュー M-15): with the sink that refuses deleting for good, a file the
+    // recycle bin can take still goes there. Ignored in the normal run because it leaves a small
+    // file of its own in this PC's recycle bin; the release runs it once by name.
+    #[test]
+    #[ignore = "leaves a small test file in this PC's recycle bin; run by name once per release"]
+    fn a_local_file_still_goes_to_the_recycle_bin() {
+        let dir =
+            std::env::temp_dir().join(format!("life-launcher-recycle-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("life-launcher-recycle-check.txt");
+        std::fs::write(&file, "Life Launcher recycle bin check").unwrap();
+        super::recycle_path(file.clone()).unwrap();
+        assert!(!file.exists());
+        let _ = std::fs::remove_dir(&dir);
+    }
 }

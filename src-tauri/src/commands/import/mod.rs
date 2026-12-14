@@ -952,17 +952,37 @@ pub fn undo_import(
     })
 }
 
+/// v2.0.1 R1 (敵対的レビュー H-04): only a `.json` file is read, opened once (the size is checked on
+/// the same open file and at most the limit + 1 byte is read). The text is returned as it is, so
+/// the import dialog can still show a JSON with a mistake in it.
 #[tauri::command]
 pub fn read_import_json(path: String) -> Result<String, String> {
-    let path = PathBuf::from(path);
-    let metadata = fs::metadata(&path).map_err(|error| format!("ファイルを読めません: {error}"))?;
+    read_import_json_at(Path::new(&path))
+}
+
+pub(crate) fn read_import_json_at(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let is_json = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("json"));
+    if !is_json {
+        return Err("JSONファイル(.json)だけを取り込めます".to_string());
+    }
+    let file = fs::File::open(path).map_err(|error| format!("ファイルを読めません: {error}"))?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| format!("ファイルを読めません: {error}"))?;
     if !metadata.is_file() {
         return Err("ファイルではありません".to_string());
     }
     if metadata.len() > MAX_IMPORT_BYTES as u64 {
         return Err("ファイルが256 KBを超えています".to_string());
     }
-    let bytes = fs::read(&path).map_err(|error| format!("ファイルを読めません: {error}"))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_IMPORT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("ファイルを読めません: {error}"))?;
     if bytes.len() > MAX_IMPORT_BYTES {
         return Err("ファイルが256 KBを超えています".to_string());
     }

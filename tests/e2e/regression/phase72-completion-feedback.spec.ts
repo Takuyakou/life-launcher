@@ -89,7 +89,7 @@ test("P72-05 Victory feedback fires for every saved false-to-true transition", a
   await checkbox.focus();
   await checkbox.check();
   const rewardBadge = page.locator(".victoryBadge--reward");
-  await expect(rewardBadge).toHaveText("✓ 今日の勝利、達成");
+  await expect(rewardBadge).toHaveText("達成済み");
   const readBadgeMotion = () =>
     rewardBadge.evaluate((node) => {
       const style = getComputedStyle(node);
@@ -110,11 +110,11 @@ test("P72-05 Victory feedback fires for every saved false-to-true transition", a
   await expect(page.locator(".completionParticle")).toHaveCount(6);
   await expect(checkbox).toBeFocused();
   await page.clock.fastForward(1_020);
-  await expect(page.locator(".victoryBadge")).toHaveText("✓ 今日の勝利、達成");
+  await expect(page.locator(".victoryBadge")).toHaveText("達成済み");
   await expect(page.locator(".victoryBadge--reward")).toHaveCount(0);
   await checkbox.uncheck();
   await checkbox.check();
-  await expect(page.locator(".victoryBadge--reward")).toHaveText("✓ 今日の勝利、達成");
+  await expect(page.locator(".victoryBadge--reward")).toHaveText("達成済み");
   await expect(page.locator(".completionParticle")).toHaveCount(6);
 });
 
@@ -143,7 +143,7 @@ test("Victory completion rewards again after the completed text is cleared and r
   await expect(checkbox).not.toBeChecked();
   await input.press("Enter");
   await checkbox.check();
-  await expect(page.locator(".victoryBadge--reward")).toHaveText("✓ 今日の勝利、達成");
+  await expect(page.locator(".victoryBadge--reward")).toHaveText("達成済み");
   await expect(page.locator(".completionParticle")).toHaveCount(6);
 });
 
@@ -177,7 +177,7 @@ test("P72-05 existing completed state on initial load is static", async ({ page 
   fixture.config.today.victory.done = true;
   fixture.config.today.items = fixture.config.today.items.map((item) => ({ ...item, done: true }));
   await prepare(page, fixture);
-  await expect(page.locator(".victoryBadge")).toHaveText("✓ 今日の勝利、達成");
+  await expect(page.locator(".victoryBadge")).toHaveText("達成済み");
   await expect(page.locator(".victoryBadge--reward, .todayAllCompletionReward, .completionParticle"))
     .toHaveCount(0);
 });
@@ -380,7 +380,7 @@ test("P72-05 reduced motion keeps labels and colors without animation", async ({
   await page.getByRole("checkbox", { name: "勝利条件を達成" }).check();
   const reward = page.locator(".victoryBar--reward");
   await expect(reward).toBeVisible();
-  await expect(page.locator(".victoryBadge--reward")).toHaveText("✓ 今日の勝利、達成");
+  await expect(page.locator(".victoryBadge--reward")).toHaveText("達成済み");
   await expect(page.locator(".completionParticleLayer")).toBeHidden();
   expect(await reward.evaluate((node) => getComputedStyle(node).animationName)).toBe("none");
 });

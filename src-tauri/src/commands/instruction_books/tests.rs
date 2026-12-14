@@ -365,7 +365,7 @@ fn book_state_defaults_save_load_and_rename() {
     )
     .expect("save state");
     assert_eq!(load_state_in_dir(&dir, "C:\\Books\\a.zip").last_page, 35);
-    assert_eq!(read_state_file(&dir).0.books.len(), 1);
+    assert_eq!(read_state_file(&dir).unwrap().0.books.len(), 1);
     save_state_in_dir(
         &dir,
         "C:\\Books\\a.zip",
@@ -453,11 +453,46 @@ fn book_state_keeps_the_latest_five_hundred() {
         "2026-11-21T02:00:00.000Z",
     )
     .expect("save newest");
-    let (file, broken) = read_state_file(&dir);
+    let (file, broken) = read_state_file(&dir).unwrap();
     assert!(!broken);
     assert_eq!(file.books.len(), MAX_BOOKS);
     assert!(file.books.contains_key("C:\\Books\\newest.zip"));
     assert!(!file.books.contains_key("C:\\Books\\0.zip"));
+}
+
+#[test]
+fn a_state_file_that_cannot_be_read_now_is_not_saved_over() {
+    // v2.0.1 R1 (敵対的レビュー M-16): the other books' pages stay; the save waits for the next time.
+    let dir = temp_root("state-unreadable");
+    let big = vec![b' '; (MAX_STATE_FILE_BYTES + 1) as usize];
+    fs::write(state_file_path(&dir), &big).expect("write large state");
+    assert!(read_state_file(&dir).is_err());
+    assert_eq!(
+        load_state_in_dir(&dir, "C:\\Books\\a.zip"),
+        InstructionBookState::default()
+    );
+    assert!(save_state_in_dir(
+        &dir,
+        "C:\\Books\\a.zip",
+        InstructionBookState::default(),
+        "2026-11-21T02:00:00.000Z",
+    )
+    .is_err());
+    assert_eq!(
+        fs::read(state_file_path(&dir)).expect("read state").len(),
+        big.len()
+    );
+    let broken = fs::read_dir(&dir)
+        .expect("read dir")
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("instruction-books.broken-")
+        })
+        .count();
+    assert_eq!(broken, 0);
 }
 
 #[test]

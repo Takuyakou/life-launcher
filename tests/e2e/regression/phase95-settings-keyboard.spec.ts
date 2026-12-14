@@ -95,6 +95,29 @@ test("ArrowDown alone walks every item of the Basic tab without changing a numbe
   expect(await settingsConfig(page)).toEqual(before);
 });
 
+test("dirty tab markers follow the draft and the same save state after switching back", async ({ page }) => {
+  const settings = await openSettings(page);
+  const basic = settings.getByRole("tab", { name: "基本" });
+  const backup = settings.getByRole("tab", { name: "バックアップ" });
+  const toggle = settings.getByRole("checkbox", { name: "常に手前" });
+  const save = settings.getByRole("button", { name: "保存", exact: true });
+  await expect(save).toBeDisabled();
+  await toggle.press("Enter");
+  await expect(basic).toHaveAttribute("data-changed", "true");
+  await expect(save).toBeEnabled();
+  await backup.click();
+  const keep = settings.getByRole("spinbutton", { name: "保持世代数" });
+  await keep.press("Enter");
+  await keep.fill("12");
+  await expect(settings.locator(".settingsTab[data-changed]")).toHaveCount(2);
+  await keep.press("Escape");
+  await expect(backup).not.toHaveAttribute("data-changed");
+  await basic.click();
+  await toggle.press("Enter");
+  await expect(settings.locator(".settingsTab[data-changed]")).toHaveCount(0);
+  await expect(save).toBeDisabled();
+});
+
 test("Every other tab can be walked to its last item with ArrowDown after ArrowRight on the tabs", async ({ page }) => {
   const settings = await openSettings(page);
   await settings.getByRole("tab", { name: "基本" }).focus();

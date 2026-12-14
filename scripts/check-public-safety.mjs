@@ -1,10 +1,17 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { findSecretFindings, forbiddenAiToolFinding } from "./public-safety-rules.mjs";
+import {
+  binaryText,
+  decodeText,
+  detectTextEncoding,
+  findSecretFindings,
+  forbiddenAiToolFinding,
+} from "./public-safety-rules.mjs";
 import {
   findPrivateTermFindings,
   loadPrivateTerms,
+  normalizeForSearch,
   PRIVATE_TERMS_ENV,
   PRIVATE_TERMS_FILE_NAME,
 } from "./public-safety-private-terms.mjs";
@@ -75,13 +82,14 @@ function extension(path) {
   return index < 0 ? "" : name.slice(index).toLowerCase();
 }
 
-function decodeUtf16(bytes) {
-  if (bytes[0] === 0xff) return new TextDecoder("utf-16le").decode(bytes.subarray(2));
-  // Big endian: swap each pair, then read it as little endian.
-  const body = bytes.subarray(2);
-  const swapped = Buffer.from(body.subarray(0, body.length - (body.length % 2)));
-  swapped.swap16();
-  return new TextDecoder("utf-16le").decode(swapped);
+// v2.0.1 R3 (敵対的レビュー H-20): Git publishes a link as the text of where it points, so that
+// text is what is checked (the place it points to is not followed).
+function readLink(absolute) {
+  try {
+    return readlinkSync(absolute);
+  } catch {
+    return "";
+  }
 }
 
 function walk(directory) {
@@ -92,6 +100,7 @@ function walk(directory) {
     const absolute = resolve(directory, entry.name);
     const rel = slash(relative(ROOT, absolute));
     if (entry.isDirectory()) files.push(...walk(absolute));
+    else if (entry.isSymbolicLink()) files.push({ absolute, rel, link: readLink(absolute) });
     else if (entry.isFile()) files.push({ absolute, rel });
   }
   return files;
@@ -176,8 +185,14 @@ function gitFileList() {
       }
       const absolute = resolve(ROOT, rel);
       try {
-        // A file that was deleted but is still in the index has nothing to scan.
-        if (!statSync(absolute).isFile()) continue;
+        // A file that was deleted but is still in the index has nothing to scan. A link is
+        // checked by the text of where it points, even when nothing is there.
+        const entry = lstatSync(absolute);
+        if (entry.isSymbolicLink()) {
+          files.push({ absolute, rel, link: readLink(absolute) });
+          continue;
+        }
+        if (!entry.isFile()) continue;
       } catch {
         continue;
       }
@@ -189,10 +204,34 @@ function gitFileList() {
   }
 }
 
+const userPathChecks = [
+  [/C:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)/i, "Windows user profile path"],
+  // Windows can rewrite separators in a relative link target before readlink returns it.
+  [/[\\/]Users[\\/]/, "macOS user profile path"],
+  [/[\\/]home[\\/]/, "Linux user profile path"],
+  [/(?:^|[^A-Za-z0-9])[D]:\\/im, "absolute D drive path"],
+];
+
+// Chrome names the parts of a saved MHTML like addresses at exactly "mhtml.blink"; those are not
+// anyone's address. Any other address stops the check.
+function emailFindings(text) {
+  const addresses = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? [];
+  return addresses.some((address) => address.split("@")[1].toLowerCase() !== "mhtml.blink")
+    ? ["email address"]
+    : [];
+}
+
+// Searched in the whole text of a binary file: only the words that are not plain ASCII (kept in
+// their place, so a finding has the word's own number). Compressed data spells short ASCII words by
+// chance; it does not spell Japanese ones.
+const wideTerms = privateTerms.terms.map((term) =>
+  /[^\u0000-\u007f]/.test(normalizeForSearch(term)) ? term : "",
+);
+
 const findings = [];
 const files = gitFileList() ?? walk(ROOT);
 
-for (const { absolute, rel } of files) {
+for (const { absolute, rel, link } of files) {
   const lower = rel.toLowerCase();
   const ext = extension(rel);
   const segments = lower.split("/");
@@ -230,37 +269,46 @@ for (const { absolute, rel } of files) {
     findings.push(`${rel}: ${label} (in the path)`);
   }
   // V165 PR 4a: this scanner and its rules are scanned like every other file (no self exception).
-  // A file with another or no extension (.gitignore, .nsh, LICENSE, ...) is read as text too,
-  // unless its first 8000 bytes hold a zero byte (images, fonts, ...).
-  const bytes = readFileSync(absolute);
-  // v1.8.0 E4 (敵対的レビュー H-19): a UTF-16 text (with its byte order mark) is read as text; its
-  // zero bytes no longer make it look like a picture and skip the check.
-  const utf16 =
-    bytes.length >= 2 &&
-    ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff));
-  if (!utf16 && !textExtensions.has(ext) && bytes.subarray(0, 8000).includes(0)) continue;
-
-  let body = utf16 ? decodeUtf16(bytes) : bytes.toString("utf8");
+  // A file with another or no extension (.gitignore, .nsh, LICENSE, ...) is read as text too.
+  // v2.0.1 R3 (敵対的レビュー H-20 / L-16): a link is checked by where it points. Text in UTF-16 or
+  // UTF-32, with or without a byte order mark, is read as text. A binary file (a picture, a font,
+  // ...) is no longer passed over: the words it carries are checked for private words and user
+  // paths (see binaryText), and a PNG's notes like any text.
+  let body;
+  if (link !== undefined) {
+    body = link;
+  } else {
+    const bytes = readFileSync(absolute);
+    const form = detectTextEncoding(bytes);
+    if (form.encoding === "binary" && !textExtensions.has(ext)) {
+      const { runs, wide, notes } = binaryText(bytes);
+      for (const [pattern, label] of userPathChecks) {
+        if (pattern.test(runs) || pattern.test(notes)) findings.push(`${rel}: ${label} (in the binary)`);
+      }
+      const found = new Set([
+        ...findPrivateTermFindings(runs, privateTerms.terms),
+        ...findPrivateTermFindings(notes, privateTerms.terms),
+        ...findPrivateTermFindings(wide, wideTerms),
+      ]);
+      for (const label of found) findings.push(`${rel}: ${label} (in the binary)`);
+      if (notes) {
+        for (const label of [...emailFindings(notes), ...findSecretFindings(notes)]) {
+          findings.push(`${rel}: ${label} (in the picture's notes)`);
+        }
+      }
+      continue;
+    }
+    body = form.encoding === "binary" ? bytes.toString("utf8") : decodeText(bytes, form);
+  }
   for (const fragment of allowedUserPathFragments.get(rel) ?? []) {
     // A sample is also allowed as it is written inside a JSON, TS or Rust string ("\\").
     body = body.replaceAll(fragment, "[GENERIC_PATH_TEST]");
     body = body.replaceAll(fragment.replaceAll("\\", "\\\\"), "[GENERIC_PATH_TEST]");
   }
-  const checks = [
-    [/C:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)/i, "Windows user profile path"],
-    [/[\/]Users[\/]/, "macOS user profile path"],
-    [/[\/]home[\/]/, "Linux user profile path"],
-    [/(?:^|[^A-Za-z0-9])[D]:\\/im, "absolute D drive path"],
-  ];
-  for (const [pattern, label] of checks) {
+  for (const [pattern, label] of userPathChecks) {
     if (pattern.test(body)) findings.push(`${rel}: ${label}`);
   }
-  // Chrome names the parts of a saved MHTML like addresses at exactly "mhtml.blink"; those are not
-  // anyone's address. Any other address stops the check.
-  const addresses = body.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? [];
-  if (addresses.some((address) => address.split("@")[1].toLowerCase() !== "mhtml.blink")) {
-    findings.push(`${rel}: email address`);
-  }
+  for (const label of emailFindings(body)) findings.push(`${rel}: ${label}`);
   for (const label of findSecretFindings(body)) {
     findings.push(`${rel}: ${label}`);
   }

@@ -46,8 +46,15 @@ export function useDictionaryFocusMoves({
       if (!nextPage) return;
       setSelectedPageKey(nextPage.key);
       setFocusedPageKey(nextPage.key);
-      setFocusLayer("page");
+      // Ctrl+Tab keeps the caret in search. Show the item Enter would launch.
+      const fromSearch = !focusTab && document.activeElement === searchInputRef.current;
+      setFocusLayer(fromSearch ? "item" : "page");
       setSelectedButtonId(lastFocusedButtonIdsRef.current[nextPage.key] ?? null);
+      if (fromSearch) {
+        window.requestAnimationFrame(() => {
+          tileGridRef.current?.querySelector(".dictionaryTile--selected")?.scrollIntoView({ block: "nearest" });
+        });
+      }
       if (focusTab) {
         window.requestAnimationFrame(() => tabRefs.current.get(nextPage.key)?.focus());
       }
@@ -55,6 +62,8 @@ export function useDictionaryFocusMoves({
     [
       lastFocusedButtonIdsRef,
       pageTabs,
+      searchInputRef,
+      tileGridRef,
       setFocusLayer,
       setFocusedPageKey,
       setSelectedButtonId,

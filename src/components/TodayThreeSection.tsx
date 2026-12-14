@@ -1,3 +1,4 @@
+import { useReorderMotion } from "../hooks/dnd/useReorderMotion";
 import type { Dispatch, KeyboardEvent, PointerEvent, SetStateAction } from "react";
 import { EXECUTION_TRIGGER_MAX_CHARS, TODAY_ITEM_LIMIT } from "../constants";
 import type {
@@ -151,8 +152,17 @@ export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dr
     todayTriggerEditingIndex,
   } = data;
   const { inboxPointerDrag, projectPointerDrag, todayPointerDrag } = drag;
+  useReorderMotion("data-today-index", todayPointerDrag?.index, todayPointerDrag?.targetIndex, todayPointerDrag?.placement);
+  const incoming = projectPointerDrag ?? inboxPointerDrag;
+  const incomingId = projectPointerDrag?.id ?? (inboxPointerDrag && config.inbox[inboxPointerDrag.index]?.projectId);
+  const incomingProject = incomingId ? projectsById.get(incomingId) : undefined;
+  const guidance = todayOpen && incoming?.todayGuidanceActive;
+  const full = config.today.items.length >= TODAY_ITEM_LIMIT;
+  const color = guidance && incomingProject
+    ? resolveProjectColorId(incomingProject.id, incomingProject.colorId)
+    : undefined;
   return (
-<section className="focusBand">
+<section className="focusBand" data-project-color={color}>
   <div
     className="todaySectionBar"
     onClick={(event) =>
@@ -168,7 +178,12 @@ export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dr
       <UiIcon name={todayOpen ? "chevronDown" : "chevronRight"} size={16} />
       <h2>今日の3件</h2>
     </button>
-    {config.today.items.length === 0 ? (
+    {guidance ? (
+      <span className="todayDropGuidanceOverlay" aria-hidden="true">
+        <UiIcon name={full ? "refresh" : "add"} size={16} />
+        {full ? "入れ替えを選ぶ" : "今日に追加"}
+      </span>
+    ) : config.today.items.length === 0 ? (
       <span className="todaySectionCount">0件</span>
     ) : (
       <span
@@ -196,25 +211,16 @@ export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dr
             completionFeedback?.kind === "todayAll"
               ? "todayGrid--allCompleteReward"
               : "",
-            projectPointerDrag?.todayGuidanceActive ||
-            inboxPointerDrag?.todayGuidanceActive
-              ? "todayGrid--dropGuidance"
-              : "",
-            projectPointerDrag?.todayTargetIndicator ||
-            inboxPointerDrag?.todayTargetIndicator
+            guidance ? "todayGrid--dropGuidance" : "",
+            incoming?.todayTargetIndicator
               ? "todayGrid--dropTarget"
               : "",
           ]
             .filter(Boolean)
             .join(" ")}
         >
-          {(projectPointerDrag?.todayGuidanceActive ||
-            inboxPointerDrag?.todayGuidanceActive) && (
-            <div aria-hidden="true" className="todayDropGuidanceOverlay">
-              <span className="dropHintLabel">{config.today.items.length >= TODAY_ITEM_LIMIT
-                ? "ここにドロップして入れ替え先を選択"
-                : "↓ ここにドロップして「今日の3件」に追加"}</span>
-            </div>
+          {guidance && !full && incoming?.todayTargetIndicator && (
+            <div aria-hidden="true" className="todayDropIndicator" style={incoming.todayTargetIndicator} />
           )}
           {emptyHome || (config.today.items.length === 0 && (
             <div className="todayEmptyState">
@@ -643,8 +649,7 @@ export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dr
             );
           })}
           {config.today.items.length > 0 &&
-            config.today.items.length < TODAY_ITEM_LIMIT &&
-            !todayPointerDrag && (
+            config.today.items.length < TODAY_ITEM_LIMIT && (
               <button
                 className="todayPickerEntry"
                 onClick={(event) => openTodayPicker(event.currentTarget)}
@@ -652,7 +657,7 @@ export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dr
               >
                 <span className="todayPickerEntryVisual">
                   <UiIcon name="add" size={16} />
-                  今日やるものを選ぶ
+                  {!guidance && "今日やるものを選ぶ"}
                 </span>
               </button>
             )}
@@ -682,7 +687,12 @@ export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dr
                         )
                       : undefined
                   }
-                  style={{
+                  style={todayPointerDrag.removeTargetActive ? {
+                    left: Math.min(window.innerWidth - todayPointerDrag.width, Math.max(0, todayPointerDrag.pointerX - todayPointerDrag.offsetX)),
+                    top: Math.min(window.innerHeight - 44, todayPointerDrag.pointerY + 24),
+                    width: todayPointerDrag.width,
+                    height: 40,
+                  } : {
                     height: todayPointerDrag.height,
                     left: todayPointerDrag.pointerX - todayPointerDrag.offsetX,
                     top: todayPointerDrag.pointerY - todayPointerDrag.offsetY,
@@ -718,7 +728,7 @@ export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dr
               .filter(Boolean)
               .join(" ")}
           >
-            <span className="dropHintLabel">↓ ここにドロップして今日の3件から外す</span>
+            {todayPointerDrag.removeEligible ? "⊖ 今日から外す" : "実行中は外せません"}
           </div>
         )}
       </div>

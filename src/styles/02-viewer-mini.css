@@ -696,20 +696,14 @@ h3 {
   gap: 6px;
 }
 
-.quickGroup--dragging {
-  opacity: 0.58;
+.quickGroup--item-drop-target {
+  border-radius: var(--radius);
+  background: rgba(231, 185, 77, .075);
+  outline: 1px solid rgba(231, 185, 77, .36);
+  outline-offset: -1px;
 }
-
-.quickGroup--drop-before {
-  box-shadow: inset 0 3px 0 var(--accent);
-}
-
-.quickGroup--drop-after {
-  box-shadow: inset 0 -3px 0 var(--accent);
-}
-
-.quickGroup--item-drop-target .quickGroupHeader {
-  box-shadow: inset 0 -3px 0 var(--accent);
+.quickGroup--item-drop-target .quickGroupHeader strong {
+  color: var(--accent-strong);
 }
 .quickGroupHeader {
   min-height: 34px;
@@ -751,58 +745,6 @@ h3 {
   display: grid;
 }
 
-.quickButtonDrag--dragging {
-  opacity: 0.58;
-}
-
-.quickButtonDrag--dragging {
-  min-height: 42px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
-}
-
-.sidebarDragGhost,
-.sidebarGroupDragGhost {
-  position: fixed;
-  z-index: 60;
-  pointer-events: none;
-  user-select: none;
-  border: 1px solid var(--accent-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.42);
-  transform: rotate(1deg) scale(1.04);
-}
-
-.sidebarDragGhost {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 760;
-}
-
-.sidebarDragGhost > span:last-child,
-.sidebarGroupDragGhost strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebarGroupDragGhost {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px;
-  color: var(--text);
-  font-size: 13px;
-}
 .quickButton {
   width: 100%;
   min-height: 42px;
@@ -1102,12 +1044,7 @@ h3 {
 
 .expandedTimerProgress[data-idle="true"] { visibility: hidden; }
 .expandedTimerActions .expandedTimerStart {
-  --main-action-bg: var(--accent-strong);
-  --main-action-border: transparent;
-  --main-action-color: var(--control-primary-text);
-  --main-action-hover-bg: #ffdb85;
-  --main-action-hover-color: var(--control-primary-text);
-  --main-action-active-bg: #f5ba4d;
+  border: 1px solid var(--line);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1899,18 +1836,6 @@ input[type="number"]::-webkit-inner-spin-button {
   .victorySuggestionRemove {
     transition: none;
   }
-}
-
-.victoryInput--done,
-.victoryTextButton--done {
-  color: var(--muted);
-  text-decoration: line-through;
-}
-
-.victoryBadge {
-  color: var(--accent-strong);
-  font-size: 13px;
-  font-weight: 700;
 }
 
 .doNowHeading {

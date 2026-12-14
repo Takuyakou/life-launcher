@@ -337,7 +337,10 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
         .map_err(|error| format!("backup config.json is not valid JSON: {error}"))?;
     // v1.8.0 E2 (H-11): the config is read the way the app reads it before anything is replaced,
     // so a backup the app could not use is refused while the current data is still in place.
-    super::decode_config_for_v3(&config_value)
+    // v2.0.1 R1 (敵対的レビュー M-06): like the app at start, a config from before 「やりたいこと」 was
+    // called inbox (its list was "later") is read with that list as inbox, so its backup is not
+    // refused. The file itself is restored as it is; the app changes it when it reads it.
+    super::decode_config_for_v3(&with_inbox_for_check(&config_value))
         .map_err(|error| format!("backup config.json cannot be used: {error}"))?;
     for entry in entries
         .iter()
@@ -776,4 +779,19 @@ fn crc32(data: &[u8]) -> u32 {
         }
     }
     !crc
+}
+
+/// v2.0.1 R1 (M-06): the config as the app reads it at start when it has no inbox yet.
+fn with_inbox_for_check(config: &Value) -> Value {
+    let mut prepared = config.clone();
+    if let Some(object) = prepared.as_object_mut() {
+        if !object.contains_key("inbox") {
+            let inbox = object
+                .get("later")
+                .cloned()
+                .unwrap_or_else(|| Value::Array(Vec::new()));
+            object.insert("inbox".to_string(), inbox);
+        }
+    }
+    prepared
 }

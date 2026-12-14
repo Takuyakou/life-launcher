@@ -119,8 +119,7 @@ export function useDictionaryWindowLifecycle() {
     IDLE_DICTIONARY_TILE_POINTER_STATE,
   );
 
-  const hideWindow = useCallback(async () => {
-    if (!dictionaryWindow) return;
+  const rememberBeforeHide = useCallback(() => {
     dictionaryReopenState = {
       activePageKey: selectedPageKey,
       focusedPageKey,
@@ -131,8 +130,14 @@ export function useDictionaryWindowLifecycle() {
     };
     dictionaryVisibleRef.current = false;
     keepOpenRef.current = "idle";
+  }, [focusLayer, focusedPageKey, selectedButtonId, selectedPageKey]);
+  const rememberBeforeHideRef = useRef(rememberBeforeHide);
+  rememberBeforeHideRef.current = rememberBeforeHide;
+  const hideWindow = useCallback(async () => {
+    if (!dictionaryWindow) return;
+    rememberBeforeHide();
     await hideDictionaryWindow();
-  }, [dictionaryWindow, focusLayer, focusedPageKey, selectedButtonId, selectedPageKey]);
+  }, [dictionaryWindow, rememberBeforeHide]);
   // v1.8.0 E3 (敵対的レビュー H-18): the window's listeners are put up once per window and call
   // the newest hide through this. Before, every change of the selection put them up again (and
   // told the main window "ready" again), with a gap in which a close or a focus change was lost.
@@ -161,17 +166,24 @@ export function useDictionaryWindowLifecycle() {
     setSettingsOpen(false);
   }, []);
 
+  const changeViewMode = useCallback((mode: DictionaryViewMode) => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem(DICTIONARY_VIEW_MODE_STORAGE_KEY, mode);
+    } catch {
+      // Still switch for this window when local storage is unavailable.
+    }
+  }, []);
   const saveDictionarySettings = useCallback(() => {
     setTileSize(tileSizeDraft);
-    setViewMode(viewModeDraft);
+    changeViewMode(viewModeDraft);
     try {
       window.localStorage.setItem(DICTIONARY_TILE_SIZE_STORAGE_KEY, tileSizeDraft);
-      window.localStorage.setItem(DICTIONARY_VIEW_MODE_STORAGE_KEY, viewModeDraft);
     } catch {
       // Keep the preference for this window when storage is unavailable.
     }
     setSettingsOpen(false);
-  }, [tileSizeDraft, viewModeDraft]);
+  }, [changeViewMode, tileSizeDraft, viewModeDraft]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -233,10 +245,17 @@ export function useDictionaryWindowLifecycle() {
       event.preventDefault();
       void hideWindowRef.current();
     });
+    // The global shortcut hides from the main window. A locked dictionary skips blur-hide.
+    const hidden = listenForDictionaryHidden(() => {
+      if (disposed) return;
+      if (dictionaryVisibleRef.current) rememberBeforeHideRef.current();
+      setPresence("resting");
+    });
     void announceDictionaryReady();
 
     return () => {
       disposed = true;
+      void hidden.then(unlisten => unlisten()).catch(() => undefined);
       void unlistenPromise
         .then((unlisten) => {
           if (disposed) unlisten();
@@ -444,6 +463,7 @@ export function useDictionaryWindowLifecycle() {
     tileSizeDraft,
     setTileSizeDraft,
     viewMode,
+    changeViewMode,
     viewModeDraft,
     setViewModeDraft,
     settingsOpen,
@@ -604,6 +624,7 @@ export function useDictionaryShowAndHide({
 
     let disposed = false;
     const unlistenPromise = listenForDictionaryShown(() => {
+      const reopening = !dictionaryVisibleRef.current;
       dictionaryVisibleRef.current = true;
       keepOpenRef.current = "idle";
       enterFromRest();
@@ -612,7 +633,8 @@ export function useDictionaryShowAndHide({
       // V163-C8: read the config again first, then put the focus back — a re-render between the
       // two used to steal the focus from the search box. The focus is restored even on failure.
       void refreshConfig().finally(() => {
-        if (!disposed) resetSearchAndFocus();
+        // A visible window coming to the front keeps its live query and selection.
+        if (!disposed && reopening && dictionaryVisibleRef.current) resetSearchAndFocus();
       });
     });
     return () => {
@@ -641,7 +663,6 @@ export function useDictionaryShowAndHide({
   // visible (the last two are only a safety net, so the window can never stay blank).
   useEffect(() => {
     let disposed = false;
-    const unlistenHidden = listenForDictionaryHidden(() => setPresence("resting"));
     // v1.8.0 D4: the shortcut key — the page is already there when the window comes out.
     const unlistenInstant = listenForDictionaryInstantShow(() => setPresence("shown"));
     const unlistenFocus = dictionaryWindow?.onFocusChanged(({ payload: focused }) => {
@@ -654,7 +675,7 @@ export function useDictionaryShowAndHide({
     return () => {
       disposed = true;
       document.removeEventListener("visibilitychange", onVisibility);
-      for (const pending of [unlistenHidden, unlistenInstant, unlistenFocus]) {
+      for (const pending of [unlistenInstant, unlistenFocus]) {
         void pending
           ?.then((unlisten) => {
             if (disposed) unlisten();

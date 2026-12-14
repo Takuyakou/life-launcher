@@ -27,6 +27,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -150,8 +151,11 @@ function removeNodeModulesJunction() {
     );
   }
   if (existsSync(link)) {
-    const result = spawnSync("cmd", ["/c", "rmdir", link], { stdio: "ignore" });
-    if (result.status !== 0) {
+    // v2.0.1 R3 (敵対的レビュー M-36): removed without a shell (a path is never read by cmd), and
+    // never recursively: rmdirSync takes away the link itself or an empty folder, nothing inside.
+    try {
+      rmdirSync(link);
+    } catch {
       fail("could not remove the node_modules junction; leaving the worktree in place");
     }
   }

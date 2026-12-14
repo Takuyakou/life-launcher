@@ -33,6 +33,8 @@ export interface TodayAndVictoryDeps
   announceReorder: (label: string, position: number) => void;
   closeTodayPicker: () => void;
   commitServerConfig: (next: AppConfig) => void;
+  /** v2.0.1 R2 (敵対的レビュー M-17): runs a write made by Rust in its turn of the save queue. */
+  runInSaveQueue: <T>(task: () => Promise<T>) => Promise<T>;
   notesHistory: NotesHistoryResponse | null;
   notesSaveTimersRef: MutableRefObject<Map<string, number>>;
   resetInProgressRef: MutableRefObject<boolean>;
@@ -90,6 +92,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     victorySaveRef,
     setBanner,
     commitServerConfig,
+    runInSaveQueue,
     resetInProgressRef,
     notesSaveTimersRef,
     writeGenerationRef,
@@ -239,11 +242,23 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
       showToast("warn", "タイマーを停止してから元に戻してください");
       return false;
     }
+    // v2.0.1 R2 (敵対的レビュー M-17): the undo waits for the saves queued before it, and what it
+    // wrote is put on the screen only when nothing newer was made on the screen meanwhile (that
+    // newer save follows it in the queue and is the one that stays).
     try {
-      const response = await undoTodaySelection(input);
-      commitServerConfig(response.config);
-      setBanner(null);
-      return true;
+      return await runInSaveQueue(async () => {
+        const before = configRef.current;
+        const generation = writeGenerationRef.current;
+        const response = await undoTodaySelection(input);
+        if (resetInProgressRef.current || generation !== writeGenerationRef.current) return false;
+        if (before !== configRef.current) {
+          showToast("warn", "ほかの変更と重なったため、元に戻せませんでした");
+          return false;
+        }
+        commitServerConfig(response.config);
+        setBanner(null);
+        return true;
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `元に戻せません: ${message}`);

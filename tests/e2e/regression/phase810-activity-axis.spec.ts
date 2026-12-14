@@ -44,7 +44,7 @@ for (const { width, height, size } of [
       const activity = document.querySelector(".todayActivitySection")!;
       const weekly = [...document.querySelectorAll(".recordsSection")]
         .filter((element) => !element.classList.contains("todayActivitySection"))
-        .find((element) => element.textContent?.includes("プロジェクト別（今週）"))!;
+        .find((element) => element.querySelector('h2[aria-label="プロジェクト別（今週）"]'))!;
       const follows = (first: Node, second: Node) =>
         Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
       return {
@@ -207,6 +207,13 @@ test("⋯, right click and Shift+F10 open only the menu, and a cancelled delete 
   const editDialog = page.getByRole("dialog", { name: "実行記録を編集" });
   const menu = page.getByRole("menu");
 
+  const more = rows.first().locator(".todayActivityMenuButton");
+  await more.press("Enter");
+  await expect(menu).toBeVisible();
+  await expect(editDialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
   await rows.first().hover();
   await rows.first().locator(".todayActivityMenuButton").click();
   await expect(menu).toBeVisible();
