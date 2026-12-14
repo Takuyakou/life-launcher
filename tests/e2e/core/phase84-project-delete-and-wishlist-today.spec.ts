@@ -67,7 +67,7 @@ async function dragTo(page: Page, sourceSelector: string, targetSelector: string
   );
 }
 
-test("Wishlist rows drag to Today3 with gold guidance and use the shared adoption mutation", async ({
+test("Wishlist rows drag to Today3 with green guidance for unassigned items and use the shared adoption mutation", async ({
   page,
 }) => {
   const fixture = createPublicFixture();
@@ -81,7 +81,8 @@ test("Wishlist rows drag to Today3 with gold guidance and use the shared adoptio
   await dragTo(page, '[data-inbox-id="sample-later"]', ".todayGrid");
   await expect(grid).toHaveClass(/todayGrid--dropGuidance/);
   await expect(grid).toHaveClass(/todayGrid--dropTarget/);
-  await expect(page.locator(".todayDropGuidanceOverlay")).toContainText("今日の3件");
+  await expect(page.locator(".todayDropGuidanceOverlay")).toContainText("今日に追加");
+  await expect(page.locator(".todayDropGuidanceOverlay")).toHaveCSS("color", "rgb(111, 207, 151)");
   // The right column stacks the rows. Drop on its empty final slot.
   const slot = (await grid.locator(".todayPickerEntry").boundingBox())!;
   await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 2, { steps: 4 });

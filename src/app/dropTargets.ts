@@ -10,6 +10,15 @@ export function instructionPathWithin(path: string, root: string): boolean {
   return normalizedPath === normalizedRoot || normalizedPath.startsWith(`${normalizedRoot}\\`);
 }
 
+function sidebarGroupAt(x: number, y: number) {
+  const list = document.elementFromPoint(x, y)?.closest(".quickList");
+  if (!list) return;
+  return Array.from(list.querySelectorAll<HTMLElement>("[data-sidebar-group-section]")).find((group) => {
+    const rect = reorderRect(group);
+    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  });
+}
+
 export function sidebarDropTargetFromPoint(
   x: number,
   y: number,
@@ -21,12 +30,7 @@ export function sidebarDropTargetFromPoint(
   placement?: "before" | "after";
   indicator?: { left: number; top: number; width: number };
 } | null {
-  const groupElement = Array.from(
-    document.querySelectorAll<HTMLElement>("[data-sidebar-group-section]"),
-  ).find((element) => {
-    const rect = element.getBoundingClientRect();
-    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-  });
+  const groupElement = sidebarGroupAt(x, y);
   const groupName = groupElement?.dataset.sidebarGroupSection;
   if (!groupElement || !groupName) return null;
 
@@ -37,8 +41,8 @@ export function sidebarDropTargetFromPoint(
   if (buttons.length === 0) return allButtons.length === 0 ? { groupName } : null;
 
   const target = buttons.reduce((closest, candidate) => {
-    const closestRect = closest.getBoundingClientRect();
-    const candidateRect = candidate.getBoundingClientRect();
+    const closestRect = reorderRect(closest);
+    const candidateRect = reorderRect(candidate);
     return Math.abs(y - (candidateRect.top + candidateRect.height / 2)) <
       Math.abs(y - (closestRect.top + closestRect.height / 2))
       ? candidate
@@ -46,7 +50,7 @@ export function sidebarDropTargetFromPoint(
   });
   const buttonId = target.dataset.sidebarButtonId;
   if (!buttonId) return { groupName };
-  const targetRect = target.getBoundingClientRect();
+  const targetRect = reorderRect(target);
   const placement = y < targetRect.top + targetRect.height / 2 ? "before" : "after";
   return {
     buttonId,
@@ -64,20 +68,36 @@ export function sidebarGroupDropTargetFromPoint(
   x: number,
   y: number,
 ): { groupName: string; placement: "before" | "after" } | null {
-  const groupElement = Array.from(
-    document.querySelectorAll<HTMLElement>("[data-sidebar-group-section]"),
-  ).find((element) => {
-    const rect = element.getBoundingClientRect();
-    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-  });
+  const groupElement = sidebarGroupAt(x, y);
   const groupName = groupElement?.dataset.sidebarGroupSection;
   if (!groupElement || !groupName) return null;
 
-  const rect = groupElement.getBoundingClientRect();
+  const rect = reorderRect(groupElement);
   return {
     groupName,
     placement: y < rect.top + rect.height / 2 ? "before" : "after",
   };
+}
+
+// Keep hit testing independent of animated transforms. A position relative to
+// the list follows scrolling and avoids rounding a moving row across its midpoint.
+const slotTops = new WeakMap<HTMLElement, number>();
+
+export function trackReorderSlot(node: HTMLElement, parentTop: number) {
+  if (!slotTops.has(node)) slotTops.set(node, node.getBoundingClientRect().top - parentTop);
+}
+
+export function clearReorderSlot(node: HTMLElement) {
+  slotTops.delete(node);
+}
+
+export function reorderRect(node: HTMLElement): DOMRect {
+  const rect = node.getBoundingClientRect();
+  const top = slotTops.get(node);
+  if (top !== undefined && node.parentElement) {
+    rect.y = node.parentElement.getBoundingClientRect().top + top;
+  }
+  return rect;
 }
 
 export function todayDropTargetFromPoint(
@@ -90,17 +110,17 @@ export function todayDropTargetFromPoint(
 } | null {
   const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-today-index]"));
   const rowElement = rows.find((candidate) => {
-    const rect = candidate.getBoundingClientRect();
+    const rect = reorderRect(candidate);
     return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
   });
   if (!rowElement) return null;
 
   const index = Number(rowElement.dataset.todayIndex);
   if (Number.isNaN(index)) return null;
-  const rect = rowElement.getBoundingClientRect();
+  const rect = reorderRect(rowElement);
   const sharesRow = rows.some(
     (candidate) =>
-      candidate !== rowElement && Math.abs(candidate.getBoundingClientRect().top - rect.top) < 2,
+      candidate !== rowElement && Math.abs(reorderRect(candidate).top - rect.top) < 2,
   );
   const placement = sharesRow
     ? x < rect.left + rect.width / 2
@@ -133,11 +153,17 @@ export function todayDropTargetFromPoint(
 // A wide source row becomes a short preview. Preserve the relative grab
 // position so the pointer stays on it even when dragging from the far end.
 export function sourceDragStyle(drag: ProjectDragPreview | InboxDragPreview) {
+  if (drag.rowLeft !== undefined) {
+    return { width: drag.width, height: drag.height, left: drag.rowLeft, top: drag.pointerY - drag.offsetY };
+  }
   const width = Math.min(300, drag.width);
   const left = drag.pointerX - (drag.offsetX / Math.max(1, drag.width)) * width;
   return {
     left: Math.max(0, Math.min(left, window.innerWidth - width)),
-    top: drag.pointerY - drag.offsetY,
+    top: ("wishlistTarget" in drag ? drag.wishlistTarget : drag.nextStepTargetProjectId)
+      ? drag.pointerY + 26
+      : drag.pointerY - Math.max(3, Math.min(36, drag.offsetY)),
+    height: 40,
     width,
   };
 }
@@ -176,7 +202,7 @@ export function todayAdoptionDropTargetFromPoint(
   }
   const nearest = rows.reduce(
     (best, row) => {
-      const rect = row.getBoundingClientRect();
+      const rect = reorderRect(row);
       const dx = Math.max(rect.left - x, 0, x - rect.right);
       const dy = Math.max(rect.top - y, 0, y - rect.bottom);
       const distance = Math.hypot(dx, dy);
@@ -185,11 +211,11 @@ export function todayAdoptionDropTargetFromPoint(
     null as { row: HTMLElement; distance: number } | null,
   );
   if (!nearest) return null;
-  const rect = nearest.row.getBoundingClientRect();
+  const rect = reorderRect(nearest.row);
   const index = Number(nearest.row.dataset.todayIndex);
   if (Number.isNaN(index)) return null;
   const sharesRow = rows.some(
-    (row) => row !== nearest.row && Math.abs(row.getBoundingClientRect().top - rect.top) < 2,
+    (row) => row !== nearest.row && Math.abs(reorderRect(row).top - rect.top) < 2,
   );
   const after = sharesRow ? x >= rect.left + rect.width / 2 : y >= rect.top + rect.height / 2;
   return {
@@ -264,13 +290,14 @@ export function draggedCardTopWithinTodayRemoveDropZone(
 
 function visibleProjectCard(card: HTMLElement) {
   if (card.closest("[inert], [hidden], [aria-hidden=true]")) return false;
-  const bounds = card.getBoundingClientRect();
+  const bounds = reorderRect(card);
   if (!bounds.width || !bounds.height) return false;
   const x = bounds.left + bounds.width / 2;
   const y = bounds.top + bounds.height / 2;
   const list = card.closest("#list")?.getBoundingClientRect();
   if (list && (x < list.left || x >= list.right || y < list.top || y >= list.bottom)) return false;
-  return card.contains(document.elementFromPoint(x, y));
+  const hit = document.elementFromPoint(x, y);
+  return card.hasAttribute("data-reordering") ? !!hit && hit.closest(".projectGrid") === card.parentElement : card.contains(hit);
 }
 
 export function projectDropTargetFromPoint(
@@ -281,7 +308,7 @@ export function projectDropTargetFromPoint(
   if (!element?.closest(".projectGrid")) return null;
 
   const cardElement = element.closest<HTMLElement>(".nextStepCard[data-project-id]");
-  if (!cardElement) return nearestProjectDropTargetFromPoint(x, y);
+  if (!cardElement || cardElement.hasAttribute("data-reordering")) return nearestProjectDropTargetFromPoint(x, y);
   return projectDropTargetFromCard(cardElement, x, y);
 }
 
@@ -292,12 +319,12 @@ export function projectDropTargetFromCard(
 ): { id: string; placement: "before" | "after" } | null {
   const id = cardElement.dataset.projectId;
   if (!id || !visibleProjectCard(cardElement)) return null;
-  const rect = cardElement.getBoundingClientRect();
+  const rect = reorderRect(cardElement);
   const sharesRow = Array.from(
     document.querySelectorAll<HTMLElement>(".nextStepCard[data-project-id]"),
   ).some(
     (candidate) =>
-      candidate !== cardElement && Math.abs(candidate.getBoundingClientRect().top - rect.top) < 2,
+      candidate !== cardElement && Math.abs(reorderRect(candidate).top - rect.top) < 2,
   );
   return {
     id,
@@ -322,7 +349,7 @@ export function nearestProjectDropTargetFromPoint(
   if (cards.length === 0) return null;
 
   const nearest = cards.reduce<{ card: HTMLElement; distance: number } | null>((best, card) => {
-    const rect = card.getBoundingClientRect();
+    const rect = reorderRect(card);
     const dx = Math.max(rect.left - x, 0, x - rect.right);
     const dy = Math.max(rect.top - y, 0, y - rect.bottom);
     const distance = Math.hypot(dx, dy);
@@ -343,15 +370,16 @@ export function wishlistGroupDropTargetFromPoint(
   placement: "before" | "after";
   indicator: { left: number; top: number; width: number };
 } | null {
+  if (!document.elementFromPoint(x, y)?.closest(".inboxGroups")) return null;
   const group = Array.from(document.querySelectorAll<HTMLElement>("[data-wishlist-group]")).find(
     (candidate) => {
-      const rect = candidate.getBoundingClientRect();
+      const rect = reorderRect(candidate);
       return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
     },
   );
   const key = group?.dataset.wishlistGroup;
   if (!group || !key) return null;
-  const rect = group.getBoundingClientRect();
+  const rect = reorderRect(group);
   const placement = y < rect.top + rect.height / 2 ? "before" : "after";
   return {
     key,
@@ -374,7 +402,7 @@ export function inboxDropIndicator(
 ): { left: number; top: number; width: number } | undefined {
   const row = document.querySelector<HTMLElement>(`[data-inbox-index="${index}"]`);
   if (!row) return undefined;
-  const rect = row.getBoundingClientRect();
+  const rect = reorderRect(row);
   return {
     left: rect.left + 6,
     top: placement === "before" ? rect.top - 2 : rect.bottom + 1,
@@ -390,9 +418,10 @@ export function inboxDropTargetFromPoint(
   placement: "before" | "after";
   indicator: { left: number; top: number; width: number };
 } | null {
+  if (!document.elementFromPoint(x, y)?.closest(".inboxGroups")) return null;
   const row = Array.from(document.querySelectorAll<HTMLElement>("[data-inbox-index]")).find(
     (candidate) => {
-      const rect = candidate.getBoundingClientRect();
+      const rect = reorderRect(candidate);
       return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
     },
   );
@@ -400,7 +429,7 @@ export function inboxDropTargetFromPoint(
 
   const index = Number(row.dataset.inboxIndex);
   if (Number.isNaN(index)) return null;
-  const rect = row.getBoundingClientRect();
+  const rect = reorderRect(row);
   const placement = y < rect.top + rect.height / 2 ? "before" : "after";
   return {
     index,
@@ -421,12 +450,12 @@ export function projectDropIndicator(
     `.nextStepCard[data-project-id="${CSS.escape(id)}"]`,
   );
   if (!card) return undefined;
-  const rect = card.getBoundingClientRect();
+  const rect = reorderRect(card);
   const sharesRow = Array.from(
     document.querySelectorAll<HTMLElement>(".nextStepCard[data-project-id]"),
   ).some(
     (candidate) =>
-      candidate !== card && Math.abs(candidate.getBoundingClientRect().top - rect.top) < 2,
+      candidate !== card && Math.abs(reorderRect(candidate).top - rect.top) < 2,
   );
   if (sharesRow) {
     return {

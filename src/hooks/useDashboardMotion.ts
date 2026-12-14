@@ -142,6 +142,17 @@ export function useDashboardMotion(
     };
   }, [areaRef, hideToday, open, inbox]);
 
+  const previousTab = useRef(inbox);
+  useLayoutEffect(() => {
+    const changed = previousTab.current !== inbox;
+    previousTab.current = inbox;
+    const area = areaRef.current;
+    if (!open || !changed || !area || reduced()) return;
+    // Only the live panel participates. Never clone focusable rows or delay keyboard navigation.
+    const motion = area.animate([{ opacity: 0.12 }, { opacity: 1 }], timing(240));
+    return () => motion.cancel();
+  }, [areaRef, inbox, open]);
+
   const previousHeight = useRef(0);
   const previousCompact = useRef(compact);
   useLayoutEffect(() => {

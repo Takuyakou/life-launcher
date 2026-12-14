@@ -68,6 +68,25 @@ function wishlistDialog(page: Page) {
   return page.getByRole("dialog", { name: "やりたいことを追加" });
 }
 
+test("adding to a closed wishlist reveals the saved row only on success", async ({ page }) => {
+  await prepare(page, createPublicFixture());
+  await page.getByRole("tab", { name: /^やりたいこと / }).click();
+  const toggle = page.locator("#listToggle");
+  await toggle.click();
+  await expect(page.locator(".inboxRow")).toHaveCount(0);
+  const opener = wishlistAddButton(page);
+  await opener.click();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await opener.click();
+  const dialog = wishlistDialog(page);
+  await dialog.getByRole("textbox", { name: "やりたいこと" }).fill("買い物リストを作る");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".inboxRow").filter({ hasText: "買い物リストを作る" })).toBeVisible();
+  await expect(opener).toBeFocused();
+});
+
 test("Wishlist add uses one compact modal and saves once on a double click", async ({ page }) => {
   const fixture = createPublicFixture();
   const initialCount = fixture.config.inbox.length;

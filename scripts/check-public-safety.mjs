@@ -206,8 +206,9 @@ function gitFileList() {
 
 const userPathChecks = [
   [/C:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)/i, "Windows user profile path"],
-  [/[\/]Users[\/]/, "macOS user profile path"],
-  [/[\/]home[\/]/, "Linux user profile path"],
+  // Windows can rewrite separators in a relative link target before readlink returns it.
+  [/[\\/]Users[\\/]/, "macOS user profile path"],
+  [/[\\/]home[\\/]/, "Linux user profile path"],
   [/(?:^|[^A-Za-z0-9])[D]:\\/im, "absolute D drive path"],
 ];
 

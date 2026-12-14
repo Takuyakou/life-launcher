@@ -118,9 +118,9 @@ test("Dictionary defaults to auto, cancels drafts, and persists every tile size"
   await expect(shell).toHaveAttribute("data-tile-size", "auto");
 
   await page.setViewportSize({ width: 720, height: 640 });
-  for (const [size, label] of [["small", "小"], ["medium", "中"], ["large", "大"]] as const) {
+  for (const [size, label] of [["tiny", "極小"], ["small", "小"], ["medium", "中"], ["large", "大"]] as const) {
     await page.getByRole("button", { name: "辞書の設定" }).click();
-    await page.getByRole("radio", { name: label }).click();
+    await page.getByRole("radio", { name: label, exact: true }).click();
     await page.getByRole("button", { name: "保存" }).click();
     await expect(shell).toHaveAttribute("data-tile-size", size);
     await expect(page.locator(".dictionaryTile").first()).toBeVisible();

@@ -93,6 +93,7 @@ export function DictionarySettingsDialog({
                     {(
                       [
                         ["auto", "自動"],
+                        ["tiny", "極小"],
                         ["small", "小"],
                         ["medium", "中"],
                         ["large", "大"],

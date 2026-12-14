@@ -77,8 +77,8 @@ test("P9-06 add buttons on Main use the neutral tokens, with visible hover, focu
     border: await token(page, "--line"),
   };
   const hoverBackground = await token(page, "--surface-strong", "backgroundColor");
-  const hoverBorderFor = async (selector: string) =>
-    selector === ".nextStepTodayAdd:enabled" ? await token(page, "--muted") : "rgba(231, 185, 77, 0.48)";
+  const highlight = { color: await token(page, "--accent-strong"), background: hoverBackground, border: "rgba(231, 185, 77, 0.48)" };
+  await expectStyle(page, ".todayPickerEntryVisual", { color: neutral.color, background: neutral.background });
   const activeBackground = await token(page, "--control-neutral-active-bg", "backgroundColor");
 
   for (const selector of ADD_BUTTONS) {
@@ -99,7 +99,7 @@ test("P9-06 add buttons on Main use the neutral tokens, with visible hover, focu
     const box = (await button.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(button).toBeEnabled();
-    await expectStyle(page, selector, { background: hoverBackground, border: await hoverBorderFor(selector) }, `${selector} hover`);
+    await expectStyle(page, selector, highlight, `${selector} hover`);
 
     // Hold the press, then leave the button before releasing so it is not a click.
     await page.mouse.down();
@@ -108,6 +108,10 @@ test("P9-06 add buttons on Main use the neutral tokens, with visible hover, focu
       .toBe(activeBackground);
     await page.mouse.move(0, 0);
     await page.mouse.up();
+    await page.keyboard.press("Tab");
+    await button.focus();
+    await expectStyle(page, selector, highlight, selector + " focus");
+    await button.blur();
   }
 
   // Keyboard focus stays the yellow accent ring.
@@ -207,10 +211,11 @@ test("P9-06 the Today3 entry turns gold on hover and existing yellow accents sta
   const accent = await token(page, "--accent");
   const accentStrong = await token(page, "--accent-strong");
 
-  // Victory condition: accent tinted border.
-  expect((await styleOf(page, ".victoryBar")).border).toMatch(/^rgba\(231, 185, 77/);
+  // The flag carries the accent while the frame stays quiet.
+  await expectStyle(page, ".victoryIcon", { color: accentStrong });
+  await expectStyle(page, ".victoryBar", { border: "rgba(0, 0, 0, 0)" });
   const picker = ".todayEmptyState .mainActionButton--gold";
-  const rest = { color: await token(page, "--text"), border: await token(page, "--line") };
+  const rest = { color: await token(page, "--text-muted-readable"), border: await token(page, "--line"), background: await token(page, "--control-neutral-bg", "backgroundColor") };
   await expectStyle(page, picker, rest);
   await page.locator(picker).hover();
   await expectStyle(page, picker, { color: accentStrong, border: accent });

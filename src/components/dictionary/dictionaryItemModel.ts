@@ -11,6 +11,7 @@ import type { GroupMode } from "../GroupModeField";
 // The dictionary's item and page drafts, menus and small helpers (no React).
 export type ActionDraft = LauncherAction & { draftId: string };
 export type ButtonDraft = {
+  creating?: boolean;
   id: string;
   label: string;
   groupMode: GroupMode;

@@ -27,6 +27,33 @@ async function openRecords(page: Page) {
   return records;
 }
 
+test("sidebar hover and records keyboard navigation preserve the row action", async ({ page }) => {
+  await prepare(page);
+  const shortcut = page.locator(".sidebar .quickButton").first();
+  const name = shortcut.locator("span").last();
+  const color = await name.evaluate(node => getComputedStyle(node).color);
+  const bounds = await shortcut.boundingBox();
+  await shortcut.hover();
+  await expect(name).toHaveCSS("color", "rgb(255, 206, 91)");
+  expect(await shortcut.boundingBox()).toEqual(bounds);
+  await page.mouse.move(0,0);
+  await expect(name).toHaveCSS("color", color);
+  const records = await openRecords(page);
+  await records.getByRole("tab", {name: "ふりかえり"}).press("ArrowRight");
+  const weekly = records.getByRole("tab", { name: "今週を決める" });
+  await expect(weekly).toBeFocused();
+  await expect(weekly).toHaveAttribute("aria-selected", "true");
+  await weekly.press("ArrowRight");
+  const row = records.locator(".recordsCompactRow").first();
+  await row.locator("button").press("Enter");
+  await expect(page.getByRole("menu")).toBeVisible();
+  const dialog = page.getByRole("dialog", {name:"実行記録を編集"});
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await row.press("Enter");
+  await expect(dialog).toBeVisible();
+});
+
 function withHistory(): VisualQaFixture {
   const fixture = createPublicFixture();
   const project = fixture.config.projects.find((item) => item.id === "sample-learning");
@@ -75,12 +102,12 @@ test("records opens on review and keeps the three information layers separate", 
     "true",
   );
   await expect(records.getByText("今日", { exact: true })).toBeVisible();
-  await expect(records.getByText("今週", { exact: true })).toBeVisible();
+  await expect(records.locator(".recordsStats").getByText("今週", { exact: true })).toBeVisible();
   await expect(records.getByText("活動日数", { exact: true })).toBeVisible();
   await expect(records.getByText("完了した項目", { exact: true })).toHaveCount(0);
 
   await records.getByRole("tab", { name: "今週を決める" }).click();
-  await expect(records.getByRole("heading", { name: "今週を決める" })).toBeVisible();
+  await expect(records.getByRole("tab", { name: "今週を決める" })).toHaveAttribute("aria-selected","true");
   await expect(records.getByRole("heading", { name: "今週の重点" })).toBeVisible();
   await expect(records.getByText("今日", { exact: true })).toHaveCount(0);
 
@@ -96,13 +123,15 @@ test("project histories use stored action snapshots and paginate each cumulative
   const summaries = records.locator(".recordsAccordionSummary").filter({ hasText: "サンプル学習" });
 
   await summaries.nth(0).click();
-  await expect(records.getByText("保存済みの実行内容 1", { exact: true })).toBeVisible();
+  await expect(records.locator(".recordsAccordionBody").getByText("保存済みの実行内容 1", { exact: true })).toBeVisible();
   await expect(records.getByText("実行内容の記録なし", { exact: true })).toBeVisible();
   await expect(records.getByText("現在の次の一手は履歴へ表示しない", { exact: true })).toHaveCount(0);
 
-  await summaries.nth(1).click();
+  await records.getByRole("button", { name: "累計" }).click();
+  await expect(summaries.first()).toHaveAttribute("aria-expanded", "false");
+  await summaries.first().click();
   const cumulativeSection = records.locator(".recordsSection").filter({
-    hasText: "プロジェクト別累計",
+    has: page.getByRole("heading", { name: "プロジェクト別累計" }),
   });
   const cumulative = cumulativeSection.locator(".recordsAccordion").first();
   await expect(cumulative.locator(".recordsActionHistoryRow")).toHaveCount(5);
@@ -110,7 +139,10 @@ test("project histories use stored action snapshots and paginate each cumulative
   await cumulative.getByRole("button", { name: "2", exact: true }).click();
   await expect(cumulative.locator(".recordsActionHistoryRow")).toHaveCount(2);
   await expect(cumulative.getByText("保存済みの実行内容 7", { exact: true })).toBeVisible();
+  await records.getByRole("button", { name: "今週", exact: true }).click();
   await expect(records.locator(".recordsAccordion").nth(0).getByText("保存済みの実行内容 1", { exact: true })).toBeVisible();
+  await records.getByRole("button", { name: "累計" }).click();
+  await expect(cumulative.getByText("保存済みの実行内容 7", { exact: true })).toBeVisible();
 });
 
 test("all records supports filters, keyboard context actions and execution-record dialogs", async ({
@@ -132,7 +164,7 @@ test("all records supports filters, keyboard context actions and execution-recor
   await expect(records.locator(".recordsCompactRow")).toHaveCount(1);
   await expect(records.locator(".recordsCompactRow").first()).toContainText("資料の要点");
   await search.fill("");
-  await records.getByRole("button", { name: "ストレッチ", exact: true }).click();
+  await records.getByRole("combobox", { name: "プロジェクト" }).selectOption({ label: "ストレッチ" });
   await expect(records.locator(".recordsCompactRow")).toHaveCount(1);
 
   const row = records.locator(".recordsCompactRow").first();

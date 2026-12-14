@@ -173,7 +173,7 @@ export function NormalMinutes({ owner, save, start }: Props) {
             className="minuteAdjust"
             aria-label="通常タイマーの分数を編集"
             aria-description={value + "分、1〜240分、" + destination}
-            {...tip("上下ドラッグで分数変更")}
+            {...tip("上下ドラッグで分数変更", { alwaysDelay: true })}
             onPointerDown={(event) => {
               if (busy || event.button !== 0 || !event.isPrimary) return;
               skipClick.current = false;
@@ -221,7 +221,7 @@ export function NormalMinutes({ owner, save, start }: Props) {
         className="doNowStartSecondary"
         type="button"
         aria-label={"通常タイマー" + value + "分で開始"}
-        {...tip("通常タイマーで開始")}
+        {...tip("通常タイマーで開始", { alwaysDelay: true })}
         onPointerDown={(event) => {
           if (edit.current) event.preventDefault();
         }}

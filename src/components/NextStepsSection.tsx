@@ -1,3 +1,4 @@
+import { useReorderMotion } from "../hooks/dnd/useReorderMotion";
 import { sourceDragStyle } from "../app/dropTargets";
 import type {
   KeyboardEvent,
@@ -103,6 +104,8 @@ export function NextStepsSection({
     updateProjectPointerDrag,
   } = actions;
   const { inboxPointerDrag, projectPointerDrag } = drag;
+  useReorderMotion("data-project-id", projectPointerDrag?.id, projectPointerDrag?.targetId, projectPointerDrag?.placement);
+  const dragged = projectPointerDrag && config.projects.find(p => p.id === projectPointerDrag.id);
   void SOURCE_LOCK_REASON;
   void sourceLockedByUnfinishedToday;
   return (
@@ -429,13 +432,6 @@ export function NextStepsSection({
           style={projectPointerDrag.targetIndicator}
         />
       )}
-      {projectPointerDrag?.todayTargetIndicator && (
-        <div
-          aria-hidden="true"
-          className="todayDropIndicator"
-          style={projectPointerDrag.todayTargetIndicator}
-        />
-      )}
       {projectPointerDrag && (
         <div
           aria-hidden="true"
@@ -444,25 +440,13 @@ export function NextStepsSection({
               ? "projectDragGhost projectDragGhost--today"
               : "projectDragGhost"
           }
+          data-project-color={dragged ? resolveProjectColorId(dragged.id, dragged.colorId) : undefined}
           style={sourceDragStyle(projectPointerDrag)}
         >
-          {(() => {
-            const project = config.projects.find(
-              (item) => item.id === projectPointerDrag.id,
-            );
-            return project ? (
-              <>
-                <ProjectIdentity
-                  colorId={project.colorId}
-                  iconId={project.iconId}
-                  compact
-                  name={project.name}
-                  projectId={project.id}
-                />
-                <strong>{project.nextStep?.text || "次の一手を書く"}</strong>
-              </>
-            ) : null;
-          })()}
+          {dragged && <>
+            <ProjectIdentity colorId={dragged.colorId} iconId={dragged.iconId} compact name={dragged.name} projectId={dragged.id} />
+            <strong>{dragged.nextStep?.text || "次の一手を書く"}</strong>
+          </>}
         </div>
       )}
     </div>

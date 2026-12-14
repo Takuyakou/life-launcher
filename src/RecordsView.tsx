@@ -1,4 +1,6 @@
-import { useState, type KeyboardEvent } from "react";
+import { RecordLandscape } from "./components/Scenery";
+import { formatDuration } from "./weeklyPlanning";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { springSnappy } from "./motion";
 import { ProjectIdentity } from "./components/ProjectIdentity";
@@ -27,6 +29,8 @@ type RecordsTab = "review" | "planning" | "all";
 type RecordsDateScope = "today" | "week" | "all";
 
 type RecordsViewProps = {
+  onCopyActivity: () => void;
+  copyingActivity: boolean;
   config: AppConfig;
   sessionSummary: SessionSummaryResponse | null;
   reviewFailed: boolean;
@@ -85,7 +89,25 @@ function threeNotes(items: string[]) {
   return Array.from({ length: 3 }, (_, index) => items[index] ?? "");
 }
 
+function recordDate(date: string, year = false) {
+  const day = new Date(date + "T00:00:00");
+  return Number.isNaN(day.getTime())
+    ? date
+    : day.toLocaleDateString("ja-JP", {
+        year: year ? "numeric" : undefined,
+        month: "long",
+        day: "numeric",
+        weekday: "short",
+      });
+}
+
+function minutesOf(entries: SessionEntryRow[]) {
+  return entries.reduce((sum, session) => sum + session.minutes, 0);
+}
+
 export function RecordsView({
+  onCopyActivity,
+  copyingActivity,
   config,
   sessionSummary,
   weeklyReview,
@@ -124,6 +146,39 @@ export function RecordsView({
   const [cumulativePages, setCumulativePages] = useState<Record<string, number>>({});
   const [olderNotesOpen, setOlderNotesOpen] = useState(false);
 
+  const allTab = useRef<HTMLButtonElement>(null);
+  const [cumulative, setCumulative] = useState(false);
+  const projects = cumulative ? sessionSummary?.allTimeProjects : sessionSummary?.projects;
+  const expandedRows = cumulative ? cumulativeExpanded : weeklyExpanded;
+  const setExpandedRows = cumulative ? setCumulativeExpanded : setWeeklyExpanded;
+  const date = sessionSummary?.date ?? config.today.date;
+  const empty =
+    sessionSummary &&
+    !sessionSummary.allTimeProjects.length &&
+    !allSessions.length &&
+    !sessionSummary.todayMinutes &&
+    !sessionSummary.weekMinutes &&
+    !todayActivityCount &&
+    !config.sourceCompletions.length;
+  const byDay = new Map<string, SessionEntryRow[]>();
+  if (tab === "all") {
+    for (const session of filteredSessions?.entries ?? []) {
+      const day = byDay.get(session.date);
+      if (day) day.push(session);
+      else byDay.set(session.date, [session]);
+    }
+  }
+  const addButton = (
+    <button
+      className="sectionLinkButton mainActionButton mainActionButton--gold"
+      onClick={onAddSession}
+      type="button"
+    >
+      <UiIcon name="add" size={16} />
+      実行記録を追加
+    </button>
+  );
+
   const openKeyboardMenu = (event: KeyboardEvent<HTMLElement>, session: SessionEntryRow) => {
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
     event.preventDefault();
@@ -134,13 +189,20 @@ export function RecordsView({
   return (
     <section className="recordsView" data-skip-target="records" tabIndex={-1}>
       <header className="recordsViewHeader">
+        <h1 className="topTitle topTitle--records">
+          <UiIcon name="records" size={20} />
+          記録
+        </h1>
         <nav aria-label="記録の表示" className="recordsTabs" role="tablist">
-          {([
-            ["review", "ふりかえり"],
-            ["planning", "今週を決める"],
-            ["all", "すべての記録"],
-          ] as const).map(([key, label]) => (
+          {(
+            [
+              ["review", "ふりかえり"],
+              ["planning", "今週を決める"],
+              ["all", "すべての記録"],
+            ] as const
+          ).map(([key, label]) => (
             <button
+              ref={key === "all" ? allTab : undefined}
               aria-selected={tab === key}
               className={tab === key ? "recordsTab recordsTab--active" : "recordsTab"}
               key={key}
@@ -160,151 +222,264 @@ export function RecordsView({
             </button>
           ))}
         </nav>
+        {tab === "review" && addButton}
       </header>
 
       {tab === "review" && (
         <div className="recordsTabPanel" role="tabpanel">
-          <div className="recordsStats">
-            <div><span>今日</span><strong>{sessionSummary?.todayMinutes ?? 0}分</strong></div>
-            <div><span>今週</span><strong>{sessionSummary?.weekMinutes ?? 0}分</strong></div>
-            <div><span>活動日数</span><strong>{sessionSummary?.activeDays ?? 0}日</strong></div>
-          </div>
-
-          <TodayActivitySection
-            count={todayActivityCount}
-            entries={todayActivityEntries}
-            onOpenSessionEdit={onOpenSessionEdit}
-            onOpenSessionMenu={onOpenSessionMenu}
-            projects={config.projects}
-          />
-
-          <section className="recordsSection">
-            <div className="sectionHeading">
-              <h2>プロジェクト別（今週）</h2>
-              <span>{sessionSummary?.date ?? config.today.date}</span>
+          <div className="recordsPanorama">
+            <RecordLandscape />
+            <div className="reviewDate">
+              <UiIcon name="clock" size={16} />
+              {recordDate(date, true)}
             </div>
-            {sessionSummary?.projects.length ? (
-              <div className="recordsAccordionList">
-                {sessionSummary.projects.map((project) => {
-                  const key = projectRowKey(project.projectId, project.label);
-                  const expanded = weeklyExpanded[key] === true;
-                  const sessions = sessionsForProject(weekSessions, project.projectId, project.label);
-                  const source = project.projectId
-                    ? config.projects.find((item) => item.id === project.projectId)
-                    : undefined;
-                  return (
-                    <article className="recordsAccordion" key={key}>
-                      <button
-                        aria-expanded={expanded}
-                        className="recordsAccordionSummary"
-                        onClick={() => setWeeklyExpanded((current) => ({ ...current, [key]: !expanded }))}
-                        type="button"
-                      >
-                        <UiIcon name={expanded ? "chevronDown" : "chevronRight"} size={16} />
-                        {project.projectId ? (
-                          <ProjectIdentity colorId={source?.colorId} name={project.label} projectId={project.projectId} />
-                        ) : <span>{project.label}</span>}
-                        <strong>{project.totalMinutes}分</strong>
-                      </button>
-                      {expanded && (
-                        <div className="recordsAccordionBody">
-                          {sessions.length ? sessions.map((session) => (
-                            <div className="recordsActionHistoryRow" key={session.rowKey}>
-                              <time>{session.date}</time>
-                              <span {...tip(actionSnapshot(session), { overflow: true })}>{actionSnapshot(session)}</span>
-                              <strong>{session.minutes}分</strong>
-                            </div>
-                          )) : <p className="quietText quietText--small">該当する実行記録はありません。</p>}
-                          <footer><span>{sessions.length}回</span><strong>合計 {project.totalMinutes}分</strong></footer>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
+            <div className="recordsStats">
+              <div>
+                <span>今日</span>
+                <strong>{formatDuration(sessionSummary?.todayMinutes ?? 0)}</strong>
               </div>
-            ) : <p className="quietText">今週の実行記録はありません。</p>}
-          </section>
-
-          <section className="recordsSection">
-            <div className="sectionHeading"><h2>プロジェクト別累計</h2><span>すべての記録</span></div>
-            {sessionSummary?.allTimeProjects.length ? (
-              <div className="recordsAccordionList">
-                {sessionSummary.allTimeProjects.map((project) => {
-                  const key = projectRowKey(project.projectId, project.label);
-                  const expanded = cumulativeExpanded[key] === true;
-                  const sessions = sessionsForProject(allSessions, project.projectId, project.label);
-                  const pageCount = Math.max(1, Math.ceil(sessions.length / HISTORY_PAGE_SIZE));
-                  const page = Math.min(cumulativePages[key] ?? 1, pageCount);
-                  const pageSessions = sessions.slice((page - 1) * HISTORY_PAGE_SIZE, page * HISTORY_PAGE_SIZE);
-                  const source = project.projectId
-                    ? config.projects.find((item) => item.id === project.projectId)
-                    : undefined;
-                  return (
-                    <article className="recordsAccordion" key={key}>
-                      <button
-                        aria-expanded={expanded}
-                        className="recordsAccordionSummary"
-                        onClick={() => setCumulativeExpanded((current) => ({ ...current, [key]: !expanded }))}
-                        type="button"
-                      >
-                        <UiIcon name={expanded ? "chevronDown" : "chevronRight"} size={16} />
-                        {project.projectId ? (
-                          <ProjectIdentity colorId={source?.colorId} name={project.label} projectId={project.projectId} />
-                        ) : <span>{project.label}</span>}
-                        <span>{project.activeDays}日</span>
-                        <strong>{project.totalMinutes}分</strong>
-                      </button>
-                      {expanded && (
-                        <div className="recordsAccordionBody">
-                          {pageSessions.length ? pageSessions.map((session) => (
-                            <div className="recordsActionHistoryRow" key={session.rowKey}>
-                              <time>{session.date}</time>
-                              <span {...tip(actionSnapshot(session), { overflow: true })}>{actionSnapshot(session)}</span>
-                              <strong>{session.minutes}分</strong>
-                            </div>
-                          )) : <p className="quietText quietText--small">該当する実行記録はありません。</p>}
-                          {sessions.length > HISTORY_PAGE_SIZE && (
-                            <nav aria-label={`${project.label}の履歴ページ`} className="recordsPagination">
-                              <button className="mainActionButton mainActionButton--neutral" disabled={page <= 1} onClick={() => setCumulativePages((current) => ({ ...current, [key]: page - 1 }))} type="button">‹ 前へ</button>
-                              {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
-                                <button aria-current={page === number ? "page" : undefined} className="mainActionButton mainActionButton--neutral" key={number} onClick={() => setCumulativePages((current) => ({ ...current, [key]: number }))} type="button">{number}</button>
-                              ))}
-                              <button className="mainActionButton mainActionButton--neutral" disabled={page >= pageCount} onClick={() => setCumulativePages((current) => ({ ...current, [key]: page + 1 }))} type="button">次へ ›</button>
-                            </nav>
-                          )}
-                          <footer>
-                            <span>新しい順 / {sessions.length ? `${(page - 1) * HISTORY_PAGE_SIZE + 1}–${Math.min(page * HISTORY_PAGE_SIZE, sessions.length)}件を表示` : "0件"}</span>
-                            <strong>合計 {project.totalMinutes}分</strong>
-                          </footer>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
+              <div>
+                <span>今週</span>
+                <strong>{formatDuration(sessionSummary?.weekMinutes ?? 0)}</strong>
               </div>
-            ) : <p className="quietText">実行記録はまだありません。</p>}
-          </section>
-
-          {config.sourceCompletions.length > 0 && (
-            <section className="recordsSection sourceCompletionSection">
-              <div className="sectionHeading">
-                <div className="recordsInlineHeading"><h2>完了した項目</h2><span>今後の候補から外した、完了済みの項目</span></div>
-                <span>{config.sourceCompletions.length}件</span>
+              <div>
+                <span>活動日数</span>
+                <strong>{sessionSummary?.activeDays ?? 0}日</strong>
               </div>
-              <div className="sourceCompletionList">
-                {[...config.sourceCompletions].reverse().map((completion) => (
-                  <div className="sourceCompletionRow" key={completion.id}>
-                    <div className="sourceCompletionMeta">
-                      <span>{completionDay(completion.completedAt, config.settings.dayStartHour)}</span>
-                      <span>{completion.sourceType === "nextStep" ? "次の一手" : "やりたいこと"}</span>
-                      {completion.projectNameSnapshot && <span>{completion.projectNameSnapshot}</span>}
+            </div>
+            {empty && (
+              <div className="recordsFirst">
+                <span>一手を始めると、ここに記録が残ります。</span>
+                <button className="primaryButton" type="button" onClick={onDone}>
+                  今やる一手へ
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="reviewColumns">
+            <div>
+              <TodayActivitySection
+                onCopy={onCopyActivity}
+                copying={copyingActivity}
+                count={todayActivityCount}
+                entries={todayActivityEntries}
+                onOpenSessionEdit={onOpenSessionEdit}
+                onOpenSessionMenu={onOpenSessionMenu}
+                projects={config.projects}
+              />
+              {config.sourceCompletions.length > 0 && (
+                <section className="recordsSection sourceCompletionSection">
+                  <div className="sectionHeading">
+                    <div className="recordsInlineHeading">
+                      <h2>完了した項目</h2>
+                      <span>今後の候補から外した、完了済みの項目</span>
                     </div>
-                    <strong>{completion.textSnapshot}</strong>
+                    <span>{config.sourceCompletions.length}件</span>
                   </div>
-                ))}
+                  <div className="sourceCompletionList">
+                    {[...config.sourceCompletions].reverse().map((completion) => (
+                      <div className="sourceCompletionRow" key={completion.id}>
+                        <div className="sourceCompletionMeta">
+                          <span>
+                            {completionDay(completion.completedAt, config.settings.dayStartHour)}
+                          </span>
+                          <span>
+                            {completion.sourceType === "nextStep" ? "次の一手" : "やりたいこと"}
+                          </span>
+                          {completion.projectNameSnapshot && (
+                            <span>{completion.projectNameSnapshot}</span>
+                          )}
+                        </div>
+                        <strong>
+                          <UiIcon name="check" size={16} />
+                          {completion.textSnapshot}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+            <section className="recordsSection reviewProjects">
+              <div className="sectionHeading">
+                <h2 aria-label={cumulative ? "プロジェクト別累計" : "プロジェクト別（今週）"}>
+                  プロジェクト別
+                </h2>
+                <div className="segmentRow" role="group" aria-label="集計期間">
+                  {[false, true].map((all) => (
+                    <button
+                      key={String(all)}
+                      type="button"
+                      aria-pressed={cumulative === all}
+                      className={
+                        cumulative === all ? "segmentButton segmentButton--active" : "segmentButton"
+                      }
+                      onClick={() => setCumulative(all)}
+                    >
+                      {cumulative === all && (
+                        <motion.span
+                          aria-hidden="true"
+                          className="segmentFace"
+                          layoutId={reducedMotion ? undefined : "project-scope-face"}
+                          transition={springSnappy}
+                        />
+                      )}
+                      <span className="segmentLabel">{all ? "累計" : "今週"}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
+              {projects?.length ? (
+                <div className="recordsAccordionList" key={String(cumulative)}>
+                  {projects.map((project) => {
+                    const key = projectRowKey(project.projectId, project.label);
+                    const expanded = expandedRows[key] === true;
+                    const sessions = sessionsForProject(
+                      cumulative ? allSessions : weekSessions,
+                      project.projectId,
+                      project.label,
+                    );
+                    const pageCount = Math.max(1, Math.ceil(sessions.length / HISTORY_PAGE_SIZE));
+                    const page = Math.min(cumulativePages[key] ?? 1, pageCount);
+                    const pageSessions = !cumulative
+                      ? sessions
+                      : sessions.slice((page - 1) * HISTORY_PAGE_SIZE, page * HISTORY_PAGE_SIZE);
+                    const source = project.projectId
+                      ? config.projects.find((item) => item.id === project.projectId)
+                      : undefined;
+                    return (
+                      <article className="recordsAccordion" key={key}>
+                        <button
+                          aria-expanded={expanded}
+                          className="recordsAccordionSummary"
+                          onClick={() =>
+                            setExpandedRows((current) => ({ ...current, [key]: !expanded }))
+                          }
+                          type="button"
+                        >
+                          <UiIcon name={expanded ? "chevronDown" : "chevronRight"} size={16} />
+                          {project.projectId ? (
+                            <ProjectIdentity
+                              colorId={source?.colorId}
+                              iconId={source?.iconId}
+                              name={project.label}
+                              projectId={project.projectId}
+                            />
+                          ) : (
+                            <span>{project.label}</span>
+                          )}
+                          <span>
+                            {cumulative ? `${project.activeDays}日` : `${sessions.length}回`}
+                          </span>
+                          <strong>{project.totalMinutes}分</strong>
+                        </button>
+                        {expanded && (
+                          <div className="recordsAccordionBody">
+                            {pageSessions.length ? (
+                              pageSessions.map((session) => (
+                                <div className="recordsActionHistoryRow" key={session.rowKey}>
+                                  <time>{session.date}</time>
+                                  <span {...tip(actionSnapshot(session), { overflow: true })}>
+                                    {actionSnapshot(session)}
+                                  </span>
+                                  <strong>{session.minutes}分</strong>
+                                </div>
+                              ))
+                            ) : (
+                              <p className="quietText quietText--small">
+                                該当する実行記録はありません。
+                              </p>
+                            )}
+                            {cumulative && sessions.length > HISTORY_PAGE_SIZE && (
+                              <nav
+                                aria-label={`${project.label}の履歴ページ`}
+                                className="recordsPagination"
+                              >
+                                <button
+                                  className="mainActionButton mainActionButton--neutral"
+                                  disabled={page <= 1}
+                                  onClick={() =>
+                                    setCumulativePages((current) => ({
+                                      ...current,
+                                      [key]: page - 1,
+                                    }))
+                                  }
+                                  type="button"
+                                >
+                                  ‹ 前へ
+                                </button>
+                                {Array.from({ length: pageCount }, (_, index) => index + 1).map(
+                                  (number) => (
+                                    <button
+                                      aria-current={page === number ? "page" : undefined}
+                                      className="mainActionButton mainActionButton--neutral"
+                                      key={number}
+                                      onClick={() =>
+                                        setCumulativePages((current) => ({
+                                          ...current,
+                                          [key]: number,
+                                        }))
+                                      }
+                                      type="button"
+                                    >
+                                      {number}
+                                    </button>
+                                  ),
+                                )}
+                                <button
+                                  className="mainActionButton mainActionButton--neutral"
+                                  disabled={page >= pageCount}
+                                  onClick={() =>
+                                    setCumulativePages((current) => ({
+                                      ...current,
+                                      [key]: page + 1,
+                                    }))
+                                  }
+                                  type="button"
+                                >
+                                  次へ ›
+                                </button>
+                              </nav>
+                            )}
+                            {!cumulative ? (
+                              <footer>
+                                <span>{sessions.length}回</span>
+                                <strong>合計 {project.totalMinutes}分</strong>
+                              </footer>
+                            ) : (
+                              <footer>
+                                <span>
+                                  新しい順 /{" "}
+                                  {sessions.length
+                                    ? `${(page - 1) * HISTORY_PAGE_SIZE + 1}–${Math.min(page * HISTORY_PAGE_SIZE, sessions.length)}件を表示`
+                                    : "0件"}
+                                </span>
+                                <strong>合計 {project.totalMinutes}分</strong>
+                              </footer>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="quietText">
+                  {cumulative ? "実行記録はまだありません。" : "今週の実行記録はありません。"}
+                </p>
+              )}
+              <button
+                className="recordLink"
+                type="button"
+                onClick={() => {
+                  setTab("all");
+                  allTab.current?.focus();
+                }}
+              >
+                すべての記録を見る
+              </button>
             </section>
-          )}
+          </div>
         </div>
       )}
 
@@ -330,16 +505,27 @@ export function RecordsView({
       {tab === "all" && (
         <div className="recordsTabPanel" role="tabpanel">
           <section className="recordsSection">
-            <div className="sectionHeading">
-              <h2>最近の実行記録</h2>
-              <button className="sectionLinkButton mainActionButton mainActionButton--gold" onClick={onAddSession} type="button">実行記録を追加</button>
-            </div>
-            <div className="recordsFilters">
-              <input autoComplete="off" aria-label="実行記録を検索" className="textInput" onChange={(event) => onSearchChange(event.target.value)} placeholder="検索" value={sessionSearch} />
+            <div className="sectionHeading recordsFilters">
               <div className="filterGroup" aria-label="期間">
-                <span>期間</span><div className="segmentRow">
-                  {([ ["week", "今週"], ["today", "今日"], ["all", "すべて"] ] as const).map(([value, label]) => (
-                    <button className={sessionDateScope === value ? "segmentButton segmentButton--active" : "segmentButton"} key={value} onClick={() => onDateScopeChange(value)} type="button">
+                <div className="segmentRow">
+                  {(
+                    [
+                      ["week", "今週"],
+                      ["today", "今日"],
+                      ["all", "すべて"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      aria-pressed={sessionDateScope === value}
+                      className={
+                        sessionDateScope === value
+                          ? "segmentButton segmentButton--active"
+                          : "segmentButton"
+                      }
+                      key={value}
+                      onClick={() => onDateScopeChange(value)}
+                      type="button"
+                    >
                       {sessionDateScope === value && (
                         <motion.span
                           aria-hidden="true"
@@ -353,36 +539,119 @@ export function RecordsView({
                   ))}
                 </div>
               </div>
-              <div className="filterGroup" aria-label="プロジェクト">
-                <span>プロジェクト</span><div className="projectFilterRow">
-                  <button className={sessionProjectFilter ? "filterChip" : "filterChip filterChip--active"} onClick={() => onProjectFilterChange("")} type="button">すべて</button>
-                  {config.projects.map((project) => (
-                    <button className={sessionProjectFilter === project.id ? "filterChip filterChip--active" : "filterChip"} key={project.id} onClick={() => onProjectFilterChange(project.id)} type="button">{project.name}</button>
-                  ))}
-                </div>
-              </div>
+              <select
+                aria-label="プロジェクト"
+                className="textInput"
+                value={sessionProjectFilter}
+                onChange={(event) => onProjectFilterChange(event.target.value)}
+              >
+                <option value="">全プロジェクト</option>
+                {config.projects.map((project) => (
+                  <option value={project.id} key={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                autoComplete="off"
+                aria-label="実行記録を検索"
+                className="textInput"
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="実行内容やプロジェクトを検索"
+                value={sessionSearch}
+              />
+              {addButton}
             </div>
             {filteredSessions?.entries.length ? (
-              <div className="recentSessionList recordsCompactList">
-                {filteredSessions.entries.map((session) => (
-                  <article
-                    className="recentSessionRow recordsCompactRow"
-                    key={session.rowKey}
-                    onContextMenu={(event) => { event.preventDefault(); onOpenSessionMenu(session, event.clientX, event.clientY, event.currentTarget); }}
-                    onKeyDown={(event) => openKeyboardMenu(event, session)}
-                    tabIndex={0}
-                  >
-                    <time>{session.date}</time><span>{session.startedAt}</span>
-                    {session.projectId ? (
-                      <ProjectIdentity colorId={config.projects.find((item) => item.id === session.projectId)?.colorId} compact name={session.label} projectId={session.projectId} />
-                    ) : <strong>{session.label}</strong>}
-                    <span className="recordsCompactAction" {...tip(actionSnapshot(session), { overflow: true })}>{actionSnapshot(session)}</span>
-                    <strong>{session.minutes}分</strong>
-                    <button aria-label={`${session.date} ${session.label}の操作`} className="sourceRowMenu recordsSessionMenuButton" onClick={(event) => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); onOpenSessionMenu(session, rect.left, rect.bottom, event.currentTarget); }} onPointerDown={(event) => event.stopPropagation()} type="button">⋯</button>
-                  </article>
+              <div className="recordDays">
+                <span className="quietText">
+                  {filteredSessions.entries.length}件 合計{" "}
+                  {formatDuration(minutesOf(filteredSessions.entries))}
+                </span>
+                {Array.from(byDay, ([day, entries]) => (
+                  <section key={day}>
+                    <h3>
+                      {day === date && "今日　"}
+                      {recordDate(day, day.slice(0, 4) !== date.slice(0, 4))}
+                      <span>{formatDuration(minutesOf(entries))}</span>
+                    </h3>
+                    <div className="recentSessionList recordsCompactList">
+                      {entries.map((session) => (
+                        <article
+                          className="recentSessionRow recordsCompactRow"
+                          key={session.rowKey}
+                          onContextMenu={(event) => {
+                            event.preventDefault();
+                            onOpenSessionMenu(
+                              session,
+                              event.clientX,
+                              event.clientY,
+                              event.currentTarget,
+                            );
+                          }}
+                          onClick={() => onOpenSessionEdit(session)}
+                          onKeyDown={(event) => {
+                            if (event.target === event.currentTarget && event.key === "Enter") {
+                              event.preventDefault();
+                              onOpenSessionEdit(session);
+                            } else openKeyboardMenu(event, session);
+                          }}
+                          tabIndex={0}
+                        >
+                          <time dateTime={session.date}>{session.startedAt}</time>
+                          {session.projectId ? (
+                            <ProjectIdentity
+                              iconId={
+                                config.projects.find((item) => item.id === session.projectId)
+                                  ?.iconId
+                              }
+                              colorId={
+                                config.projects.find((item) => item.id === session.projectId)
+                                  ?.colorId
+                              }
+                              compact
+                              name={session.label}
+                              projectId={session.projectId}
+                            />
+                          ) : (
+                            <strong>{session.label}</strong>
+                          )}
+                          <span
+                            className="recordsCompactAction"
+                            {...tip(actionSnapshot(session), { overflow: true })}
+                          >
+                            {actionSnapshot(session)}
+                          </span>
+                          <strong>{session.minutes}分</strong>
+                          <button
+                            aria-label={`${session.date} ${session.label}の操作`}
+                            className="sourceRowMenu recordsSessionMenuButton"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              const rect = event.currentTarget.getBoundingClientRect();
+                              onOpenSessionMenu(
+                                session,
+                                rect.left,
+                                rect.bottom,
+                                event.currentTarget,
+                              );
+                            }}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            type="button"
+                          >
+                            ⋯
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
                 ))}
               </div>
-            ) : <p className="quietText">条件に一致する実行記録がありません。検索語またはフィルターを変更してください。</p>}
+            ) : (
+              <p className="quietText">
+                条件に一致する実行記録がありません。検索語またはフィルターを変更してください。
+              </p>
+            )}
           </section>
 
           <details
@@ -390,9 +659,11 @@ export function RecordsView({
             onToggle={(event) => setOlderNotesOpen(event.currentTarget.open)}
             open={olderNotesOpen}
           >
-            <summary>
+            <summary tabIndex={0}>
               <UiIcon name={olderNotesOpen ? "chevronDown" : "chevronRight"} size={16} />
-              {notesHistory?.entries.length ? `以前のメモ（${notesHistory.entries.length}日）` : "以前のメモ"}
+              {notesHistory?.entries.length
+                ? `以前のメモ（${notesHistory.entries.length}日）`
+                : "以前のメモ"}
             </summary>
             {notesHistory?.entries.length ? (
               <div className="notesHistoryList">
@@ -401,13 +672,26 @@ export function RecordsView({
                     <strong>{entry.date}</strong>
                     <div className="notesList">
                       {threeNotes(entry.items).map((item, index) => (
-                        <input autoComplete="off" aria-label={`${entry.date} できたこと ${index + 1}`} className="textInput" key={index} maxLength={120} onBlur={() => onHistoryNoteBlur(entry.date)} onChange={(event) => onHistoryNoteChange(entry.date, index, event.target.value)} value={item} />
+                        <input
+                          autoComplete="off"
+                          aria-label={`${entry.date} できたこと ${index + 1}`}
+                          className="textInput"
+                          key={index}
+                          maxLength={120}
+                          onBlur={() => onHistoryNoteBlur(entry.date)}
+                          onChange={(event) =>
+                            onHistoryNoteChange(entry.date, index, event.target.value)
+                          }
+                          value={item}
+                        />
                       ))}
                     </div>
                   </div>
                 ))}
               </div>
-            ) : <p className="quietText">以前のメモはありません。</p>}
+            ) : (
+              <p className="quietText">以前のメモはありません。</p>
+            )}
           </details>
         </div>
       )}

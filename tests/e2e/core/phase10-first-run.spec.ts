@@ -280,7 +280,7 @@ test("a skipped draft is recoverable in memory and the empty home can start from
   expect(saved.today.items).toMatchObject([{ text: "今日よかったことを1行書く" }]);
 });
 
-test("the empty home offers a gold primary action and direct import", async ({ page }) => {
+test("the empty home offers the shared primary action and direct import", async ({ page }) => {
   const fixture = emptyFirstRunFixture();
   fixture.config.settings.firstRunDoneAt = FIXTURE_NOW;
   fixture.doNowCandidates = [];
@@ -288,7 +288,11 @@ test("the empty home offers a gold primary action and direct import", async ({ p
   const home = page.locator(".emptyHomeCard");
   const primary = home.getByRole("button", { name: "一手を決める" });
   const bulk = home.getByRole("button", { name: "まとめて取り込む" });
-  await expect(primary).toHaveCSS("background-color", "rgb(255, 207, 105)");
+  await expect(primary).toHaveClass(/mainActionButton--gold/);
+  await expect(primary).toHaveCSS("background-color", "rgb(27, 26, 23)");
+  await primary.hover();
+  await expect(primary).toHaveCSS("border-top-color", "rgb(231, 185, 77)");
+  await page.mouse.move(1, 1);
   await expect(bulk).toHaveClass(/mainActionButton--neutral/);
   await expect(page.getByRole("button", { name: "まとめて取り込む" })).toHaveCount(1);
   await bulk.click();

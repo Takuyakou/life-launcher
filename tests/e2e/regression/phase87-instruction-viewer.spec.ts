@@ -29,6 +29,25 @@ async function prepareEmpty(page: Page) {
   await expect(page.getByText("手順書フォルダが未登録です")).toBeVisible();
 }
 
+test("the minimum sidebar width keeps the load label and icon inside the button", async ({ page }) => {
+  await prepareEmpty(page);
+  await page.setViewportSize({ width: 720, height: 480 });
+  await page.locator(".instructionSidebarDivider").press("Home");
+  await expect(page.locator(".instructionSidebar")).toHaveCSS("width", "140px");
+  const load = page.getByRole("button", { name: "手順書を読み込む", exact: true });
+  await expect(load).toHaveText(/読み込み/);
+  await expect(load.locator("span:visible")).toHaveText("読み込み");
+  expect(await load.evaluate(button => {
+    const bounds = button.getBoundingClientRect();
+    return [...button.children].filter(e => e.getClientRects().length).every(e => {
+      const rect = e.getBoundingClientRect();
+      return rect.left >= bounds.left && rect.right <= bounds.right;
+    });
+  })).toBe(true);
+  await page.keyboard.press("End");
+  await expect(load.locator("span:visible")).toHaveText("手順書を読み込む");
+});
+
 test("empty viewer uses the toolbar load action and cancel returns from pending state", async ({ page }) => {
   await prepareEmpty(page);
   await expect(page).toHaveTitle("Life Launcher 手順書ビューアー");
@@ -85,7 +104,8 @@ test("pending folder picker suppresses repeated dispatch and selected folder loa
     qa?.resolveInstructionRootChoice();
   });
   await expect(page.locator('.instructionTreeRow[aria-level="1"]')).toContainText("Instructions");
-  // v1.8.0 G1 (利用者 2026-12-11): the folder in the tree is the answer; no notice is left.
+  // Explicit folder loads get one short confirmation. Opening a file stays silent.
+  await expect(page.locator(".toast")).toHaveText("手順書を読み込みました");
   await expect(page.locator(".toast")).toHaveCount(0);
 });
 

@@ -52,7 +52,9 @@ import {
   releaseInstructionBooks,
   writeInstruction,
 } from "../tauri";
-import type { InstructionDocument } from "../types";
+import { useClipRemoval } from "./clips/useClipRemoval";
+import { DocumentFind } from "./instructions/DocumentFind";
+import type { ClipCollection, InstructionEntry, InstructionDocument } from "../types";
 import { InstructionTree } from "./instructions/InstructionTree";
 import { isClipCollectionName } from "./instructions/instructionTreeUtils";
 import { ClipCollectionView } from "./clips/ClipCollectionView";
@@ -64,7 +66,6 @@ import { INSTRUCTION_TOAST_MS } from "../constants";
 import { useHoverSuppressionAfterResize } from "../hoverSuppression";
 import { tip } from "../tooltip/tooltip";
 import { capturePointer, releasePointer } from "../app/pointerCapture";
-
 
 type PendingTransition = {
   run: () => void | Promise<void>;
@@ -88,6 +89,14 @@ function initialInstructionPath(): string | null {
   return new URLSearchParams(window.location.search).get("path");
 }
 
+function guideHelpOpen() {
+  try {
+    return Boolean(document.querySelector(".guideHelpPanel:popover-open"));
+  } catch {
+    return false;
+  }
+}
+
 function pathWithin(path: string, parent: string): boolean {
   const normalize = (value: string) =>
     value.replace(/\//g, "\\").replace(/\\+$/, "").toLocaleLowerCase();
@@ -107,10 +116,7 @@ function isMhtmlInstructionName(name: string): boolean {
 }
 
 async function loadMhtmlInstructionDocument(path: string): Promise<InstructionDocument> {
-  const [bytes, info] = await Promise.all([
-    readInstructionBytes(path),
-    readInstructionInfo(path),
-  ]);
+  const [bytes, info] = await Promise.all([readInstructionBytes(path), readInstructionInfo(path)]);
   return {
     name: info.name,
     path: info.path,
@@ -171,7 +177,9 @@ export function InstructionViewer() {
   const sidebarCloseButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarOpenButtonRef = useRef<HTMLButtonElement>(null);
   const pendingSidebarFocusRef = useRef<"open" | "close" | null>(null);
-  const splitDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
+  const splitDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(
+    null,
+  );
   const dirtyRef = useRef(false);
   // v1.8.0 F5: hiding is in progress (the hide itself takes the focus away).
   const hidingRef = useRef(false);
@@ -240,7 +248,9 @@ export function InstructionViewer() {
     readInstructionSidebarWidth(DEFAULT_SIDEBAR_WIDTH),
   );
   const [sidebarPreference, setSidebarCollapsed] = useState(readInstructionSidebarCollapsed);
-  const [compactTree, setCompactTree] = useState(() => window.matchMedia("(max-width: 700px)").matches);
+  const [compactTree, setCompactTree] = useState(
+    () => window.matchMedia("(max-width: 700px)").matches,
+  );
   const [compactOpen, setCompactOpen] = useState(false);
   const sidebarCollapsed = compactTree ? !compactOpen : sidebarPreference;
   useEffect(() => {
@@ -306,47 +316,82 @@ export function InstructionViewer() {
     if (!instruction) document.title = "Life Launcher 手順書ビューアー";
   }, [instruction]);
 
-  const loadDocument = useCallback(async (path: string, openForEdit = false) => {
-    const request = ++loadRequestRef.current;
-    setLoading(true);
-    setLoadError(null);
-    dismissToastByKey(CLIP_PROGRESS_KEY);
-    try {
-      const nextDocument = isClipCollectionName(path)
-        ? await loadClipCollectionDocument(path)
-        : isInstructionBookName(path)
-          ? await loadBookInstructionDocument(path)
-          : isMhtmlInstructionName(path)
-            ? await loadMhtmlInstructionDocument(path)
-            : await readInstruction(path);
-      if (request !== loadRequestRef.current) return;
-      setInstruction(nextDocument);
-      setSelectedPath(nextDocument.path);
-      writeLastInstructionPath(nextDocument.path);
-      setDraft(nextDocument.content);
-      setEditing(openForEdit && !nextDocument.readOnly);
-      setExternalDocument(null);
-      if (isInstructionBookName(nextDocument.name)) {
-        setBookReloadToken((token) => token + 1);
+  const [related, setRelated] = useState<InstructionEntry[]>([]);
+  const [finding, setFinding] = useState(false);
+  const [preview, setPreview] = useState(true);
+  const previewMarkup = useMemo(
+    () =>
+      editing && preview && instruction?.name.toLowerCase().endsWith(".md")
+        ? renderSafeMarkdown(draft)
+        : null,
+    [draft, editing, instruction?.name, preview],
+  );
+  const [history, setHistory] = useState<{ paths: string[]; index: number }>({
+    paths: [],
+    index: -1,
+  });
+  const positions = useRef(new Map<string, number>());
+  const restorePosition = useRef<number | null>(null);
+  const historyFocus = useRef(false);
+  const loadDocument = useCallback(
+    async (path: string, openForEdit = false, backTo?: number) => {
+      const body = contentRef.current;
+      if (body?.dataset.path) {
+        if (positions.current.size >= 80)
+          positions.current.delete(positions.current.keys().next().value ?? "");
+        positions.current.set(body.dataset.path, body.scrollTop);
       }
-      if (openForEdit && nextDocument.readOnly) {
-        notify("error", "この手順書は読み取り専用です");
+      setFinding(false);
+      const request = ++loadRequestRef.current;
+      setLoading(true);
+      setLoadError(null);
+      dismissToastByKey(CLIP_PROGRESS_KEY);
+      try {
+        const nextDocument = isClipCollectionName(path)
+          ? await loadClipCollectionDocument(path)
+          : isInstructionBookName(path)
+            ? await loadBookInstructionDocument(path)
+            : isMhtmlInstructionName(path)
+              ? await loadMhtmlInstructionDocument(path)
+              : await readInstruction(path);
+        if (request !== loadRequestRef.current) return;
+        historyFocus.current = backTo !== undefined;
+        restorePosition.current = backTo === undefined ? 0 : (positions.current.get(path) ?? 0);
+        setHistory((previous) => {
+          if (backTo !== undefined) return { ...previous, index: backTo };
+          if (previous.paths[previous.index] === path) return previous;
+          const paths = [...previous.paths.slice(0, previous.index + 1), path].slice(-80);
+          return { paths, index: paths.length - 1 };
+        });
+        setInstruction(nextDocument);
+        setSelectedPath(nextDocument.path);
+        writeLastInstructionPath(nextDocument.path);
+        setDraft(nextDocument.content);
+        setEditing(openForEdit && !nextDocument.readOnly);
+        setExternalDocument(null);
+        if (isInstructionBookName(nextDocument.name)) {
+          setBookReloadToken((token) => token + 1);
+        }
+        if (openForEdit && nextDocument.readOnly) {
+          notify("error", "この手順書は読み取り専用です");
+        }
+        document.title = `${nextDocument.name} - Life Launcher 手順書ビューアー`;
+      } catch (error) {
+        if (request !== loadRequestRef.current) return;
+        setInstruction(null);
+        setSelectedPath(path);
+        const message = error instanceof Error ? error.message : String(error);
+        setLoadError(
+          isMhtmlInstructionName(path) && message.includes("20 MiB")
+            ? "このMHTMLファイルは大きすぎるため表示できません（上限は20 MiBです）"
+            : message,
+        );
+      } finally {
+        if (request === loadRequestRef.current) setLoading(false);
       }
-      document.title = `${nextDocument.name} - Life Launcher 手順書ビューアー`;
-    } catch (error) {
-      if (request !== loadRequestRef.current) return;
-      setInstruction(null);
-      setSelectedPath(path);
-      const message = error instanceof Error ? error.message : String(error);
-      setLoadError(
-        isMhtmlInstructionName(path) && message.includes("20 MiB")
-          ? "このMHTMLファイルは大きすぎるため表示できません（上限は20 MiBです）"
-          : message,
-      );
-    } finally {
-      if (request === loadRequestRef.current) setLoading(false);
-    }
-  }, [dismissToastByKey, notify]);
+    },
+    [dismissToastByKey, notify],
+  );
 
   const requestTransition = useCallback((run: PendingTransition["run"]) => {
     if (dirtyRef.current) {
@@ -362,6 +407,16 @@ export function InstructionViewer() {
     [loadDocument, requestTransition],
   );
 
+  useLayoutEffect(() => {
+    if (loading || restorePosition.current === null) return;
+    if (contentRef.current) contentRef.current.scrollTop = restorePosition.current;
+    restorePosition.current = null;
+    // The old document or history button can disappear while loading. Leave an
+    // explicitly focused search field, dialog or tree row alone.
+    if (historyFocus.current && document.activeElement === document.body) focusMainDocument();
+    historyFocus.current = false;
+  }, [loading, instruction]);
+
   const requestEditDocument = useCallback(
     (path: string) => requestTransition(() => loadDocument(path, true)),
     [loadDocument, requestTransition],
@@ -369,49 +424,52 @@ export function InstructionViewer() {
 
   // v1.8.0 T1: from the 「保存しますか」 dialog its failure shows in the dialog; from the editor's
   // 保存 button it is a toast.
-  const saveEdits = useCallback(async (fromDialog = false): Promise<boolean> => {
-    const fail = (tone: "neutral" | "error", message: string) => {
-      setPendingTransitionError(message);
-      if (!fromDialog) notify(tone, message);
-    };
-    if (!instruction || !editing) return true;
-    if (instruction.readOnly) {
-      fail("error", "読み取り専用の手順書は保存できません");
-      return false;
-    }
-    if (externalDocument) {
-      fail("error", "外部変更を再読込するか、編集内容を維持するか選んでください");
-      return false;
-    }
-    if (draft === instruction.content) {
-      setEditing(false);
-      return true;
-    }
-    setSaving(true);
-    setPendingTransitionError(null);
-    try {
-      const result = await writeInstruction(instruction.path, draft, instruction.modifiedAt);
-      setInstruction({
-        ...instruction,
-        content: draft,
-        modifiedAt: result.modifiedAt,
-        size: result.size,
-      });
-      if (draftRef.current !== draft) {
-        fail("neutral", "保存しました。保存の間に書いた分は、まだ保存していません");
+  const saveEdits = useCallback(
+    async (fromDialog = false): Promise<boolean> => {
+      const fail = (tone: "neutral" | "error", message: string) => {
+        setPendingTransitionError(message);
+        if (!fromDialog) notify(tone, message);
+      };
+      if (!instruction || !editing) return true;
+      if (instruction.readOnly) {
+        fail("error", "読み取り専用の手順書は保存できません");
         return false;
       }
-      setEditing(false);
-      // A file written is not seen on the screen, so it is told.
-      notify("ok", "手順書を保存しました");
-      return true;
-    } catch (error) {
-      fail("error", error instanceof Error ? error.message : String(error));
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [draft, editing, externalDocument, instruction, notify]);
+      if (externalDocument) {
+        fail("error", "外部変更を再読込するか、編集内容を維持するか選んでください");
+        return false;
+      }
+      if (draft === instruction.content) {
+        setEditing(false);
+        return true;
+      }
+      setSaving(true);
+      setPendingTransitionError(null);
+      try {
+        const result = await writeInstruction(instruction.path, draft, instruction.modifiedAt);
+        setInstruction({
+          ...instruction,
+          content: draft,
+          modifiedAt: result.modifiedAt,
+          size: result.size,
+        });
+        if (draftRef.current !== draft) {
+          fail("neutral", "保存しました。保存の間に書いた分は、まだ保存していません");
+          return false;
+        }
+        setEditing(false);
+        // A file written is not seen on the screen, so it is told.
+        notify("ok", "手順書を保存しました");
+        return true;
+      } catch (error) {
+        fail("error", error instanceof Error ? error.message : String(error));
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [draft, editing, externalDocument, instruction, notify],
+  );
 
   // v1.8.0 F5: × / Ctrl+W / the shortcut key / a click outside (unlocked) hide the viewer instead
   // of destroying it, so the document, its scroll and the tree are there at the next show.
@@ -647,15 +705,38 @@ export function InstructionViewer() {
     };
   }, [instruction, loading, notify, selectedPath]);
 
-  const isMhtmlInstruction = Boolean(
-    instruction && isMhtmlInstructionName(instruction.name),
-  );
+  const isMhtmlInstruction = Boolean(instruction && isMhtmlInstructionName(instruction.name));
   const isRichDocument = Boolean(
-    instruction &&
-      (instruction.name.toLocaleLowerCase().endsWith(".html") || isMhtmlInstruction),
+    instruction && (instruction.name.toLocaleLowerCase().endsWith(".html") || isMhtmlInstruction),
   );
   const isBookInstruction = Boolean(instruction && isInstructionBookName(instruction.name));
-  const clipCollection = instruction?.clipCollection ?? null;
+  const applyCollection = useCallback((collection: ClipCollection) => {
+    // Our own save: the new clips.json time is not an outside change.
+    setInstruction((current) =>
+      current && current.path === collection.path
+        ? { ...current, modifiedAt: collection.modifiedAt, clipCollection: collection }
+        : current,
+    );
+    // v2.0.1 R2 (敵対的レビュー M-28): a save that ends after another document
+    // was opened leaves that document's "changed outside" notice alone.
+    setExternalDocument((current) =>
+      current && current.path !== collection.path ? current : null,
+    );
+  }, []);
+  const {
+    visible: clipCollection,
+    withImport,
+    remove,
+    flushForPath: flushPendingClipRemovals,
+    remapPath: remapPendingClipPath,
+    dropPath: dropPendingClipPath,
+  } = useClipRemoval(
+    instruction?.clipCollection ?? null,
+    toasts,
+    showToast,
+    dismissToast,
+    applyCollection,
+  );
 
   useEffect(() => {
     if (!instruction || !isMhtmlInstructionName(instruction.name) || !instruction.mhtmlBytes) {
@@ -696,7 +777,8 @@ export function InstructionViewer() {
     if (!instruction) return null;
     const name = instruction.name.toLocaleLowerCase();
     if (name.endsWith(".md")) return renderSafeMarkdown(instruction.content);
-    if (name.endsWith(".html")) return renderSafeHtml(instruction.content, instruction.assetBaseUrl);
+    if (name.endsWith(".html"))
+      return renderSafeHtml(instruction.content, instruction.assetBaseUrl);
     if (isMhtmlInstructionName(name)) {
       return mhtmlState.status === "ready" ? mhtmlState.html : null;
     }
@@ -793,7 +875,8 @@ export function InstructionViewer() {
   };
 
   const startEditing = () => {
-    if (!instruction) return;
+    if (!instruction || editing) return;
+    setFinding(false);
     if (instruction.readOnly) {
       notify("error", "この手順書は読み取り専用です");
       return;
@@ -846,6 +929,13 @@ export function InstructionViewer() {
   };
 
   const handlePathChanged = (oldPath: string, newPath: string) => {
+    remapPendingClipPath(oldPath, newPath);
+    setHistory((prev) => ({
+      ...prev,
+      paths: prev.paths.map((p) =>
+        pathWithin(p, oldPath) ? newPath + p.slice(oldPath.length) : p,
+      ),
+    }));
     if (!selectedPath || !pathWithin(selectedPath, oldPath)) return;
     const nextPath = `${newPath}${selectedPath.slice(oldPath.length)}`;
     if (instruction && editing) {
@@ -862,6 +952,11 @@ export function InstructionViewer() {
   };
 
   const handlePathRemoved = (path: string) => {
+    dropPendingClipPath(path);
+    setHistory((prev) => ({
+      index: prev.paths.slice(0, prev.index + 1).filter((p) => !pathWithin(p, path)).length - 1,
+      paths: prev.paths.filter((p) => !pathWithin(p, path)),
+    }));
     if (!selectedPath || !pathWithin(selectedPath, path)) return;
     setInstruction(null);
     setSelectedPath(null);
@@ -876,7 +971,11 @@ export function InstructionViewer() {
     const workspaceWidth = workspaceRef.current?.getBoundingClientRect().width ?? window.innerWidth;
     const maxWidth = Math.max(
       MIN_SIDEBAR_WIDTH,
-      Math.min(MAX_SIDEBAR_WIDTH, workspaceWidth * 0.45, workspaceWidth - MIN_CONTENT_WIDTH - DIVIDER_WIDTH),
+      Math.min(
+        MAX_SIDEBAR_WIDTH,
+        workspaceWidth * 0.45,
+        workspaceWidth - MIN_CONTENT_WIDTH - DIVIDER_WIDTH,
+      ),
     );
     return { min: MIN_SIDEBAR_WIDTH, max: maxWidth };
   }, []);
@@ -925,23 +1024,26 @@ export function InstructionViewer() {
     if (!target) return;
     pendingSidebarFocusRef.current = null;
     if (target === "open" && sidebarCollapsed) {
-      sidebarOpenButtonRef.current?.focus();
+      sidebarOpenButtonRef.current?.focus({ preventScroll: true });
     } else if (target === "close" && !sidebarCollapsed) {
-      sidebarCloseButtonRef.current?.focus();
+      sidebarCloseButtonRef.current?.focus({ preventScroll: true });
     }
   }, [sidebarCollapsed]);
 
-  const toggleSidebar = useCallback((collapsed: boolean, moveFocus = true) => {
-    if (moveFocus) {
-      pendingSidebarFocusRef.current = collapsed ? "open" : "close";
-    }
-    setSidebarToggling(true);
-    if (compactTree) setCompactOpen(!collapsed);
-    else {
-      setSidebarCollapsed(collapsed);
-      writeInstructionSidebarCollapsed(collapsed);
-    }
-  }, [compactTree]);
+  const toggleSidebar = useCallback(
+    (collapsed: boolean, moveFocus = true) => {
+      if (moveFocus) {
+        pendingSidebarFocusRef.current = collapsed ? "open" : "close";
+      }
+      setSidebarToggling(true);
+      if (compactTree) setCompactOpen(!collapsed);
+      else {
+        setSidebarCollapsed(collapsed);
+        writeInstructionSidebarCollapsed(collapsed);
+      }
+    },
+    [compactTree],
+  );
 
   // P96-03: 開いた直後と、窓が前に出たときに、どこにもフォーカスが無ければ一覧へ置く。
   // P97-02 A: 初めて開いたときは、一覧の読み込みと窓が前に出る順番の都合で
@@ -963,7 +1065,7 @@ export function InstructionViewer() {
           if (row && !row.closest("[hidden]")) {
             row.focus();
           } else {
-            sidebarOpenButtonRef.current?.focus();
+            sidebarOpenButtonRef.current?.focus({ preventScroll: true });
           }
         }
       }, 180);
@@ -982,7 +1084,7 @@ export function InstructionViewer() {
   /** 一覧の、開いているファイルの行(なければ先頭の行)へフォーカスを戻す。 */
   const focusTreeRow = () => {
     if (sidebarCollapsed) {
-      sidebarOpenButtonRef.current?.focus();
+      sidebarOpenButtonRef.current?.focus({ preventScroll: true });
       return;
     }
     const row =
@@ -1026,8 +1128,8 @@ export function InstructionViewer() {
       htmlWindow
         ? Math.max(
             0,
-            (htmlWindow.document.scrollingElement ?? htmlWindow.document.documentElement).scrollHeight -
-              htmlWindow.innerHeight,
+            (htmlWindow.document.scrollingElement ?? htmlWindow.document.documentElement)
+              .scrollHeight - htmlWindow.innerHeight,
           )
         : Math.max(0, (content?.scrollHeight ?? 0) - (content?.clientHeight ?? 0));
     const viewport = () => (htmlWindow ? htmlWindow.innerHeight : (content?.clientHeight ?? 0));
@@ -1089,7 +1191,10 @@ export function InstructionViewer() {
     const bounds = sidebarBounds();
     if (event.key === "Home") setSidebarWidth(bounds.min);
     else if (event.key === "End") setSidebarWidth(bounds.max);
-    else setSidebarWidth((current) => clampSidebarWidth(current + (event.key === "ArrowRight" ? 16 : -16)));
+    else
+      setSidebarWidth((current) =>
+        clampSidebarWidth(current + (event.key === "ArrowRight" ? 16 : -16)),
+      );
   };
 
   const cycleViewerSize = async () => {
@@ -1110,12 +1215,86 @@ export function InstructionViewer() {
     }
   };
 
+  const canFind =
+    instruction && !loading && !editing && !clipCollection && !isBookInstruction && !isRichDocument;
+  const navigate = (delta: number) => {
+    const index = history.index + delta;
+    const path = history.paths[index];
+    if (path && !loading) requestTransition(() => loadDocument(path, false, index));
+  };
+  function formatDraft(prefix: string, suffix = "") {
+    const input = editorRef.current;
+    if (!input) return;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const text = draft.slice(start, end) || "テキスト";
+    const leading = !suffix && start && draft[start - 1] !== "\n" ? "\n" : "";
+    const value = leading + prefix + text + suffix;
+    input.focus();
+    if (!document.execCommand("insertText", false, value)) {
+      setDraft(draft.slice(0, start) + value + draft.slice(end));
+    }
+    const pos = start + leading.length + prefix.length;
+    requestAnimationFrame(() => input.setSelectionRange(pos, pos + text.length));
+  }
   const workspaceStyle = {
     "--instruction-sidebar-width": `${clampSidebarWidth(sidebarWidth)}px`,
   } as CSSProperties;
 
   return (
     <main
+      onKeyDownCapture={(event) => {
+        // History takes precedence over the tree, book and header's plain arrow keys.
+        if (
+          !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          !["ArrowLeft", "ArrowRight"].includes(event.key) ||
+          event.defaultPrevented || event.nativeEvent.isComposing || editing ||
+          (event.target as HTMLElement).closest("input, textarea, select, [contenteditable]") ||
+          document.querySelector('[aria-modal="true"], [role="menu"]') ||
+          guideHelpOpen()
+        ) return;
+        event.preventDefault();
+        event.stopPropagation();
+        navigate(event.key === "ArrowLeft" ? -1 : 1);
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing ||
+          document.querySelector('[aria-modal="true"]') ||
+          guideHelpOpen()
+        )
+          return;
+        if (event.ctrlKey && event.key.toLowerCase() === "s" && editing) {
+          event.preventDefault();
+          if (!saving && dirty && !externalDocument) void saveEdits();
+        } else if (
+          event.ctrlKey &&
+          event.key.toLowerCase() === "e" &&
+          instruction &&
+          !instruction.readOnly &&
+          !editing &&
+          !loading
+        ) {
+          event.preventDefault();
+          startEditing();
+        } else if (event.ctrlKey && event.key.toLowerCase() === "f" && canFind) {
+          event.preventDefault();
+          setFinding(true);
+          document.querySelector<HTMLInputElement>(".guideFind input")?.select();
+        } else if (
+          event.key === "/" &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !(event.target as HTMLElement).closest("input, textarea, select, [contenteditable]")
+        ) {
+          event.preventDefault();
+          if (sidebarCollapsed) toggleSidebar(false, false);
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLInputElement>(".instructionSearchField input")?.focus(),
+          );
+        }
+      }}
       className={`instructionShell${resizingSidebar ? " instructionShell--resizing" : ""}`}
       data-presence={presence}
       onAnimationEnd={(event) => {
@@ -1133,11 +1312,35 @@ export function InstructionViewer() {
         onKeyDown={moveHeaderFocus}
         ref={headerRef}
       >
+        <div className="guideBrand" data-tauri-drag-region="">
+          <UiIcon name="book" size={20} />
+          手順書
+        </div>
+        <div className="guideHistory">
+          <button
+            type="button"
+            aria-label="前の手順書"
+            disabled={loading || history.index < 1}
+            onClick={() => navigate(-1)}
+            {...tip("戻る")}
+          >
+            <UiIcon name="chevronLeft" size={16} />
+          </button>
+          <button
+            type="button"
+            aria-label="次の手順書"
+            disabled={loading || history.index + 1 >= history.paths.length}
+            onClick={() => navigate(1)}
+            {...tip("進む")}
+          >
+            <UiIcon name="chevronRight" size={16} />
+          </button>
+        </div>
         <div className="instructionHeaderTitle" data-tauri-drag-region="">
           <span className="instructionHeaderEyebrow" data-tauri-drag-region="">
             {clipCollection
               ? `クリップ集 · ${clipCollection.items.length} 件 · ${formatStorage(clipCollection.mediaBytes)}`
-              : "手順書"}
+              : (selectedPath?.split(/[\\/]/).reverse()[1] ?? "手順書")}
           </span>
           <strong data-tauri-drag-region="" {...tip(instruction?.name, { overflow: true })}>
             {instruction?.name ?? "手順書ビューアー"}
@@ -1149,14 +1352,27 @@ export function InstructionViewer() {
               aria-label="手順書を編集"
               aria-pressed={editing}
               className="instructionIconButton"
-              disabled={loading}
+              disabled={loading || editing}
               onClick={startEditing}
               {...tip("編集")}
               type="button"
             >
-              <UiIcon name="edit" size={18} />
+              <UiIcon name="edit" size={16} />
+              <span>編集</span>
             </button>
           ) : null}
+          {canFind && (
+            <button
+              className="instructionIconButton"
+              type="button"
+              aria-label="本文を検索"
+              aria-pressed={finding}
+              {...tip("本文を検索 (Ctrl+F)")}
+              onClick={() => setFinding(!finding)}
+            >
+              <UiIcon name="search" size={16} />
+            </button>
+          )}
           {/* v1.8.0 G3 (利用者 2026-12-11): 再読み込み・保存した場所を開く・手前・ロック・サイズの順. */}
           {selectedPath ? (
             <button
@@ -1193,7 +1409,9 @@ export function InstructionViewer() {
           </button>
           {/* v1.8.0 F5: the lock, as in the dictionary. */}
           <button
-            aria-label={focusLocked ? "範囲外クリックで閉じる: オフ" : "範囲外クリックで閉じる: オン"}
+            aria-label={
+              focusLocked ? "範囲外クリックで閉じる: オフ" : "範囲外クリックで閉じる: オン"
+            }
             aria-pressed={focusLocked}
             className="instructionIconButton instructionLockButton"
             onClick={toggleFocusLock}
@@ -1234,88 +1452,139 @@ export function InstructionViewer() {
           initial={false}
           onAnimationComplete={() => setSidebarToggling(false)}
           transition={
-            sidebarToggling && !resizingSidebar && !reducedMotion
-              ? springCollapse
-              : { duration: 0 }
+            sidebarToggling && !resizingSidebar && !reducedMotion ? springCollapse : { duration: 0 }
           }
         >
-        {sidebarCollapsed ? (
-          <div className="instructionSidebarCollapsedBar">
-            <button
-              aria-controls="instruction-sidebar"
-              aria-expanded={false}
-              aria-label="手順書一覧を開く"
-              className="instructionSidebarToggle"
-              onClick={() => toggleSidebar(false)}
-              ref={sidebarOpenButtonRef}
-              {...tip("手順書一覧を開く")}
-              type="button"
-            >
-              <UiIcon name="chevronRight" size={16} />
-            </button>
-          </div>
-        ) : null}
+          {sidebarCollapsed ? (
+            <div className="instructionSidebarCollapsedBar" style={{ width: COLLAPSED_SIDEBAR_WIDTH }}>
+              <button
+                aria-controls="instruction-sidebar"
+                aria-expanded={false}
+                aria-label="手順書一覧を開く"
+                className="instructionSidebarToggle"
+                onClick={() => toggleSidebar(false)}
+                ref={sidebarOpenButtonRef}
+                {...tip("手順書一覧を開く")}
+                type="button"
+              >
+                <UiIcon name="chevronRight" size={16} />
+              </button>
+            </div>
+          ) : null}
 
-        <motion.aside
-          animate={
-            sidebarCollapsed ? { opacity: 0, x: -8 } : { opacity: 1, x: 0 }
-          }
-          aria-hidden={sidebarCollapsed || undefined}
-          aria-label="手順書一覧"
-          className="instructionSidebar"
-          hidden={sidebarCollapsed && !(sidebarToggling && !reducedMotion)}
-          id="instruction-sidebar"
-          initial={false}
-          {...(sidebarCollapsed ? { inert: "" } : {})}
-          transition={reducedMotion ? { duration: 0 } : springCollapse}
-        >
-          <div className="instructionSidebarHeading">
-            <span>手順書</span>
-            <button
-              aria-controls="instruction-sidebar"
-              aria-expanded={!sidebarCollapsed}
-              aria-label="手順書一覧を閉じる"
-              className="instructionSidebarToggle"
-              onClick={() => toggleSidebar(true)}
-              ref={sidebarCloseButtonRef}
-              {...tip("手順書一覧を閉じる")}
-              type="button"
-            >
-              <UiIcon name="chevronLeft" size={16} />
-            </button>
-          </div>
-          <InstructionTree
-            focusToken={treeFocusToken}
-            onChooseInstructionRoot={chooseInstructionRootForViewer}
-            onEditFile={requestEditDocument}
-            onEnterDocument={focusDocumentBody}
-            onError={notifyTreeError}
-            onNotice={notifyTreeNotice}
-            onPathChanged={handlePathChanged}
-            onPathRemoved={handlePathRemoved}
-            onSelectFile={requestDocument}
-            selectedPath={selectedPath}
+          <motion.aside
+            animate={sidebarCollapsed ? { opacity: 0, x: -8 } : { opacity: 1, x: 0 }}
+            aria-hidden={sidebarCollapsed || undefined}
+            aria-label="手順書一覧"
+            className="instructionSidebar"
+            hidden={sidebarCollapsed && !(sidebarToggling && !reducedMotion)}
+            id="instruction-sidebar"
+            initial={false}
+            {...(sidebarCollapsed ? { inert: "" } : {})}
+            transition={reducedMotion ? { duration: 0 } : springCollapse}
+          >
+            <div className="instructionSidebarHeading">
+              <span>ライブラリ</span>
+              <button
+                type="button"
+                aria-label="手順書の操作ガイド"
+                className="guideHelp"
+                {...tip("操作ガイド")}
+                onClick={(event) =>
+                  (event.currentTarget.nextElementSibling as HTMLElement)?.togglePopover()
+                }
+              >
+                <UiIcon name="help" size={16} />
+              </button>
+              <section
+                ref={(node) => {
+                  if (node && !node.popover) node.popover = "auto";
+                }}
+                className="guideHelpPanel"
+                aria-label="手順書の操作ガイド"
+              >
+                <strong>手順書の操作ガイド</strong>
+                <p>
+                  フォルダ横の ＋
+                  で手順書を作成できます。名前の変更や一手への紐づけは、ファイルを右クリックしてください。
+                </p>
+                <p>クリップ集ではリンクを貼り付けて取り込み、ハートでお気に入りに追加できます。</p>
+                {[
+                  ["一覧を検索", "/"],
+                  ["本文を検索（Markdown・テキスト）", "Ctrl + F"],
+                  ["編集 ／ 保存", "Ctrl + E ／ S"],
+                  ["戻る ／ 進む", "Alt + ← ／ →"],
+                  ["クリップを移動（自分の並び）", "Alt + ↑ ／ ↓"],
+                  ["削除を取り消す", "Ctrl + Z"],
+                ].map(([label, key]) => (
+                  <div key={label}>
+                    {label}
+                    <kbd>{key}</kbd>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={(event) => event.currentTarget.parentElement?.hidePopover()}
+                >
+                  閉じる
+                </button>
+              </section>
+              <button
+                aria-controls="instruction-sidebar"
+                aria-expanded={!sidebarCollapsed}
+                aria-label="手順書一覧を閉じる"
+                className="instructionSidebarToggle"
+                onClick={() => toggleSidebar(true)}
+                ref={sidebarCloseButtonRef}
+                {...tip("手順書一覧を閉じる")}
+                type="button"
+              >
+                <UiIcon name="chevronLeft" size={16} />
+              </button>
+            </div>
+            <InstructionTree
+              onRelated={setRelated}
+              onReadFailure={(message, retry) =>
+                showToast("error", message, {
+                  retry: true,
+                  actionLabel: "再試行",
+                  onAction: async () => {
+                    await retry();
+                    return true;
+                  },
+                })
+              }
+              focusToken={treeFocusToken}
+              onChooseInstructionRoot={chooseInstructionRootForViewer}
+              onEditFile={requestEditDocument}
+              onEnterDocument={focusDocumentBody}
+              onError={notifyTreeError}
+              onNotice={notifyTreeNotice}
+              onPathChanged={handlePathChanged}
+              onPathRemoved={handlePathRemoved}
+              onSelectFile={requestDocument}
+              selectedPath={selectedPath}
+            />
+          </motion.aside>
+
+          <div
+            aria-label="手順書一覧の幅を調整"
+            aria-orientation="vertical"
+            aria-valuemax={Math.round(sidebarBounds().max)}
+            aria-valuemin={MIN_SIDEBAR_WIDTH}
+            aria-valuenow={Math.round(clampSidebarWidth(sidebarWidth))}
+            className="instructionSidebarDivider"
+            hidden={sidebarCollapsed}
+            onDoubleClick={() => toggleSidebar(true, false)}
+            onKeyDown={resizeSidebarFromKeyboard}
+            onPointerCancel={stopSidebarResize}
+            onPointerDown={startSidebarResize}
+            onPointerMove={moveSidebarResize}
+            onPointerUp={stopSidebarResize}
+            role="separator"
+            tabIndex={0}
+            {...tip("ドラッグして一覧の幅を調整")}
           />
-        </motion.aside>
-
-        <div
-          aria-label="手順書一覧の幅を調整"
-          aria-orientation="vertical"
-          aria-valuemax={Math.round(sidebarBounds().max)}
-          aria-valuemin={MIN_SIDEBAR_WIDTH}
-          aria-valuenow={Math.round(clampSidebarWidth(sidebarWidth))}
-          className="instructionSidebarDivider"
-          hidden={sidebarCollapsed}
-          onDoubleClick={() => toggleSidebar(true, false)}
-          onKeyDown={resizeSidebarFromKeyboard}
-          onPointerCancel={stopSidebarResize}
-          onPointerDown={startSidebarResize}
-          onPointerMove={moveSidebarResize}
-          onPointerUp={stopSidebarResize}
-          role="separator"
-          tabIndex={0}
-          {...tip("ドラッグして一覧の幅を調整")}
-        />
         </motion.div>
 
         <section
@@ -1343,37 +1612,109 @@ export function InstructionViewer() {
               </div>
             </div>
           ) : null}
+          {finding && canFind && (
+            <DocumentFind
+              content={contentRef}
+              revision={`${instruction.path}:${instruction.modifiedAt}`}
+              close={() => {
+                setFinding(false);
+                focusMainDocument();
+              }}
+            />
+          )}
           <div className="instructionContentBody">
             {loading ? (
-              <div className="instructionEmptyState" role="status">読み込んでいます</div>
+              <div className="instructionEmptyState" role="status">
+                読み込んでいます
+              </div>
             ) : loadError && !instruction ? (
               <div className="instructionEmptyState instructionEmptyState--error" role="alert">
                 <strong>手順書を表示できません</strong>
                 <span>{loadError}</span>
+                {selectedPath && (
+                  <button type="button" onClick={() => requestDocument(selectedPath)}>
+                    再試行
+                  </button>
+                )}
               </div>
             ) : instruction && editing ? (
-              <div className="instructionEditor">
-              <div className="instructionEditorToolbar">
-                <span>{dirty ? "未保存の変更" : "編集中"}</span>
-                <div>
-                  <button disabled={saving} onClick={discardEdits} type="button">破棄</button>
-                  <button
-                    disabled={saving || !dirty || Boolean(externalDocument)}
-                    onClick={() => void saveEdits()}
-                    type="button"
-                  >
-                    {saving ? "保存中…" : "保存"}
-                  </button>
+              <div className="instructionEditor" data-preview={preview}>
+                <div className="instructionEditorToolbar">
+                  {instruction.name.toLowerCase().endsWith(".md") && (
+                    <div className="guideFormatting">
+                      {(
+                        [
+                          ["太字", "B", "**", "**"],
+                          ["見出し", "H2", "## ", ""],
+                          ["チェックリスト", "☑", "- [ ] ", ""],
+                          ["引用", "❞", "> ", ""],
+                        ] as const
+                      ).map(([label, icon, prefix, suffix]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-label={label}
+                          {...tip(label)}
+                          onClick={() => formatDraft(prefix, suffix)}
+                        >
+                          {prefix === "- [ ] " ? <UiIcon name="check" size={16} /> : icon}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <span>{dirty ? "未保存の変更" : "編集中"}</span>
+                  <div>
+                    <button
+                      type="button"
+                      aria-pressed={preview}
+                      onClick={() => setPreview(!preview)}
+                    >
+                      プレビュー
+                    </button>
+                    <button disabled={saving} onClick={discardEdits} type="button">
+                      破棄
+                    </button>
+                    <button
+                      disabled={saving || !dirty || Boolean(externalDocument)}
+                      onClick={() => void saveEdits()}
+                      type="button"
+                    >
+                      {saving ? "保存中…" : "保存"}
+                    </button>
+                  </div>
                 </div>
-              </div>
-              <textarea autoComplete="off"
-                aria-label={`${instruction.name}を編集`}
-                className="instructionEditorTextarea app-scrollbar"
-                onChange={(event) => setDraft(event.target.value)}
-                ref={editorRef}
-                spellCheck={false}
-                value={draft}
-              />
+                <textarea
+                  autoComplete="off"
+                  aria-label={`${instruction.name}を編集`}
+                  className="instructionEditorTextarea app-scrollbar"
+                  onChange={(event) => setDraft(event.target.value)}
+                  onScroll={(event) => {
+                    const input = event.currentTarget;
+                    const pane = input.nextElementSibling;
+                    if (pane)
+                      pane.scrollTop =
+                        (input.scrollTop / Math.max(1, input.scrollHeight - input.clientHeight)) *
+                        (pane.scrollHeight - pane.clientHeight);
+                  }}
+                  ref={editorRef}
+                  spellCheck={false}
+                  value={draft}
+                />
+                {preview && (
+                  <div className="guidePreview app-scrollbar">
+                    {previewMarkup !== null ? (
+                      <div
+                        ref={(node) => {
+                          if (node) node.inert = true;
+                        }}
+                        className="instructionMarkdown"
+                        dangerouslySetInnerHTML={{ __html: previewMarkup }}
+                      />
+                    ) : (
+                      <pre className="instructionPlainText">{draft}</pre>
+                    )}
+                  </div>
+                )}
               </div>
             ) : instruction && isBookInstruction ? (
               <InstructionBook
@@ -1383,74 +1724,75 @@ export function InstructionViewer() {
               />
             ) : instruction ? (
               <>
-              <div
-                aria-label="手順書本文"
-                className={`instructionDocument app-scrollbar${isRichDocument ? " instructionDocument--html" : ""}${clipCollection ? " instructionDocument--clips" : ""}`}
-                onClick={(event) => void openExternalLink(event)}
-                onKeyDown={handleDocumentKeyDown}
-                ref={contentRef}
-                tabIndex={0}
-              >
-                {clipCollection ? (
-                  <ClipCollectionView
-                    // v1.8.0 E1 (H-16): another collection starts fresh (no dialog, bulk or
-                    // queue of the one before).
-                    key={clipCollection.path}
-                    collection={clipCollection}
-                    onCollectionChange={(collection) => {
-                      // Our own save: the new clips.json time is not an outside change.
-                      setInstruction((current) =>
-                        current && current.path === collection.path
-                          ? { ...current, modifiedAt: collection.modifiedAt, clipCollection: collection }
-                          : current,
-                      );
-                      // v2.0.1 R2 (敵対的レビュー M-28): a save that ends after another document
-                      // was opened leaves that document's "changed outside" notice alone.
-                      setExternalDocument((current) =>
-                        current && current.path !== collection.path ? current : null,
-                      );
-                    }}
-                    onNativeDialog={(open) => {
-                      nativeDialogRef.current = open;
-                    }}
-                    onOpenUrl={(url) => void openExternalHref(url)}
-                    onStatus={showClipStatus}
-                    reducedMotion={reducedMotion}
+                <div
+                  aria-label="手順書本文"
+                  className={`instructionDocument app-scrollbar${isRichDocument ? " instructionDocument--html" : ""}${clipCollection ? " instructionDocument--clips" : ""}`}
+                  onClick={(event) => void openExternalLink(event)}
+                  onKeyDown={handleDocumentKeyDown}
+                  data-path={instruction.path}
+                  ref={contentRef}
+                  tabIndex={0}
+                >
+                  {clipCollection ? (
+                    <ClipCollectionView
+                      // v1.8.0 E1 (H-16): another collection starts fresh (no dialog, bulk or
+                      // queue of the one before).
+                      key={clipCollection.path}
+                      collection={clipCollection}
+                      withImport={withImport}
+                      onCollectionChange={applyCollection}
+                      onFlushPendingRemovals={() => flushPendingClipRemovals(clipCollection.path)}
+                      onRemove={remove}
+                      onNativeDialog={(open) => {
+                        nativeDialogRef.current = open;
+                      }}
+                      onOpenUrl={(url) => void openExternalHref(url)}
+                      onStatus={showClipStatus}
+                      reducedMotion={reducedMotion}
+                    />
+                  ) : isMhtmlInstruction && mhtmlState.status === "error" ? (
+                    <div
+                      className="instructionEmptyState instructionEmptyState--error"
+                      role="alert"
+                    >
+                      <strong>
+                        {mhtmlState.code === "too-large"
+                          ? "このMHTMLファイルは大きすぎるため表示できません"
+                          : "このMHTMLファイルは表示できません"}
+                      </strong>
+                      <span>{mhtmlState.error}</span>
+                    </div>
+                  ) : isMhtmlInstruction && mhtmlState.status === "loading" ? (
+                    <div className="instructionEmptyState" role="status">
+                      MHTMLを読み込んでいます
+                    </div>
+                  ) : isRichDocument && renderedRichText !== null ? (
+                    <iframe
+                      className="instructionHtmlFrame"
+                      onLoad={(event) => prepareHtmlFrame(event.currentTarget)}
+                      ref={htmlFrameRef}
+                      sandbox="allow-same-origin"
+                      srcDoc={renderedRichText}
+                      title={`${instruction.name}のプレビュー`}
+                    />
+                  ) : renderedRichText !== null ? (
+                    <article
+                      className="instructionMarkdown"
+                      dangerouslySetInnerHTML={{ __html: renderedRichText }}
+                    />
+                  ) : (
+                    <pre className="instructionPlainText">{instruction.content}</pre>
+                  )}
+                </div>
+                {!clipCollection && !isRichDocument && renderedRichText !== null && (
+                  <InstructionOutline
+                    related={related}
+                    onSelect={requestDocument}
+                    key={instruction.path}
+                    content={contentRef}
+                    markup={renderedRichText}
                   />
-                ) : isMhtmlInstruction && mhtmlState.status === "error" ? (
-                  <div className="instructionEmptyState instructionEmptyState--error" role="alert">
-                    <strong>
-                      {mhtmlState.code === "too-large"
-                        ? "このMHTMLファイルは大きすぎるため表示できません"
-                        : "このMHTMLファイルは表示できません"}
-                    </strong>
-                    <span>{mhtmlState.error}</span>
-                  </div>
-                ) : isMhtmlInstruction && mhtmlState.status === "loading" ? (
-                  <div className="instructionEmptyState" role="status">
-                    MHTMLを読み込んでいます
-                  </div>
-                ) : isRichDocument && renderedRichText !== null ? (
-                  <iframe
-                    className="instructionHtmlFrame"
-                    onLoad={(event) => prepareHtmlFrame(event.currentTarget)}
-                    ref={htmlFrameRef}
-                    sandbox="allow-same-origin"
-                    srcDoc={renderedRichText}
-                    title={`${instruction.name}のプレビュー`}
-                  />
-                ) : renderedRichText !== null ? (
-                  <article
-                    className="instructionMarkdown"
-                    dangerouslySetInnerHTML={{ __html: renderedRichText }}
-                  />
-                ) : (
-                  <pre className="instructionPlainText">{instruction.content}</pre>
                 )}
-              </div>
-              {!clipCollection && !isRichDocument && renderedRichText !== null && (
-                <InstructionOutline key={instruction.path} content={contentRef} markup={renderedRichText} />
-              )}
               </>
             ) : (
               <div className="instructionEmptyState">
@@ -1475,6 +1817,7 @@ export function InstructionViewer() {
       />
 
       <ToastStack
+        instruction
         onAction={(id) => void runToastAction(id)}
         onDismiss={dismissToast}
         onPause={pauseToast}

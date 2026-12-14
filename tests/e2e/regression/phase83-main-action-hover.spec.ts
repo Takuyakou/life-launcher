@@ -73,14 +73,18 @@ async function expectActionHover(locator: Locator) {
 }
 
 test("P83-03 gold and neutral actions respond to hover, focus and press without resizing", async ({ page }) => {
-  // P9-06: the add buttons are neutral now; with an empty Today3, "＋ 今日やるものを選ぶ" is
-  // the gold action on Main.
+  // Same neutral resting color as the add buttons, with a gold hover on the picker.
   const fixture = actionFixture();
   fixture.config.today.items = [];
   await prepare(page, fixture);
   const gold = page.locator(".todayEmptyState .mainActionButton--gold");
   const neutral = page.locator(".nextStepRowAction").first();
-  expect((await readStyle(gold)).backgroundColor).not.toBe((await readStyle(neutral)).backgroundColor);
+  expect((await readStyle(gold)).backgroundColor).toBe("rgb(33, 31, 26)");
+  expect((await readStyle(neutral)).backgroundColor).toBe("rgb(33, 31, 26)");
+  await gold.hover();
+  await expect(gold).toHaveCSS("border-top-color", "rgb(231, 185, 77)");
+  await page.mouse.move(1, 1);
+  await expect(gold).toHaveCSS("background-color", "rgb(33, 31, 26)");
   for (const action of [gold, neutral]) {
     await page.mouse.move(1, 1);
     const { initial } = await expectActionHover(action);

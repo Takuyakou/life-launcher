@@ -10,6 +10,7 @@ import { canRevealLauncherButton } from "../../launcherReveal";
 import {
   getButtonsForOverlayPage,
   OVERLAY_UNCLASSIFIED_PAGE_KEY,
+  overlayPageIdFromKey,
   overlayCustomPageKey,
 } from "../../overlayPages";
 import {
@@ -29,6 +30,8 @@ import {
   groupOf,
   valueOf,
   toDraft,
+  makeAction,
+  iconFor,
   stripDraft,
   groupsOf,
   aliases,
@@ -515,6 +518,26 @@ export function useDictionaryItemActions({
       },
     });
   };
+  const createButton = () => {
+    if (!config) return;
+    setError(null);
+    const draft: ButtonDraft = {
+      creating: true,
+      id: "",
+      label: "",
+      groupMode: "existing",
+      existingGroup: DEFAULT_BUTTON_GROUP,
+      newGroup: "",
+      showInSidebar: false,
+      showInOverlay: true,
+      overlayPageId: searchActive ? null : overlayPageIdFromKey(selectedPageKey),
+      aliasesInput: "",
+      description: "",
+      actions: [makeAction("open_app")],
+    };
+    setButtonDraft(draft);
+    setButtonInitialDraft(draft);
+  };
   const editButton = (button: LauncherButton) => {
     setMenu(null);
     const group = groupOf(button);
@@ -541,7 +564,7 @@ export function useDictionaryItemActions({
     const label = buttonDraft.label.trim();
     if (!label) return setError("ラベルを入力してください");
     const actions = buttonDraft.actions.map(stripDraft);
-    if (!actions.length || actions.some((action) => !valueOf(action).trim()))
+    if (!actions[0] || actions.some((action) => !valueOf(action).trim()))
       return setError("実行アクションと内容を入力してください");
     const original = config.buttons.find((button) => button.id === buttonDraft.id);
     const changed = JSON.stringify(original?.actions ?? []) !== JSON.stringify(actions);
@@ -551,6 +574,41 @@ export function useDictionaryItemActions({
         : buttonDraft.newGroup.trim();
     if (buttonDraft.groupMode === "new" && groups.includes(group))
       return setError(`${group} はすでにあります`);
+    if (buttonDraft.creating) {
+      if (saving.current) return;
+      if (buttonDraft.groupMode === "new" && !group) return setError("グループ名を入力してください");
+      const latest = configRef.current;
+      if (!latest) return;
+      const pageId = buttonDraft.overlayPageId;
+      if (pageId && !latest.overlayPages?.some(page => page.id === pageId)) {
+        return setError("登録先のページを選び直してください。");
+      }
+      const item: LauncherButton = {
+        id: buttonId(label, latest.buttons),
+        label,
+        icon: iconFor(actions[0]),
+        actions,
+        group: group && group !== DEFAULT_BUTTON_GROUP ? group : undefined,
+        showInSidebar: buttonDraft.showInSidebar,
+        showInOverlay: true,
+        overlayPageId: pageId ?? undefined,
+        aliases: aliases(buttonDraft.aliasesInput),
+        description: buttonDraft.description.trim() || undefined,
+      };
+      const saved = await persist({
+        ...latest,
+        groups: item.group && !latest.groups.includes(item.group)
+          ? [...latest.groups, item.group] : latest.groups,
+        buttons: [...latest.buttons, item],
+        dictionaryOrder: [...normalizedDictionaryOrder(latest.buttons, latest.dictionaryOrder), item.id],
+      }, null);
+      if (saved) {
+        setButtonDraft(null);
+        setButtonInitialDraft(null);
+        showRegisteredButton(item.id);
+      }
+      return;
+    }
     const buttons = config.buttons.map((button) =>
       button.id === buttonDraft.id
         ? {
@@ -758,6 +816,7 @@ export function useDictionaryItemActions({
     },
   });
   return {
+    createButton,
     addButtonToSidebar,
     // v1.8.0 E3 (敵対的レビュー H-18): the item's edit dialog keeps the dictionary up too (a file
     // picker taking the focus no longer hides the window with the edit in it).

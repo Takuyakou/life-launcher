@@ -408,12 +408,26 @@ test("a PNG's notes are checked like text, compressed ones too", async () => {
   }
 });
 
+test("relative profile paths with Windows separators are stopped even without symlink support", () => {
+  const repository = makeRepository();
+  try {
+    for (const dir of ["Users", "home"]) {
+      writeFileSync(join(repository.root, dir + ".txt"), ["..", dir, "x", "missing.txt"].join("\\"));
+    }
+    const result = repository.run();
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes("Users.txt: macOS user profile path"));
+    assert.ok(result.stderr.includes("home.txt: Linux user profile path"));
+  } finally {
+    repository.cleanup();
+  }
+});
+
 test("a link is checked by where it points, without following it", (t) => {
   const repository = makeRepository();
   try {
     try {
-      // A relative target: Windows keeps it as written. An absolute target that starts with "/"
-      // is stored there with the drive of the folder, and is found as a drive path instead.
+      // Keep the target relative so Windows cannot add a drive letter. It may change separators.
       symlinkSync(fake("..", "/", "Users", "/", "x", "/", "missing.txt"), join(repository.root, "pointer"));
     } catch {
       t.skip("this system does not let the test make a link");

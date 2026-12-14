@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { AppConfig } from "../../../src/types";
-import { createPublicFixture, FIXTURE_NOW, type VisualQaFixture } from "../support/fixtures";
+import { createFullTodayFixture, createPublicFixture, FIXTURE_NOW, type VisualQaFixture } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 
@@ -64,7 +64,7 @@ test("NextStep drag guides and adds into Today3 without removing its source", as
   const grid = page.locator(".todayGrid");
   await expect(grid).toHaveClass(/todayGrid--dropGuidance/);
   await expect(page.locator(".todayDropGuidanceOverlay")).toHaveText(
-    /ここにドロップして「今日の3件」に追加/,
+    "今日に追加",
   );
   await expect(page.locator(".projectDragGhost")).toBeVisible();
 
@@ -169,4 +169,103 @@ test("a wide row follows the pointer onto the Today heading and the unused card 
     "sample-learning",
     "sample-stretch",
   ]);
+});
+
+test("project drag slides neighbours, previews the project colour and cancels cleanly", async ({ page }) => {
+  const fixture = createFullTodayFixture();
+  fixture.config.today.items = fixture.config.today.items.slice(0, 2);
+  await prepare(page, fixture, 1366);
+  await page.setViewportSize({ width: 1366, height: 850 });
+  const source = page.locator('.nextStepCard[data-project-id="sample-writing"]');
+  const other = page.locator('.nextStepCard[data-project-id="sample-stretch"]');
+  const before = await saveCount(page);
+  const box = (await other.boundingBox())!;
+  await beginDrag(page, source);
+  await page.mouse.move(box.x + 200, box.y + 18, {steps: 8});
+  await expect.poll(async () => (await other.boundingBox())!.y).toBeGreaterThan(box.y + 32);
+  const slot = (await page.locator(".todayPickerEntry").boundingBox())!;
+  await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 2, {steps: 12});
+  const card = page.locator(".focusBand");
+  await expect(card).toHaveAttribute("data-project-color", "violet");
+  const color = await page.locator(".projectDragGhost").evaluate(el => getComputedStyle(el).borderTopColor);
+  await expect(card).toHaveCSS("border-top-color", color);
+  await expect(page.locator(".todayDropIndicator")).toHaveCSS("background-color", color);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.locator("[data-reordering],.todayDropGuidanceOverlay,.focusBand[data-project-color]")).toHaveCount(0);
+  expect(await saveCount(page)).toBe(before);
+});
+
+test("returning a dragged project restores the Today picker without tinting its label", async ({ page }) => {
+  const fixture = createFullTodayFixture();
+  fixture.config.today.items = fixture.config.today.items.slice(0, 2);
+  await prepare(page, fixture, 1366);
+  const button = page.locator(".todayPickerEntry");
+  const source = page.locator('.nextStepCard[data-project-id="sample-writing"]');
+  const slot = (await button.boundingBox())!;
+  const start = (await source.boundingBox())!;
+  const before = await saveCount(page);
+  const normal = await button.evaluate(el => getComputedStyle(el).color);
+
+  await beginDrag(page, source);
+  await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 2, { steps: 6 });
+  await expect(page.locator(".todayGrid")).toHaveClass(/todayGrid--dropTarget/);
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2, { steps: 6 });
+  await expect(page.locator(".todayGrid")).not.toHaveClass(/todayGrid--dropTarget/);
+
+  // Start sampling at the DOM change, before Playwright can miss the first painted frame.
+  const frames = await button.evaluateHandle(el => {
+    const grid = el.closest(".todayGrid")!;
+    const label = el.querySelector(".todayPickerEntryVisual")!;
+    const colors: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (grid.classList.contains("todayGrid--dropGuidance")) return;
+      observer.disconnect();
+      const capture = () => {
+        colors.push(getComputedStyle(label).color);
+        if (colors.length < 12) requestAnimationFrame(capture);
+      };
+      capture();
+    });
+    observer.observe(grid, { attributes: true, attributeFilter: ["class"] });
+    return colors;
+  });
+  await page.mouse.up();
+  await expect.poll(() => frames.evaluate(colors => colors.length)).toBe(12);
+  const colors = await frames.jsonValue();
+  expect([...new Set(colors)]).toEqual([normal]);
+  await expect(button).toHaveAccessibleName("今日やるものを選ぶ");
+  expect(await saveCount(page)).toBe(before);
+  await button.hover();
+  await expect.poll(() => button.evaluate(el => getComputedStyle(el).color)).not.toBe(normal);
+});
+
+test("source tabs slide with keyboard navigation and respect reduced motion", async ({ page }) => {
+  await installTauriMock(page, createPublicFixture(), "main");
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  const projects = page.locator(".projectsTab");
+  const wishes = page.locator(".wishlistTab");
+  await projects.focus();
+  const slide = await page.evaluateHandle(() => {
+    const seen = { moving: false };
+    const observer = new MutationObserver(records => {
+      if (records.some(record => record.attributeName === "data-moving")) {
+        seen.moving = true;
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.querySelector(".sourceTabs")!, { subtree: true, attributes: true });
+    return seen;
+  });
+  await page.keyboard.press("ArrowRight");
+  await expect(wishes).toBeFocused();
+  await expect(wishes.locator(".sourceTabFace")).toHaveCount(1);
+  await expect.poll(() => slide.evaluate(state => state.moving)).toBe(true);
+  await expect(page.locator(".inboxBand")).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.keyboard.press("ArrowLeft");
+  await expect(projects).toBeFocused();
+  await expect(page.locator("#list")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".projectsBand")).toBeVisible();
 });

@@ -24,6 +24,7 @@ import type { PersistResult } from "../app/saveQueue";
 const ITEM_CHANGED_MESSAGE = "項目が変わったため、もう一度操作してください";
 
 type WishlistDeps = {
+  openList: () => void;
   config: AppConfig | null;
   configRef: MutableRefObject<AppConfig | null>;
   persistConfig: (next: AppConfig) => Promise<PersistResult>;
@@ -42,6 +43,7 @@ type WishlistDeps = {
 };
 
 export function useWishlistAndSources({
+  openList,
   config,
   configRef,
   persistConfig,
@@ -118,6 +120,7 @@ export function useWishlistAndSources({
       setInboxAddError("保存できませんでした。内容を残したまま、もう一度お試しください");
       return;
     }
+    openList();
     closeInboxAddDialog(true);
   };
 

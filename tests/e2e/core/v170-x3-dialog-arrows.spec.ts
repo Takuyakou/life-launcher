@@ -24,7 +24,8 @@ test("V170-X3 an arrow key after a click on an empty spot of 設定 goes back to
   await expect(field).toHaveAttribute("type", "number");
   const before = await field.evaluate((element) => element.closest("label")?.textContent ?? "");
 
-  await dialog.locator("h3").filter({ hasText: "基本" }).click();
+  const heading = dialog.getByRole("heading", { name: "タイマー", exact: true });
+  await heading.click();
   await expect(dialog).toBeFocused();
   await page.keyboard.press("ArrowDown");
   const after = page.locator(":focus");
@@ -33,7 +34,7 @@ test("V170-X3 an arrow key after a click on an empty spot of 設定 goes back to
     before,
   );
 
-  await dialog.locator("h3").filter({ hasText: "基本" }).click();
+  await heading.click();
   await expect(dialog).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(page.getByRole("button", { name: "設定を閉じる" })).not.toBeFocused();

@@ -25,6 +25,7 @@ export type UiIconName =
   | "flag"
   | "fileWeb"
   | "folder"
+  | "list"
   | "grid"
   | "grip"
   | "heart"
@@ -194,6 +195,8 @@ export function UiIcon({ name, size = 18, className, ...props }: UiIconProps) {
         {...common}
         d="M3.5 6.5h6l2 2h9v9.8A1.7 1.7 0 0 1 18.8 20H5.2a1.7 1.7 0 0 1-1.7-1.7V6.5Z"
       />
+    ) : name === "list" ? (
+      <path {...common} d="M4 5h1M9 5h11M4 12h1M9 12h11M4 19h1M9 19h11" />
     ) : name === "grid" ? (
       <>
         <rect {...common} height="7" rx="1.6" width="7" x="4" y="4" />

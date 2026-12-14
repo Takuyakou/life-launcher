@@ -281,7 +281,7 @@ test("v1.3 dragging a NextStep to Wishlist highlights the target and returns it 
   await page.mouse.move(from.x + 272, from.y + from.height / 2, { steps: 2 });
   await expect(page.locator(".wishlistTab[data-transfer]")).toBeVisible();
   await expect(page.locator(".wishlistTab .tabDropHint")).toContainText(
-    "ここにドロップしてやりたいことへ戻す",
+    "やりたいことへ戻す",
   );
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
   await expect(page.locator(".wishlistTab[data-transfer=active]")).toBeVisible();
@@ -501,7 +501,7 @@ test("v1.3 Wishlist item drop sets or replaces a NextStep and returns the old on
   await page.mouse.move(from.x + 32, from.y + from.height / 2, { steps: 2 });
   await expect(page.locator(".projectsTab[data-transfer]")).toBeVisible();
   await expect(page.locator(".projectsTab .tabDropHint")).toContainText(
-    "ここにドロップして次の一手を設定する",
+    "次の一手にする",
   );
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
   await expect(target).toHaveAttribute("data-transfer", "active");

@@ -14,7 +14,7 @@ import {
 } from "../app/dashboardTypes";
 import { shortcutValidationMessage } from "../app/helpers";
 import { probeRender } from "../app/renderProbe";
-import { settingsDraftHasChanges } from "../app/settingsDraftChanges";
+import { changedSettingsSections } from "../app/settingsDraftChanges";
 import { useDialogDraft, type DialogDraftLink } from "../app/useDialogDraft";
 import { findShortcutConflicts, type ShortcutConflict } from "../shortcutConflicts";
 import type { useToasts } from "../hooks/useToasts";
@@ -34,7 +34,6 @@ export type SettingsDialogProps = {
     instructionSettingsBusy: boolean;
     numberInputDragging: NumberInputDragField | null;
     settingsDraft: SettingsCenterDraft;
-    settingsHaveUnsavedChanges: boolean;
     settingsSection: SettingsSectionKey;
     shortcutConflicts: ShortcutConflict<ShortcutDraftField>[];
     shortcutRecordingField: ShortcutDraftField | null;
@@ -80,7 +79,13 @@ export type SettingsDialogProps = {
   exitProps?: ExitPresenceAttributes;
 };
 
-function MaintenanceAction({ icon, label, detail, disabled, onClick }: {
+function MaintenanceAction({
+  icon,
+  label,
+  detail,
+  disabled,
+  onClick,
+}: {
   icon: UiIconName;
   label: string;
   detail: string;
@@ -97,7 +102,10 @@ function MaintenanceAction({ icon, label, detail, disabled, onClick }: {
       disabled={disabled}
       onClick={onClick}
     >
-      <span><UiIcon name={icon} size={16} />{label}</span>
+      <span>
+        <UiIcon name={icon} size={16} />
+        {label}
+      </span>
       <small id={description}>{detail}</small>
     </button>
   );
@@ -110,7 +118,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
     instructionSettingsBusy,
     numberInputDragging,
     settingsDraft,
-    settingsHaveUnsavedChanges,
     settingsSection,
     shortcutConflicts,
     shortcutRecordingField,
@@ -150,6 +157,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   // V165 PR 2.6: the save button is only emphasised and enabled while the draft differs from the
   // saved settings. Recording a shortcut keeps it disabled even then.
+  const changed = changedSettingsSections(config, settingsDraft);
+  const settingsHaveUnsavedChanges = Object.values(changed).some(Boolean);
   const saveDisabled = Boolean(shortcutRecordingField) || !settingsHaveUnsavedChanges;
 
   // V165 PR 2.6: the section is the real scroll container. The bottom fade is only shown while
@@ -173,7 +182,13 @@ export function SettingsDialog(props: SettingsDialogProps) {
     syncScrollFade();
     if (!section) return;
     section.addEventListener("scroll", syncScrollFade, { passive: true });
-    return () => section.removeEventListener("scroll", syncScrollFade);
+    const observer = new ResizeObserver(syncScrollFade);
+    observer.observe(section);
+    for (const child of section.children) observer.observe(child);
+    return () => {
+      observer.disconnect();
+      section.removeEventListener("scroll", syncScrollFade);
+    };
   }, [settingsSection, syncScrollFade]);
 
   return (
@@ -187,10 +202,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
         tabIndex={-1}
       >
         <div className="modalTitleRow">
-          <div>
-            <p className="eyebrow">Settings</p>
-            <h2>設定</h2>
-          </div>
+          <h2>
+            <UiIcon name="settings" size={20} />
+            設定
+          </h2>
+          {settingsHaveUnsavedChanges && <span className="settingsUnsaved">未保存の変更あり</span>}
           <button
             aria-label="設定を閉じる"
             className="iconButton"
@@ -203,15 +219,19 @@ export function SettingsDialog(props: SettingsDialogProps) {
         </div>
 
         <div className="settingsTabs" role="tablist" aria-label="設定カテゴリ">
-          {[
-            ["basic", "基本"],
-            ["shortcuts", "ショートカット"],
-            ["instructions", "手順書"],
-            ["backup", "バックアップ"],
-            ["maintenance", "メンテナンス"],
-          ].map(([key, label]) => (
+          {(
+            [
+              ["basic", "基本", "list"],
+              ["shortcuts", "ショートカット", "grid"],
+              ["instructions", "手順書", "book"],
+              ["backup", "バックアップ", "folder"],
+              ["maintenance", "メンテナンス", "refresh"],
+            ] as const
+          ).map(([key, label, icon]) => (
             <button
               aria-selected={settingsSection === key}
+              aria-description={changed[key] ? "未保存の変更あり" : undefined}
+              data-changed={changed[key] || undefined}
               className={
                 settingsSection === key ? "settingsTab settingsTab--active" : "settingsTab"
               }
@@ -228,7 +248,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
               {settingsSection === key && (
                 <SlidingFace className="settingsTabFace" layoutId="settings-tab-face" />
               )}
-              <span className="settingsTabLabel">{label}</span>
+              <span className="settingsTabLabel">
+                <UiIcon name={icon} size={16} />
+                {label}
+              </span>
             </button>
           ))}
         </div>
@@ -246,18 +269,18 @@ export function SettingsDialog(props: SettingsDialogProps) {
           >
             <div className="settingsGuideRow">
               <div>
-                <h3>使い方</h3>
-                <p>アプリの使い方とキーの一覧を開きます。</p>
+                <h3>タイマー</h3>
+                <p>上下ドラッグでも変更できます</p>
               </div>
               <button
                 className="secondaryButton settingsGuideButton"
                 onClick={() => setHelpGuideOpen(true)}
                 type="button"
               >
+                <UiIcon name="help" size={16} />
                 使い方を開く
               </button>
             </div>
-            <h3>基本</h3>
             <div className="settingsGrid settingsGrid--timers">
               <label
                 className={
@@ -277,9 +300,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onPointerUp={finishNumberInputDrag}
                 {...tip("上下にドラッグして分数を調整")}
               >
-                <span>短時間タイマー分数</span>
+                <span>
+                  <UiIcon name="bolt" size={16} />
+                  短時間
+                </span>
                 <span className="numberDragInput">
-                  <input autoComplete="off"
+                  <input
+                    autoComplete="off"
+                    aria-label="短時間タイマー分数"
                     className="textInput"
                     max={240}
                     min={1}
@@ -313,9 +341,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onPointerUp={finishNumberInputDrag}
                 {...tip("上下にドラッグして分数を調整")}
               >
-                <span>通常タイマー分数</span>
+                <span>
+                  <UiIcon name="clock" size={16} />
+                  通常
+                </span>
                 <span className="numberDragInput">
-                  <input autoComplete="off"
+                  <input
+                    autoComplete="off"
+                    aria-label="通常タイマー分数"
                     className="textInput"
                     max={240}
                     min={1}
@@ -350,9 +383,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onPointerUp={finishNumberInputDrag}
                 {...tip("上下にドラッグして分数を調整")}
               >
-                <span>延長タイマー分数</span>
+                <span>
+                  <UiIcon name="add" size={16} />
+                  延長
+                </span>
                 <span className="numberDragInput">
-                  <input autoComplete="off"
+                  <input
+                    autoComplete="off"
+                    aria-label="延長タイマー分数"
                     className="textInput"
                     max={240}
                     min={1}
@@ -386,9 +424,13 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onPointerUp={finishNumberInputDrag}
                 {...tip("上下にドラッグして時刻を調整")}
               >
-                <span>日付切替時刻</span>
+                <span>
+                  <UiIcon name="clock" size={16} />
+                  日付切替時刻
+                </span>
                 <span className="numberDragInput">
-                  <input autoComplete="off"
+                  <input
+                    autoComplete="off"
                     className="textInput"
                     max={23}
                     min={0}
@@ -405,6 +447,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 </span>
               </label>
             </div>
+            <h3>表示と起動</h3>
             <div className="settingsToggleGrid">
               <label className="settingsToggle">
                 <input
@@ -414,7 +457,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   }
                   type="checkbox"
                 />
-                <span>常に手前</span>
+                <span>
+                  <UiIcon name="pin" size={16} />
+                  常に手前
+                </span>
               </label>
               <label className="settingsToggle">
                 <input
@@ -424,7 +470,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   }
                   type="checkbox"
                 />
-                <span>Windows自動起動</span>
+                <span>
+                  <UiIcon name="power" size={16} />
+                  Windows自動起動
+                </span>
                 {testProfile?.testProfile && (
                   <small className="settingsNote">
                     テスト用の起動では、自動起動に登録しません（設定の値だけ保存します）
@@ -439,7 +488,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   }
                   type="checkbox"
                 />
-                <span>ミニタイマーを使う</span>
+                <span>
+                  <UiIcon name="miniMode" size={16} />
+                  ミニタイマーを使う
+                </span>
               </label>
               <label className="settingsToggle settingsToggle--wide">
                 <input
@@ -452,7 +504,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   }
                   type="checkbox"
                 />
-                <span>長く空いたプロジェクトでは短時間開始を優先表示する</span>
+                <span>
+                  <UiIcon name="bolt" size={16} />
+                  長く空いたプロジェクトでは短時間開始を優先表示する
+                </span>
               </label>
             </div>
             <section className="settingsDisplay" aria-labelledby="settings-display-title">
@@ -471,19 +526,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
                         type="radio"
                         value={size}
                       />
-                      <span>
-                        {size === "standard" ? "標準" : size === "large" ? "大" : "特大"}
-                      </span>
+                      <span>{size === "standard" ? "標準" : size === "large" ? "大" : "特大"}</span>
                     </label>
                   ))}
                 </div>
               </fieldset>
               <p>メイン画面の文字・カード・操作部の大きさを変更します。</p>
             </section>
-            <section
-              className="settingsWeeklyFocus"
-              aria-labelledby="settings-weekly-focus-title"
-            >
+            <section className="settingsWeeklyFocus" aria-labelledby="settings-weekly-focus-title">
               <div className="settingsWeeklyFocusHeading">
                 <div>
                   <h4 id="settings-weekly-focus-title">今週の重点</h4>
@@ -543,10 +593,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 : "settingsSection settingsSection--hidden app-scrollbar"
             }
           >
-            <h3>ショートカット</h3>
+            <h3>ショートカットの割り当て</h3>
             {shortcutConflicts.map((conflict) => (
               <p className="shortcutConflictWarning" key={conflict.chord} role="alert">
-                {conflict.chord} は {conflict.bindings.map(({ label }) => `「${label}」`).join("・")}
+                {conflict.chord} は{" "}
+                {conflict.bindings.map(({ label }) => `「${label}」`).join("・")}
                 に設定されています。いずれかを変更してください。
               </p>
             ))}
@@ -557,9 +608,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 const conflict = shortcutConflicts.find((item) =>
                   item.bindings.some((binding) => binding.field === field),
                 );
-                const others = conflict?.bindings
-                  .filter((binding) => binding.field !== field)
-                  .map((binding) => binding.label) ?? [];
+                const others =
+                  conflict?.bindings
+                    .filter((binding) => binding.field !== field)
+                    .map((binding) => binding.label) ?? [];
                 return (
                   <div
                     className={
@@ -621,13 +673,21 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 : "settingsSection settingsSection--hidden app-scrollbar"
             }
           >
-            <h3>手順書</h3>
-            <div className="fieldStack">
+            <h3 className="folderCount">
               <span>手順書フォルダ（最大{INSTRUCTION_FOLDER_LIMIT}件）</span>
+              <small>
+                {settingsDraft.instructionFolders.length} / {INSTRUCTION_FOLDER_LIMIT}
+              </small>
+            </h3>
+            <div className="fieldStack">
+              <p className="quietText quietText--small">
+                登録したフォルダのファイルを手順書の一覧に表示します。
+              </p>
               {settingsDraft.instructionFolders.length > 0 ? (
                 <div className="instructionFolderSettingsList">
                   {settingsDraft.instructionFolders.map((folder) => (
                     <div className="instructionFolderSettingsRow" key={folder}>
+                      <UiIcon name="folder" size={16} />
                       <span {...tip(folder, { overflow: true })}>{folder}</span>
                       <button
                         className="dangerButton settingsButton--danger"
@@ -661,6 +721,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
               >
                 ＋ フォルダを追加
               </button>
+              <p className="quietText quietText--small">解除しても元のファイルは残ります。</p>
             </div>
           </div>
 
@@ -672,10 +733,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
             }
           >
             <h3>バックアップ</h3>
-            <label className="fieldStack">
+            <label className="fieldStack backupSetting">
               <span>保存先フォルダ</span>
               <div className="folderPickerRow">
-                <input autoComplete="off"
+                <input
+                  autoComplete="off"
                   className="textInput"
                   placeholder="未設定"
                   readOnly
@@ -695,9 +757,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 バックアップは未設定です。データ保護のため保存先の設定を推奨します。
               </p>
             )}
-            <label className="fieldStack">
+            <label className="fieldStack backupSetting">
               <span>保持世代数</span>
-              <input autoComplete="off"
+              <input
+                autoComplete="off"
                 className="textInput"
                 min={1}
                 onChange={(event) =>
@@ -715,13 +778,21 @@ export function SettingsDialog(props: SettingsDialogProps) {
               >
                 バックアップを未設定にする
               </button>
-              <button
-                className="dangerButton settingsButton--danger"
-                onClick={chooseBackupZipForRestore}
-                type="button"
-              >
-                バックアップから復元
-              </button>
+              <div className="restoreSetting">
+                <div>
+                  <h3>復元</h3>
+                  <p className="quietText quietText--small">
+                    復元するバックアップのZIPファイルを選択します。
+                  </p>
+                </div>
+                <button
+                  className="dangerButton settingsButton--danger"
+                  onClick={chooseBackupZipForRestore}
+                  type="button"
+                >
+                  バックアップから復元
+                </button>
+              </div>
             </div>
           </div>
 
@@ -784,7 +855,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   />
                 </div>
               </section>
-              <section aria-labelledby="maintenance-instructions-heading" className="maintenanceGroup">
+              <section
+                aria-labelledby="maintenance-instructions-heading"
+                className="maintenanceGroup"
+              >
                 <h4 id="maintenance-instructions-heading">手順書</h4>
                 <div className="settingsButtonRow maintenanceActions">
                   <MaintenanceAction
@@ -895,10 +969,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 export type SettingsHostProps = Omit<SettingsDialogProps, "data" | "actions"> & {
   opened: SettingsCenterDraft;
   liveRef: MutableRefObject<DialogDraftLink<SettingsCenterDraft> | null>;
-  data: Omit<
-    SettingsDialogProps["data"],
-    "settingsDraft" | "settingsHaveUnsavedChanges" | "shortcutConflicts"
-  >;
+  data: Omit<SettingsDialogProps["data"], "settingsDraft" | "shortcutConflicts">;
   actions: Omit<SettingsDialogProps["actions"], "setSettingsDraft">;
 };
 
@@ -919,7 +990,6 @@ export function SettingsHost({ opened, liveRef, data, actions, ...rest }: Settin
       data={{
         ...data,
         settingsDraft,
-        settingsHaveUnsavedChanges: settingsDraftHasChanges(rest.config, settingsDraft),
         shortcutConflicts,
       }}
       actions={{ ...actions, setSettingsDraft }}

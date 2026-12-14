@@ -21,7 +21,7 @@ import {
   showButtonInSidebar,
   todaySourceKey,
   todayTimerSourceId,
-  uniqueGroupNames,
+  sidebarGroupNames,
 } from "../../app/helpers";
 import { reorderWishlistGroups, wishlistGroupKey } from "../../nextStepWishlist";
 import { todayCandidateFromConfig } from "../../todayCandidates";
@@ -115,7 +115,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
   ) => {
     if (!config || draggedGroupName === targetGroupName) return;
 
-    const orderedGroups = uniqueGroupNames(config);
+    const orderedGroups = sidebarGroupNames(config);
     const withoutDragged = orderedGroups.filter((name) => name !== draggedGroupName);
     const targetIndex = withoutDragged.indexOf(targetGroupName);
     if (targetIndex < 0) return;
@@ -267,7 +267,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const moveSidebarGroupByOffset = async (groupName: string, offset: -1 | 1) => {
     if (!config) return;
-    const groups = uniqueGroupNames(config);
+    const groups = sidebarGroupNames(config);
     const index = groups.indexOf(groupName);
     const target = groups[index + offset];
     if (index < 0 || !target) return;
@@ -362,6 +362,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
         offsetY: drag.offsetY,
         width: drag.width,
         height: drag.height,
+        placement: target?.placement,
         targetIndicator: target?.indicator,
         targetButtonId: target?.buttonId,
         targetGroupName: target?.groupName,
@@ -712,6 +713,9 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
         overWishlist || overToday ? null : projectDropTargetFromPoint(event.clientX, event.clientY);
       const placement = target ? resolveProjectDropPlacement(drag.id, target) : undefined;
       setProjectPointerDrag({
+        rowLeft: pointWithinSelector(event.clientX, event.clientY, "#list")
+          ? event.currentTarget.getBoundingClientRect().left
+          : undefined,
         id: drag.id,
         pointerX: event.clientX,
         pointerY: event.clientY,
@@ -879,6 +883,9 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     // as the finish below and as the projects); before, it could show the other side of the row.
     const placement = target ? inboxDropPlacement(sourceIndex, target) : undefined;
     setInboxPointerDrag({
+      rowLeft: pointWithinSelector(event.clientX, event.clientY, "#list")
+        ? event.currentTarget.getBoundingClientRect().left
+        : undefined,
       index: sourceIndex,
       sourceKey: drag.sourceKey,
       pointerX: event.clientX,

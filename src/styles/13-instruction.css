@@ -1,0 +1,665 @@
+/* 手順書の窓。窓ボタンの領域は 07-titlebar.css のまま確保する。 */
+.instructionShell {
+  --paper: #171614;
+  --shelf: #1f1e1b;
+  --gold: #ffd379;
+}
+.instructionHeader {
+  background: #1c1b19;
+  gap: 10px;
+}
+.guideBrand,
+.guideHistory,
+.guideGroup,
+.guideShortcut,
+.guideFind,
+.guideRelated button,
+.instructionHeaderTitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.guideBrand {
+  font-size: 15px;
+  font-weight: 700;
+  flex: 0 0 clamp(118px, 17vw, 240px);
+}
+.guideBrand svg {
+  color: var(--gold);
+  pointer-events: none;
+}
+.instructionHeaderTitle {
+  flex: 1;
+}
+.instructionHeaderEyebrow {
+  color: var(--muted);
+  font-size: 12px;
+  max-width: 44%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.instructionHeaderTitle strong {
+  font-size: 13px;
+}
+.instructionHeaderTitle strong:before {
+  content: "›";
+  padding-right: 10px;
+  color: var(--muted);
+}
+.guideHistory {
+  gap: 1px;
+}
+.guideHistory button,
+.guideGroup button,
+.guideFind button,
+.instructionHeaderActions .instructionIconButton:not([aria-pressed="true"]) {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.instructionHeaderActions .instructionIconButton[aria-label="手順書を編集"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 72px;
+  height: 36px;
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.instructionHeaderActions {
+  gap: 4px;
+}
+.instructionShell :is(button, .instructionTreeRow, .clipCard) {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s,
+    opacity 0.15s,
+    transform 0.15s;
+}
+.instructionShell
+  :is(
+    .guideGroup button,
+    .guideHistory button,
+    .guideFind button,
+    .instructionIconButton:not(.instructionLockButton[aria-pressed="true"]),
+    .instructionTreeLoad,
+    .instructionTreeRefresh,
+    .instructionSidebarToggle,
+    .clipImportButton,
+    .toastAction,
+    .instructionEditorToolbar button
+  ):is(:hover, :focus-visible):enabled {
+  background: #ffd37916;
+  border-color: #ffd37988;
+  color: var(--gold);
+}
+.guideHistory button:disabled,
+.guideFind button:disabled {
+  opacity: 0.32;
+}
+@media (max-width: 970px) {
+  .guideBrand {
+    display: none;
+  }
+}
+@media (max-width: 790px) {
+  .instructionHeader {
+    gap: 5px;
+    padding-left: 8px;
+  }
+  .instructionHeaderEyebrow,
+  .instructionHeaderTitle strong:before,
+  .instructionIconButton span {
+    display: none;
+  }
+  .instructionHeaderActions {
+    gap: 1px;
+  }
+  .instructionHeaderActions .instructionIconButton[aria-label="手順書を編集"] {
+    width: 32px;
+    height: 32px;
+  }
+  .instructionHeaderTitle strong {
+    font-size: 12px;
+  }
+}
+@media (max-width: 565px) {
+  .instructionHeaderActions .instructionIconButton,
+  .instructionHeaderActions .instructionIconButton:not([aria-pressed="true"]),
+  .guideHistory button {
+    width: 27px;
+  }
+}
+.instructionSidebar,
+.instructionSidebarDivider {
+  background: var(--shelf);
+}
+.instructionSidebar {
+  padding: 9px 6px 8px 12px;
+}
+.instructionSidebarHeading {
+  padding-bottom: 6px;
+}
+.instructionTreeTools {
+  grid-template-columns: minmax(0, 1fr) 34px;
+  gap: 7px;
+  padding: 0 3px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.instructionSearchField {
+  grid-column: 1/-1;
+  height: 36px;
+  background: var(--paper);
+  border-radius: 8px;
+}
+.instructionTreeLoad {
+  justify-content: center;
+}
+.instructionTreeLoadShort {
+  display: none;
+}
+@container (max-width: 185px) {
+  .instructionTreeLoad {
+    padding-inline: 2px;
+  }
+  .instructionTreeLoad span:not(.instructionTreeLoadShort) {
+    display: none;
+  }
+  .instructionTreeLoadShort {
+    display: inline;
+  }
+  .instructionSidebarHeading {
+    gap: 3px;
+    padding-left: 0;
+  }
+}
+.instructionTreeRefresh,
+.instructionTreeLoad {
+  background: #25231f;
+  border-radius: 8px;
+}
+.guideHelp {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+}
+.guideHelp:is(:hover, :focus-visible) {
+  color: var(--gold);
+  background: #ffd37912;
+  border-color: #ffd37960;
+}
+.guideHelpPanel {
+  margin: auto;
+  width: min(430px, 95vw);
+  max-height: 90vh;
+  overflow: auto;
+  background: var(--shelf);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.75;
+  box-shadow: 0 20px 70px #0008;
+}
+.guideHelpPanel::backdrop {
+  background: #0005;
+}
+.guideHelpPanel strong {
+  font-size: 18px;
+}
+.guideHelpPanel p {
+  color: var(--muted);
+}
+.guideHelpPanel div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 0;
+}
+.guideHelpPanel kbd {
+  color: var(--gold);
+}
+.guideHelpPanel button {
+  display: block;
+  margin: 16px 0 0 auto;
+  background: var(--surface);
+  color: var(--text);
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.guideHelpPanel button:hover {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.guideGroup {
+  justify-content: space-between;
+  margin: 8px 2px 2px 9px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.guideGroup .guideClipsToggle {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  width: auto;
+  margin-left: -8px;
+  padding-inline: 7px;
+  font: inherit;
+}
+.guideClipsToggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guideClipsToggle svg {
+    transition: transform 0.2s ease;
+  }
+}
+.guideHint {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 5px 9px;
+  line-height: 1.6;
+}
+.guideShortcut {
+  width: 100%;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.guideShortcut span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.guideShortcut svg {
+  color: #b9acf1;
+  flex: none;
+}
+.instructionTreeRow,
+.guideShortcut {
+  height: 36px;
+  border-radius: 7px;
+}
+/* Tree rows stay inside the animated height when overflow switches to visible. */
+.guideShortcut {
+  margin-block: 1px;
+}
+.instructionTreeRow--selected:before {
+  display: none;
+}
+.instructionTreeRow--selected,
+.guideShortcut[aria-current] {
+  color: var(--gold);
+  background: #ffd37912;
+  box-shadow: inset 3px 0 var(--gold);
+}
+.instructionTreeRow:hover,
+.guideShortcut:is(:hover, :focus-visible) {
+  background: #ffffff0d;
+  color: var(--gold);
+  border-color: #ffffff24;
+}
+.instructionTreeRow--dropTarget {
+  box-shadow: inset 0 2px var(--gold);
+}
+.instructionContentPane {
+  container-type: inline-size;
+  position: relative;
+  background: var(--paper);
+}
+.instructionDocument:not(.instructionDocument--html, .instructionDocument--clips) {
+  padding-block: clamp(24px, 5cqi, 60px) 60px;
+}
+.instructionContentBody:has(.instructionOutline) .instructionDocument {
+  padding-inline: clamp(20px, 5.4cqi, 66px);
+}
+.instructionMarkdown,
+.instructionPlainText {
+  width: min(100%, 760px);
+  line-height: 1.92;
+  overflow-wrap: anywhere;
+}
+.instructionMarkdown {
+  counter-reset: chapter;
+}
+.instructionMarkdown h1 {
+  font-size: clamp(24px, 3.1cqi, 32px);
+  padding: 0;
+  border: 0;
+}
+.instructionMarkdown h1:first-child + p {
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.instructionMarkdown h2 {
+  margin-top: 34px;
+  font-size: 21px;
+}
+.instructionMarkdown h2:before {
+  counter-increment: chapter;
+  content: counter(chapter, decimal-leading-zero);
+  margin-right: 14px;
+  color: var(--gold);
+  font-size: 13px;
+}
+.instructionMarkdown li::marker {
+  color: #d6ae63;
+}
+.instructionMarkdown blockquote {
+  padding: 13px 18px;
+  background: #ffffff09;
+  border-left: 3px solid #ba9049;
+}
+.instructionMarkdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+.instructionOutline {
+  background: transparent;
+  border: 0;
+  padding: 44px 20px 28px 6px;
+}
+.instructionOutline strong {
+  font-size: 12px;
+  color: var(--text);
+}
+.instructionOutline button[aria-current] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.guideRelated {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line-soft);
+}
+.instructionOutline .guideRelated button {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  font-size: 12px;
+}
+.guideRelated svg {
+  flex: none;
+}
+.guideFind {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  right: 14px;
+  padding: 5px 8px;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--shelf);
+  box-shadow: 0 8px 25px #0005;
+  max-width: 95%;
+}
+.guideFind input {
+  color: var(--text);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  min-width: 0;
+  width: min(175px, 35cqi);
+}
+.guideFind small {
+  white-space: nowrap;
+}
+::highlight(guide-results) {
+  background-color: #765422;
+  color: white;
+}
+::highlight(guide-hit) {
+  background-color: #ffd379;
+  color: #171614;
+}
+.instructionEditorToolbar .guideFormatting button {
+  min-width: 30px;
+  padding: 4px 7px;
+  background: transparent;
+  border-color: transparent;
+}
+@container (max-width:530px) {
+  .instructionEditorToolbar .guideFormatting {
+    display: none;
+  }
+}
+.guidePreview,
+.instructionEditorToolbar [aria-pressed] {
+  display: none;
+}
+@container (min-width:700px) {
+  .instructionEditor[data-preview="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .instructionEditorToolbar {
+    grid-column: 1/-1;
+  }
+  .instructionEditorToolbar [aria-pressed] {
+    display: inline-flex;
+  }
+  .instructionEditorToolbar [aria-pressed="true"],
+  .instructionEditorToolbar > div:last-child button:last-child:enabled {
+    background: #ffd37914;
+    color: var(--gold);
+    border-color: #ffd3796b;
+  }
+  .guidePreview {
+    display: block;
+    min-height: 0;
+    overflow: auto;
+    border-left: 1px solid var(--line-soft);
+    padding: 26px;
+  }
+  .instructionEditorTextarea {
+    padding: 26px;
+  }
+}
+
+.guideClipTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, var(--clip-column));
+  margin: 0 auto 12px;
+}
+.guideClipTitle strong {
+  font-size: 21px;
+  max-width: 55%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.guideClipTitle span {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: #b9acf114;
+  color: #c8bdfb;
+}
+.guideClipTitle small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.guideClipNav {
+  display: none;
+}
+@container clip-pane (min-width:920px) {
+  .clipCollection:has(.guideClipNav) {
+    grid-template-columns: minmax(0, 1fr) min(22cqi, 250px);
+  }
+  .clipToolbar {
+    grid-column: 1/-1;
+  }
+  .clipToolbar:has(~ .guideClipNav) {
+    padding-right: min(22cqi, 250px);
+  }
+  .guideClipNav {
+    display: block;
+    position: sticky;
+    top: 177px;
+    align-self: start;
+    max-height: calc(100vh - 262px);
+    overflow: auto;
+    margin: 27px 24px 0 0;
+    font-size: 12px;
+  }
+  .guideClipNav strong {
+    display: block;
+    margin: 0 8px 12px;
+  }
+  .guideClipNav button {
+    display: block;
+    overflow: hidden;
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 11px 10px;
+    background: none;
+    border: 0;
+    border-left: 2px solid var(--line);
+  }
+  .guideClipNav button:is(:hover, :focus-visible) {
+    background: #ffd37910;
+    color: var(--gold);
+    border-color: var(--gold);
+  }
+  .clipCollection:has(.clipBulk) .guideClipNav {
+    position: static;
+  }
+}
+@container clip-pane (max-width:720px) {
+  .guideClipTitle {
+    display: none;
+  }
+  .clipToolbarRow {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .clipFilterButton {
+    padding-inline: 5px;
+  }
+  .clipToolbar {
+    padding-inline: 14px;
+  }
+}
+.clipCollection {
+  background: var(--paper);
+}
+.clipToolbar {
+  background: #1a1917;
+  box-shadow: none;
+}
+.clipImportRow {
+  padding-bottom: 4px;
+}
+.clipList {
+  gap: 16px;
+  padding-top: 22px;
+}
+.clipCard {
+  background: #201f1c;
+  border-radius: 12px;
+  border-color: #393732;
+}
+.clipCard:is(:hover, :focus-within, :focus-visible) {
+  background: #242320;
+  border-color: var(--clip-hover-line);
+}
+.clipFilter .segmentFace {
+  background: #ffd37912;
+  border-color: #ffd37958;
+}
+.clipFilterButton:is(:hover, :focus-visible) .clipFilterLabel {
+  color: var(--gold);
+}
+.instructionShell .toast {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 50px;
+  padding: 10px 42px 10px 12px;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 9px;
+  background: #282521;
+  border-radius: 11px;
+  box-shadow: 0 9px 28px #0005;
+}
+.instructionShell .toastAccent {
+  display: none;
+}
+.instructionShell .toastIconBadge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.instructionShell .toastCopy strong {
+  color: var(--text);
+  font-size: 13px;
+}
+.instructionShell .toastCopy span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.instructionShell .toastLifetime {
+  left: 0;
+}
+.instructionShell .toast--error {
+  border-color: #bf746680;
+}
+.instructionShell .toastAction {
+  background: transparent;
+  border-color: transparent;
+  padding: 3px 6px;
+  min-height: 30px;
+}
+.instructionShell .toast[data-running] {
+  color: #91b9df;
+}
+.instructionShell .toast[data-running] .toastIconBadge svg {
+  animation: guide-spin 1.35s linear infinite;
+}
+@keyframes guide-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .instructionShell :is(button, .instructionTreeRow, .clipCard) {
+    transition: none;
+  }
+  .instructionShell .toast[data-running] .toastIconBadge svg {
+    animation: none;
+  }
+  .instructionShell .toastLifetime {
+    display: none;
+  }
+}

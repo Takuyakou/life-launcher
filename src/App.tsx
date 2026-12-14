@@ -1812,6 +1812,7 @@ function DashboardApp() {
     closeInboxEditDialog,
     openInboxAddDialog,
   } = useWishlistAndSources({
+    openList: () => setProjectsOpen(true),
     config,
     configRef,
     persistConfig,
@@ -2565,12 +2566,19 @@ function DashboardApp() {
   useEffect(() => {
     const projects = filteredProjects;
     const anchor = projectListAnchorRef.current;
-    if (!anchor || projects.length === 0) return;
+    if (!anchor) return;
     const mayRestoreFocus = () => {
       const active = document.activeElement;
       return document.hasFocus() && (active === document.body || active?.matches(".nextStepCard"));
     };
     if (!mayRestoreFocus()) return;
+    if (projects.length === 0) {
+      projectListAnchorRef.current = null;
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLButtonElement>("#list .showHidden")?.focus();
+      }
+      return;
+    }
     let index = projects.findIndex((project) => project.id === anchor.id);
     if (index < 0) index = Math.min(anchor.index, projects.length - 1);
     const project = projects[index];
@@ -2639,6 +2647,8 @@ function DashboardApp() {
         todayPointerDragRef.current ||
         projectPointerDragRef.current ||
         inboxPointerDragRef.current ||
+        sidebarPointerDragRef.current ||
+        sidebarGroupPointerDragRef.current ||
         wishlistGroupPointerDragRef.current,
       );
       if (!hadDrag) return;
@@ -2646,6 +2656,10 @@ function DashboardApp() {
       todayPointerDragRef.current = null;
       projectPointerDragRef.current = null;
       inboxPointerDragRef.current = null;
+      sidebarPointerDragRef.current = null;
+      sidebarGroupPointerDragRef.current = null;
+      setSidebarPointerDrag(null);
+      setSidebarGroupPointerDrag(null);
       wishlistGroupPointerDragRef.current = null;
       setTodayPointerDrag(null);
       setProjectPointerDrag(null);
@@ -3417,15 +3431,11 @@ function DashboardApp() {
               activeView === "main" ? (config.settings.mainDisplaySize ?? "standard") : undefined
             }
           >
-            <h1
-              className={
-                activeView === "records"
-                  ? "topTitle topTitle--records"
-                  : "topTitle topTitle--main visuallyHidden"
-              }
-            >
-              {activeView === "records" ? "記録" : formatDateKeyForHeader(displayedDayKey)}
-            </h1>
+            {activeView !== "records" && (
+              <h1 className="topTitle topTitle--main visuallyHidden">
+                {formatDateKeyForHeader(displayedDayKey)}
+              </h1>
+            )}
             {banner && (
               <section className="banner">
                 <span>{banner}</span>
@@ -3443,6 +3453,8 @@ function DashboardApp() {
 
             {activeView === "records" ? (
               <RecordsView
+                onCopyActivity={copyTodayActivityLog}
+                copyingActivity={dailyActivityCopying}
                 allSessions={recordsAllSessions}
                 config={config}
                 filteredSessions={sessionEntries}

@@ -662,14 +662,19 @@
   transition: color 130ms ease, background-color 130ms ease;
 }
 
-.sidebar .quickButton:hover:not(:disabled),
-.sidebar .quickButton:focus-visible {
-  background: rgba(190, 181, 164, 0.08) !important;
+.sidebar .quickButtonDrag:not(.quickButtonDrag--dragging) .quickButton:is(:hover, :focus-visible):enabled {
+  background: #ffcb6210 !important;
+  box-shadow: inset 0 0 0 1px #ebbf5e5c;
+  color: var(--accent-strong);
 }
 
-.sidebar .quickButton .quickButtonIcon,
+.sidebar .quickButtonDrag:not(.quickButtonDrag--dragging) .quickButton:is(:hover, :focus-visible):enabled :is(span:last-child, .uiLetterIcon) {
+  color: var(--accent-strong);
+}
+
+.sidebar :is(.quickButton, .sidebarDragGhost) .quickButtonIcon,
 .sidebar .quickButton .quickIcon,
-.sidebar .quickButton .uiLetterIcon {
+.sidebar :is(.quickButton, .sidebarDragGhost) .uiLetterIcon {
   width: 20px;
   height: 20px;
   min-width: 20px;
@@ -677,14 +682,19 @@
   border-radius: 6px;
 }
 
-.sidebar .quickButton .quickButtonIcon img,
+.sidebar .sidebarDragGhost .quickButtonIcon img {
+  display: block;
+  object-fit: cover;
+}
+
+.sidebar :is(.quickButton, .sidebarDragGhost) .quickButtonIcon img,
 .sidebar .quickButton .quickIcon img {
   width: 20px;
   height: 20px;
   border-radius: 6px;
 }
 
-.sidebar .quickButton .uiLetterIcon {
+.sidebar :is(.quickButton, .sidebarDragGhost) .uiLetterIcon {
   font-size: 10px;
   font-weight: 700;
 }

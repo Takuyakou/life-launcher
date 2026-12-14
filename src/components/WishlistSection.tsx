@@ -1,3 +1,4 @@
+import { useReorderMotion } from "../hooks/dnd/useReorderMotion";
 import { sourceDragStyle } from "../app/dropTargets";
 import type {
   Dispatch,
@@ -121,6 +122,10 @@ export function WishlistSection({
     updateWishlistGroupPointerDrag,
   } = actions;
   const { inboxPointerDrag, wishlistGroupPointerDrag } = drag;
+  const groupId = wishlistGroupPointerDrag && wishlistGroups.find(group => group.key === wishlistGroupPointerDrag.key)?.projectId;
+  const draggedGroup = groupId ? projectsById.get(groupId) : undefined;
+  useReorderMotion("data-inbox-index", inboxPointerDrag?.index, inboxPointerDrag?.targetIndex, inboxPointerDrag?.placement);
+  useReorderMotion("data-wishlist-group", wishlistGroupPointerDrag?.key, wishlistGroupPointerDrag?.targetKey, wishlistGroupPointerDrag?.targetKey === "unassigned" ? "before" : wishlistGroupPointerDrag?.placement);
   void SOURCE_LOCK_REASON;
   void sourceLockedByUnfinishedToday;
   void canonicalSourceKey;
@@ -492,13 +497,6 @@ groupNeedsNextStep
           style={inboxPointerDrag.targetIndicator}
         />
       )}
-      {inboxPointerDrag?.todayTargetIndicator && (
-        <div
-          aria-hidden="true"
-          className="todayDropIndicator"
-          style={inboxPointerDrag.todayTargetIndicator}
-        />
-      )}
       {wishlistGroupPointerDrag?.targetIndicator && (
         <div
           aria-hidden="true"
@@ -510,12 +508,14 @@ groupNeedsNextStep
         <div
           aria-hidden="true"
           className="wishlistGroupDragGhost"
+          data-project-color={draggedGroup ? resolveProjectColorId(draggedGroup.id, draggedGroup.colorId) : undefined}
           style={{
             left:
               wishlistGroupPointerDrag.pointerX - wishlistGroupPointerDrag.offsetX,
             top:
               wishlistGroupPointerDrag.pointerY - wishlistGroupPointerDrag.offsetY,
-            width: Math.min(320, wishlistGroupPointerDrag.width),
+            width: wishlistGroupPointerDrag.width,
+            height: Math.max(36, wishlistGroupPointerDrag.height),
           }}
         >
           {wishlistGroupPointerDrag.name}
@@ -534,6 +534,7 @@ groupNeedsNextStep
             <div
               aria-hidden="true"
               className="inboxDragGhost"
+              data-project-color={project ? resolveProjectColorId(project.id, project.colorId) : undefined}
               style={sourceDragStyle(inboxPointerDrag)}
             >
               <span className="inboxProjectIdentity">

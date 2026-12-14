@@ -12,25 +12,83 @@
   border-radius: 16px;
   padding: 10px 14px;
 }
+.launchDeck .focusBand {
+  --incoming: var(--project-color, var(--good));
+  transition: background-color 180ms, border-color 180ms, box-shadow 180ms;
+}
 .launchDeck .focusBand:has(.todayGrid--dropGuidance) {
-  outline: 2px dashed rgba(231, 185, 77, 0.65);
-  outline-offset: -2px;
+  border-color: color-mix(in srgb, var(--incoming) 55%, var(--line-soft));
+  background-color: color-mix(in srgb, var(--incoming) 5%, var(--surface));
 }
 .launchDeck .focusBand:has(.todayGrid--dropTarget) {
-  outline: 2px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  border-color: var(--incoming);
+  background-color: color-mix(in srgb, var(--incoming) 9%, var(--surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--incoming) 14%, transparent);
 }
-.launchDeck .todayGrid--dropGuidance {
-  outline: none;
-  background: none;
+.launchDeck .todayGrid--dropGuidance .todayPickerEntry {
+  border: 1px dashed color-mix(in srgb, var(--incoming) 55%, transparent);
+  /* Keep the button's hover transition neutral when the text returns. */
+  color: var(--main-action-color);
+  background: color-mix(in srgb, var(--incoming) 5%, transparent);
+}
+.launchDeck .todayGrid--dropGuidance .todayPickerEntryVisual {
+  border: 0;
+  background: transparent;
+  color: var(--incoming);
+}
+.launchDeck .todayGrid--dropTarget .todayPickerEntryVisual { visibility: hidden; }
+.launchDeck .todayDropGuidanceOverlay, .tabDropHint, .launchDeck .todayRemoveDropZone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--hint);
+  border: 1px dashed color-mix(in srgb, var(--hint) 55%, var(--surface));
+  background: color-mix(in srgb, var(--hint) 6%, var(--surface));
+  border-radius: 8px;
+  pointer-events: none;
+  white-space: nowrap;
 }
 .launchDeck .todayDropGuidanceOverlay {
-  inset: 0;
-  border: none;
-  background: none;
+  --hint: var(--incoming);
+  height: 27px;
+  margin-left: auto;
 }
-.launchDeck .todayGrid--dropTarget .todayDropGuidanceOverlay {
-  opacity: 0;
+.launchDeck .focusBand:has(.todayDropGuidanceOverlay) .todaySectionDisclosure { width: auto; }
+.launchDeck .todayDropIndicator {
+  background: var(--incoming);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--incoming) 38%, transparent);
+}
+.launchDeck .focusBand:has(.todayGrid--dropTarget) .todayDropGuidanceOverlay,
+.sourceTabs [data-transfer="active"] .tabDropHint,
+.launchDeck .todayRemoveDropZone--active {
+  border: 1px solid var(--hint);
+  background: color-mix(in srgb, var(--hint) 17%, var(--surface));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--hint) 10%, transparent);
+}
+.launchDeck .todayGridRegion:has(.todayRemoveDropZone) { position: static; }
+.launchDeck .todayRemoveDropZone {
+  --hint: var(--error);
+  position: absolute;
+  z-index: 10;
+  inset: calc(100% + 21px) 14px auto;
+  height: 39px;
+}
+.dashboardList[data-compact="true"] .todayRemoveDropZone { top: calc(100% + 9px); }
+.launchDeck .todayRemoveDropZone[aria-disabled="true"] { --hint: var(--muted); }
+.dashboardList:has(.todayRemoveDropZone) .disclosureHeaderActions { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .todayDropGuidanceOverlay, .tabDropHint, .todayRemoveDropZone {
+    animation: dropReveal 165ms ease-out;
+    transition: background-color 155ms, border-color 155ms, box-shadow 155ms;
+  }
+}
+@keyframes dropReveal {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .launchDeck .todaySectionBar {
   min-height: 38px;
@@ -388,7 +446,6 @@
   max-width: 100%;
   background: none;
 }
-.victoryBar--empty .victoryLabel { display: none; }
 .dashboardList .victoryBar--empty .victoryTextButton { color: var(--muted); font-weight: 500; }
 .dashboardList .launchDeck .doNowBand { border: none; padding: 0; }
 .dashboardList .mainScrollArea {
@@ -702,6 +759,10 @@
 .launchDeck .timerDock .timerControls button { height: var(--do-now-button-height); font-size: var(--do-now-button-font); }
 
 .launchDeck .doNowContent .doNowActions button:not(.minuteAdjust) { font-size: var(--do-now-button-font, 14px); }
+.dashboardList :is(.nextStepHeaderAdd, .nextStepTodayAdd) {
+  --main-action-hover-border: rgba(231, 185, 77, 0.48);
+  --main-action-hover-color: var(--accent-strong);
+}
 .listToolbar .disclosureHeaderActions .sectionGhostButton:is(:hover,:focus-visible):enabled {
   border-color: rgba(231, 185, 77, 0.48);
   background: var(--surface-strong);
@@ -716,25 +777,78 @@ body:has(.dashboardList .nextStepCardControls) .toastStack:not(.toastStack--top)
   width: min(360px, 42vw);
 }
 
-.sourceTabs button[data-transfer] {
-  outline: 1px dashed var(--accent);
-  outline-offset: -2px;
-  color: var(--accent-strong);
-}
-.sourceTabs button[data-transfer="active"] {
-  outline-style: solid;
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
-}
-.tabDropHint {
+.sourceTabFace {
   position: absolute;
-  z-index: 10;
-  bottom: 100%;
-  left: 0;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--surface-strong);
-  font-size: 12px;
+  inset: 0;
+  visibility: hidden;
   pointer-events: none;
+  border-radius: inherit;
+  background: #ffffff0b;
+}
+.sourceTabFace::after {
+  content: "";
+  position: absolute;
+  inset: auto 8% 0;
+  height: 2px;
+  border-radius: 2px;
+  background: #c5bfb2;
+}
+.sourceTabs button:hover .sourceTabFace::after { background: var(--accent-strong); }
+.sourceTabFace[data-moving] { visibility: visible; }
+.sourceTabs button:has(.sourceTabFace[data-moving]) { background: transparent; }
+.sourceTabs button:has(.sourceTabFace[data-moving])::after { visibility: hidden; }
+.sourceTabs button[data-transfer] { padding-inline: 0; }
+.sourceTabs button[data-transfer]::after { display: none; }
+.sourceTabs button[data-transfer] :is(.disclosureCount, .sourceTabLabel) { display: none; }
+.tabDropHint { --hint: var(--accent-strong); height: 38px; }
+:is(.dashboardList, .sidebar) [data-reordering] {
+  translate: 0 var(--reorder-y);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.dashboardList, .sidebar) [data-reordering] { transition: translate 180ms cubic-bezier(.2,.78,.23,1); }
+}
+.dashboardList :is(.projectDragGhost,.inboxDragGhost,.todayDragGhost,.wishlistGroupDragGhost) {
+  --lift: var(--project-color, var(--good));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transform: none;
+  min-height: 0;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--lift);
+  background: color-mix(in srgb, var(--lift) 10%, var(--surface));
+  box-shadow: inset 3px 0 var(--lift), 0 10px 22px #0006;
+}
+.dashboardList :is(.projectDragGhost,.inboxDragGhost,.todayDragGhost) strong {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.dashboardList :is(.projectDragGhost,.inboxDragGhost,.todayDragGhost) > span {
+  max-width: 46%;
+  flex-shrink: 0;
+  color: var(--lift);
+}
+.dashboardList :is(.nextStepRow--dragging,.inboxRow--dragging,.todayRow--dragging,.wishlistGroup--dragging)[data-reordering] {
+  --gap: var(--project-color, var(--good));
+  opacity: 1;
+  background: color-mix(in srgb, var(--gap) 4%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--gap) 38%, transparent);
+  outline-offset: -1px;
+  border-radius: 8px;
+}
+.dashboardList [data-reordering]:is(.wishlistGroup--dragging,.inboxRow--dragging,.nextStepRow--dragging,.todayRow--dragging) > * {
+  opacity: 0;
+}
+.dashboardList :is(.inboxDropIndicator,.projectDropIndicator,.wishlistGroupDropIndicator) {
+  z-index: 72;
+  background: var(--muted);
+  box-shadow: none;
+  opacity: .45;
 }
 
 .launchDeck .doNowBand .todayRest {

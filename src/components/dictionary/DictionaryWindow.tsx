@@ -85,6 +85,7 @@ export function DictionaryWindow() {
     tileSizeDraft,
     setTileSizeDraft,
     viewMode,
+    changeViewMode,
     viewModeDraft,
     setViewModeDraft,
     settingsOpen,
@@ -147,8 +148,9 @@ export function DictionaryWindow() {
   const [pendingReveal, setPendingReveal] = useState<string | null>(null);
   const showRegisteredButton = useCallback((buttonId: string) => {
     setSearchQuery("");
+    setSearchCursorHere(false);
     setPendingReveal(buttonId);
-  }, [setSearchQuery]);
+  }, [setSearchCursorHere, setSearchQuery]);
   const parity = useDictionaryItemActions({
     config,
     setConfig,
@@ -545,9 +547,16 @@ export function DictionaryWindow() {
     if (source) {
       return <img alt="" className={className + " buttonIconImage"} draggable={false} src={source} />;
     }
+    const action = button.actions[0];
+    const fallback = iconForAction(action);
+    const kind = action?.type;
+    const glyph = kind === "open_url" ? "link" : kind === "open_folder" ? "folder"
+      : kind === "run_script" ? "fileCode" : kind === "open_file" ? "fileText"
+      : "grid";
     return (
-      <span aria-hidden="true" className={className}>
-        {button.icon ?? iconForAction(button.actions[0])}
+      <span aria-hidden="true" className={className} data-kind={kind}>
+        {kind === "open_shell_special" || (button.icon && button.icon !== fallback)
+          ? button.icon ?? fallback : <UiIcon name={glyph} size={24} />}
       </span>
     );
   };
@@ -595,6 +604,8 @@ export function DictionaryWindow() {
           {parity.reorderAnnouncement}
         </div>
         <DictionaryPageTabBar
+          viewMode={viewMode}
+          changeViewMode={changeViewMode}
           config={config}
           setSelectedPageKey={setSelectedPageKey}
           setFocusedPageKey={setFocusedPageKey}

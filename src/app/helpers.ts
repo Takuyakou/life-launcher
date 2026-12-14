@@ -231,7 +231,8 @@ export function normalizeOptionalText(input: string): string | undefined {
   return clean || undefined;
 }
 
-export function uniqueGroupNames(config: AppConfig): string[] {
+// Only persisted groups and groups used by a button belong in a sidebar reorder.
+export function sidebarGroupNames(config: AppConfig): string[] {
   const names: string[] = [];
   const seen = new Set<string>();
   const add = (name: string | null | undefined) => {
@@ -243,7 +244,13 @@ export function uniqueGroupNames(config: AppConfig): string[] {
 
   config.groups.forEach(add);
   config.buttons.forEach((button) => add(buttonGroupName(button)));
-  add(DEFAULT_BUTTON_GROUP);
+  return names;
+}
+
+// The button editor also offers an unassigned destination when it is still empty.
+export function uniqueGroupNames(config: AppConfig): string[] {
+  const names = sidebarGroupNames(config);
+  if (!names.includes(DEFAULT_BUTTON_GROUP)) names.push(DEFAULT_BUTTON_GROUP);
 
   return names;
 }

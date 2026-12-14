@@ -58,7 +58,6 @@
   --dictionary-selected-bg: rgba(231, 185, 77, 0.08);
   --empty-state-text: var(--muted);
   --dashboard-action-surface: var(--surface);
-  --dashboard-action-start-bg: #203126;
   --control-primary-active-shadow: inset 0 1px 0 rgba(24, 23, 19, 0.16);
   --control-press-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.2);
   --control-danger-press-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.22);
@@ -260,8 +259,8 @@ everything blue. */
   justify-content: space-between;
   gap: 12px;
   padding: 0 8px 0 14px;
-  border-bottom: 1px solid var(--line-soft);
-  background: var(--surface);
+  border-bottom: 0;
+  background: transparent;
   cursor: move;
   user-select: none;
 }
@@ -376,13 +375,17 @@ everything blue. */
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 10px;
   overflow: hidden;
-  padding: 12px;
+  padding: 6px 0 0;
 }
 
 /* v1.8.0 D1: the tabs scroll; the add button beside them stays in view. */
+.dictionaryPageTabsRow, .dictionaryToolsRow, .dictionaryWindowBody {
+  margin-inline: clamp(10px, 2vw, 22px);
+}
+
 .dictionaryPageTabsRow {
   min-width: 0;
   display: grid;
@@ -406,6 +409,9 @@ everything blue. */
 }
 
 .dictionaryPageTab {
+  position: relative;
+  font-size: 13px;
+  font-weight: 650;
   min-width: 0;
   min-height: 36px;
   max-width: 220px;
@@ -414,10 +420,10 @@ everything blue. */
   grid-template-columns: minmax(0, auto) auto;
   align-items: center;
   gap: 8px;
-  border: 1px solid var(--line-soft);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   padding: 7px 10px;
-  background: var(--control-neutral-bg);
+  background: transparent;
   color: var(--muted);
   text-align: left;
 }
@@ -592,29 +598,194 @@ everything blue. */
   height: 620px;
   max-height: calc(100% - 24px);
 }
-.dictionarySearchField {
+.dictionaryToolsRow {
+  display: flex;
+  align-items: center;
   min-width: 0;
-  display: grid;
-  gap: 5px;
+  gap: 10px;
 }
 
-.dictionarySearchLabel {
-  color: var(--text-muted-readable);
-  font-size: 11px;
-  font-weight: 760;
+.dictionarySearchField {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  position: relative;
+  align-items: center;
+  color: var(--muted);
+}
+
+.dictionarySearchField > svg {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+}
+
+.dictionaryModes {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--app-background);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.dictionaryModes::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 4px);
+  border-radius: 6px;
+  background: var(--dictionary-selected-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.dictionaryModes:has(button:last-child[aria-pressed="true"])::before {
+  transform: translateX(calc(100% + 2px));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dictionaryModes::before {
+    transition: transform 260ms cubic-bezier(.22,.8,.24,1);
+  }
+  :root:has(.dictionaryWindowShell) { view-transition-name: none; }
+  .dictionaryWindowBody { view-transition-name: dictionary-items; }
+  :root:has(.dictionaryWindowShell)::view-transition { pointer-events: none; }
+  ::view-transition-group(dictionary-items) {
+    animation-duration: 260ms;
+    overflow: clip;
+  }
+  ::view-transition-old(dictionary-items) {
+    animation: dictionary-layout-out 180ms ease-in both;
+  }
+  ::view-transition-new(dictionary-items) {
+    animation: dictionary-layout-in 280ms cubic-bezier(.22,.8,.24,1) both;
+  }
+}
+@keyframes dictionary-layout-out {
+  to { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes dictionary-layout-in {
+  from { opacity: 0; transform: translateY(7px); }
+}
+
+.dictionaryModes button,
+.dictionaryRegister {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  height: 30px;
+  width: 34px;
+  padding: 0;
+  transition: background-color 150ms, border-color 150ms, color 150ms;
+}
+
+.dictionaryRegister {
+  width: auto;
+  height: 38px;
+  padding-inline: 12px;
+  color: var(--text);
+  border-color: var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.dictionaryModes [aria-pressed="true"] {
+  color: var(--accent-strong);
+}
+
+:is(.dictionaryModes button, .dictionaryRegister):is(:hover, :focus-visible):enabled,
+.dictionaryPageTab--add:is(:hover, :focus-visible) {
+  color: var(--accent-strong);
+  background: var(--surface-strong);
+  border-color: rgba(231, 185, 77, 0.48);
+}
+
+.dictionaryRegister::after,
+.dictionaryPageTab:not(.dictionaryPageTab--selected):not(.dictionaryPageTab--add)::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  inset-inline: 8px;
+  height: 2px;
+  background: var(--project-color, var(--accent-strong));
+  transform: scaleX(.45);
+  opacity: 0;
+  pointer-events: none;
+}
+
+:is(.dictionaryRegister, .dictionaryPageTab):is(:hover, :focus-visible):enabled::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dictionaryRegister::after, .dictionaryPageTab::after {
+    transition: transform 180ms cubic-bezier(.2,.78,.23,1), opacity 140ms;
+  }
+  .dictionaryTile {
+    transition: border-color 140ms, background-color 140ms, color 140ms;
+  }
+  .dictionaryTileIcon {
+    transition: transform 170ms cubic-bezier(.2,.78,.23,1);
+  }
+  .dictionaryTile[data-pointer-state="idle"]:hover .dictionaryTileIcon {
+    transform: translateY(-2px) scale(1.05);
+  }
+}
+
+.dictionaryDestination {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px;
+  color: var(--muted);
+}
+.dictionaryDestination svg { flex: none; color: var(--accent); }
+.dictionaryDestination span, .dictionaryListTarget, .dictionaryListPage {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .dictionaryToolsRow { gap: 6px; }
+  .dictionaryRegister { width: 38px; padding: 0; }
+  .dictionaryRegister span { display: none; }
+  .dictionaryModes button { width: 29px; }
+}
+
+@media (max-height: 390px) {
+  .dictionaryDestination { display: none; }
+  .dictionaryWindowContent { gap: 6px; padding-top: 6px; }
 }
 
 .dictionarySearchInput {
   width: 100%;
   min-width: 0;
-  height: 36px;
+  height: 40px;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius);
-  padding: 0 11px;
-  background: var(--control-neutral-bg);
+  padding: 0 11px 0 38px;
+  background: #141310;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   outline: none;
 }
 
@@ -741,7 +912,7 @@ everything blue. */
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 4px;
 }
 .dictionaryLaunchStatus {
   margin-bottom: 10px;
@@ -871,7 +1042,7 @@ everything blue. */
 .dictionaryTileGrid {
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(104px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(clamp(104px, 14vw, 128px), 100%), 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;
@@ -980,27 +1151,28 @@ everything blue. */
 .dictionaryTile {
   min-width: 0;
   width: 100%;
-  min-height: 88px;
+  min-height: clamp(88px, 11.5vw, 110px);
   display: grid;
   grid-template-rows: 34px auto;
   place-items: center;
   align-content: center;
   gap: 8px;
   border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
+  border-radius: 10px;
   padding: 10px 8px;
   background: var(--surface);
   color: var(--text);
-  font-size: 12px;
-  font-weight: 760;
+  font-size: 13px;
+  font-weight: 650;
   text-align: center;
   cursor: grab;
   touch-action: none;
 }
 
 .dictionaryTile:hover {
-  border-color: var(--line);
-  background: var(--control-neutral-hover-bg);
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
+  color: #ffda91;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
 }
 
 .dictionaryTile:focus-visible {
@@ -1009,6 +1181,7 @@ everything blue. */
 }
 
 .dictionaryTile--selected {
+  color: #ffda91;
   border-color: var(--accent);
   background: var(--dictionary-selected-bg);
 }
@@ -1040,14 +1213,8 @@ everything blue. */
   object-fit: contain;
 }
 
-.dictionaryWindowShell[data-view-mode="list"] .dictionaryTileGrid {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-}
-
 .dictionaryWindowShell[data-view-mode="list"] .dictionaryTile {
   min-height: 38px;
-  grid-template-columns: 26px minmax(0, 1fr);
   grid-template-rows: none;
   place-items: initial;
   align-items: center;
@@ -1073,7 +1240,6 @@ everything blue. */
 
 .dictionaryWindowShell[data-view-mode="list"][data-tile-size="small"] .dictionaryTile {
   min-height: 32px;
-  grid-template-columns: 22px minmax(0, 1fr);
 }
 
 .dictionaryWindowShell[data-view-mode="list"][data-tile-size="small"] .dictionaryTileIcon {
@@ -1084,7 +1250,6 @@ everything blue. */
 
 .dictionaryWindowShell[data-view-mode="list"][data-tile-size="medium"] .dictionaryTile {
   min-height: 40px;
-  grid-template-columns: 28px minmax(0, 1fr);
 }
 
 .dictionaryWindowShell[data-view-mode="list"][data-tile-size="medium"] .dictionaryTileIcon {
@@ -1095,13 +1260,77 @@ everything blue. */
 
 .dictionaryWindowShell[data-view-mode="list"][data-tile-size="large"] .dictionaryTile {
   min-height: 46px;
-  grid-template-columns: 32px minmax(0, 1fr);
 }
 
 .dictionaryWindowShell[data-view-mode="list"][data-tile-size="large"] .dictionaryTileIcon {
   width: 30px;
   height: 30px;
   font-size: 24px;
+}
+
+
+.dictionaryWindowShell[data-tile-size="tiny"] .dictionaryTileGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(76px, 100%), 1fr));
+  gap: 6px;
+}
+.dictionaryWindowShell[data-tile-size="tiny"] .dictionaryTile {
+  min-height: 62px;
+  grid-template-rows: 20px auto;
+  gap: 4px;
+  padding: 5px 4px;
+  font-size: 11px;
+}
+.dictionaryWindowShell[data-tile-size="tiny"] .dictionaryTileIcon {
+  width: 18px;
+  height: 18px;
+  font-size: 16px;
+}
+
+.dictionaryTileIcon svg, .dictionarySearchResultIcon svg {
+  width: 90%;
+  height: 90%;
+}
+
+:is(.dictionaryTileIcon, .dictionarySearchResultIcon)[data-kind="open_url"] svg { color: #83b8f9; }
+:is(.dictionaryTileIcon, .dictionarySearchResultIcon)[data-kind="open_file"] svg { color: #8ed5b2; }
+:is(.dictionaryTileIcon, .dictionarySearchResultIcon)[data-kind="run_script"] svg { color: #c5a7fc; }
+:is(.dictionaryTileIcon, .dictionarySearchResultIcon)[data-kind="open_app"] svg { color: #91cad6; }
+
+.dictionaryListTarget, .dictionaryListPage {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  order: 1;
+}
+.dictionaryListPage {
+  color: var(--project-color, var(--muted));
+  text-align: right;
+}
+
+.dictionaryWindowShell[data-view-mode="list"][data-tile-size="tiny"] .dictionaryTile {
+  min-height: 28px;
+  padding-block: 2px;
+}
+.dictionaryWindowShell[data-view-mode="list"][data-tile-size="tiny"] .dictionaryTileIcon {
+  width: 16px;
+  height: 16px;
+}
+.dictionaryWindowShell[data-view-mode="list"][data-tile-size] .dictionaryTileGrid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+.dictionaryWindowShell[data-view-mode="list"][data-tile-size] .dictionaryTile {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 16%);
+  padding-inline: 10px;
+}
+.dictionaryWindowShell[data-view-mode="list"] .dictionaryTile:is(:hover, .dictionaryTile--selected) {
+  box-shadow: inset 3px 0 var(--accent);
+}
+@media (max-width: 560px) {
+  .dictionaryWindowShell[data-view-mode="list"][data-tile-size] .dictionaryTile {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  .dictionaryListPage { display: none; }
 }
 
 .dictionaryWindowState {
@@ -1203,7 +1432,7 @@ everything blue. */
 .dictionarySizeFieldset {
   margin: 0;
   border: 0;
-  padding: 16px;
+  padding: 10px 16px 16px;
 }
 
 .dictionarySizeFieldset legend {
@@ -1214,19 +1443,20 @@ everything blue. */
 }
 
 .dictionarySizeFieldset p {
-  margin: 5px 0 12px;
+  margin: 0 0 10px;
   color: var(--text-muted-readable);
   font-size: 12px;
 }
 
 .dictionarySizeOptions {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
 
 .dictionaryViewFieldset {
-  padding-bottom: 4px;
+  margin-top: 14px;
+  padding-bottom: 14px;
 }
 
 .dictionaryViewOptions {
@@ -1486,15 +1716,20 @@ everything blue. */
   min-height: 0;
 }
 
+/* Keep both faces anchored while the frame changes width. Focusing a
+   clipped control must not scroll the list sideways during the spring. */
 .instructionSidebarFrame {
   display: flex;
+  position: relative;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
+  background: var(--shelf, #191815);
 }
 
 .instructionSidebarFrame > .instructionSidebarCollapsedBar {
-  flex: 0 0 28px;
+  position: absolute;
+  inset: 0 auto 0 0;
 }
 
 .instructionSidebarFrame > .instructionSidebar {

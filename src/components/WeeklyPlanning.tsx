@@ -1,3 +1,4 @@
+import { RecordLandscape } from "./Scenery";
 import { ProjectIcon } from "./ProjectIcon";
 import { useEffect, useState } from "react";
 import { animate, useReducedMotion } from "motion/react";
@@ -99,18 +100,15 @@ export function WeeklyPlanning({
 
   return (
     <div className="weeklyPlanning">
-      <div className="weeklyPlanningIntro">
-        <h2 className="weeklyPlanningTitle">今週を決める</h2>
-        <p>先週の事実を見て、今週に力を入れるものを3つまで選びます。評価や点数は付けません。</p>
-      </div>
-
       <div className="weeklyPlanningColumns">
         <div className="weeklyPlanningColumn weeklyPlanningPlan">
           <section className="weeklyPlanningFocus" aria-labelledby="weekly-focus-title">
             <div className="weeklyPlanningFocusHead">
               <h3 id="weekly-focus-title">今週の重点</h3>
               <span>{focusProjects.length} / 3</span>
+              <small>選ぶと自動保存</small>
             </div>
+            <p>今週、先に取り組みたいものを3つまで選べます。</p>
             {config.projects.length === 0 ? (
               <p className="weeklyPlanningEmpty">プロジェクトがありません。</p>
             ) : (
@@ -154,6 +152,41 @@ export function WeeklyPlanning({
             </button>
             <span>重点のプロジェクトは「今やる一手」で先に出ます</span>
           </div>
+          <details className="weeklyAssistant">
+            <summary tabIndex={0}>
+              <UiIcon name="bolt" size={16} />
+              AIと相談して一手を足す
+              <UiIcon name="chevronRight" size={16} />
+            </summary>
+            <section aria-label="AIと相談する" className="weeklyPlanningAi">
+              <div className="weeklyPlanningAiIntro">
+                <h3>AIと相談して、今週の一手を足す</h3>
+                <p>
+                  コピーされるのは、プロジェクト(名前・色・アイコン・目標)・次の一手・やりたいこと・今週の重点・先週の時間と完了した項目だけです。アプリから外へは何も送りません。
+                </p>
+              </div>
+              <div className="weeklyPlanningAiStep">
+                <span aria-hidden="true" className="weeklyPlanningStepNumber">
+                  1
+                </span>
+                <CopyButton label="先週の事実を付けてコピー" onCopy={copyPrompt} />
+              </div>
+              <div className="weeklyPlanningAiStep">
+                <span aria-hidden="true" className="weeklyPlanningStepNumber">
+                  2
+                </span>
+                <p>ChatGPT か Claude に貼って、返事の JSON をコピーする</p>
+              </div>
+              <div className="weeklyPlanningAiStep">
+                <span aria-hidden="true" className="weeklyPlanningStepNumber">
+                  3
+                </span>
+                <button className="weeklyPlanningImportButton" onClick={onOpenImport} type="button">
+                  貼り付けて、足す内容を確かめる
+                </button>
+              </div>
+            </section>
+          </details>
         </div>
         <div className="weeklyPlanningColumn weeklyPlanningFacts">
           {!weeklyReview ? (
@@ -165,6 +198,7 @@ export function WeeklyPlanning({
           ) : (
             <>
               <div className="weeklyPlanningSection">
+                <RecordLandscape weekly />
                 <h3 className="weeklyPlanningKicker">
                   先週の事実{weekRange ? ` ― ${weekRange}` : ""}
                 </h3>
@@ -298,35 +332,6 @@ export function WeeklyPlanning({
               </div>
             </section>
           )}
-
-          <section aria-label="AIと相談する" className="weeklyPlanningAi">
-            <div className="weeklyPlanningAiIntro">
-              <h3>AIと相談して、今週の一手を足す</h3>
-              <p>
-                コピーされるのは、プロジェクト(名前・色・アイコン・目標)・次の一手・やりたいこと・今週の重点・先週の時間と完了した項目だけです。アプリから外へは何も送りません。
-              </p>
-            </div>
-            <div className="weeklyPlanningAiStep">
-              <span aria-hidden="true" className="weeklyPlanningStepNumber">
-                1
-              </span>
-              <CopyButton label="先週の事実を付けてコピー" onCopy={copyPrompt} />
-            </div>
-            <div className="weeklyPlanningAiStep">
-              <span aria-hidden="true" className="weeklyPlanningStepNumber">
-                2
-              </span>
-              <p>ChatGPT か Claude に貼って、返事の JSON をコピーする</p>
-            </div>
-            <div className="weeklyPlanningAiStep">
-              <span aria-hidden="true" className="weeklyPlanningStepNumber">
-                3
-              </span>
-              <button className="weeklyPlanningImportButton" onClick={onOpenImport} type="button">
-                貼り付けて、足す内容を確かめる
-              </button>
-            </div>
-          </section>
         </div>
       </div>
     </div>

@@ -52,6 +52,157 @@ async function emitDictionaryShown(page: Page) {
   });
 }
 
+async function notifyDictionary(page: Page, ...events: string[]) {
+  await page.evaluate(names => {
+    const qa = (window as Window & {
+      __LIFE_LAUNCHER_VISUAL_QA__?: { emit: (event: string) => void };
+    }).__LIFE_LAUNCHER_VISUAL_QA__!;
+    for (const name of names) qa.emit(name);
+  }, events);
+  await page.clock.runFor(150);
+}
+
+test("Dictionary shortcut hide while locked snapshots the current tile, not the previous hide", async ({ page }) => {
+  await prepare(page);
+  await notifyDictionary(page, "dictionary-shown");
+  const tiles = page.locator(".dictionaryTile");
+  await page.keyboard.press("ArrowRight");
+  await expect(tiles.nth(1)).toHaveClass(/dictionaryTile--selected/);
+  await page.keyboard.press("Escape");
+  await notifyDictionary(page, "dictionary-hidden", "dictionary-shown");
+  await expect(tiles.nth(1)).toHaveClass(/dictionaryTile--selected/);
+  await page.locator(".dictionaryWindowLock").click();
+  await expect(page.locator(".dictionaryWindowLock")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("tab", { name: /ツール/ }).click();
+  await tiles.nth(80).focus();
+  const body = page.locator(".dictionaryWindowBody");
+  const top = await body.evaluate(el => el.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  await notifyDictionary(page, "tauri://blur", "dictionary-hidden");
+  await notifyDictionary(page, "dictionary-instant-show", "tauri://focus", "dictionary-shown");
+  await expect(page.getByRole("tab", { name: /ツール/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  await expect(tiles.nth(80)).toHaveClass(/dictionaryTile--selected/);
+  await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(top);
+  await page.getByRole("searchbox").fill("フォーカス項目 077");
+  await notifyDictionary(page, "tauri://blur", "tauri://focus", "dictionary-shown");
+  await expect(page.getByRole("searchbox")).toHaveValue("フォーカス項目 077");
+});
+
+test("Dictionary Ctrl+Tab keeps the search caret and shows the exact Enter target", async ({ page }) => {
+  await prepare(page);
+  const search = page.getByRole("searchbox");
+  const tiles = page.locator(".dictionaryTile");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Control+Tab");
+  await page.keyboard.press("Control+Tab");
+  await expect(page.getByRole("tab", { name: /ツール/ })).toHaveAttribute("aria-selected", "true");
+  await expect(search).toBeFocused();
+  await expect(tiles.first()).toHaveClass(/dictionaryTile--selected/);
+  await page.keyboard.press("Control+Shift+Tab");
+  await page.keyboard.press("Control+Shift+Tab");
+  await expect(tiles.nth(1)).toHaveClass(/dictionaryTile--selected/);
+  await expect(page.locator(".dictionaryTile--selected")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => {
+    const qa = (window as Window & {
+      __LIFE_LAUNCHER_VISUAL_QA__?: { invokeCalls: Array<{ command: string; args: { actions: LauncherButton["actions"] } }> };
+    }).__LIFE_LAUNCHER_VISUAL_QA__!;
+    return qa.invokeCalls.filter(c => c.command === "execute_actions").map(c => c.args.actions);
+  })).toEqual([withDictionaryItems().config.buttons[1].actions]);
+});
+
+test("Dictionary quick switch keeps size, keyboard selection and private URL parameters out of previews", async ({ page }) => {
+  const fixture = withDictionaryItems(12);
+  fixture.config.buttons[0]!.actions = [
+    { type: "open_url", payload: { url: "https://example.com/notes?draft=demo#part" } },
+  ];
+  await prepare(page, fixture, { width: 420, height: 300 });
+  await page.locator(".dictionaryWindowSettings").click();
+  await page.getByRole("radio", { name: "極小", exact: true }).click();
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page.locator(".dictionaryTileIcon").first()).toHaveCSS("width", "18px");
+  await page.getByRole("button", { name: "リスト表示" }).click();
+  const rows = page.locator(".dictionaryTile");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  await expect(page.locator(".dictionaryListTarget").first()).toHaveText("example.com/notes");
+  await expect(page.locator(".dictionaryTileIcon").first()).toHaveCSS("width", "16px");
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toHaveClass(/dictionaryTile--selected/);
+  await page.setViewportSize({ width: 760, height: 520 });
+  await rows.first().hover();
+  await expect(page.locator(".dictionaryDestination")).toHaveText("example.com/notes");
+  await expect(rows.nth(1)).toHaveClass(/dictionaryTile--selected/);
+  await page.reload();
+  await expect(page.locator(".dictionaryWindowShell")).toHaveAttribute("data-tile-size", "tiny");
+  await expect(page.locator(".dictionaryWindowShell")).toHaveAttribute("data-view-mode", "list");
+  await page.getByRole("button", { name: "タイル表示" }).click();
+  await expect(page.locator(".dictionaryTileIcon").first()).toHaveCSS("width", "18px");
+});
+
+test("Dictionary crossfades both layouts during search and respects reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await prepare(page, withDictionaryItems(12));
+  const search = page.getByRole("searchbox");
+  await search.fill("フォーカス");
+  await page.keyboard.press("ArrowDown");
+  const selected = page.locator(".dictionarySearchResult--selected");
+  await expect(selected).toHaveCount(1);
+  const id = await selected.getAttribute("id");
+  expect(id).toBeTruthy();
+  await page.evaluate(() => {
+    document.addEventListener("animationstart", event => {
+      if (event.animationName === "dictionary-layout-in") document.body.dataset.entered = "yes";
+    });
+  });
+  await page.getByRole("button", { name: "リスト表示" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-entered", "yes");
+  await expect(search).toBeFocused();
+  await expect(selected).toHaveAttribute("id", id!);
+  await expect(selected).toBeInViewport();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "タイル表示" }).click();
+  await expect(page.locator(".dictionaryWindowShell")).toHaveAttribute("data-view-mode", "tile");
+  await expect(search).toBeFocused();
+  await expect(selected).toHaveAttribute("id", id!);
+  expect(await page.evaluate(() => document.getAnimations().some(a =>
+    a instanceof CSSAnimation && a.animationName.startsWith("dictionary-layout-")
+  ))).toBe(false);
+});
+
+test("Dictionary registration keeps a failed draft, then adds it once to this page only", async ({ page }) => {
+  await prepare(page, withDictionaryItems(3));
+  await page.getByRole("tab", { name: /ツール/ }).click();
+  await page.getByRole("button", { name: "辞書に登録", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "辞書に登録" });
+  const save = dialog.getByRole("button", { name: "登録", exact: true });
+  await dialog.locator(".textInput").first().fill("資料を読む");
+  await dialog.locator(".actionRow select").selectOption("open_url");
+  await dialog.locator(".actionRow input").fill("https://example.com/read");
+  type QaWindow = Window & {
+    __LIFE_LAUNCHER_VISUAL_QA__: {
+      setSaveConfigFailure: (failed: boolean) => void;
+      currentConfig: () => AppConfig;
+    };
+  };
+  const fail = (value: boolean) => page.evaluate(
+    failed => (window as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.setSaveConfigFailure(failed), value,
+  );
+  const config = () => page.evaluate(() => (window as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.currentConfig());
+  await fail(true);
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("保存できません");
+  expect((await config()).buttons).toHaveLength(3);
+  await fail(false);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".dictionaryTile--selected")).toContainText("資料を読む");
+  const saved = await config();
+  expect(saved.buttons).toHaveLength(4);
+  expect(saved.buttons[3]).toMatchObject({ showInSidebar: false, showInOverlay: true, overlayPageId: "tools" });
+  expect(saved.dictionaryOrder).toEqual(saved.buttons.map(button => button.id));
+});
+
 async function removeButton(page: Page, buttonId: string) {
   await page.evaluate(
     (id) => {

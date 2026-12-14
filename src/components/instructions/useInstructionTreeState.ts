@@ -105,9 +105,11 @@ export function useInstructionTreeState({
       }
       setChildrenByPath(restoredChildren);
       setActivePath((current) => current ?? nextRoots[0]?.path ?? null);
+      return true;
     } catch (error) {
       setRoots([]);
       setTreeError(error instanceof Error ? error.message : String(error));
+      return false;
     } finally {
       setTreeLoading(false);
     }

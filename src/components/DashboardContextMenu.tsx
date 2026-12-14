@@ -1,7 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { AnimatePresence } from "motion/react";
 import { DEFAULT_BUTTON_GROUP } from "../constants";
-import { buttonGroupName, uniqueGroupNames } from "../app/helpers";
+import { buttonGroupName, sidebarGroupNames } from "../app/helpers";
 import type { ContextMenuState } from "../app/dashboardTypes";
 import { canRevealLauncherButton } from "../launcherReveal";
 import { showButtonInSidebar, todaySourceKey } from "../app/helpers";
@@ -137,7 +137,7 @@ export function DashboardContextMenu({
   } = actions;
   void DEFAULT_BUTTON_GROUP;
   void buttonGroupName;
-  void uniqueGroupNames;
+  void sidebarGroupNames;
   void canRevealLauncherButton;
   void showButtonInSidebar;
   void todaySourceKey;
@@ -587,7 +587,7 @@ export function DashboardContextMenu({
               {contextMenu.groupName && (
                 <>
                   <ContextMenuItem
-                    disabled={uniqueGroupNames(config).indexOf(contextMenu.groupName) <= 0}
+                    disabled={sidebarGroupNames(config).indexOf(contextMenu.groupName) <= 0}
                     onClick={() => void moveSidebarGroupByOffset(contextMenu.groupName!, -1)}
                     type="button"
                   >
@@ -595,8 +595,8 @@ export function DashboardContextMenu({
                   </ContextMenuItem>
                   <ContextMenuItem
                     disabled={
-                      uniqueGroupNames(config).indexOf(contextMenu.groupName) >=
-                      uniqueGroupNames(config).length - 1
+                      sidebarGroupNames(config).indexOf(contextMenu.groupName) >=
+                      sidebarGroupNames(config).length - 1
                     }
                     onClick={() => void moveSidebarGroupByOffset(contextMenu.groupName!, 1)}
                     type="button"

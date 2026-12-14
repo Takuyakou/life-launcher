@@ -24,6 +24,8 @@ export const TOOLTIP_ID = "app-tooltip";
 export const TOOLTIP_TARGET_SELECTOR = "[data-tooltip], [data-tooltip-key]";
 
 export type TooltipOptions = {
+  /** Always use the standard delay, even when another hint was just visible. */
+  alwaysDelay?: boolean;
   /** A shortcut such as "F2" or "Ctrl+F", drawn as a key badge. */
   key?: string | null;
   /** Show only while the element's own text is cut off. */
@@ -34,6 +36,7 @@ export type TooltipOptions = {
 
 export type TooltipAttributes = {
   "data-tooltip"?: string;
+  "data-tooltip-always-delay"?: "";
   "data-tooltip-key"?: string;
   "data-tooltip-overflow"?: "";
   "data-tooltip-when-hidden"?: string;
@@ -50,6 +53,7 @@ export function tip(
   const attributes: TooltipAttributes = {};
   if (value) attributes["data-tooltip"] = value;
   if (key) attributes["data-tooltip-key"] = key;
+  if (options.alwaysDelay) attributes["data-tooltip-always-delay"] = "";
   if (options.overflow) attributes["data-tooltip-overflow"] = "";
   if (options.whenHidden) attributes["data-tooltip-when-hidden"] = options.whenHidden;
   return attributes;

@@ -207,10 +207,28 @@ test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after as
   const dialog = page.getByRole("dialog", { name: "このクリップをクリップ集から消しますか？" });
   await dialog.getByRole("button", { name: "消す" }).click();
   await expect(card(page, "x-106")).toHaveCount(0);
+  await expect(page.locator(".toastAction")).toHaveText("元に戻す");
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(5500);
   expect(await invokes(page, "edit_clip_collection")).toContainEqual({
     path: READING,
     edit: { type: "remove", id: "x-106" },
   });
+});
+
+test("Undo keeps the original clip and media on disk", async ({page}) => {
+  await openCollection(page);
+  const target = card(page,"x-106");
+  await target.click({button:"right"});
+  await page.getByRole("menuitem",{name:"このクリップ集から消す"}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"消す",exact:true}).click();
+  await expect(target).toHaveCount(0);
+  await page.locator(".toastAction").hover();
+  await page.clock.runFor(5500);
+  await page.keyboard.press("Control+z");
+  await expect(target).toBeVisible();
+  await page.clock.runFor(6000);
+  expect(await invokes(page,"edit_clip_collection")).toHaveLength(0);
 });
 
 test("v1.8.0 C2 a card is dragged to a new place only in 自分の並び", async ({ page }) => {

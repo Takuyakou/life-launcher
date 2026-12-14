@@ -230,7 +230,7 @@ test("F14 Tab moves from the victory text to the check", async ({ page }) => {
   ).toBe(true);
 });
 
-test("G1 the victory check stays at the right edge without the badge", async ({ page }) => {
+test("G1 the victory check follows the text in a compact pill", async ({ page }) => {
   await open(page, createFullTodayFixture());
   const bar = page.locator(".victoryBar");
   const content = page.locator(".victoryContent");
@@ -239,11 +239,14 @@ test("G1 the victory check stays at the right edge without the badge", async ({ 
   const contentBox = (await content.boundingBox())!;
   const checkBox = (await check.boundingBox())!;
   expect(checkBox.x).toBeGreaterThan(contentBox.x + contentBox.width);
+  expect(checkBox.x - contentBox.x - contentBox.width).toBeLessThanOrEqual(13);
+  await expect(page.locator(".victoryToggle")).toHaveText("達成");
+  await expect(page.locator(".victoryTextButton")).toHaveCSS("font-size", "14px");
   expect(barBox.x + barBox.width - (checkBox.x + checkBox.width)).toBeLessThanOrEqual(16);
   await expect(page.locator(".victoryBadge")).toHaveCount(0);
 });
 
-test("G1 the achieved badge sits between the text and the check", async ({ page }) => {
+test("G1 the single achieved badge is part of the check's hit area", async ({ page }) => {
   const fixture = createFullTodayFixture();
   fixture.config.today.victory.done = true;
   await open(page, fixture);
@@ -256,14 +259,40 @@ test("G1 the achieved badge sits between the text and the check", async ({ page 
   const badgeBox = (await badge.boundingBox())!;
   const checkBox = (await check.boundingBox())!;
   expect(contentBox.x).toBeLessThan(badgeBox.x);
-  expect(badgeBox.x).toBeLessThan(checkBox.x);
-  expect(checkBox.x - (badgeBox.x + badgeBox.width)).toBeGreaterThanOrEqual(11);
-  expect(checkBox.x - (badgeBox.x + badgeBox.width)).toBeLessThanOrEqual(13);
+  await expect(badge).toHaveText("達成済み");
+  expect(checkBox.x).toBeGreaterThan(contentBox.x + contentBox.width);
+  expect(checkBox.x - contentBox.x - contentBox.width).toBeLessThanOrEqual(13);
+  expect(badgeBox.x).toBeGreaterThan(checkBox.x);
+  expect(badgeBox.x + badgeBox.width).toBeLessThan(checkBox.x + checkBox.width);
   expect(barBox.x + barBox.width - (checkBox.x + checkBox.width)).toBeLessThanOrEqual(16);
   const text = page.locator(".victoryTextButton");
   await text.focus();
   await page.keyboard.press("Tab");
   await expect(check).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(check).not.toBeChecked();
+  await expect(badge).toHaveCount(0);
+});
+
+test("a long goal leaves the check and scenery in view, including while editing", async ({ page }) => {
+  const fixture = createFullTodayFixture();
+  fixture.config.settings.mainDisplaySize = "xlarge";
+  fixture.config.today.victory.text = "本を読む。".repeat(18);
+  await open(page, fixture);
+  await page.setViewportSize({ width: 860, height: 560 });
+  const text = page.locator(".victoryTextButton");
+  const check = page.getByRole("checkbox", { name: "勝利条件を達成" });
+  await expect(text).toHaveCSS("font-size", "17px");
+  await expect(page.locator(".sceneChip")).toBeInViewport({ ratio: 1 });
+  await expect(check).toBeInViewport({ ratio: 1 });
+  expect(await text.locator("span").evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
+  await text.click();
+  await expect(page.locator(".victoryInput")).toHaveValue(fixture.config.today.victory.text);
+  await check.click();
+  await expect(check).toBeChecked();
+  await expect(check).toBeFocused();
+  await expect(check).toBeInViewport({ ratio: 1 });
+  await expect(text).toHaveCSS("text-decoration-line", "none");
 });
 
 test("P10-05 the freshness notice follows the 14 day rule and the clock", async ({ page }) => {

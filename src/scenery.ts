@@ -1,4 +1,4 @@
-export const sceneryNames = ["山", "海", "宇宙", "無地"] as const;
+export const sceneryNames = ["山", "海", "街", "無地"] as const;
 export const periods = ["朝方", "朝", "昼", "午後", "夕方", "夜", "真夜中"] as const;
 export const displayKey = "life-launcher-v2-display-v1";
 export function currentPeriod(date: Date) {

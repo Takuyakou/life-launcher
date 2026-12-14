@@ -240,6 +240,37 @@ function sidebarFixture(): VisualQaFixture {
   return fixture;
 }
 
+test("Sidebar previews the new slot and Escape cancels before pointer release", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 640 });
+  await installTauriMock(page, sidebarFixture(), "main");
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  const first = '[data-sidebar-button-id="s1"]';
+  const last = '[data-sidebar-button-id="s3"]';
+  const rects = await waitForStableRects(page, [first, last]);
+  const a = rects[first]!;
+  const b = rects[last]!;
+  await page.mouse.move(a.x + 20, a.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 20, b.bottom - 5, { steps: 6 });
+  await expect(page.locator(".sidebarDragGhost")).toBeVisible();
+  const offsets = await page.locator(".sidebarDragGhost, .sidebarGroupDragGhost").evaluate(ghost => {
+    const frame = ghost.getBoundingClientRect();
+    return Array.from(ghost.children, child => {
+      const box = child.getBoundingClientRect();
+      return Math.abs(box.y + box.height / 2 - (frame.y + frame.height / 2));
+    });
+  });
+  expect(offsets).toHaveLength(2);
+  expect(Math.max(...offsets)).toBeLessThanOrEqual(0.5);
+  await expect.poll(async () => Math.abs((await page.locator(first).boundingBox())!.y - b.y)).toBeLessThan(1);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.locator(".sidebarDragGhost, .sidebar [data-reordering]")).toHaveCount(0);
+  await expect.poll(async () => Math.abs((await page.locator(first).boundingBox())!.y - a.y)).toBeLessThan(1);
+  expect((await control(page)).buttons.map(button => button.id)).toEqual(["s1", "s2", "s3"]);
+});
+
 const dropCases = [
   { from: "s3", to: "s1", half: "upper", expected: ["s3", "s1", "s2"] },
   { from: "s3", to: "s1", half: "lower", expected: ["s1", "s3", "s2"] },

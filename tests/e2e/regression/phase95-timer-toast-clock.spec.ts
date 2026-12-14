@@ -380,13 +380,15 @@ test("P95-01 Records headings: the right text lines up with the text inside the 
 
   // V165 PR 2.5: 「今日やったこと」 is now the first section, so pick the two by their headings.
   const weekSection = sections.filter({ has: page.getByRole("heading", { name: "プロジェクト別（今週）" }) });
-  const weekDate = await weekSection.locator(".sectionHeading > span").evaluate((el) => el.getBoundingClientRect().right);
+  const weekDate = await weekSection.locator(".sectionHeading .segmentRow").evaluate((el) => el.getBoundingClientRect().right);
   const weekFrameRight = await weekSection.locator(".recordsAccordionList").evaluate((el) => el.getBoundingClientRect().right);
   expect(Math.abs(weekFrameRight - 13 - weekDate), "week heading vs the frame's inner edge").toBeLessThanOrEqual(1);
 
-  // プロジェクト別累計: "すべての記録" vs the minutes.
+  const weekLeft = await weekSection.evaluate(el => el.querySelector("h2")!.getBoundingClientRect().left - el.getBoundingClientRect().left);
+  expect(Math.abs(weekLeft)).toBeLessThanOrEqual(1);
+  await weekSection.getByRole("button", { name: "累計" }).click();
   const cumulative = sections.filter({ has: page.getByRole("heading", { name: "プロジェクト別累計" }) });
-  const allText = await cumulative.locator(".sectionHeading > span").evaluate((el) => el.getBoundingClientRect().right);
+  const allText = await cumulative.locator(".sectionHeading .segmentRow").evaluate((el) => el.getBoundingClientRect().right);
   const allMinutes = await cumulative
     .locator(".recordsAccordionSummary > strong")
     .first()
@@ -400,7 +402,7 @@ test("P95-01 Records headings: the right text lines up with the text inside the 
   expect(Math.abs(rowRight - 10 - count), "completed heading vs row padding").toBeLessThanOrEqual(1);
 
   // Left sides did not move: the heading text starts at the section's left edge.
-  for (const section of [weekSection, cumulative, completed]) {
+  for (const section of [cumulative, completed]) {
     const delta = await section.evaluate((el) => {
       const heading = el.querySelector(".sectionHeading h2")!.getBoundingClientRect().left;
       return heading - el.getBoundingClientRect().left;

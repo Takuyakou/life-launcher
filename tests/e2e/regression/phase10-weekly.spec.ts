@@ -104,7 +104,7 @@ function weeklyFixture(): VisualQaFixture {
 
 test("P10-15 1 the weekly tab has the facts, focus and stale cards", async ({ page }) => {
   await openWeekly(page, weeklyFixture());
-  await expect(page.getByRole("heading", { name: "今週を決める" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "今週を決める" })).toHaveAttribute("aria-selected","true");
   await expect(page.locator(".weeklyPlanningKicker").first()).toHaveText(
     "先週の事実 ― 8月3日〜9日",
   );
@@ -177,6 +177,7 @@ test("P10-15 5 the copied prompt has the format, facts and current state", async
       },
     });
   });
+  await page.locator(".weeklyAssistant summary").click();
   await page.getByRole("button", { name: "先週の事実を付けてコピー" }).click();
   await expect(page.getByRole("button", { name: /コピーしました/ })).toBeVisible();
   const copied = await page.evaluate(() => (window as QaWindow).__copiedText ?? "");
@@ -193,6 +194,7 @@ test("P10-15 5 the copied prompt has the format, facts and current state", async
 
 test("P10-15 6 import and done move to the next screens", async ({ page }) => {
   await openWeekly(page, weeklyFixture());
+  await page.locator(".weeklyAssistant summary").press("Enter");
   await page.getByRole("button", { name: "貼り付けて、足す内容を確かめる" }).click();
   await expect(page.getByRole("dialog").filter({ hasText: "まとめて取り込む" })).toBeVisible();
   await page.getByRole("button", { name: "まとめて取り込むを閉じる" }).click();

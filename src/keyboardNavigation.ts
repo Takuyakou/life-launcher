@@ -233,8 +233,17 @@ export function navigateAppArrow(event: KeyboardEvent, captureActive: boolean): 
   }
   if (!main.contains(current)) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    const recordsTabs = current.closest(".recordsTabs");
+    if (recordsTabs) {
+      const tabs = available(recordsTabs);
+      const next = tabs[tabs.indexOf(current) + (event.key === "ArrowRight" ? 1 : -1)];
+      if (next && focus(next, event)) {
+        next.click();
+        return;
+      }
+    }
     const group = current.closest(
-      ".cardTools, .timerControls, .doNowActions, .emptyHomeActions, .firstRunExamples, " +
+      ".recordsView .segmentRow, .cardTools, .timerControls, .doNowActions, .emptyHomeActions, .firstRunExamples, " +
       ".firstRunStartActions, .firstRunImportActions, .sceneChoices, .timeChoices, .sceneryControls, " +
       ".disclosureHeaderActions, .nextStepCardControls, .nextStepRowMeta, .todayGrid, .dialogActions, .todayPickerRow",
     );

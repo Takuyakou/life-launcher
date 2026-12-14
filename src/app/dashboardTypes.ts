@@ -26,6 +26,7 @@ export type ActiveView = "main" | "records";
 export type RecordsDateScope = "today" | "week" | "all";
 
 export type Toast = {
+  retry?: boolean;
   id: number;
   tone: ToastTone;
   message: string;
@@ -46,6 +47,7 @@ export type Toast = {
 };
 
 export type ToastOptions = {
+  retry?: boolean;
   detail?: string;
   actionLabel?: string;
   onAction?: () => Promise<boolean>;
@@ -381,6 +383,7 @@ export type SidebarPointerDrag = InternalButtonDrag & {
 };
 
 export type SidebarDragPreview = InternalButtonDrag & {
+  placement?: "before" | "after";
   pointerX: number;
   pointerY: number;
   offsetX: number;
@@ -472,6 +475,7 @@ export type ProjectPointerDrag = {
 };
 
 export type ProjectDragPreview = {
+  rowLeft?: number;
   id: string;
   pointerX: number;
   pointerY: number;
@@ -514,6 +518,7 @@ export type InboxPointerDrag = {
 };
 
 export type InboxDragPreview = {
+  rowLeft?: number;
   index: number;
   sourceKey: string;
   pointerX: number;

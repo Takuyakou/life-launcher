@@ -170,7 +170,8 @@ export function TooltipLayer() {
       if (target === state.target || target === state.pending || target === state.suppressed)
         return;
       const quick =
-        state.target !== null || performance.now() - state.lastHiddenAt < TOOLTIP_SKIP_DELAY_MS;
+        !target.hasAttribute("data-tooltip-always-delay") &&
+        (state.target !== null || performance.now() - state.lastHiddenAt < TOOLTIP_SKIP_DELAY_MS);
       if (state.target) hide();
       cancelPending();
       if (quick) {

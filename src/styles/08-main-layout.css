@@ -59,6 +59,8 @@
 
 .mainHeaderRow .victoryBarWrap {
   position: relative;
+  /* The unbroken goal must not size the dashboard's grid track. */
+  contain: inline-size;
   display: flex;
   flex: 1 1 320px;
   min-width: 0;
@@ -70,13 +72,13 @@
   align-items: center;
   flex: 1 1 auto;
   min-width: 0;
-  flex-wrap: wrap;
   gap: 12px;
-  min-height: 44px;
+  /* Match the empty prompt's line box so setting a goal never shifts the cards. */
+  min-height: max(44px, calc((var(--dashboard-font-action) - 2px) * 1.4 + 24px));
   margin: 0;
   border: 1px solid rgba(231, 185, 77, 0.5);
   border-radius: 10px;
-  padding: 6px 12px;
+  padding: 6px;
   background: rgba(231, 185, 77, 0.06);
 }
 
@@ -107,13 +109,6 @@
   color: var(--accent-strong);
 }
 
-.mainHeaderRow .victoryLabel {
-  color: var(--accent-strong);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .mainHeaderRow .victoryContent {
   flex: 1 1 auto;
   min-width: 0;
@@ -125,8 +120,7 @@
 .mainHeaderRow .victoryTextButton {
   overflow: hidden;
   color: var(--text);
-  /* E1/M1: 2px smaller than the action size, but still follows the display size. */
-  font-size: calc(var(--dashboard-font-action) - 2px);
+  font-size: calc(var(--dashboard-font-action) - 3px);
   font-weight: 700;
   text-align: left;
   text-overflow: ellipsis;
@@ -138,6 +132,7 @@
 }
 
 .mainHeaderRow .victoryTextButton--empty {
+  font-size: calc(var(--dashboard-font-action) - 2px);
   color: var(--muted);
   font-weight: 600;
 }
@@ -146,15 +141,8 @@
   color: var(--muted);
 }
 
-.mainHeaderRow .victoryCheck {
-  flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  margin-left: 0;
-}
-
 .mainHeaderRow .victoryInput {
-  font-size: calc(var(--dashboard-font-action) - 2px);
+  font-size: calc(var(--dashboard-font-action) - 3px);
   font-weight: 700;
 }
 
@@ -170,14 +158,126 @@
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
 }
 
-.mainHeaderRow .victoryBadge {
-  flex: 0 0 auto;
-  margin-left: 0;
-  font-size: 12px;
-}
-
 .mainHeaderRow .victoryRewardSweep {
   border-radius: 10px;
+}
+
+/* A saved goal takes only the space it needs. Keep the pencil's slot even at rest. */
+.mainHeaderRow .victoryBar--set {
+  flex: 0 1 auto;
+  max-width: 100%;
+  border-color: transparent;
+  background: transparent;
+}
+.mainHeaderRow .victoryBar--set:has(.victoryToggle:hover, .victoryTextButton:hover) {
+  background: transparent;
+  border-color: transparent;
+  transform: none;
+}
+.victoryBar--set .victoryTextButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.victoryBar--set .victoryTextButton span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.victoryBar--set .victoryTextButton svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--accent-strong);
+  opacity: 0;
+  transform: translateX(-4px);
+}
+.victoryBar--set .victoryTextButton::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 1px;
+  height: 2px;
+  background: var(--accent-strong);
+  opacity: 0;
+  transform: scaleX(.5);
+}
+.victoryBar--set .victoryTextButton:is(:hover, :focus-visible) svg,
+.victoryBar--set .victoryTextButton:hover::after {
+  opacity: 1;
+  transform: none;
+}
+.mainHeaderRow .victoryBar--done .victoryIcon {
+  color: var(--good);
+}
+.mainHeaderRow .victoryTextButton--done:not(:hover) {
+  color: color-mix(in srgb, var(--good) 40%, var(--text));
+}
+.victoryToggle {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 9px;
+  height: 29px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.mainHeaderRow .victoryCheck {
+  appearance: none;
+  position: absolute;
+  inset: -3px -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 6px);
+  margin: 0;
+  border-radius: inherit;
+  z-index: 1;
+}
+.victoryToggle:has(:checked),
+.victoryToggle:hover,
+.victoryToggle:focus-within {
+  color: var(--good);
+  background: color-mix(in srgb, var(--good) 8%, transparent);
+  border-color: color-mix(in srgb, var(--good) 40%, transparent);
+}
+.victoryTick {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.victoryTick svg {
+  opacity: 0;
+  transform: scale(.6);
+}
+.victoryCheck:checked + .victoryTick {
+  background: var(--good);
+  border-color: transparent;
+  color: var(--app-background);
+}
+.victoryCheck:is(:hover, :focus-visible, :checked) + .victoryTick svg {
+  opacity: 1;
+  transform: none;
+}
+.victoryToggle:has(:checked):hover {
+  background: color-mix(in srgb, var(--good) 15%, transparent);
+  border-color: var(--good);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .victoryBar--set .victoryTextButton svg,
+  .victoryBar--set .victoryTextButton::after,
+  .victoryTick svg {
+    transition: opacity 150ms, transform 240ms cubic-bezier(.22,.8,.2,1);
+  }
+  .victoryToggle {
+    transition: color 160ms, background-color 160ms, border-color 160ms;
+  }
 }
 
 /* P10-14d (M2): the Do Now box, its three content rows and the chip row.
