@@ -58,15 +58,24 @@ flowchart LR
 
 ### 2. Open your tools, instructions, and clip collections fast
 
-| Quick Launcher / Dictionary (`Ctrl+K`) | Instruction Viewer (`Ctrl+Alt+T`) |
-| --- | --- |
-| ![Searchable Dictionary](docs/screenshots/dictionary.png) | ![Markdown guide with a file tree and a live outline](docs/screenshots/instruction-viewer.png) |
+#### Quick Launcher / Dictionary (`Ctrl+K`)
+
+<img src="docs/screenshots/dictionary.png" alt="Dictionary list view showing item names, destinations, and color-coded pages" width="810" />
+
+Launch apps, folders, files, and URLs from the sidebar or the Dictionary window. If a registered folder, file, or app is renamed or moved, it is found again and opened, and the button is updated to the new place. Switch between tile and list views (showing full paths and URLs), register items directly from the Dictionary, pin the Dictionary to the Windows taskbar on its own, show and hide it instantly with one key, open several items in a row without closing it (`Ctrl+Click` / `Ctrl+Enter`), color-code tabs, duplicate pages, and drag-and-drop items straight in.
+
+#### Instruction Viewer (`Ctrl+Alt+T`)
+
+<img src="docs/screenshots/instruction-viewer.png" alt="Markdown guide with a file tree and a live outline" width="840" />
+
+Read Markdown, plain text, HTML, and MHTML (`.mhtml` / `.mht`) in a dedicated window, with live preview while editing Markdown. Search inside the document (`Ctrl+F`), step back and forward through reading history (`Alt+Left` / `Right`), and jump with a live Markdown outline on wider screens. Image ZIP archives open as books with two-page spreads, right-to-left reading, and automatic bookmarking. One key shows and hides the window while preserving the open document and scroll position.
+
+#### Clip collections (`.clips`)
 
 <img src="docs/screenshots/clips.png" alt="Clip collection: saved X posts and articles shown as cards" width="840" />
 
-- **Quick Launcher / Dictionary (`Ctrl+K`).** Launch apps, folders, files, and URLs from the sidebar or the Dictionary window. If a registered folder, file, or app is renamed or moved, it is found again and opened, and the button is updated to the new place. Pin the Dictionary to the Windows taskbar on its own, show and hide it instantly with one key, open several items in a row without closing it (`Ctrl+Click` / `Ctrl+Enter`), color-code tabs, duplicate pages, and drag-and-drop items straight in.
-- **Instruction Viewer (`Ctrl+Alt+T`).** Read Markdown, plain text, HTML, and MHTML (`.mhtml` / `.mht`) in a dedicated window. Image ZIP archives open as books with two-page spreads, right-to-left reading, and automatic bookmarking. One key shows and hides it; closing it keeps the open instruction and scroll position. When unlocked, it also hides when you click elsewhere. On wider screens, a Markdown outline tracks the current heading. Select a heading to jump to it.
-- **Clip collections (`.clips`).** Save X posts (photos, videos, GIFs, quotes, and replies; the whole text of long posts, and X articles with their pictures and videos) and web articles (the article text, without ads or related links) locally inside your instruction folder, shown as cards. Favorite, reorder, search, and import many links at once. Copy clips as Markdown, or use “Copy for AI” to put them on the clipboard as a PDF that you can paste into an AI chat.
+Save X posts (photos, videos, GIFs, quotes, and replies; the whole text of long posts, and X articles with their pictures and videos) and web articles (the article text, without ads or related links) locally inside your instruction folder, shown as cards. Favorite, reorder, search, import many links at once, and undo accidental deletions (`Ctrl+Z`). Copy clips as Markdown, or use “Copy for AI” to put them on the clipboard as a PDF that you can paste into an AI chat.
+
 - **In-app search (`Ctrl+F`).** Search across Next Steps, launcher buttons, and instructions (normalizing hiragana/katakana, full-width/half-width, and case). Press `Enter` for a short timer or `Shift+Enter` for a regular timer.
 
 ### 3. Review records and plan your week
