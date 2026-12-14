@@ -17,6 +17,9 @@
   --text-muted-readable: #a39c8e;
   --accent: #e7b94d;
   --accent-strong: #ffce5b;
+  --control-checked-bg: #493c23;
+  --control-checked-border: #b39755;
+  --control-checked-mark: #ffe09b;
   --good: #6fcf97;
   --warn: #f2a65a;
   --error: #f06f68;

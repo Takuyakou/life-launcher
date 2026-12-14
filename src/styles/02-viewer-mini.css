@@ -1102,12 +1102,7 @@ h3 {
 
 .expandedTimerProgress[data-idle="true"] { visibility: hidden; }
 .expandedTimerActions .expandedTimerStart {
-  --main-action-bg: var(--accent-strong);
-  --main-action-border: transparent;
-  --main-action-color: var(--control-primary-text);
-  --main-action-hover-bg: #ffdb85;
-  --main-action-hover-color: var(--control-primary-text);
-  --main-action-active-bg: #f5ba4d;
+  border: 1px solid var(--line);
   display: inline-flex;
   align-items: center;
   justify-content: center;

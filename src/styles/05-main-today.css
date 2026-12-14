@@ -667,13 +667,14 @@
   min-height: 159px;
   display: grid;
   place-content: center;
-  border: 1px dashed rgba(231, 185, 77, 0.44);
+  border: 1px dashed var(--main-action-border);
   border-radius: var(--radius);
-  background: rgba(241, 194, 76, 0.035);
-  color: var(--accent-strong);
+  background: transparent;
+  color: var(--main-action-color);
   cursor: pointer;
   transition:
     border-color 140ms ease,
+    color 140ms ease,
     background 140ms ease;
 }
 
@@ -682,11 +683,11 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid rgba(231, 185, 77, 0.58);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   padding: 0 12px;
-  background: rgba(231, 185, 77, 0.1);
-  color: var(--accent-strong);
+  background: var(--main-action-bg);
+  color: inherit;
   font-size: var(--dashboard-font-meta);
   font-weight: 700;
   transition:
@@ -697,18 +698,19 @@
 
 .todayPickerEntry:hover,
 .todayPickerEntry:focus-visible {
-  border-color: rgba(231, 185, 77, 0.72);
+  border-color: var(--main-action-hover-border);
+  color: var(--main-action-hover-color);
   background: rgba(241, 194, 76, 0.055);
 }
 
 .todayPickerEntry:hover .todayPickerEntryVisual,
 .todayPickerEntry:focus-visible .todayPickerEntryVisual {
-  border-color: var(--accent);
-  background: rgba(231, 185, 77, 0.18);
+  background: var(--main-action-hover-bg);
   transform: translateY(-1px);
 }
 
 .todayPickerEntry:active .todayPickerEntryVisual {
+  background: var(--main-action-active-bg);
   transform: scale(0.985);
 }
 

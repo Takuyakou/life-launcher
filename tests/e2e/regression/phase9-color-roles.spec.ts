@@ -200,7 +200,7 @@ test("P9-06 save stays green and cancel stays red in the settings dialog", async
   );
 });
 
-test("P9-06 the Today3 entry, the victory bar, keyboard focus and the running time stay yellow", async ({
+test("P9-06 the Today3 entry turns gold on hover and existing yellow accents stay visible", async ({
   page,
 }) => {
   await open(page, createPickerFixture());
@@ -209,10 +209,13 @@ test("P9-06 the Today3 entry, the victory bar, keyboard focus and the running ti
 
   // Victory condition: accent tinted border.
   expect((await styleOf(page, ".victoryBar")).border).toMatch(/^rgba\(231, 185, 77/);
-  // "今日やるものを選ぶ" stays the gold action.
-  const picker = await styleOf(page, ".todayEmptyState .mainActionButton--gold");
-  expect(picker.color).toBe(accentStrong);
-  expect(picker.border).toMatch(/^rgba\(231, 185, 77/);
+  const picker = ".todayEmptyState .mainActionButton--gold";
+  const rest = { color: await token(page, "--text"), border: await token(page, "--line") };
+  await expectStyle(page, picker, rest);
+  await page.locator(picker).hover();
+  await expectStyle(page, picker, { color: accentStrong, border: accent });
+  await page.mouse.move(1, 1);
+  await expectStyle(page, picker, rest);
   // Keyboard focus ring on a text control.
   await page.locator(".victoryTextButton").focus();
   await page.keyboard.press("Shift+Tab");

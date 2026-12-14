@@ -1630,7 +1630,8 @@
   border-style: solid;
 }
 
-.mainActionButton--gold {
+.mainActionButton--gold,
+.todayPickerEntry {
   --main-action-bg: rgba(231, 185, 77, 0.1);
   --main-action-hover-bg: rgba(231, 185, 77, 0.18);
   --main-action-active-bg: rgba(231, 185, 77, 0.08);
@@ -1639,6 +1640,14 @@
   --main-action-active-border: rgba(231, 185, 77, 0.7);
   --main-action-color: var(--accent-strong);
   --main-action-hover-color: var(--accent-strong);
+}
+
+/* Home entry actions only reveal gold on interaction. Keep dialog actions unchanged. */
+:is(.todayEmptyStateContent, .sectionEmptyStateContent, .emptyHomeActions) > .mainActionButton--gold,
+.todayPickerEntry {
+  --main-action-bg: var(--surface-soft);
+  --main-action-border: var(--line);
+  --main-action-color: var(--text);
 }
 
 .mainActionButton--positive {

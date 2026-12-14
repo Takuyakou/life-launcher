@@ -55,14 +55,6 @@
   font-weight: 700;
 }
 
-/* v1.6.7: the first-run guide uses the same 5分で始める. */
-:is(.doNowActions, .firstRunStartActions) .doNowStartPrimary {
-  border-color: rgba(111, 207, 151, 0.45);
-  background: var(--dashboard-action-start-bg);
-  color: var(--good);
-  font-size: 12px;
-}
-
 .doNowActions .doNowStartPrimary,
 .doNowActions .doNowStartSecondary,
 .firstRunStartActions .doNowStartPrimary {
@@ -694,13 +686,17 @@
     box-shadow 130ms ease;
 }
 
+.doNowActions .doNowStartPrimary,
+.firstRunStartActions .doNowStartPrimary,
 .todayStartButton--short {
   border-color: rgba(117, 196, 143, 0.36);
   background: var(--control-positive-bg);
   color: var(--good);
 }
 
-.todayStartButton--normal {
+.todayStartButton--normal,
+.normalMinutes,
+.expandedTimerStart {
   background: var(--control-short-bg);
   color: #a9d0ff;
 }
@@ -915,7 +911,9 @@
 }
 
 .doNowStartSecondary:hover:not(:disabled),
-.todayStartButton--normal:hover:not(:disabled) {
+.todayStartButton--normal:hover:not(:disabled),
+.normalMinutes:has(button:hover:enabled),
+.expandedTimerStart:hover:not(:disabled) {
   border-color: var(--control-short-hover-border);
   background: var(--control-short-hover-bg);
 }
@@ -932,13 +930,17 @@
 }
 
 .doNowStartSecondary:focus-visible,
-.todayStartButton--normal:focus-visible {
+.todayStartButton--normal:focus-visible,
+.normalMinutes:has(:focus-visible),
+.expandedTimerStart:focus-visible {
   border-color: var(--control-short-hover-border);
   background: var(--control-short-hover-bg);
 }
 
 .doNowStartSecondary:active:not(:disabled),
-.todayStartButton--normal:active:not(:disabled) {
+.todayStartButton--normal:active:not(:disabled),
+.normalMinutes:has(button:active:enabled),
+.expandedTimerStart:active:not(:disabled) {
   border-color: var(--control-short-active-border);
   background: var(--control-short-active-bg);
   box-shadow: var(--control-press-shadow);
@@ -954,7 +956,9 @@
 .doNowStartPrimary:focus-visible,
 .doNowStartSecondary:hover:not(:disabled),
 .doNowStartSecondary:focus-visible,
+.expandedTimerStart:hover:not(:disabled),
 .todayStartButton:hover:not(:disabled),
+.expandedTimerStart:focus-visible,
 .todayStartButton:focus-visible {
   transform: translateY(-1px);
   box-shadow:
@@ -964,6 +968,7 @@
 
 .doNowStartPrimary:active:not(:disabled),
 .doNowStartSecondary:active:not(:disabled),
+.expandedTimerStart:active:not(:disabled),
 .todayStartButton:active:not(:disabled) {
   transform: translateY(0) scale(0.985);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);

@@ -372,7 +372,7 @@ export function DoNowBand({ emptyHome, onResumeToday, actions, data, timer, tool
           <>
               <button
                 aria-label={`短時間タイマー${doNowShortTimerMinutes}分で始める`}
-                className="doNowStartPrimary mainActionButton mainActionButton--gold"
+                className="doNowStartPrimary"
                 onClick={() => startDoNowProject(doNowSelection.project, "short")}
                 type="button"
               >
