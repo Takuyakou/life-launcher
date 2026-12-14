@@ -60,7 +60,7 @@ flowchart LR
 
 #### Quick Launcher / Dictionary (`Ctrl+K`)
 
-<img src="docs/screenshots/dictionary.png" alt="Dictionary list view showing item names, destinations, and color-coded pages" width="810" />
+<img src="docs/screenshots/dictionary.png" alt="Searchable Dictionary showing apps, folders, files, and URLs as tiles" width="810" />
 
 Launch apps, folders, files, and URLs from the sidebar or the Dictionary window. If a registered folder, file, or app is renamed or moved, it is found again and opened, and the button is updated to the new place. Switch between tile and list views (showing full paths and URLs), register items directly from the Dictionary, pin the Dictionary to the Windows taskbar on its own, show and hide it instantly with one key, open several items in a row without closing it (`Ctrl+Click` / `Ctrl+Enter`), color-code tabs, duplicate pages, and drag-and-drop items straight in.
 

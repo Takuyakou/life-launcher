@@ -152,10 +152,9 @@ test("@manual capture public dictionary", async ({ page }) => {
     height: 544,
   });
   await expect(page.locator(".dictionaryWindowShell")).toBeVisible();
-  await page.getByRole("button", { name: "リスト表示" }).click();
   await page.mouse.move(1, 1);
-  await expect(page.locator(".dictionaryListTarget")).toHaveCount(8);
-  await expect(page.locator(".dictionaryListTarget").last()).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".dictionaryTile")).toHaveCount(8);
+  await expect(page.locator(".dictionaryTile").last()).toBeInViewport({ ratio: 1 });
   await expect(page.getByText("エディター", { exact: true })).toBeVisible();
   await settle(page);
   await page.screenshot({ path: resolve(SCREENSHOT_DIR, "dictionary.png") });

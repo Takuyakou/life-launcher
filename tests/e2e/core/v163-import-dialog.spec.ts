@@ -206,10 +206,13 @@ test("V163-B6 2 pasting reads once after 300ms, folds the box, and 貼り直す 
 }) => {
   const { dialog } = await openDialog(page);
   const box = page.getByLabel("取り込みのJSON");
+  // Freeze the fake clock around fill() so slow CI runners cannot cross the 300ms debounce early.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   await box.fill(ANSWER);
   await page.clock.runFor(200);
   expect(await calls(page, "preview_import")).toHaveLength(0);
   await page.clock.runFor(120);
+  await page.clock.resume();
   await expect(dialog.getByText("✓ 読み取りました")).toBeVisible();
   expect(await calls(page, "preview_import")).toHaveLength(1);
   await expect(dialog.getByText("プロジェクト 3・次の一手 2・やりたいこと 6")).toBeVisible();
