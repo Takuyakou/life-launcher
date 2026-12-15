@@ -14,61 +14,82 @@ test("the city replaces space, blends over the old picture and releases covered 
   await page.addInitScript(() => localStorage.setItem("life-launcher-v2-display-v1",
     JSON.stringify({ scene: 2, randomScene: false, period: 5 })));
   await open(page);
-  await expect(page.locator(".sceneChip")).toContainText("街");
-  await page.locator(".sceneChip").click();
-  const choices = page.locator(".sceneChoices button");
-  await expect(choices).toHaveText(["山", "海", "街", "無地"]);
-  const frames = page.locator(".launchDeck .landscapeFrame");
-  await expect(frames).toHaveCount(1);
-  await choices.nth(0).click();
-  await expect.poll(() => frames.evaluateAll(nodes => {
-    const opacity = nodes.map(node => Number(getComputedStyle(node).opacity));
-    return opacity.length === 2 && opacity[0] === 1 && opacity[1]! > 0 && opacity[1]! < 1;
-  })).toBe(true);
-  await choices.nth(1).click();
-  await choices.nth(2).click();
-  await expect(frames).toHaveCount(1);
-  await expect(page.locator(".launchDeck .landscape")).toHaveAttribute("data-scene", "2");
-  await page.locator(".timeChoices button").nth(1).click();
-  await expect(frames).toHaveCount(2);
-  await expect(frames).toHaveCount(1);
-  await choices.nth(1).click();
-  const preview = page.locator(".sceneChip .landscapeFrame");
-  await expect.poll(() => page.evaluate(() =>
-    [".launchDeck", ".sceneChip"].every(selector => {
-      const layers = document.querySelectorAll(selector + " .landscapeFrame");
-      if (layers.length !== 2) return false;
-      const opacity = Number(getComputedStyle(layers[1]!).opacity);
-      return opacity > 0 && opacity < 1 && getComputedStyle(layers[0]!).opacity === "1";
-    })
-  )).toBe(true);
-  await expect(frames).toHaveCount(1);
-  await expect(preview).toHaveCount(1);
-  await page.locator(".timeChoices button").nth(4).click();
-  await expect(choices.first().locator("canvas")).toHaveCount(2);
-  await expect(frames).toHaveCount(1);
-  await expect(choices.first().locator("canvas")).toHaveCount(1);
-  await choices.nth(0).click();
-  await expect(frames).toHaveCount(2);
-  await page.getByRole("switch", { name: "背景の動き" }).click();
-  await expect(page.locator(".launchDeck .landscape")).toHaveAttribute("data-moving", "false");
-  expect(await frames.count()).toBe(1);
-  expect(await preview.count()).toBe(1);
-  await choices.nth(1).click();
-  expect(await frames.count()).toBe(1);
-  expect(await preview.count()).toBe(1);
-  await expect(page.locator(".launchDeck .glint")).toHaveCSS("animation-name", "none");
-  await page.locator(".timeChoices button").nth(2).click();
-  expect(await frames.count()).toBe(1);
-  expect(await preview.count()).toBe(1);
-  expect(await choices.first().locator("canvas").count()).toBe(1);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await choices.nth(2).click();
-  expect(await frames.count()).toBe(1);
-  expect(await preview.count()).toBe(1);
-  await page.getByRole("switch", { name: "背景の動き" }).click();
-  await choices.nth(0).click();
-  expect(await frames.count()).toBe(1);
+  // Slow the compositor timeline while asserting mid-fade frames so software-rendered CI
+  // runners cannot finish the 750ms Web Animation before Playwright inspects opacity.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Animation.enable");
+  const setRate = (playbackRate: number) =>
+    cdp.send("Animation.setPlaybackRate", { playbackRate });
+  try {
+    await expect(page.locator(".sceneChip")).toContainText("街");
+    await page.locator(".sceneChip").click();
+    const choices = page.locator(".sceneChoices button");
+    await expect(choices).toHaveText(["山", "海", "街", "無地"]);
+    const frames = page.locator(".launchDeck .landscapeFrame");
+    await expect(frames).toHaveCount(1);
+    await setRate(0.1);
+    await choices.nth(0).click();
+    await expect.poll(() => frames.evaluateAll(nodes => {
+      const opacity = nodes.map(node => Number(getComputedStyle(node).opacity));
+      return opacity.length === 2 && opacity[0] === 1 && opacity[1]! > 0 && opacity[1]! < 1;
+    })).toBe(true);
+    await choices.nth(1).click();
+    await choices.nth(2).click();
+    await setRate(10);
+    await expect(frames).toHaveCount(1);
+    await expect(page.locator(".launchDeck .landscape")).toHaveAttribute("data-scene", "2");
+    await setRate(0.1);
+    await page.locator(".timeChoices button").nth(1).click();
+    await expect(frames).toHaveCount(2);
+    await setRate(10);
+    await expect(frames).toHaveCount(1);
+    await setRate(0.1);
+    await choices.nth(1).click();
+    const preview = page.locator(".sceneChip .landscapeFrame");
+    await expect.poll(() => page.evaluate(() =>
+      [".launchDeck", ".sceneChip"].every(selector => {
+        const layers = document.querySelectorAll(selector + " .landscapeFrame");
+        if (layers.length !== 2) return false;
+        const opacity = Number(getComputedStyle(layers[1]!).opacity);
+        return opacity > 0 && opacity < 1 && getComputedStyle(layers[0]!).opacity === "1";
+      })
+    )).toBe(true);
+    await setRate(10);
+    await expect(frames).toHaveCount(1);
+    await expect(preview).toHaveCount(1);
+    await setRate(0.1);
+    await page.locator(".timeChoices button").nth(4).click();
+    await expect(choices.first().locator("canvas")).toHaveCount(2);
+    await setRate(10);
+    await expect(frames).toHaveCount(1);
+    await expect(choices.first().locator("canvas")).toHaveCount(1);
+    await setRate(0.1);
+    await choices.nth(0).click();
+    await expect(frames).toHaveCount(2);
+    await page.getByRole("switch", { name: "背景の動き" }).click();
+    await expect(page.locator(".launchDeck .landscape")).toHaveAttribute("data-moving", "false");
+    expect(await frames.count()).toBe(1);
+    expect(await preview.count()).toBe(1);
+    await setRate(1);
+    await choices.nth(1).click();
+    expect(await frames.count()).toBe(1);
+    expect(await preview.count()).toBe(1);
+    await expect(page.locator(".launchDeck .glint")).toHaveCSS("animation-name", "none");
+    await page.locator(".timeChoices button").nth(2).click();
+    expect(await frames.count()).toBe(1);
+    expect(await preview.count()).toBe(1);
+    expect(await choices.first().locator("canvas").count()).toBe(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await choices.nth(2).click();
+    expect(await frames.count()).toBe(1);
+    expect(await preview.count()).toBe(1);
+    await page.getByRole("switch", { name: "背景の動き" }).click();
+    await choices.nth(0).click();
+    expect(await frames.count()).toBe(1);
+  } finally {
+    await setRate(1).catch(() => undefined);
+    await cdp.detach().catch(() => undefined);
+  }
 });
 
 test("all scenery/time combinations, restoration, independent timer and dimming", async ({
