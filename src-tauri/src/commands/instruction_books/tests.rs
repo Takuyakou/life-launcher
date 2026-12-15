@@ -324,6 +324,35 @@ fn rejects_more_than_twenty_thousand_entries() {
 }
 
 #[test]
+fn simultaneous_book_saves_keep_every_page() {
+    let dir = temp_root("concurrent-pages");
+    std::thread::scope(|scope| {
+        for page in 1..=8 {
+            let dir = &dir;
+            scope.spawn(move || {
+                save_state_in_dir(
+                    dir,
+                    &format!("book-{page}.zip"),
+                    InstructionBookState {
+                        last_page: page,
+                        ..Default::default()
+                    },
+                    "2026-12-15T00:00:00.000Z",
+                )
+                .unwrap();
+            });
+        }
+    });
+    for page in 1..=8 {
+        assert_eq!(
+            load_state_in_dir(&dir, &format!("book-{page}.zip")).last_page,
+            page
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn book_state_defaults_save_load_and_rename() {
     let dir = temp_root("state");
     assert_eq!(

@@ -169,11 +169,6 @@
   display: inline-flex;
 }
 
-.todayPickerCopy strong,
-.todayPickerSlotCopy strong {
-  grid-column: auto;
-}
-
 /* F1 (P10-14f): restore the yellow hover on the small row and card buttons. */
 /* P10-14e (12-3): one small button inside rows and cards. */
 .uiSmallButton {

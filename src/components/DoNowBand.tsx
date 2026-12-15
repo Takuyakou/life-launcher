@@ -61,6 +61,7 @@ export type DoNowBandProps = {
     activeTimer: ActiveTimer | null;
     buttonsById: Map<string, LauncherButton>;
     doNowBookPage: number | null;
+    candidatesPending: boolean;
     doNowCandidates: Array<{ candidate: DoNowCandidate; project: LauncherProject }>;
     doNowCompletionHold: DoNowCompletionHold | null;
     doNowCompletionSaving: boolean;
@@ -213,6 +214,13 @@ export function DoNowBand({ emptyHome, onResumeToday, actions, data, timer, tool
           次の一手を見る
           <UiIcon name="chevronRight" size={16} aria-hidden="true" />
         </button>
+      </div>
+    </div>
+  ) : data.candidatesPending ? (
+    <div className="doNowContent" aria-busy="true">
+      <Landscape />
+      <div className="doNowCopy">
+        <div className="doNowKicker"><h2 id="do-now-title">今やる一手</h2></div>
       </div>
     </div>
   ) : doNowSelection ? (
@@ -418,36 +426,25 @@ export function DoNowBand({ emptyHome, onResumeToday, actions, data, timer, tool
       </div>
     </div>
   ) : emptyHome || (
-    <>
-      <div className="doNowHeading">
-        <h2 id="do-now-title">今やる一手</h2>
-      </div>
       <div className="doNowEmpty">
+        <Landscape />
         <div className="doNowEmptyContent">
+          <h2 id="do-now-title"><UiIcon name="flag" size={16} />今やる一手</h2>
           <strong>
             {doNowOnlyExcluded
-              ? "今は他に提案できる一手がありません。"
+              ? "ほかの候補はありません"
               : nextStepSetupProject
-              ? "次の一手を設定すると、ここに提案されます。"
-              : "プロジェクトを作り、次の一手を設定すると提案されます。"}
+              ? `「${nextStepSetupProject.name}」の一手を決める`
+              : "何から始めますか？"}
           </strong>
           <span>
             {doNowOnlyExcluded
-              ? "取り組んだ一手は、もう一度候補を見ると表示できます。"
-              : "迷ったときに、今の状況から始めやすい「次にやること」を1つだけ提示します。"}
+              ? "さっき取り組んだ一手を、もう一度表示できます。"
+              : nextStepSetupProject
+              ? "今すぐ取りかかれることをひとつ。"
+              : "やりたいことは「今日の3件」からも選べます。"}
           </span>
           <div className="doNowEmptyActions">
-            {!doNowOnlyExcluded && (
-              <button
-                className="mainActionButton mainActionButton--gold"
-                onClick={(event) => openImportDialog("", null, event.currentTarget)}
-                {...tip("ChatGPTやClaudeに作ってもらった内容を、まとめて足します")}
-                type="button"
-              >
-                <UiIcon name="add" size={16} />
-                まとめて取り込む
-              </button>
-            )}
             <button
               className={doNowOnlyExcluded
                 ? "mainActionButton mainActionButton--neutral"
@@ -469,10 +466,20 @@ export function DoNowBand({ emptyHome, onResumeToday, actions, data, timer, tool
                 ? "候補をもう一度見る"
                 : nextStepSetupProject ? "次の一手を設定" : "プロジェクトを追加"}
             </button>
+            {!doNowOnlyExcluded && (
+              <button
+                className="mainActionButton mainActionButton--neutral"
+                onClick={(event) => openImportDialog("", null, event.currentTarget)}
+                {...tip("ChatGPTやClaudeに作ってもらった内容を、まとめて足します")}
+                type="button"
+              >
+                <UiIcon name="download" size={16} />
+                まとめて取り込む
+              </button>
+            )}
           </div>
         </div>
       </div>
-    </>
   )}
 </section>
   );

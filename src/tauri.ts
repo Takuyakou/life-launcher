@@ -61,6 +61,10 @@ import {
   WeeklyReviewResponse,
 } from "./types";
 
+export function runDailyBackup(): Promise<void> {
+  return invoke<void>("run_daily_backup");
+}
+
 export async function loadConfig(): Promise<LoadConfigResponse> {
   const response = await invoke<LoadConfigResponse>("load_config");
   return {

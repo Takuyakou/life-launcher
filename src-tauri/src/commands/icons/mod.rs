@@ -131,17 +131,19 @@ fn icon_source_path(button: &LauncherButton) -> Option<String> {
         | Action::OpenFolder { path }
         | Action::OpenFile { path }
         | Action::RunScript { path, .. } => {
-            Some(path.trim().to_string()).filter(|path| !path.is_empty())
+            Some(path.trim().to_string()).filter(|path| is_safe_local_icon_source(path))
         }
         Action::OpenUrl { .. } | Action::OpenShellSpecial { .. } => None,
     })
 }
 
 fn is_safe_local_icon_source(path: &str) -> bool {
-    let source = Path::new(path);
-    !source.as_os_str().is_empty()
-        && !path.trim_start().starts_with("http://")
-        && !path.trim_start().starts_with("https://")
+    let expanded = super::actions::expand_env_path(path);
+    let bytes = expanded.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'/' | b'\\')
 }
 
 fn favicon_source_url(button: &LauncherButton) -> Option<String> {

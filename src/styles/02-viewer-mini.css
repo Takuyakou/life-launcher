@@ -1838,20 +1838,6 @@ input[type="number"]::-webkit-inner-spin-button {
   }
 }
 
-.doNowHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.doNowHeading h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 700;
-}
-
 .doNowAlternateButton:hover,
 .doNowAlternateButton:focus-visible {
   border-color: rgba(231, 185, 77, 0.48);
@@ -1954,10 +1940,6 @@ input[type="number"]::-webkit-inner-spin-button {
   display: grid;
   grid-template-rows: auto 1fr;
   min-height: 100%;
-}
-
-.clipCollectionEmptyIcon {
-  color: #6fcf8f;
 }
 
 .clipToolbar {

@@ -46,7 +46,7 @@ export function useReorderMotion(
     const parentTop = dragged.parentElement.getBoundingClientRect().top;
     for (const row of rows) trackReorderSlot(row, parentTop);
     const from = rows.indexOf(dragged);
-    const hit = rows.findIndex(row => row.getAttribute(attribute) === String(target));
+    const hit = target === undefined ? -1 : rows.findIndex(row => row.getAttribute(attribute) === String(target));
     let to = from;
     if (hit >= 0 && hit !== from && placement) {
       to = hit + Number(placement === "after") - Number(hit > from);

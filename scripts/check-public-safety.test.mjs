@@ -246,7 +246,7 @@ test("a user profile path written with doubled backslashes is stopped", () => {
   }
 });
 
-test("a file without a known extension is read unless it holds a zero byte", () => {
+test("email is detected in unrecognized text and binary metadata", () => {
   const repository = makeRepository();
   try {
     const address = fake("someone", "@", "example", ".test");
@@ -262,7 +262,7 @@ test("a file without a known extension is read unless it holds a zero byte", () 
     const result = repository.run();
     assert.equal(result.status, 1);
     assert.match(result.stderr, /installer\.nsh: email address/);
-    assert.doesNotMatch(result.stderr, /image\.bin/);
+    assert.match(result.stderr, /image\.bin: email address \(in the binary\)/);
     assert.doesNotMatch(result.stderr, /page\.mhtml/);
   } finally {
     repository.cleanup();
@@ -340,6 +340,22 @@ test("text in UTF-16 without a byte order mark, or in UTF-32, is read as text", 
     assert.equal(result.status, 1);
     assert.match(result.stderr, /wide\.txt: absolute D drive path/);
     assert.match(result.stderr, /wider\.dat: absolute D drive path/);
+  } finally {
+    repository.cleanup();
+  }
+});
+
+test("staged content remains covered after a working tree edit", () => {
+  const repository = makeRepository();
+  try {
+    const path = join(repository.root, "sample.txt");
+    writeFileSync(path, blockerPath);
+    const staged = spawnSync("git", ["add", "--", "sample.txt"], {cwd: repository.root});
+    assert.equal(staged.status, 0);
+    writeFileSync(path, "clean");
+    const result = repository.run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /sample\.txt: absolute D drive path/);
   } finally {
     repository.cleanup();
   }

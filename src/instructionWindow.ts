@@ -11,6 +11,7 @@ import {
 import {
   anchoredDictionaryPosition,
   resolveDictionaryWindowGeometry,
+  shortcutCursorPosition,
   type DictionaryAnchor,
 } from "./dictionaryWindow";
 import { testProfileWebviewDataDir } from "./tauri";
@@ -252,8 +253,7 @@ async function placeInstructionWindowSafely(
   instructionWindow: WebviewWindow,
   anchor: DictionaryAnchor | null = null,
 ) {
-  // v1.8.0 F5: a viewer coming out by the shortcut key goes where the dictionary would (the mouse
-  // cursor, or the middle of the monitor in use), inside that monitor, keeping its size.
+  // As for Ctrl+K, centre on the cursor and keep the viewer inside that monitor's work area.
   if (anchor) {
     const [anchorMonitor, anchorPosition, anchorSize] = await Promise.all([
       monitorFromPoint(anchor.x, anchor.y).catch(() => null),
@@ -427,7 +427,7 @@ export async function openInstructionWindow({
   const existing = await WebviewWindow.getByLabel(INSTRUCTION_WINDOW_LABEL);
   if (existing) {
     const alreadyVisible = await existing.isVisible();
-    await placeInstructionWindowSafely(existing, alreadyVisible ? null : anchor);
+    if (!alreadyVisible) await placeInstructionWindowSafely(existing, anchor);
     await existing.setAlwaysOnTop(readInstructionAlwaysOnTop());
     if (path) {
       await emitTo(INSTRUCTION_WINDOW_LABEL, INSTRUCTION_OPEN_EVENT, { path });
@@ -505,7 +505,7 @@ async function toggleInstructionWindowInternal(): Promise<void> {
     await openInstructionWindow({
       path: readLastInstructionPath() ?? undefined,
       focus: true,
-      anchor: await instructionShortcutAnchor(),
+      anchor: await shortcutCursorPosition(),
     });
     return;
   }
@@ -516,13 +516,8 @@ async function toggleInstructionWindowInternal(): Promise<void> {
   }
   await openInstructionWindow({
     focus: true,
-    anchor: visible ? null : await instructionShortcutAnchor(),
+    anchor: visible ? null : await shortcutCursorPosition(),
   });
-}
-
-/** The same anchor as the dictionary's (Rust decides it from the cursor and the window in use). */
-async function instructionShortcutAnchor(): Promise<DictionaryAnchor | null> {
-  return invoke<DictionaryAnchor | null>("dictionary_shortcut_anchor").catch(() => null);
 }
 
 export function toggleInstructionWindow(): Promise<void> {

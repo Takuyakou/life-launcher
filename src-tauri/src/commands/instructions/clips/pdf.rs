@@ -524,7 +524,7 @@ pub fn load_media_image(media_dir: &Path, name: &str) -> Option<PdfImage> {
         return None;
     }
     let path = media_dir.join(name);
-    let metadata = fs::symlink_metadata(&path).ok()?;
+    let metadata = super::plain_media_file(media_dir, name)?;
     if !metadata.is_file() || metadata.len() > 20 * 1024 * 1024 {
         return None;
     }
@@ -1138,16 +1138,27 @@ pub fn render_pdf(
 }
 
 /// Splits clips into groups whose saved pictures stay under `PDF_IMAGE_BYTES_MAX` together.
-pub fn group_for_pdfs<'a>(items: &[&'a ClipItem]) -> Vec<Vec<&'a ClipItem>> {
+fn group_for_pdfs<'a>(items: &[&'a ClipItem], dir: Option<&Path>) -> Vec<Vec<&'a ClipItem>> {
     let mut groups: Vec<Vec<&ClipItem>> = vec![Vec::new()];
     let mut bytes = 0u64;
     for item in items {
-        let size = item.media_bytes();
-        if bytes + size > PDF_IMAGE_BYTES_MAX && !groups.last().is_none_or(Vec::is_empty) {
+        let actual = dir
+            .map(|dir| {
+                item.media_files()
+                    .iter()
+                    .filter_map(|file| super::plain_media_file(dir, file))
+                    .map(|m| m.len())
+                    .fold(0u64, u64::saturating_add)
+            })
+            .unwrap_or_default();
+        let size = item.media_bytes().max(actual);
+        if bytes.saturating_add(size) > PDF_IMAGE_BYTES_MAX
+            && !groups.last().is_none_or(Vec::is_empty)
+        {
             groups.push(Vec::new());
             bytes = 0;
         }
-        bytes += size;
+        bytes = bytes.saturating_add(size);
         groups.last_mut().expect("there is a group").push(item);
     }
     groups
@@ -1331,7 +1342,9 @@ pub(super) fn write_clip_pdfs(
             let Some(file) = media.file.as_deref() else {
                 continue;
             };
-            if handed_videos.contains_key(file) || !super::model::is_safe_media_name(file) {
+            if handed_videos.contains_key(file)
+                || super::plain_media_file(&media_dir, file).is_none()
+            {
                 continue;
             }
             let extension = Path::new(file)
@@ -1354,7 +1367,7 @@ pub(super) fn write_clip_pdfs(
             }
         }
     }
-    let groups = group_for_pdfs(&items);
+    let groups = group_for_pdfs(&items, Some(&media_dir));
     for (index, group) in groups.iter().enumerate() {
         let file_name = if groups.len() == 1 {
             format!("{base}.pdf")
@@ -1668,12 +1681,16 @@ mod tests {
         let big = sample_item("a", PDF_IMAGE_BYTES_MAX - 10);
         let small = sample_item("b", 20);
         let one = sample_item("c", 5);
-        let groups = group_for_pdfs(&[&big, &small, &one]);
+        let groups = group_for_pdfs(&[&big, &small, &one], None);
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].len(), 1);
         assert_eq!(groups[1].len(), 2);
         let huge = sample_item("d", PDF_IMAGE_BYTES_MAX * 2);
-        assert_eq!(group_for_pdfs(&[&huge]).len(), 1, "one clip is never split");
+        assert_eq!(
+            group_for_pdfs(&[&huge], None).len(),
+            1,
+            "one clip is never split"
+        );
     }
 
     #[test]

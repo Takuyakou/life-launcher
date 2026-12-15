@@ -19,6 +19,7 @@ import type { NextStepEditorOptions } from "./CompletionNextStepDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SectionCollapse } from "./SectionCollapse";
 import { UiIcon } from "./UiIcon";
+import { EmptyEntry } from "./EmptyState";
 import { probeRender } from "../app/renderProbe";
 import { tip } from "../tooltip/tooltip";
 
@@ -132,18 +133,12 @@ export function NextStepsSection({
     >
       {emptyHome || (config.projects.length === 0 && (
         <div className="sectionEmptyState">
-          <div className="sectionEmptyStateContent">
-            <strong>プロジェクトを設定しましょう</strong>
-            <span>取り組みたいことをまとめると、次の一手を決められます</span>
-            <button
-              className="mainActionButton mainActionButton--gold"
-              onClick={openProjectAddDialog}
-              type="button"
-            >
-              <UiIcon name="add" size={16} />
-              プロジェクトを設定
-            </button>
-          </div>
+          <EmptyEntry
+            icon="folder"
+            heading="プロジェクトを追加"
+            detail="取り組みたいことをひとつ。"
+            onClick={openProjectAddDialog}
+          />
         </div>
       ))}
       <div className="projectGrid">

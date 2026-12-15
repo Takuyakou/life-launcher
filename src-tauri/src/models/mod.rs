@@ -46,5 +46,7 @@ pub struct DoNowCandidate {
 #[serde(rename_all = "camelCase")]
 pub struct DoNowResponse {
     pub date: String,
+    pub total_minutes: u32,
+    pub warning: Option<String>,
     pub candidates: Vec<DoNowCandidate>,
 }

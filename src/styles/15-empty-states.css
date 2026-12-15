@@ -1,0 +1,180 @@
+/* One target, with the same focus, hover and press as the other home actions. */
+button.emptyEntry.mainActionButton {
+  display: grid;
+  justify-content: center;
+  align-content: center;
+  min-width: 0;
+  width: 100%;
+  gap: 6px 18px;
+  padding: 18px;
+  border-style: dashed;
+  border-radius: 12px;
+  white-space: normal;
+  --main-action-hover-bg: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.emptyEntry.sectionEmptyStateContent {
+  min-height: 126px;
+  grid-template-columns: auto minmax(0, max-content);
+  justify-items: start;
+  text-align: start;
+  --main-action-bg: var(--surface-soft);
+}
+
+.doNowEmptyActions .mainActionButton--neutral {
+  --main-action-color: var(--text);
+}
+
+.emptyEntry.todayEmptyStateContent {
+  min-height: 212px;
+  justify-items: center;
+  text-align: center;
+}
+
+.emptyEntry strong {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: max(15px, var(--dashboard-font-action, 15px));
+  line-height: 1.5;
+  transition: color 150ms;
+}
+
+.emptyEntryDetail, .emptyHint > span:last-child {
+  color: var(--muted);
+  font-size: max(12px, var(--dashboard-font-meta, 12px));
+  font-weight: 500;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.emptyEntry strong::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(.3);
+}
+
+.emptyEntry:enabled:is(:hover, :focus-visible) strong { color: var(--accent-strong); }
+.emptyEntry:enabled:is(:hover, :focus-visible) strong::after { opacity: 1; transform: scaleX(1); }
+
+.todayCards {
+  position: relative;
+  display: block;
+  width: 125px;
+  height: 76px;
+  margin-bottom: 6px;
+}
+
+.todayCards > span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 7px;
+  left: 38px;
+  width: 49px;
+  height: 62px;
+  padding-bottom: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 55%, var(--surface));
+  border-radius: 8px;
+  box-shadow: 0 5px 10px #0d0a0833;
+  background: color-mix(in srgb, currentColor 8%, var(--surface));
+  transform: translateX(var(--note-x)) rotate(var(--note-angle));
+}
+
+.todayCards > span::after {
+  content: "";
+  position: absolute;
+  bottom: 9px;
+  width: 18px;
+  border-bottom: 2px solid;
+  border-radius: 4px;
+  opacity: .5;
+}
+
+.todayCards > span:first-child { --note-x: -31px; --note-angle: -15deg; color: #89b7f0; }
+.todayCards > span:nth-child(2) { --note-x: 31px; --note-angle: 15deg; color: #93cfa5; }
+.todayCards > span:last-child { --note-x: 0px; --note-angle: 0deg; top: 1px; color: #dfb862; }
+
+.emptyMark {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  position: relative;
+  color: #dfba78;
+}
+
+.emptyMark::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  background: currentColor;
+  opacity: .09;
+  border-radius: 14px;
+}
+
+.emptyMark:is([data-icon="book"], [data-icon="folder"]) { color: #9bbcf3; }
+.emptyMark:is([data-icon="clips"], [data-icon="bookmark"]) { color: #93cfa5; }
+.emptyMark[data-icon="clock"] { color: #d5b9ed; }
+.emptyMark[data-icon="search"] { color: var(--muted); }
+.emptyEntry .emptyMark { grid-row: 1 / 3; align-self: center; }
+.emptyEntry .emptyMark::before { transform: rotate(-8deg); }
+
+.emptyHint {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 22px 12px;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.emptyHint .emptyMark { margin-bottom: 6px; }
+.emptyHint strong { color: var(--text); font-size: 15px; line-height: 1.55; }
+.quickList .emptyHint { padding-inline: 6px; }
+.quickList .emptyHint strong { font-size: 13px; }
+.quickList .emptyHint > span:last-child { font-size: 12px; }
+.instructionEmptyState .emptyHint { padding: 0; }
+.dictionaryWindowBody > :is(.emptyHint, .emptyEntry) { min-height: 100%; }
+.dictionaryWindowBody .emptyEntry { gap: 5px 12px; }
+.dictionaryWindowBody .emptyEntry strong { font-size: 15px; }
+.dictionaryWindowBody .emptyEntryDetail { font-size: 12px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .emptyEntry strong::after { transition: transform 260ms cubic-bezier(.22,.8,.24,1), opacity 160ms; }
+  .todayCards > span, .emptyEntry .emptyMark, .emptyEntry .emptyMark::before {
+    transition: transform 300ms cubic-bezier(.22,.8,.24,1);
+  }
+  .emptyEntry:is(:hover, :focus-visible) .todayCards > span {
+    transform: translateX(calc(var(--note-x) * 1.26)) rotate(calc(var(--note-angle) * 1.35));
+  }
+  .emptyEntry:is(:hover, :focus-visible) .todayCards > span:last-child { transform: translateY(-5px); }
+  .emptyEntry:enabled:is(:hover, :focus-visible) .emptyMark { transform: translateY(-2px); }
+  .emptyEntry:enabled:is(:hover, :focus-visible) .emptyMark::before { transform: rotate(5deg) scale(1.08); }
+}
+
+@container (max-width: 510px) {
+  .launchDeck .doNowEmpty { padding: 58px 16px 18px; }
+  .doNowEmptyContent > strong { font-size: 20px; }
+  .doNowEmptyActions > button { padding-inline: 8px; }
+}
+
+.dashboardList[data-compact="true"] .doNowEmpty { min-height: 162px; padding: 14px 18px; }
+.dashboardList[data-compact="true"] .doNowEmptyContent > h2 { margin: 0; }
+.dashboardList[data-compact="true"] .doNowEmptyContent > strong { font-size: 18px; -webkit-line-clamp: 1; }
+.dashboardList[data-compact="true"] .doNowEmptyActions { margin-top: 4px; }
+.dashboardList[data-compact="true"] :is(.todayCards, .doNowEmptyContent > span) { display: none; }
+.dashboardList[data-compact="true"] .todayEmptyStateContent { min-height: 104px; padding: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .doNowEmpty:hover { transform: none; }
+}

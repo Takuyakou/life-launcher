@@ -312,7 +312,7 @@ test("creating an empty group shows it immediately; deleting the last button kee
     qa.updateConfig({ ...qa.currentConfig(), groups: [] });
   });
   await expect(page.locator(".quickGroupHeader")).toHaveCount(0);
-  await expect(page.getByText("サイドバー表示の項目がありません")).toBeVisible();
+  await expect(page.getByText("よく使うものをここに")).toBeVisible();
 });
 
 // With every group empty, v2 shows one shared hint instead of a "0" per group.

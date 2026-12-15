@@ -74,7 +74,7 @@ test("v1.8.0 C1 a collection is one green item that opens as a collection, not a
   await row.click();
   await expect(page.locator(".instructionHeaderEyebrow")).toHaveText("クリップ集 · 0 件 · 0 MB");
   await expect(page.locator(".instructionHeaderTitle strong")).toHaveText("Reading.clips");
-  await expect(page.locator(".clipCollection")).toContainText("クリップはまだありません");
+  await expect(page.locator(".clipCollection")).toContainText("気になる記事を手元に");
   await expect(page.getByRole("button", { name: "手順書を編集" })).toHaveCount(0);
   expect(await invokes(page, "list_instruction_directory")).not.toContainEqual({ path: READING });
 
@@ -100,7 +100,7 @@ test("v1.8.0 C1 the tree makes a collection from a folder's menu and opens it at
   await expect(dialog).toHaveCount(0);
   expect(await invokes(page, "create_clip_collection")).toEqual([{ parent: ROOT, name: "Notes" }]);
   await expect(page.locator(".instructionHeaderTitle strong")).toHaveText("Notes.clips");
-  await expect(page.locator(".clipCollection")).toContainText("クリップはまだありません");
+  await expect(page.locator(".clipCollection")).toContainText("気になる記事を手元に");
   await expect(treeRow(page, "Notes.clips")).toHaveClass(/instructionTreeRow--selected/);
   // v1.8.0 G1: what is seen on the screen is not told again (v1.8.0 T1: no toast either).
   await expect(page.locator(".toastStack .toast")).toHaveCount(0);
@@ -142,7 +142,7 @@ test("v1.8.0 C1 a collection changed outside is offered again, like the other re
   page,
 }) => {
   await openViewer(page, READING);
-  await expect(page.locator(".clipCollection")).toContainText("クリップはまだありません");
+  await expect(page.locator(".clipCollection")).toContainText("気になる記事を手元に");
   await page.evaluate(
     ([path, items]) =>
       (window as unknown as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.setClipCollection(path, {

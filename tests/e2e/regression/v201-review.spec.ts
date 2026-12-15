@@ -136,3 +136,29 @@ test("v2.0.1 H-11 a backup is not restored while a timer runs", async ({ page })
   expect(await calls(page, "select_backup_zip")).toHaveLength(0);
   expect(await calls(page, "restore_backup")).toHaveLength(0);
 });
+
+for (const view of ["main", "dictionary"] as const) {
+  test("v2.1.1 " + view + " asks about each guess even when the first one is declined", async ({ page }) => {
+    const fixture = createPublicFixture();
+    const second = "C:\\PublicDemo\\Apps\\Reader.exe";
+    const reader = "C:\\PublicDemo\\Apps\\Reader-old.exe";
+    const button = fixture.config.buttons.find((item) => item.id === "sample-editor")!;
+    button.actions.push({ type: "open_app", payload: { path: second } });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await installTauriMock(page, fixture, view, null, {
+      launchTargets: { ...guessed, [second]: { relocatedPath: reader, guessed: true } },
+    });
+    await page.goto(view === "dictionary" ? "/?view=dictionary" : "/");
+    const host = page.locator(view === "dictionary" ? ".dictionaryTile" : ".sidebar");
+    await host.getByText("サンプルエディター", { exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: QUESTION });
+    const decline = dialog.getByRole("button", { name: "開かない", exact: true });
+    await expect(dialog).toContainText(LOOKALIKE);
+    await decline.click();
+    await expect(dialog).toContainText(reader);
+    await expect(decline).toBeFocused();
+    await dialog.getByRole("button", { name: "開く", exact: true }).click();
+    await expect.poll(() => executedPaths(page)).toEqual([EDITOR, reader]);
+    await expect(dialog).toHaveCount(0);
+  });
+}

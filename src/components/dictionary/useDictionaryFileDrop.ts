@@ -139,9 +139,10 @@ export function useDictionaryFileDrop({
   const droppedPaths = useCallback(
     (paths: string[]) => {
       setDragActive(false);
+      if (paths.length > 1) { setError("登録するファイルを1つずつドロップしてください"); return; }
       if (paths[0]) void openDrop({ kind: "path", value: paths[0] });
     },
-    [openDrop, setDragActive],
+    [openDrop, setDragActive, setError],
   );
   const recycleBin = useCallback(() => {
     if (!configRef.current || !claimDrop("shell:recycle_bin")) return;

@@ -40,11 +40,29 @@ function Invoke-NativeBuild([scriptblock]$Command) {
   }
 }
 
+function Assert-PlainPackageTree([string]$Path) {
+  Assert-PathInsideRepo $Path
+  foreach ($child in Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop) {
+    if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { throw "Reparse point in staging tree" }
+    if ($child.PSIsContainer) { Assert-PlainPackageTree $child.FullName }
+  }
+}
+
 function Assert-PathInsideRepo([string]$Path) {
   $fullPath = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
   $repo = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\') + '\'
   if (-not $fullPath.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to touch path outside repo: $fullPath"
+  }
+  $current = $fullPath
+  while ($current -and $current.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) {
+    if (Test-Path -LiteralPath $current) {
+      $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+      if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing to package through a reparse point: $current"
+      }
+    }
+    $current = [System.IO.Path]::GetDirectoryName($current)
   }
 }
 
@@ -95,6 +113,7 @@ if (Test-Path -LiteralPath $ZipPath) {
   Remove-Item -LiteralPath $ZipPath -Force
 }
 if (Test-Path -LiteralPath $PortableStage) {
+  Assert-PlainPackageTree $PortableStage
   Remove-Item -LiteralPath $PortableStage -Recurse -Force
 }
 
@@ -115,6 +134,7 @@ Set-Content -LiteralPath (Join-Path $PortableStage "README.txt") -Value $Portabl
 # v1.8.0 E4 (M-11): not Compress-Archive -Path, which reads [ ] in a folder name as a pattern.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($PortableStage, $ZipPath)
+Assert-PlainPackageTree $PortableStage
 Remove-Item -LiteralPath $PortableStage -Recurse -Force
 
 Write-Host "Created standalone executable:"

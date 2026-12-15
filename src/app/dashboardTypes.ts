@@ -373,6 +373,8 @@ export type InternalButtonDrag = {
 };
 
 export type SidebarPointerDrag = InternalButtonDrag & {
+  pointerId: number;
+  captureTarget: HTMLElement;
   startX: number;
   startY: number;
   hasMoved: boolean;
@@ -402,6 +404,8 @@ export type SidebarDragPreview = InternalButtonDrag & {
 
 export type SidebarGroupPointerDrag = {
   group: string;
+  pointerId: number;
+  captureTarget: HTMLElement;
   startX: number;
   startY: number;
   hasMoved: boolean;
@@ -431,6 +435,8 @@ export type TodayPointerDrag = {
    */
   sourceKey: string;
   date: string;
+  pointerId: number;
+  captureTarget: HTMLElement;
   startX: number;
   startY: number;
   hasMoved: boolean;
@@ -465,6 +471,8 @@ export type ProjectPointerDrag = {
   sourceKey: string;
   origin: "nextStep";
   dayKey: string;
+  pointerId: number;
+  captureTarget: HTMLElement;
   startX: number;
   startY: number;
   hasMoved: boolean;
@@ -508,6 +516,8 @@ export type InboxPointerDrag = {
   sourceKey: string;
   origin: "wishlist";
   dayKey: string;
+  pointerId: number;
+  captureTarget: HTMLElement;
   startX: number;
   startY: number;
   hasMoved: boolean;
@@ -549,6 +559,8 @@ export type InboxDragPreview = {
 export type WishlistGroupPointerDrag = {
   key: string;
   name: string;
+  pointerId: number;
+  captureTarget: HTMLElement;
   startX: number;
   startY: number;
   hasMoved: boolean;

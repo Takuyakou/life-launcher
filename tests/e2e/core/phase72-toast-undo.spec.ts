@@ -21,7 +21,7 @@ async function stubUndo(page: Page, response: AppConfig, rejectFirst = false, de
       target.__undoTest.calls.push(args);
       if (rejectFirst && target.__undoTest.calls.length === 1) throw new Error("conflicting update");
       if (delayed) await new Promise<void>((resolve) => { target.__undoTest.release = resolve; });
-      return { config: response, path: "D:/PublicDemo/config.json" };
+      return { config: response, path: "C:/PublicDemo/config.json" };
     };
   }, { response, rejectFirst, delayed });
 }

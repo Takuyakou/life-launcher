@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { MotionConfig } from "motion/react";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/noto-sans-jp";
+import { getSoftwareResetRecoveryForBoot } from "./app/softwareReset";
 import App from "./App";
 import { installNativeContextMenuGuard } from "./contextMenuGuard";
 import { installSelectPickerKeyGuard } from "./selectPickerKeyGuard";
@@ -11,7 +12,12 @@ import { isDictionaryView, isInstructionView, isMiniModeView } from "./app/miniW
 import { startLandscape } from "./useLandscape";
 import "./styles.css";
 
-if (!isMiniModeView() && !isInstructionView() && !isDictionaryView()) startLandscape();
+if (!isMiniModeView() && !isInstructionView() && !isDictionaryView()) {
+  // Start the probe before React renders. DashboardApp consumes the same promise
+  // and reports any recovery error before opening the settings file.
+  void getSoftwareResetRecoveryForBoot().catch(() => undefined);
+  startLandscape();
+}
 
 // React やアプリのキー処理より先に付ける(window の capture の最初)。
 installSelectPickerKeyGuard();

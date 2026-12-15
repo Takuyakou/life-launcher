@@ -523,6 +523,43 @@ test("Phase 8.1 reload and restore both clear a recovered saveBlocked state", as
   );
 });
 
+for (const changeFolder of [false, true]) {
+  test(`restore reports its own daily backup failure once (change folder: ${changeFolder})`, async ({ page }) => {
+    await prepare(page);
+    const backupCalls = () => page.evaluate(() =>
+      (window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: VisualQaControl })
+        .__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(c => c.command === "run_daily_backup").length,
+    );
+    await expect.poll(backupCalls).toBe(1);
+    await page.evaluate((changeFolder) => {
+      const runtime = (window as Window & { __TAURI_INTERNALS__: TauriRuntime }).__TAURI_INTERNALS__;
+      const invoke = runtime.invoke.bind(runtime);
+      runtime.invoke = async (command, args = {}) => {
+        if (command === "select_backup_zip") return "C:\\PublicDemo\\Backups\\restore.zip";
+        if (command === "restore_backup") {
+          const loaded = structuredClone(await invoke("load_config", {})) as { config: AppConfig };
+          if (changeFolder) loaded.config.settings.backupFolder = "C:\\PublicDemo\\Offline";
+          return { ...loaded, backupError: "保存先が見つかりません" };
+        }
+        return invoke(command, args);
+      };
+    }, changeFolder);
+    await page.getByRole("button", { name: "設定を開く" }).click();
+    const settings = page.getByRole("dialog", { name: "設定" });
+    await settings.getByRole("tab", { name: "バックアップ" }).click();
+    await settings.getByRole("button", { name: "バックアップから復元", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "バックアップから復元しますか？" });
+    await confirm.getByRole("button", { name: "復元する" }).click();
+    await expect(settings).toHaveCount(0);
+    await expect(page.locator(".toast--warn")).toHaveText(
+      "バックアップから復元しましたが、復元後の自動バックアップに失敗しました（保存先が見つかりません）",
+    );
+    await expect(page.locator(".toast--error")).toHaveCount(0);
+    await page.clock.runFor(2000);
+    expect(await backupCalls()).toBe(1);
+  });
+}
+
 test("backup restore completes and remains retryable when shortcut registration fails", async ({
   page,
 }) => {

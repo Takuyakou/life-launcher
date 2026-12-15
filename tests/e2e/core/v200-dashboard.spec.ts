@@ -658,3 +658,19 @@ test("idle expansion travels to and from the card without starting a timer", asy
   await expect(expand).toBeFocused();
   await expect(page.locator(".timerDock")).toHaveCount(0);
 });
+
+test("Escape cancels a minute drag even before movement starts", async ({ page }) => {
+  const { value, current } = await prepare(page);
+  const initial = await current();
+  const box = (await value.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.keyboard.press("Escape");
+  await page.mouse.move(x, y - 40, { steps: 5 });
+  await page.mouse.up();
+  await page.clock.runFor(600);
+  await expect(value).toHaveText("20分");
+  expect(await current()).toEqual(initial);
+});

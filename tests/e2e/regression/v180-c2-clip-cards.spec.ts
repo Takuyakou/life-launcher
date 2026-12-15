@@ -152,7 +152,10 @@ test("v1.8.0 C2 ♥ marks a favorite, and the favorite filter and search narrow 
   await search.fill("kenban_demo");
   expect(await cardIds(page)).toEqual(["x-102", "x-103"]);
   await search.fill("見つからない言葉");
-  await expect(page.locator(".clipList")).toContainText("見つかりません");
+  const list = page.locator(".clipList");
+  await expect(list.getByText("一致する項目がありません", { exact: true })).toBeVisible();
+  await expect(list.getByText("検索語を変えるか、Escで検索を解除できます。", { exact: true })).toBeVisible();
+  await expect(page.locator(".clipCard")).toHaveCount(0);
   await search.press("Escape");
   await expect(search).toHaveValue("");
   await expect(page.locator(".clipCard")).toHaveCount(7);

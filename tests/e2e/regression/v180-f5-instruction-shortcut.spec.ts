@@ -8,12 +8,18 @@ import { waitForBundledFonts } from "../support/bundledFonts";
 // - The lock next to the window buttons: locked (the default) keeps it when the focus goes;
 //   unlocked hides it then, but not over unsaved edits or one of its dialogs.
 // - A hidden viewer waits faded and comes back in with the dictionary's motion.
-// - The instruction shortcut key toggles it from the main window, at the dictionary's anchor.
+// - The instruction shortcut key follows the cursor on every opening, just like Ctrl+K.
 
 type VisualQaWindow = Window & {
+  __TAURI_INTERNALS__: {
+    invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+  };
+  releaseInfo?: () => void;
   __LIFE_LAUNCHER_VISUAL_QA__: {
     invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
     emit: (event: string, payload?: unknown) => void;
+    setShortcutCursor: (point: { x: number; y: number }) => void;
+    setInstructionWindowState: (state: { visible: boolean; focused: boolean }) => void;
   };
 };
 
@@ -76,6 +82,40 @@ test("v1.8.0 F5 a hidden viewer fades back in when it is shown", async ({ page }
   await page.clock.runFor(400);
   await expect(shell).toHaveAttribute("data-presence", "shown");
   await expect(shell).toHaveCSS("opacity", "1");
+});
+
+test("a resumed external check survives the entrance fade without a second poll", async ({ page }) => {
+  await prepareViewer(page, { reducedMotion: false });
+  const shell = page.locator("main.instructionShell");
+  await emit(page, "tauri://close-requested");
+  await expect(shell).toHaveAttribute("data-presence", "resting");
+  const reads = await calls(page, "read_instruction_info");
+  await page.clock.pauseAt(new Date(FIXTURE_NOW).getTime() + 60_000);
+  expect(await calls(page, "read_instruction_info")).toBe(reads);
+  await page.evaluate(() => {
+    const host = window as VisualQaWindow;
+    const runtime = host.__TAURI_INTERNALS__;
+    const invoke = runtime.invoke.bind(runtime);
+    runtime.invoke = async (command, args) => {
+      const response = await invoke(command, args);
+      if (command === "read_instruction_info") {
+        await new Promise<void>((resolve) => { host.releaseInfo = resolve; });
+        return { ...(response as object), modifiedAt: 2 };
+      }
+      if (command === "read_instruction") {
+        return { ...(response as object), modifiedAt: 2, content: "# 外部更新" };
+      }
+      return response;
+    };
+  });
+  await emit(page, "instruction-shown");
+  await expect.poll(() => calls(page, "read_instruction_info")).toBe(reads + 1);
+  await page.clock.runFor(400);
+  await expect(shell).toHaveAttribute("data-presence", "shown");
+  await page.evaluate(() => (window as VisualQaWindow).releaseInfo?.());
+  await expect(page.getByText("外部で更新されています")).toBeVisible();
+  expect(await calls(page, "read_instruction_info")).toBe(reads + 1);
+  await expect(page.getByRole("heading", { name: "ようこそ" })).toBeVisible();
 });
 
 // v1.8.0 D1: off by default (it was on in F5); the choice is still remembered.
@@ -164,7 +204,7 @@ test("v1.8.0 F5 unlocked, the viewer stays over unsaved edits and its own dialog
   await expect(editor).toHaveCount(0);
 });
 
-test("v1.8.0 F5 the instruction shortcut key opens the viewer at the dictionary's anchor", async ({
+test("v1.8.0 F5 Ctrl+Alt+T centres the viewer on the current cursor only when opening", async ({
   page,
 }) => {
   const fixture = createPublicFixture();
@@ -175,11 +215,26 @@ test("v1.8.0 F5 the instruction shortcut key opens the viewer at the dictionary'
     dictionaryPlacement: {
       anchor: { x: 2400, y: 500 },
       workArea: { x: 1920, y: 0, width: 1920, height: 1040 },
+      outer: { x: 100, y: 100, width: 900, height: 680 },
     },
   });
   await page.goto("/");
   await waitForBundledFonts(page);
 
+  const viewerCalls = (command: string) => page.evaluate((name) =>
+    (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(
+      (call) => call.command === name && call.args.label === "life-launcher-instruction",
+    ), command);
+  const positions = async () =>
+    (await viewerCalls("plugin:window|set_position")).map((call) => call.args.value);
+  const toggle = async (visible: boolean, focused: boolean) => {
+    await page.clock.runFor(1_000);
+    await page.evaluate((state) =>
+      (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.setInstructionWindowState(state),
+      { visible, focused },
+    );
+    await emit(page, "instruction-shortcut-toggle");
+  };
   await emit(page, "instruction-shortcut-toggle");
   await expect.poll(() => calls(page, "dictionary_shortcut_anchor")).toBe(1);
   await expect
@@ -193,6 +248,34 @@ test("v1.8.0 F5 the instruction shortcut key opens the viewer at the dictionary'
       ),
     )
     .toBe(true);
+  await emit(page, "instruction-ready");
+  await expect.poll(() => viewerCalls("plugin:window|set_focus")).toHaveLength(1);
+  const first = { position: { type: "Physical", x: 1950, y: 160 } };
+  expect(await positions()).toMatchObject([first]);
+
+  // Closing still routes through the viewer's unsaved-edit check.
+  await toggle(true, true);
+  await expect.poll(() => viewerCalls("plugin:window|close")).toHaveLength(1);
+  expect(await calls(page, "dictionary_shortcut_anchor")).toBe(1);
+  await page.evaluate(() =>
+    (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.setShortcutCursor({ x: 3100, y: 600 }),
+  );
+  await toggle(false, false);
+  await expect.poll(() => viewerCalls("plugin:window|set_focus")).toHaveLength(2);
+  expect(await positions()).toMatchObject([first, { position: { type: "Physical", x: 2650, y: 260 } }]);
+
+  // Refocusing a visible viewer must not move it. A later opening near an edge stays on screen.
+  await page.evaluate(() =>
+    (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.setShortcutCursor({ x: 3830, y: 1030 }),
+  );
+  await toggle(true, false);
+  await expect.poll(() => viewerCalls("plugin:window|set_focus")).toHaveLength(3);
+  expect(await positions()).toHaveLength(2);
+  expect(await calls(page, "dictionary_shortcut_anchor")).toBe(2);
+  await toggle(false, false);
+  await expect.poll(() => viewerCalls("plugin:window|set_focus")).toHaveLength(4);
+  expect((await positions()).at(-1)).toMatchObject({ position: { type: "Physical", x: 2924, y: 344 } });
+  expect(await calls(page, "dictionary_shortcut_anchor")).toBe(3);
   // The main window is not brought out by it.
   expect(await calls(page, "focus_dashboard_window")).toBe(0);
 });

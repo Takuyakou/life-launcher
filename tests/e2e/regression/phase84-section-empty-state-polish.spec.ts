@@ -63,10 +63,10 @@ test("empty NextStep and Wishlist sections offer direct setup actions", async ({
   const projectBox = await projectEmpty.boundingBox();
   await page.getByRole("tab", { name: /^やりたいこと / }).click();
   const wishlistEmpty = page.locator(".inboxBand .sectionEmptyState");
-  await expect(wishlistEmpty.getByText("やりたいことを設定しましょう")).toBeVisible();
-  await expect(wishlistEmpty).toContainText("あとでやりたいことを登録して、今日やる候補にできます");
+  await expect(wishlistEmpty.getByText("やりたいことを追加")).toBeVisible();
+  await expect(wishlistEmpty).toContainText("思いついたことを、あとで選べるように残します。");
   const wishlistAction = wishlistEmpty.getByRole("button", {
-    name: "やりたいことを追加する",
+    name: "やりたいことを追加",
   });
   await expect(wishlistAction).toHaveClass(/mainActionButton--gold/);
   const todayEmpty = page.locator(".emptyHomeToday");
@@ -130,7 +130,7 @@ test("content saves do not reapply dashboard shortcuts", async ({ page }) => {
   await page.getByRole("tab", { name: /^やりたいこと / }).click();
   await page
     .locator(".inboxBand .sectionEmptyState")
-    .getByRole("button", { name: "やりたいことを追加する" })
+    .getByRole("button", { name: "やりたいことを追加" })
     .click();
   const wishlistDialog = page.getByRole("dialog", { name: "やりたいことを追加" });
   await wishlistDialog.getByRole("textbox", { name: "やりたいこと" }).fill("保存済みWishlist");

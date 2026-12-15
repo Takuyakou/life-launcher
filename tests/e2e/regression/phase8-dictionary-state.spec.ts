@@ -170,6 +170,23 @@ test("Dictionary crossfades both layouts during search and respects reduced moti
   ))).toBe(false);
 });
 
+test("a blank dictionary offers registration, an empty search only offers guidance", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 300 });
+  await installTauriMock(page, withDictionaryItems(0), "dictionary");
+  await page.goto("/?view=dictionary");
+  const body = page.locator(".dictionaryWindowBody");
+  const add = body.getByRole("button", { name: "辞書に登録" });
+  await expect(add).toBeVisible();
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  await page.getByRole("searchbox").fill("登録なし");
+  await expect(body.getByText("一致する項目がありません")).toBeVisible();
+  await expect(add).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await add.press("Enter");
+  await expect(page.getByRole("dialog", { name: "辞書に登録" })).toBeVisible();
+});
+
 test("Dictionary registration keeps a failed draft, then adds it once to this page only", async ({ page }) => {
   await prepare(page, withDictionaryItems(3));
   await page.getByRole("tab", { name: /ツール/ }).click();
@@ -197,6 +214,7 @@ test("Dictionary registration keeps a failed draft, then adds it once to this pa
   await save.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".dictionaryTile--selected")).toContainText("資料を読む");
+  await expect(page.locator(".dictionaryTile--selected")).toBeFocused();
   const saved = await config();
   expect(saved.buttons).toHaveLength(4);
   expect(saved.buttons[3]).toMatchObject({ showInSidebar: false, showInOverlay: true, overlayPageId: "tools" });

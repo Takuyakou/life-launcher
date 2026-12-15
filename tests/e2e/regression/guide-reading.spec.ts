@@ -3,6 +3,27 @@ import { bookPagePng, createPublicFixture } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 import { sampleClips } from "../support/clipFixtures";
 
+test("large document search keeps all matches navigable and limits live highlights", async ({ page }) => {
+  const fixture = createPublicFixture();
+  fixture.instructionDocuments = {
+    ["C:\\PublicDemo\\Instructions\\guide.md"]: "# 長文\n\n" + "繰り返し検索のテスト。".repeat(1600),
+  };
+  await installTauriMock(page, fixture, "life-launcher-instruction");
+  await page.goto("/?view=instruction");
+  await page.getByRole("button", {name: "Instructionsを展開する"}).click();
+  await page.locator(".instructionTreeRow").filter({hasText: "guide.md"}).click();
+  await expect(page.locator(".instructionDocument h1")).toHaveText("長文");
+  await page.keyboard.press("Control+f");
+  const field = page.getByRole("searchbox", {name: "本文を検索"});
+  await field.fill("検索");
+  await expect(page.locator(".guideFind small")).toHaveText("1 / 1600");
+  expect(await page.evaluate(() => CSS.highlights.get("guide-results")?.size)).toBe(500);
+  await field.press("Shift+Enter");
+  await expect(page.locator(".guideFind small")).toHaveText("1600 / 1600");
+  await field.press("Escape");
+  expect(await page.evaluate(() => CSS.highlights.has("guide-hit"))).toBe(false);
+});
+
 test("reading, history, search and the live draft stay in the same viewer", async ({ page }) => {
   const fixture = createPublicFixture();
   const root = "C:\\PublicDemo\\Instructions\\";

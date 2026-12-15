@@ -496,102 +496,34 @@
   grid-column: 4;
 }
 
-.todayGrid--empty,
-.todayEmptyState {
-  min-height: 124px;
-}
-
 .todayEmptyState {
   grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px 20px;
-  background: var(--surface);
 }
 
-.todayEmptyStateContent {
-  width: min(520px, 100%);
-  display: grid;
-  justify-items: start;
-  gap: 5px;
-  margin-inline-start: 14px;
-}
-
-.todayEmptyStateContent > strong {
-  text-wrap: balance;
-}
-
-.todayEmptyStateContent > button {
-  min-height: 36px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 7px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 0 12px;
-  background: var(--surface-soft);
-  color: var(--accent-strong);
-  font-size: var(--dashboard-font-meta);
-  font-weight: 700;
-}
-
-.todayEmptyStateContent > button:hover,
-.todayEmptyStateContent > button:focus-visible {
-  border-color: var(--accent);
-  background: var(--surface-strong);
-}
-
-.sectionEmptyState {
-  min-height: 124px;
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px 20px;
-  background: var(--surface);
-}
-
-/* v1.6.6: an empty box reacts to the pointer like the victory bar does (gold border, a little gold
-   in the background, lifted 1px). Keyboard focus on its button keeps the box as it is: the
-   button's own ring stays the only frame. */
-.doNowEmpty,
 .todayEmptyState,
 .sectionEmptyState {
+  display: grid;
+  min-width: 0;
+  border: 0 solid var(--line);
+  border-radius: 12px;
+}
+
+.sectionEmptyState {
+  margin-block: 12px;
+}
+
+/* Single-action cards lift their own button. Only the two-action panel needs a separate hover. */
+.doNowEmpty {
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
     transform 120ms ease;
 }
 
-.doNowEmpty:hover,
-.todayEmptyState:hover,
-.sectionEmptyState:hover {
+.doNowEmpty:hover {
   border-color: var(--accent);
   background-color: color-mix(in srgb, var(--accent) 6%, var(--surface));
   transform: translateY(-1px);
-}
-
-.sectionEmptyStateContent {
-  width: min(520px, 100%);
-  display: grid;
-  justify-items: start;
-  gap: 5px;
-  margin-inline-start: 14px;
-}
-
-.sectionEmptyStateContent > button {
-  min-height: 36px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 7px;
-  border-radius: var(--radius);
-  padding-inline: 12px;
-  font-size: var(--dashboard-font-meta);
-  font-weight: 700;
 }
 
 .todayPickerEntry {
@@ -647,247 +579,886 @@
   transform: scale(0.985);
 }
 
-.todayPickerDialog .modalTitleRow {
-  padding: 12px 16px 10px;
-  border-bottom: 1px solid var(--line);
+/* 今日やるものを選ぶ */
+.todayPickerDialog {
+  width: min(900px, calc(100vw - 36px));
+  height: min(668px, calc(100dvh - 36px));
+  max-height: calc(100dvh - 36px);
+  overflow: hidden;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #211f1a;
+  box-shadow: 0 22px 70px #0005;
 }
-
-.todayPickerDialog .modalTitleRow > div {
+.todayPickerHead {
+  align-items: start;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 12px;
+  padding: 19px 26px 0;
+}
+.todayPickerHeadCopy h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+.todayPickerIntro {
+  line-height: 1.4;
+  grid-row: 2;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  display: block;
+}
+.todayPickerHead .iconButton {
+  grid-column: 2;
+  grid-row: 1/3;
+  width: 34px;
+  height: 34px;
+}
+.todayPickerFilterWrap {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid #413c31;
+  padding: 0 21px 0 25px;
+}
+.todayPickerFilterBar {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  padding: 13px 1px 12px;
+}
+.todayPickerFilterPill {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  color: var(--muted);
+  height: 31px;
+  border-radius: 8px;
+  background: none;
+  border: 1px solid transparent;
+  gap: 5px;
+  padding: 0 10px;
+  font-weight: 600;
+  font-size: 13px;
+  transition: color 0.15s;
+}
+.todayPickerFilterPill:hover {
+  background: #ffffff09;
+  border-color: #ffffff1c;
+}
+.todayPickerFilterPill[aria-pressed="true"],
+.todayPickerFilterPill[aria-pressed="true"]:hover {
+  border-color: #9a8045;
+  color: #ffd379;
+  background: #e7b94d11;
+}
+.todayPickerFilterIcon {
+  color: var(--project-color);
+  display: inline-flex;
+  align-items: center;
+}
+.todayPickerFilterDot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--project-color, var(--muted));
+}
+.todayPickerFilterLabel,
+.todayPickerProject > span:last-child,
+.todayPickerSlotProject > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.todayPickerFilterLabel {
+  max-width: 14em;
+}
+.todayPickerFilterPill:focus-visible {
+  outline: 1px solid var(--accent-strong);
+  outline-offset: -1px;
+}
+.todayPickerFilterFace {
+  position: absolute;
+  inset: -1px;
+  border: 1px solid #ae8e49;
+  background: #e7b94d11;
+  border-radius: inherit;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+.todayPickerFilterFace[data-moving] {
+  visibility: visible;
+}
+.todayPickerFilterPill[aria-pressed="true"]:has(> .todayPickerFilterFace[data-moving]) {
+  background: transparent;
+  border-color: transparent;
+}
+.todayPickerFilterScroll {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  min-width: 25px;
+  height: 29px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 6px;
+  color: var(--muted);
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    opacity 0.14s;
+}
+.todayPickerFilterScroll:is(:hover, :focus-visible) {
+  background: #ffd37912;
+  border-color: #ffd37950;
+  color: #ffd379;
+}
+.todayPickerFilterWrap[data-overflow="true"]:not([data-end="true"]) .todayPickerFilterBar {
+  mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+}
+.todayPickerFilterWrap[data-overflow="true"][data-end="true"] .todayPickerFilterBar {
+  mask-image: linear-gradient(to right, transparent, black 28px);
+}
+.todayPickerFilterWrap[data-overflow="true"][data-start="false"][data-end="false"]
+  .todayPickerFilterBar {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 24px,
+    black calc(100% - 24px),
+    transparent
+  );
+}
+.todayPickerFilterPill:focus-visible:has(.todayPickerFilterFace[data-moving]) {
+  outline: none;
+}
+.todayPickerFilterScroll:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.todayPickerBody,
+.todayPickerFooter {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.todayPickerSourcePane {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-content: stretch;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+  scrollbar-gutter: auto;
+  border-right: 1px solid #403c32;
+}
+.todayPickerSource {
+  padding: 15px 11px 10px 25px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #565043 transparent;
+}
+.todayPickerSourceGroup,
+.todayPickerList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.todayPickerSourceGroup {
+  gap: 6px;
+}
+.todayPickerSourceGroup + .todayPickerSourceGroup {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.todayPickerGroupHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.todayPickerSource[data-many="true"] {
+  padding-top: 0;
+  padding-bottom: 16px;
+  mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent calc(100% - 16px));
+  scroll-padding-block: 48px 22px;
+  scrollbar-width: thin;
+}
+.todayPickerSource[data-many="true"] .todayPickerSourceGroup {
+  gap: 3px;
+}
+.todayPickerSource[data-many="true"] .todayPickerSourceGroup + .todayPickerSourceGroup {
+  padding-top: 0;
+  margin-top: 12px;
+}
+.todayPickerSource[data-many="true"] .todayPickerGroupHead {
+  background: #211f1a;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 44px;
+  box-shadow: 0 3px 0 #211f1a;
+}
+.todayPickerGroupHead h3 {
+  display: flex;
+  margin: 0;
+  color: #c8c1b2;
+  font-size: 12px;
+  line-height: 1.3;
+  align-items: baseline;
+  gap: 8px;
+}
+.todayPickerGroupHead small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #b2ab9b;
+  font-variant-numeric: tabular-nums;
+}
+.todayPickerGroupHead button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  min-height: 0;
+  height: 28px;
+  padding: 0 7px;
+  color: #c7bcaa;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  border: 1px solid transparent;
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s;
+}
+.todayPickerGroupHead button:is(:hover, :focus-visible) {
+  background: #ffd3790c;
+  border-color: #ffd37933;
+  color: #ffd379;
+}
+.todayPickerSource[data-many="true"] .todayPickerRow {
+  scroll-margin-top: 5px;
+}
+.todayPickerSource[data-many="true"] .todayPickerGroupTitle {
+  color: #ddd6c8;
+}
+.todayPickerSourceGroup:last-child .todayPickerGroupHead svg {
+  transform: rotate(180deg);
+}
+.todayPickerSource[data-many="true"] {
+  container-type: size;
+}
+.todayPickerSource[data-many="true"] .todayPickerRow:not(.todayPickerSlot) {
+  min-height: clamp(48px, calc((100cqh - 67px) / 6), 57px);
+}
+@container (height < 359px) {
+  .todayPickerSource[data-many="true"] .todayPickerRow:not(.todayPickerSlot) {
+    min-height: clamp(48px, calc((100cqh - 63px) / 5), 58px);
+  }
+}
+.todayPickerEmpty {
+  min-height: 44px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.todayPickerRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  user-select: none;
+}
+.todayPickerRow[draggable="true"] {
+  touch-action: pan-y;
+}
+.todayPickerSlot[draggable="true"] {
+  touch-action: none;
+}
+.todayPickerRow:not(.todayPickerSlot) {
+  position: relative;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 7px 4px 12px;
+  gap: 8px;
+  border-radius: 7px;
+  background: #292722;
+  border: 1px solid transparent;
+  border-left: 3px solid var(--project-color, #aaa293);
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    transform 150ms;
+}
+[data-today-picker-section="wishlist"] .todayPickerRow:not(.todayPickerSlot) {
+  background: transparent;
+  border-bottom-color: #38352d;
+  border-radius: 3px 7px 7px 3px;
+  border-left-color: color-mix(in srgb, var(--project-color, #aaa293) 68%, #211f1a);
+  min-height: 46px;
+}
+.todayPickerRow:not(.todayPickerSlot)[draggable="true"] {
+  cursor: grab;
+}
+.todayPickerRow:not(.todayPickerSlot)[data-chosen="true"] {
+  background: #73c7970d;
+}
+.todayPickerRow:not(.todayPickerSlot):is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--project-color, #aaa293) 64%, #211f1a);
+  border-left-color: var(--project-color, #aaa293);
+  background: color-mix(in srgb, var(--project-color, #aaa293) 8%, #211f1a);
+  transform: translateY(-1px);
+}
+.todayPickerProject,
+.todayPickerSlotProject {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--project-color, #b8b0a0);
+  font-weight: 600;
+  font-size: 11px;
+  gap: 5px;
+  line-height: 1.25;
+}
+.todayPickerProject svg,
+.todayPickerSlotProject svg,
+.todayPickerFilterIcon svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.todayPickerDot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--project-color, #a8b2c1);
+}
+.todayPickerCopy,
+.todayPickerSlotCopy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.todayPickerTask,
+.todayPickerSlotTask {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.38;
+}
+[data-today-picker-section="wishlist"] .todayPickerTask {
+  font-size: 13px;
+  font-weight: 500;
+  color: #ede8dc;
+}
+.todayPickerAddButton {
+  white-space: nowrap;
+  font-weight: 700;
+  height: 28px;
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  background: none;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.todayPickerAddButton {
+  color: #d6c9ac;
+  position: relative;
+  transition:
+    background 130ms,
+    color 130ms,
+    border-color 130ms;
+}
+.todayPickerRow .todayPickerSelectedStatus {
+  background: none;
+  border-color: transparent;
+  color: #8dd7a9;
+}
+.todayPickerAddButton:is(:hover, :focus-visible):enabled {
+  background: #ffd37913;
+  border-color: #ffd37966;
+  color: #ffd379;
+}
+.todayPickerAddButton::after {
+  position: absolute;
+  content: "";
+  height: 2px;
+  background: currentColor;
+  inset: auto 9px 0;
+  transform: scaleX(0);
+  transition: transform 150ms ease;
+}
+.todayPickerAddButton:enabled:is(:hover, :focus-visible)::after {
+  transform: scaleX(1);
+}
+.todayPickerAddButton:disabled {
+  opacity: 0.45;
+}
+.todayPickerQuickAdd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  background: #211f1a;
+  border-top: 1px solid #403c32;
+  padding: 13px 21px 15px 25px;
+  gap: 8px;
+}
+.todayPickerQuickAdd button,
+.todayPickerQuickAdd input {
+  min-width: 0;
+  height: 38px;
+  border-radius: 8px;
+}
+.todayPickerQuickAddInput {
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  color: var(--text);
+  background: #191815;
+  font-size: 13px;
+}
+.todayPickerQuickAddInput:focus {
+  border-color: #cfa558;
+}
+.todayPickerQuickAddButton {
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  padding-inline: 12px;
+}
+.todayPickerQuickAddButton:hover {
+  color: #ffd379;
+  border-color: #ffd37988;
+  background: #ffd37916;
+}
+.todayPickerDestination {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px 19px;
+  gap: 10px;
+  background: #1f1d19;
+  border: 0;
+  border-radius: 0;
   min-width: 0;
 }
-
-.todayPickerDialog .modalTitleRow > .iconButton {
-  flex: 0 0 auto;
+.todayPickerDestinationHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-
-.todayPickerCounter strong {
-  color: var(--text);
-  font-size: var(--today-picker-font-body);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.todayPickerCounter span {
-  color: var(--text-muted-readable);
-  font-size: var(--today-picker-font-meta);
-  line-height: 1.2;
-}
-
-.todayPickerDialog .modalTitleRow h2,
-.todayPickerDialog .modalTitleRow p {
+.todayPickerDestinationHeader h3 {
   margin: 0;
+  line-height: 1.3;
+  font-size: 16px;
+  color: var(--text);
 }
-
-.todayPickerDialog .modalTitleRow h2 {
-  font-size: 20px;
+.todayPickerCounter strong {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #d2cbbb;
+  font-variant-numeric: tabular-nums;
 }
-
-.todayPickerDialog .modalTitleRow .todayPickerIntro {
-  margin-top: 4px;
-  color: var(--text-muted-readable);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.todayPickerDialog .modalTitleRow .eyebrow {
-  margin-bottom: 3px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.2;
+.todayPickerProgress {
+  width: 100%;
+  flex: 0 0 auto;
+  height: 6px;
+  margin: 0 0 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line-soft);
 }
 
 .todayPickerProgress > span {
+  display: block;
   width: 100%;
   height: 100%;
-  display: block;
   border-radius: inherit;
   background: var(--good);
   box-shadow: 0 0 5px rgba(117, 196, 143, 0.24);
   transform-origin: left center;
 }
-
-.todayPickerDestinationHeader h3 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--today-picker-font-body);
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-/* P9-08: the slot band keeps the height of a filled slot, so adding a candidate does not move the list. */
 .todayPickerSlots {
-  min-height: 61px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
-  gap: 7px;
+  grid-template-rows: repeat(3, minmax(64px, 1fr));
+  flex: 1 1 auto;
+  gap: 11px;
+  min-height: 214px;
+  grid-template-columns: minmax(0, 1fr);
 }
-
 .todayPickerSlot {
-  min-width: 0;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  padding: 7px 9px 4px;
-  background: var(--surface);
-}
-
-.todayPickerSlot.todayPickerRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "project project"
-    "task remove";
   align-items: center;
-  gap: 6px;
-}
-
-.todayPickerSlot.todayPickerRow > .todayPickerSlotProject {
-  min-height: 18px;
-  grid-area: project;
-}
-
-.todayPickerSlot.todayPickerRow > .todayPickerSlotTask {
-  grid-area: task;
-}
-
-.todayPickerSlot.todayPickerRow > .todayPickerRemoveButton {
-  grid-area: remove;
-  width: auto;
-}
-
-.todayPickerSlot--empty {
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border-style: dashed;
-  background: transparent;
-  color: color-mix(in srgb, var(--muted) 68%, transparent);
-  font-size: var(--today-picker-font-meta);
-}
-
-.todayPickerSlotProject .projectIdentity,
-.todayPickerSlotProject .sourceProjectNone {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted-readable);
-  font-size: var(--today-picker-font-body);
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.todayPickerSelectedStatus {
-  margin-left: auto;
-  color: var(--good);
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.todayPickerSource {
-  min-width: 0;
+  transition:
+    background-color 140ms,
+    border-color 140ms;
+  position: relative;
   min-height: 0;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 8px;
-  padding: 10px 14px 0;
-}
-
-.todayPickerRow:not(.todayPickerSlot) {
-  min-height: 52px;
-  display: grid;
-  grid-template-columns: minmax(130px, 170px) minmax(0, 1fr) 96px;
-  align-items: center;
-  gap: 14px;
-  border-top: 1px solid var(--line-soft);
-  padding: 6px 4px;
-}
-
-.todayPickerCopy .projectIdentity,
-.todayPickerCopy .sourceProjectNone {
-  grid-column: 1;
   min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted-readable);
-  font-size: var(--today-picker-font-body);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: 10px;
+  padding: 6px 10px 6px 13px;
+  border-radius: 10px;
 }
-
-.todayPickerCopy strong {
-  grid-column: 2;
-  min-width: 0;
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--today-picker-font-body);
-  font-weight: 700;
-  line-height: 1.4;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.todayPickerSlot--selected {
+  background: #282620;
+  border: 1px solid #4a4639;
+  border-top: 2px solid var(--project-color, #a8a394);
+  cursor: grab;
+  grid-template-columns: 25px minmax(0, 1fr) 32px;
 }
-
-.todayPickerRow > button {
-  grid-column: 3;
-  width: 96px;
-  min-width: 0;
+.todayPickerSlot--selected:active {
+  cursor: grabbing;
 }
-
-.todayPickerRow > .todayPickerAddButton {
-  min-height: 30px;
-  border-radius: var(--radius);
-  padding: 0 11px;
-  font-size: var(--today-picker-font-meta);
-  font-weight: 700;
-  line-height: 1;
+.todayPickerSlot--selected:hover {
+  border-color: var(--project-color, #a8a394);
+  background: #302e28;
 }
-
-.todayPickerWishlistGroups {
-  display: grid;
-}
-
-.todayPickerWishlistGroupHeader {
-  width: 100%;
-  min-height: 38px;
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  padding: 0 7px;
+.todayPickerSlot--empty {
   background: transparent;
-  color: var(--text-muted-readable);
-  text-align: left;
-  cursor: pointer;
-  transition: background 120ms ease;
+  border: 1px dashed var(--line);
+  grid-template-columns: 25px 1fr;
 }
-
-.todayPickerWishlistGroupHeader:hover,
-.todayPickerWishlistGroupHeader:focus-visible {
-  background: var(--surface-soft);
-}
-
-.todayPickerWishlistGroupHeader .projectIdentity,
-.todayPickerWishlistGroupHeader .sourceProjectNone {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted-readable);
-  font-size: var(--today-picker-font-body);
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.todayPickerEmpty {
-  min-height: 44px;
+.todayPickerSlotIndex {
   display: flex;
   align-items: center;
+  flex-direction: column;
+  gap: 7px;
+  color: #aba395;
+  font-weight: 700;
+  line-height: 1;
+  font-size: 16px;
+}
+.todayPickerSlot--empty .todayPickerSlotIndex {
+  color: #89816f;
+}
+.todayPickerSlotEmptyLabel {
+  color: #aca696;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.todayPickerSlotCopy {
+  gap: 5px;
+}
+.todayPickerSlot--dragging {
+  opacity: 0.55;
+}
+.todayPickerSlotTask {
+  line-height: 1.5;
+}
+.todayPickerSlot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.todayPickerSlot--selected:focus:not(:focus-visible) {
+  outline: none;
+}
+.todayPickerRemoveButton {
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--muted);
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  width: 30px;
+  height: 32px;
+  transition:
+    background-color 140ms,
+    color 140ms;
+}
+.todayPickerRemoveButton:is(:hover, :focus-visible):enabled {
+  color: #ff9988;
+  background: #ff70651c;
+}
+.todayPickerGrip {
+  display: inline-block;
+  width: 10px;
+  height: 15px;
+  background: radial-gradient(circle, #b8b0a0 1px, transparent 1.4px) 0 0 / 5px 5px;
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+.todayPickerSlot[data-insert] {
+  border-color: var(--today-picker-carry);
+  background: color-mix(in srgb, var(--today-picker-carry) 10%, #1f1d19);
+  transform: none;
+}
+.todayPickerSlot[data-insert]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 3px;
+  background: var(--today-picker-carry);
+  border-radius: 6px;
+  pointer-events: none;
+  top: -8px;
+}
+.todayPickerSlot[data-insert="after"]::after {
+  bottom: -8px;
+  top: auto;
+}
+.todayPickerSlot[data-insert="fill"]::after {
+  display: none;
+}
+.todayPickerPreview {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  top: 0;
+  left: 0;
+  max-width: 310px;
+  padding: 11px 16px;
+  background: #27251e;
+  border-radius: 9px;
+  border: 1px solid var(--today-picker-carry);
+  border-left: 4px solid var(--today-picker-carry);
+  color: #fff8e8;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.todayPickerPreview:empty,
+.todayPickerPreview[hidden] {
+  display: none;
+}
+.todayPickerSlot[data-insert="fill"] .todayPickerSlotEmptyLabel {
+  color: var(--today-picker-carry);
+  font-size: 13px;
+}
+.todayPickerFooter {
+  align-items: center;
+  border-top: 1px solid #403c32;
+}
+.todayPickerSummary {
+  padding-left: 25px;
+  font-size: 12px;
+  color: #c7bfad;
+  line-height: 1.4;
+}
+.todayPickerDialog .formDialogActions {
+  display: grid;
+  justify-content: end;
+  grid-template-columns: 96px 108px;
+  gap: 9px;
+  width: 100%;
   margin: 0;
-  padding-inline: 4px;
-  color: var(--text-muted-readable);
-  font-size: var(--today-picker-font-meta);
+  padding: 15px 25px;
+  border: 0;
+}
+.todayPickerDialog .formDialogActions button {
+  height: 42px;
+  min-height: 42px;
+  width: 100%;
+  font-size: 13px;
+}
+.todayPickerDialog .todayPickerCancelButton {
+  grid-column: 2;
+}
+/* Leave the app's window controls above the dialog, including at 860 × 560. */
+@media (max-height: 742px) and (max-width: 1190px) {
+  .todayPickerDialog {
+    height: min(668px, calc(100dvh - 56px));
+    margin-top: 20px;
+  }
+}
+@media (max-height: 742px) {
+  .todayPickerHead {
+    padding-top: 14px;
+    gap: 3px;
+  }
+  .todayPickerHead h2 {
+    font-size: 19px;
+  }
+  .todayPickerFilterBar {
+    padding-block: 9px;
+  }
+  .todayPickerDialog .formDialogActions {
+    padding-block: 10px;
+  }
+  .todayPickerDestination {
+    padding: 15px 20px;
+    gap: 10px;
+  }
+  .todayPickerSlots {
+    gap: 9px;
+  }
+  .todayPickerQuickAdd {
+    padding-block: 9px;
+  }
+  .todayPickerSource {
+    padding-top: 12px;
+  }
+  .todayPickerSourceGroup + .todayPickerSourceGroup {
+    margin-top: 12px;
+  }
+}
+@media (max-height: 600px) {
+  .todayPickerHead {
+    padding: 9px 18px 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .todayPickerIntro {
+    font-size: 11px;
+    margin: 0 auto 0 0;
+  }
+  .todayPickerFilterBar {
+    padding-block: 5px 8px;
+  }
+  .todayPickerFilterPill {
+    height: 27px;
+  }
+  .todayPickerSlotTask {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .todayPickerSlotCopy {
+    gap: 2px;
+  }
+  .todayPickerDialog .formDialogActions {
+    padding: 8px 18px;
+  }
+  .todayPickerDestination {
+    padding: 12px 17px;
+  }
+  .todayPickerQuickAdd {
+    padding: 8px 16px 8px 18px;
+  }
+  .todayPickerQuickAdd :is(input, button) {
+    height: 34px;
+  }
+  .todayPickerSource {
+    padding-left: 18px;
+  }
+  .todayPickerSource[data-many="true"] .todayPickerRow:not(.todayPickerSlot) {
+    min-height: clamp(48px, calc((100cqh - 55px) / 5), 58px);
+  }
+  .todayPickerFilterWrap {
+    padding-inline: 17px;
+  }
+  .todayPickerSource[data-many="true"] .todayPickerGroupHead {
+    height: 36px;
+  }
+  .todayPickerSource[data-many="true"] {
+    scroll-padding-top: 40px;
+  }
+  .todayPickerDestination {
+    padding-bottom: 12px;
+  }
+}
+@media (max-width: 735px) {
+  .todayPickerFilterWrap {
+    padding-inline: 9px;
+  }
+  .todayPickerGroupHead button {
+    font-size: 11px;
+    padding: 0 3px;
+  }
+  .todayPickerGroupHead small {
+    font-size: 10px;
+  }
+  .todayPickerFilterBar {
+    padding-inline: 0;
+  }
+}
+@media (max-width: 795px) {
+  .todayPickerDestination {
+    padding-inline: 12px;
+  }
+  .todayPickerSource {
+    padding-inline: 12px 5px;
+  }
+  .todayPickerQuickAdd {
+    padding-inline: 12px;
+  }
+  .todayPickerSlot {
+    gap: 5px;
+    padding-inline: 6px;
+  }
+  .todayPickerIntro {
+    font-size: 12px;
+  }
+}
+@media (max-width: 640px) {
+  .todayPickerBody {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .todayPickerSourcePane {
+    flex: none;
+    height: 315px;
+    border-right: 0;
+  }
+  .todayPickerDestination {
+    flex: none;
+    min-height: 327px;
+  }
+  .todayPickerHead {
+    padding: 12px 14px 0;
+    display: flex;
+    justify-content: space-between;
+  }
+  .todayPickerIntro,
+  .todayPickerSummary {
+    display: none;
+  }
+  .todayPickerFilterBar {
+    padding: 6px 1px;
+  }
+  .todayPickerFooter {
+    display: block;
+  }
+  .todayPickerDialog .formDialogActions {
+    padding: 8px 12px;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .todayPickerDialog *,
+  .todayPickerDialog *::after {
+    transition: none !important;
+  }
 }
 
 .todayPickerConfirmButton {
@@ -901,61 +1472,6 @@
   border-color: var(--good);
   background: var(--control-positive-hover-bg);
   color: #92e5ae;
-}
-
-@media (max-width: 560px) {
-  .todayPickerDialog .modalTitleRow,
-  .todayPickerDestination,
-  .todayPickerSource {
-    padding-inline: 12px;
-  }
-
-  .todayPickerSlots {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .todayPickerRow:not(.todayPickerSlot) {
-    grid-template-columns: minmax(0, 1fr) 96px;
-    gap: 10px;
-  }
-
-  .todayPickerWishlistGroupHeader {
-    grid-template-columns: 16px minmax(0, 1fr) auto;
-  }
-
-  .todayPickerCopy {
-    grid-column: 1;
-    display: grid;
-    gap: 3px;
-  }
-
-  .todayPickerCopy .projectIdentity,
-  .todayPickerCopy .sourceProjectNone,
-  .todayPickerCopy strong {
-    grid-column: 1;
-  }
-
-  .todayPickerRow > button {
-    grid-template-columns: minmax(0, 1fr) 96px;
-    padding-left: 18px;
-  }
-}
-
-@media (max-width: 620px) {
-  .doNowEmptyContent,
-  .todayEmptyStateContent,
-  .sectionEmptyStateContent {
-    margin-inline-start: 2px;
-  }
-
-  .todayPickerCopy {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-  }
-
-  .todayPickerRow {
-    align-items: end;
-  }
 }
 
 .projectsBand .disclosureDescription, .inboxBand .disclosureDescription, .todayActivityBand .disclosureDescription {

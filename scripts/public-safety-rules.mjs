@@ -66,7 +66,10 @@ export function detectTextEncoding(bytes) {
   if (bytes.length >= 3 && at(0) === 0xef && at(1) === 0xbb && at(2) === 0xbf) {
     return { encoding: "utf-8", offset: 3 };
   }
-  const sample = bytes.subarray(0, 8000);
+  // Non-Latin text may not contain a zero byte until the first ASCII word.
+  const firstZero = bytes.indexOf(0);
+  const start = firstZero < 8000 ? 0 : Math.floor(firstZero / 4) * 4;
+  const sample = bytes.subarray(start, start + 8000);
   if (!sample.includes(0)) return { encoding: "utf-8", offset: 0 };
   const zeros = [0, 0, 0, 0];
   for (let index = 0; index < sample.length; index += 1) {
@@ -75,10 +78,10 @@ export function detectTextEncoding(bytes) {
   const quarter = Math.floor(sample.length / 4);
   const most = (count) => count >= quarter * 0.9;
   const few = (count) => count <= quarter * 0.1;
-  if (quarter >= 2 && few(zeros[0]) && most(zeros[1]) && most(zeros[2]) && most(zeros[3])) {
+  if (quarter >= 2 && few(zeros[0]) && most(zeros[2]) && most(zeros[3])) {
     return { encoding: "utf-32le", offset: 0 };
   }
-  if (quarter >= 2 && most(zeros[0]) && most(zeros[1]) && most(zeros[2]) && few(zeros[3])) {
+  if (quarter >= 2 && most(zeros[0]) && most(zeros[1]) && few(zeros[3])) {
     return { encoding: "utf-32be", offset: 0 };
   }
   // Text in UTF-16 has a zero in the same half of every ASCII character (newlines at least), and
@@ -118,7 +121,9 @@ function wideText(sample, zeroSide) {
   // gives characters from every part of the table).
   const text = decodeUtf16(sample, zeroSide === 1);
   let readable = 0;
+  let count = 0;
   for (const character of text) {
+    count++;
     const code = character.codePointAt(0);
     if (
       code === 0x09 ||
@@ -129,12 +134,14 @@ function wideText(sample, zeroSide) {
       (code >= 0x2000 && code <= 0x206f) ||
       (code >= 0x3000 && code <= 0x30ff) ||
       (code >= 0x4e00 && code <= 0x9fff) ||
+      (code >= 0xac00 && code <= 0xd7af) ||
+      (code >= 0x1f000 && code <= 0x1faff) ||
       (code >= 0xff00 && code <= 0xffef)
     ) {
       readable += 1;
     }
   }
-  return readable >= text.length * 0.95;
+  return readable >= count * 0.95;
 }
 
 function decodeUtf32(bytes, littleEndian) {
@@ -167,7 +174,7 @@ export function decodeText(bytes, { encoding, offset }) {
 // Shorter runs turn up by chance in compressed data, and a short word turns up in them: with runs
 // of 8, 300 made-up three-letter words were "found" 49 times in this repository's pictures; with
 // runs of 16, none. A path or a name kept by a program sits in a longer run than that.
-export const BINARY_RUN_MIN = 16;
+export const BINARY_RUN_MIN = 8;
 const unreadable = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f�]+/;
 
 /**
@@ -211,7 +218,7 @@ export function pngTextChunks(bytes) {
     try {
       return inflateSync(data, { maxOutputLength: PNG_NOTE_MAX });
     } catch {
-      return Buffer.alloc(0);
+      throw new Error("Unreadable or oversized PNG text chunk");
     }
   };
   let offset = 8;

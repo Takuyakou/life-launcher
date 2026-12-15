@@ -42,6 +42,16 @@ function Assert-PathInsideRepo([string]$Path) {
   if (-not $fullPath.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to touch path outside repo: $fullPath"
   }
+  $current = $fullPath
+  while ($current -and $current.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) {
+    if (Test-Path -LiteralPath $current) {
+      $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+      if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing to package through a reparse point: $current"
+      }
+    }
+    $current = [System.IO.Path]::GetDirectoryName($current)
+  }
 }
 
 Assert-PathInsideRepo $CandidateRoot

@@ -448,7 +448,7 @@ export const HELP_GUIDE_SECTIONS: [HelpGuideSection, ...HelpGuideSection[]] = [
           },
           {
             term: "手順書フォルダを追加するには？",
-            description: "手順書ビューアーを開き、左上の「読み込み」を押します。",
+            description: "手順書ビューアーを開き、検索欄の下の「フォルダを読み込む」（幅が狭いときは「読み込む」）を押します。",
           },
           {
             term: "ZIP のページが出ないときは？",

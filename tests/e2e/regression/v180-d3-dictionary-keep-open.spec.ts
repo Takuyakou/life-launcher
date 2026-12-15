@@ -13,6 +13,7 @@ type QaWindow = Window & {
     invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
     emit: (event: string, payload?: unknown) => void;
     setExecuteMode: (mode: "success" | "failure" | "delayed") => void;
+    resolveExecuteActions: () => void;
   };
 };
 
@@ -57,6 +58,42 @@ test("v1.8.0 D3 a plain click opens the item and closes the dictionary (as befor
   await expect.poll(() => calls(page, "plugin:window|hide")).toBe(1);
 });
 
+const closeMotions = (page: Page) =>
+  page.evaluate(() =>
+    (window as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls
+      .filter((call) => call.command === "set_dictionary_window_motion")
+      .map((call) => call.args.instant),
+  );
+
+test("a launch taking focus before its result hides the dictionary once without a fade", async ({ page }) => {
+  await openDictionary(page);
+  await page.evaluate(() => (window as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.setExecuteMode("delayed"));
+  await page.locator(".dictionaryTile").first().click();
+  await expect.poll(() => calls(page, "execute_actions")).toBe(1);
+  await page.clock.runFor(1_000);
+  await focusGoesAway(page);
+  expect(await calls(page, "plugin:window|hide")).toBe(0);
+  await page.evaluate(() => (window as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.resolveExecuteActions());
+  await expect.poll(() => calls(page, "plugin:window|hide")).toBe(1);
+  expect(await closeMotions(page)).toEqual([true]);
+});
+
+test("Esc clears the query first and closes instantly, while the close button keeps its fade", async ({ page }) => {
+  await openDictionary(page);
+  const search = page.getByRole("searchbox", { name: "辞書を検索" });
+  await search.fill("サンプル");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  expect(await closeMotions(page)).toEqual([]);
+  await search.press("Escape");
+  await expect.poll(() => calls(page, "plugin:window|hide")).toBe(1);
+  expect(await closeMotions(page)).toEqual([true]);
+  await emit(page, "dictionary-shown");
+  await page.getByRole("button", { name: "辞書ウィンドウを閉じる" }).click();
+  await expect.poll(() => calls(page, "plugin:window|hide")).toBe(2);
+  expect(await closeMotions(page)).toEqual([true, false]);
+});
+
 test("v1.8.0 D3 Ctrl+click opens the item and leaves the dictionary open", async ({ page }) => {
   await openDictionary(page);
   const tiles = page.locator(".dictionaryTile");
@@ -77,6 +114,7 @@ test("v1.8.0 D3 Ctrl+click opens the item and leaves the dictionary open", async
   await page.getByRole("searchbox", { name: "辞書を検索" }).click();
   await focusGoesAway(page);
   await expect.poll(() => calls(page, "plugin:window|hide")).toBe(1);
+  expect(await closeMotions(page)).toEqual([false]);
 });
 
 test("v1.8.0 D3 「新しいウィンドウで開く」 in the item's menu opens it and leaves the dictionary open", async ({

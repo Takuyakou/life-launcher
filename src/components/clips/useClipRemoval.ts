@@ -31,7 +31,8 @@ export function useClipRemoval(
     pendingRef.current = update(pendingRef.current);
     setPending(pendingRef.current);
   }, []);
-  const committing = useRef(new Map<number, Promise<void>>());
+  const removalTail = useRef(Promise.resolve());
+  const committing = useRef(new Map<number, Promise<boolean>>());
   const imports = useRef(new Map<number, Set<Promise<void>>>());
 
   const withImport = useCallback(
@@ -41,7 +42,7 @@ export function useClipRemoval(
       if (!candidates.length) return run();
       // Rust identifies duplicates by canonical ID, not by the pasted URL. Hold
       // only earlier removals until this request has returned the actual ID.
-      const waiting: Promise<void>[] = [];
+      const waiting: Promise<boolean>[] = [];
       let release!: () => void;
       const hold = new Promise<void>((resolve) => { release = resolve; });
       for (const { toastId } of candidates) {
@@ -81,13 +82,21 @@ export function useClipRemoval(
       const task = (async () => {
         const holds = imports.current.get(toastId);
         if (holds) await Promise.all(holds);
-        const item = pendingRef.current.find((r) => r.toastId === toastId);
-        if (!item) return;
+        // Wait for imports before joining the write queue so a held import cannot wait on itself.
+        const previous = removalTail.current;
+        let release!: () => void;
+        removalTail.current = new Promise<void>(resolve => { release = resolve; });
+        await previous;
         try {
+          const item = pendingRef.current.find((r) => r.toastId === toastId);
+          if (!item) return true;
           onSaved(await editClipCollection(item.path, { type: "remove", id: item.id }));
+          return true;
         } catch (error) {
           showToast("error", "クリップを消せませんでした", { detail: String(error) });
+          return false;
         } finally {
+          release();
           updatePending((list) => list.filter((r) => r.toastId !== toastId));
         }
       })().finally(() => committing.current.delete(toastId));
@@ -129,10 +138,11 @@ export function useClipRemoval(
     async (path: string) => {
       const target = normalizePath(path);
       const due = pendingRef.current.filter((r) => normalizePath(r.path) === target);
-      for (const item of due) {
+      const results = await Promise.all(due.map(item => {
         dismissToast(item.toastId);
-        await commitRemoval(item);
-      }
+        return commitRemoval(item);
+      }));
+      if (results.includes(false)) throw new Error("削除できなかったため並べ替えを中止しました");
     },
     [commitRemoval, dismissToast],
   );

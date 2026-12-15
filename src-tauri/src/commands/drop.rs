@@ -231,8 +231,11 @@ fn find_chrome_bookmark_name(value: &serde_json::Value, url: &str, depth: usize)
         .find_map(|child| find_chrome_bookmark_name(child, url, depth + 1))
 }
 
-fn normalize_http_url(raw: &str) -> Option<String> {
+pub(crate) fn normalize_http_url(raw: &str) -> Option<String> {
     let url = raw.trim();
+    if url.chars().any(char::is_control) || !reqwest::Url::parse(url).ok()?.has_host() {
+        return None;
+    }
     // 頭の 8 バイトが文字の途中で切れても(日本語のドメインなど)、`?` で抜けずに次を調べる。
     if url
         .get(..8)
@@ -251,6 +254,7 @@ fn normalize_http_url(raw: &str) -> Option<String> {
 
 fn resolve_path_drop(raw: &str) -> Result<DropButtonDraft, String> {
     let path = expand_env_path(raw.trim());
+    super::actions::check_local_path(&path)?;
     let path_ref = Path::new(&path);
     if !path_ref.exists() {
         return Err(format!("dropped path does not exist: {path}"));
@@ -337,6 +341,7 @@ $shortcut = $shell.CreateShortcut($shortcutPath)
     if target_path.is_empty() {
         return Err("shortcut target is empty".to_string());
     }
+    super::actions::check_local_path(&target_path)?;
     let icon_source = shortcut_icon_source(path, &target_path, &details.icon_location);
 
     let target = PathBuf::from(&target_path);
@@ -380,12 +385,18 @@ fn shortcut_icon_source(shortcut: &Path, target_path: &str, icon_location: &str)
         .trim_matches('"');
     let expanded_location = expand_env_path(location_path);
 
-    if !expanded_location.is_empty() && Path::new(&expanded_location).is_file() {
+    if !expanded_location.is_empty()
+        && super::actions::check_local_path(&expanded_location).is_ok()
+        && Path::new(&expanded_location).is_file()
+    {
         return expanded_location;
     }
 
     let expanded_target = expand_env_path(target_path.trim());
-    if !expanded_target.is_empty() && Path::new(&expanded_target).exists() {
+    if !expanded_target.is_empty()
+        && super::actions::check_local_path(&expanded_target).is_ok()
+        && Path::new(&expanded_target).exists()
+    {
         return expanded_target;
     }
 
@@ -519,6 +530,7 @@ mod tests {
         );
         assert_eq!(normalize_http_url("ftp://x"), None);
         assert_eq!(normalize_http_url("http:/"), None);
+        assert_eq!(normalize_http_url("https://"), None);
     }
 
     #[test]

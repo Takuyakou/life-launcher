@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use super::actions::expand_env_path;
@@ -48,21 +48,50 @@ const BACKUP_DIR_NAME: &str = "backups";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[tauri::command]
-pub fn load_config(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<LoadConfigResponse, String> {
-    let _reset_guard = state.begin_app_write()?;
-    let _write_guard = state
-        .config_write_lock
-        .lock()
-        .map_err(|_| "failed to lock config writes".to_string())?;
-    load_config_internal(&app)
+pub async fn load_config(app: AppHandle) -> Result<LoadConfigResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _reset_guard = state.begin_app_write()?;
+        let _write_guard = state
+            .config_write_lock
+            .lock()
+            .map_err(|_| "failed to lock config writes")?;
+        load_config_internal(&app)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+// The dashboard requests this after its first paint. Never accept a folder or retention
+// count from the caller. Re-read committed settings under the same gate as restore.
+#[tauri::command]
+pub async fn run_daily_backup(window: tauri::Window, app: AppHandle) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("daily backup is only available to the main window".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _snapshot = state.begin_app_snapshot()?;
+        let _write_guard = state
+            .config_write_lock
+            .lock()
+            .map_err(|_| "failed to lock config writes")?;
+        backup_current_config()
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+fn backup_current_config() -> Result<(), String> {
+    let loaded = load_config_for_query()?;
+    if !loaded.save_blocked {
+        daily_backup(&loaded.config)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub fn load_next_step_freshness(
-    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<NextStepFreshnessResponse, String> {
     let _reset_guard = state.begin_app_write()?;
@@ -70,7 +99,7 @@ pub fn load_next_step_freshness(
         .config_write_lock
         .lock()
         .map_err(|_| "failed to lock config writes".to_string())?;
-    let config = load_config_internal(&app)?.config;
+    let config = load_config_for_query()?.config;
     let now = datetime::now_utc();
     Ok(NextStepFreshnessResponse {
         stale_project_ids: config
@@ -148,8 +177,7 @@ fn is_missing_local_path(raw: &str) -> bool {
     let expanded = expand_env_path(trimmed);
     if expanded.is_empty()
         || expanded.contains('%')
-        || expanded.starts_with(r"\\")
-        || expanded.starts_with("//")
+        || crate::commands::actions::check_local_path(&expanded).is_err()
     {
         return false;
     }
@@ -177,7 +205,6 @@ fn evaluate_missing_launch_targets(checks: LaunchTargetChecks) -> MissingLaunchT
 
 #[tauri::command]
 pub async fn load_missing_launch_targets(
-    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<MissingLaunchTargetsResponse, String> {
     let checks = {
@@ -186,7 +213,7 @@ pub async fn load_missing_launch_targets(
             .config_write_lock
             .lock()
             .map_err(|_| "failed to lock config writes".to_string())?;
-        let config = load_config_internal(&app)?.config;
+        let config = load_config_for_query()?.config;
         collect_launch_target_checks(&config)
     };
     tauri::async_runtime::spawn_blocking(move || evaluate_missing_launch_targets(checks))
@@ -666,7 +693,7 @@ pub fn restore_backup(
     state: State<'_, AppState>,
     zip_path: String,
 ) -> Result<LoadConfigResponse, String> {
-    let _reset_guard = state.begin_app_write()?;
+    let _reset_guard = state.begin_app_snapshot()?;
     let _write_guard = state
         .config_write_lock
         .lock()
@@ -677,7 +704,11 @@ pub fn restore_backup(
         .map_err(|_| "failed to lock reload state".to_string())? =
         Some(Instant::now() + Duration::from_secs(5));
     restore_backup_from_path(&PathBuf::from(zip_path))?;
-    load_config_internal(&app)
+    let mut loaded = load_config_internal(&app)?;
+    if !loaded.save_blocked {
+        loaded.backup_error = daily_backup(&loaded.config).err();
+    }
+    Ok(loaded)
 }
 
 #[cfg(windows)]
@@ -694,19 +725,43 @@ pub fn load_config_internal(_app: &AppHandle) -> Result<LoadConfigResponse, Stri
 }
 
 fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
+    read_config(ConfigRead::Full)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConfigRead {
+    Full,
+    Startup,
+    Query,
+}
+
+// Queries use fresh data and the same decoder as a full load, without writing changes,
+// opening each instruction directory or repairing the schema on disk.
+pub(crate) fn load_config_for_query() -> Result<LoadConfigResponse, String> {
+    read_config(ConfigRead::Query)
+}
+
+pub(crate) fn load_startup_settings() -> Result<Settings, String> {
+    Ok(read_config(ConfigRead::Startup)?.config.settings)
+}
+
+fn read_config(mode: ConfigRead) -> Result<LoadConfigResponse, String> {
     let path = config_path()?;
     let backup_path = backups_path()?;
-    ensure_config_schema_file()?;
-    if !path.exists() {
+    if mode == ConfigRead::Full {
+        ensure_config_schema_file()?;
+    }
+    if !path.try_exists().map_err(|err| err.to_string())? {
         let config = initial_config();
-        write_config(&path, &config)?;
-        let backup_error = daily_backup(&config).err();
+        if mode != ConfigRead::Query {
+            write_config(&path, &config)?;
+        }
         return Ok(LoadConfigResponse {
             config,
             path: path.to_string_lossy().to_string(),
             backup_path: backup_path.to_string_lossy().to_string(),
             error: None,
-            backup_error,
+            backup_error: None,
             changed: true,
             save_blocked: false,
         });
@@ -792,7 +847,8 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
     config = sanitized;
     let dictionary_order_changed = config.dictionary_order != dictionary_order_before_sanitize;
     errors.extend(warnings);
-    let instruction_roots_changed = reconcile_config_instruction_roots(&mut config);
+    let instruction_roots_changed =
+        mode == ConfigRead::Full && reconcile_config_instruction_roots(&mut config);
     let changed = changed
         || missing_inbox
         || missing_mini_window_position
@@ -802,7 +858,7 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
         || instruction_roots_changed
         || migrated_config_v3;
 
-    if changed {
+    if mode == ConfigRead::Full && changed {
         if instruction_roots_changed
             || dictionary_order_changed
             || should_backup_before_config_rewrite(raw_version, migrated_overlay_pages)
@@ -813,8 +869,6 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
         write_config(&path, &config)?;
     }
 
-    let backup_error = daily_backup(&config).err();
-
     Ok(LoadConfigResponse {
         config,
         path: path.to_string_lossy().to_string(),
@@ -824,7 +878,7 @@ fn load_config_from_disk() -> Result<LoadConfigResponse, String> {
         } else {
             Some(errors.join(" / "))
         },
-        backup_error,
+        backup_error: None,
         changed,
         save_blocked: false,
     })

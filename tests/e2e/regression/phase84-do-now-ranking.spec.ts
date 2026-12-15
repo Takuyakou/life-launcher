@@ -171,7 +171,8 @@ test("P84-03 empty Do Now guides to NextStep instead of weekly focus", async ({ 
   await prepare(page, fixture);
 
   const empty = page.locator(".doNowEmpty");
-  await expect(empty).toContainText("次の一手を設定すると、ここに提案されます。");
+  await expect(empty).toContainText(`「${fixture.config.projects[0].name}」の一手を決める`);
+  await expect(empty).toContainText("今すぐ取りかかれることをひとつ。");
   await expect(empty).not.toContainText("今週の重点");
   await empty.getByRole("button", { name: "次の一手を設定" }).click();
   await expect(page.getByRole("dialog", { name: "次の一手を設定" })).toBeVisible();

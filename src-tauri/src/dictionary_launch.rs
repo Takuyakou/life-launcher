@@ -214,41 +214,17 @@ pub fn set_dictionary_window_motion(app: tauri::AppHandle, instant: bool) -> Res
     platform::set_window_transitions(&dictionary, !instant)
 }
 
-/// V165 PR 4a.9: ショートカットキーで辞書を出す位置(物理ピクセル。辞書の真ん中をここに合わせる)。
+/// ショートカットで開く辞書・手順書の中央に合わせる位置（物理ピクセル）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DictionaryAnchor {
     pub x: i32,
     pub y: i32,
 }
 
-/// V165 PR 4a.9: ショートカットキーで辞書を出す位置を返す。Windows 以外と、取れない時は None
-/// (その時は今までどおり前の位置に出す)。同期のコマンドなので UI のスレッドで動く。
+/// 開くたびにカーソル位置を取得する。非表示時にホームが前面に戻っても表示先は変えない。
 #[tauri::command]
 pub fn dictionary_shortcut_anchor() -> Option<DictionaryAnchor> {
     platform::shortcut_anchor()
-}
-
-/// 決め方(Windows から切り離してテストする)。
-/// - 前面の窓が無い・デスクトップやタスクバーの時、または前面の窓とカーソルが同じモニターの時は
-///   カーソルの位置。
-/// - 前面の窓が別のモニターにある時は、そのモニターの作業領域の真ん中。
-pub fn choose_dictionary_anchor(
-    cursor: DictionaryAnchor,
-    cursor_monitor: isize,
-    foreground: Option<(isize, DictionaryAnchor)>,
-) -> DictionaryAnchor {
-    match foreground {
-        Some((monitor, center)) if monitor != cursor_monitor => center,
-        _ => cursor,
-    }
-}
-
-/// デスクトップとタスクバーの窓(前面にあっても「今使っている窓」とみなさない)。
-pub fn is_shell_window_class(class_name: &str) -> bool {
-    matches!(
-        class_name,
-        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
-    )
 }
 
 /// 辞書が自分のボタンを持つか。テスト用の起動では持たない(辞書のショートカットも作らない)。
@@ -316,10 +292,6 @@ mod platform {
     use windows::core::{Interface, HSTRING, PWSTR};
     use windows::Win32::Foundation::{E_OUTOFMEMORY, HWND, LPARAM, POINT, PROPERTYKEY, WPARAM};
     use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
-    use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO,
-        MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
-    };
     use windows::Win32::Storage::EnhancedStorage::{
         PKEY_AppUserModel_ID, PKEY_AppUserModel_RelaunchCommand,
         PKEY_AppUserModel_RelaunchDisplayNameResource, PKEY_AppUserModel_RelaunchIconResource,
@@ -339,16 +311,12 @@ mod platform {
         SetCurrentProcessExplicitAppUserModelID, ShellLink, KF_FLAG_DEFAULT,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW,
-        LoadImageW, SendMessageW, SetWindowLongPtrW, GWL_EXSTYLE, ICON_BIG, ICON_SMALL, IMAGE_ICON,
-        LR_LOADFROMFILE, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, WM_SETICON,
-        WS_EX_APPWINDOW,
+        GetCursorPos, GetSystemMetrics, GetWindowLongPtrW, LoadImageW, SendMessageW,
+        SetWindowLongPtrW, GWL_EXSTYLE, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_LOADFROMFILE,
+        SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, WM_SETICON, WS_EX_APPWINDOW,
     };
 
-    use super::{
-        choose_dictionary_anchor, is_shell_window_class, DictionaryAnchor,
-        DictionaryShortcutStatus, OwnButton, DICTIONARY_BUTTON,
-    };
+    use super::{DictionaryAnchor, DictionaryShortcutStatus, OwnButton, DICTIONARY_BUTTON};
 
     const SHORTCUT_FILE_NAME: &str = "Life Launcher 辞書.lnk";
     const SHORTCUT_DESCRIPTION: &str = "Life Launcher の辞書だけを開く";
@@ -503,49 +471,10 @@ mod platform {
     pub fn shortcut_anchor() -> Option<DictionaryAnchor> {
         let mut cursor = POINT::default();
         unsafe { GetCursorPos(&mut cursor) }.ok()?;
-        let cursor_monitor = unsafe { MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST) };
-        let foreground = foreground_monitor_center();
-        Some(choose_dictionary_anchor(
-            DictionaryAnchor {
-                x: cursor.x,
-                y: cursor.y,
-            },
-            cursor_monitor.0 as isize,
-            foreground,
-        ))
-    }
-
-    /// 前面の窓があるモニターと、その作業領域の真ん中。デスクトップ・タスクバーなら None。
-    fn foreground_monitor_center() -> Option<(isize, DictionaryAnchor)> {
-        let window = unsafe { GetForegroundWindow() };
-        if window.is_invalid() {
-            return None;
-        }
-        let mut class_name = [0u16; 64];
-        let length = unsafe { GetClassNameW(window, &mut class_name) };
-        let class_name = String::from_utf16_lossy(&class_name[..length.max(0) as usize]);
-        if is_shell_window_class(&class_name) {
-            return None;
-        }
-        let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) };
-        if monitor.is_invalid() {
-            return None;
-        }
-        let mut info = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
-            return None;
-        }
-        let work = info.rcWork;
-        Some((
-            monitor.0 as isize,
-            DictionaryAnchor {
-                x: work.left + (work.right - work.left) / 2,
-                y: work.top + (work.bottom - work.top) / 2,
-            },
-        ))
+        Some(DictionaryAnchor {
+            x: cursor.x,
+            y: cursor.y,
+        })
     }
 
     fn set_text(store: &IPropertyStore, key: &PROPERTYKEY, value: &str) -> Result<(), String> {
@@ -778,29 +707,6 @@ mod tests {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         assert_eq!(config["identifier"], MAIN_APP_USER_MODEL_ID);
-    }
-
-    #[test]
-    fn the_shortcut_puts_the_dictionary_where_the_work_is() {
-        let cursor = DictionaryAnchor { x: 300, y: 200 };
-        let center_of_other = DictionaryAnchor { x: 2880, y: 520 };
-        // 前面の窓が無い(デスクトップ・タスクバーを含む)時はカーソルの位置。
-        assert_eq!(choose_dictionary_anchor(cursor, 1, None), cursor);
-        // 前面の窓とカーソルが同じモニターならカーソルの位置。
-        assert_eq!(
-            choose_dictionary_anchor(cursor, 1, Some((1, center_of_other))),
-            cursor
-        );
-        // 前面の窓が別のモニターなら、そのモニターの真ん中。
-        assert_eq!(
-            choose_dictionary_anchor(cursor, 1, Some((2, center_of_other))),
-            center_of_other
-        );
-        assert!(is_shell_window_class("Progman"));
-        assert!(is_shell_window_class("WorkerW"));
-        assert!(is_shell_window_class("Shell_TrayWnd"));
-        assert!(is_shell_window_class("Shell_SecondaryTrayWnd"));
-        assert!(!is_shell_window_class("Chrome_WidgetWin_1"));
     }
 
     #[test]

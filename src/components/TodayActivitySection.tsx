@@ -1,6 +1,7 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 import type { LauncherProject, SessionEntryRow } from "../types";
 import { UiIcon } from "./UiIcon";
+import { EmptyHint } from "./EmptyState";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { tip } from "../tooltip/tooltip";
 
@@ -120,7 +121,7 @@ export function TodayActivitySection({
           })}
         </div>
       ) : (
-        <p className="quietText">今日はまだ実行記録がありません。</p>
+        <EmptyHint icon="clock" heading="今日はまだ記録がありません" detail="一手に取り組むと、ここに記録が残ります。" />
       )}
     </section>
   );

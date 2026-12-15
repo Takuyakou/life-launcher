@@ -11,6 +11,8 @@ import { waitForBundledFonts } from "../support/bundledFonts";
 type QaControl = {
   emit: (event: string, payload?: unknown) => void;
   setDictionaryWindowExists: (exists: boolean) => void;
+  setShortcutCursor: (point: { x: number; y: number }) => void;
+  setMainWindowState: (state: { visible: boolean; minimized: boolean; focused: boolean; maximized: boolean }) => void;
   invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
 };
 
@@ -134,10 +136,8 @@ test("V165-PR4a.8 the dictionary gets its taskbar button when it comes out", asy
   expect(await named("dictionary_shortcut_anchor")).toBe(0);
 });
 
-// V165 PR 4a.9: the shortcut key puts a dictionary that comes out with its centre on the anchor Rust
-// gives (the mouse cursor, or the middle of the monitor in use), inside that monitor. One already
-// shown is not moved and no anchor is asked for again.
-test("V165-PR4a.9 the shortcut key opens the dictionary where the work is", async ({ page }) => {
+// The home window is on monitor 1. The cursor stays on monitor 2 across a hide and reopen.
+test("V165-PR4a.9 Ctrl+K uses the current cursor every time the dictionary opens", async ({ page }) => {
   await open(page, {
     dictionaryStartsHidden: true,
     dictionaryPlacement: {
@@ -163,6 +163,8 @@ test("V165-PR4a.9 the shortcut key opens the dictionary where the work is", asyn
   await toggle();
   await expect.poll(async () => (await named("show_dictionary_taskbar_button")).length).toBe(1);
   expect((await named("dictionary_shortcut_anchor")).length).toBe(1);
+  expect((await named("plugin:window|monitor_from_point")).at(-1)?.args)
+    .toMatchObject({ x: 2600, y: 500 });
   const moves = (await named("plugin:window|set_position")).filter(
     (call) => call.args.label === "dictionary",
   );
@@ -173,14 +175,52 @@ test("V165-PR4a.9 the shortcut key opens the dictionary where the work is", asyn
   expect(moved).toContain('"y":240');
   expect(moved).toContain("Physical");
 
-  // Pressed again while it is shown: it is hidden or only brought forward, never moved.
+  // Pressed while focused: hide without moving it.
   await page.clock.runFor(1_000);
   await toggle();
+  await expect.poll(async () => (await named("plugin:window|hide")).filter(
+    (call) => call.args.label === "dictionary",
+  ).length).toBe(1);
   await page.clock.runFor(1_000);
   expect((await named("dictionary_shortcut_anchor")).length).toBe(1);
   expect(
     (await named("plugin:window|set_position")).filter((call) => call.args.label === "dictionary"),
   ).toHaveLength(1);
+
+  // A new cursor sample wins even if Windows activated the home window on hide.
+  await page.evaluate(() =>
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl })
+      .__LIFE_LAUNCHER_VISUAL_QA__.setShortcutCursor({ x: 3100, y: 620 }),
+  );
+  await toggle();
+  await expect.poll(async () => (await named("show_dictionary_taskbar_button")).length).toBe(2);
+  expect(await named("dictionary_shortcut_anchor")).toHaveLength(2);
+  expect((await named("plugin:window|monitor_from_point")).at(-1)?.args)
+    .toMatchObject({ x: 3100, y: 620 });
+  const reopened = (await named("plugin:window|set_position")).filter(
+    (call) => call.args.label === "dictionary",
+  );
+  expect(reopened).toHaveLength(2);
+  expect(reopened[1].args.value).toMatchObject({
+    position: { type: "Physical", x: 2720, y: 360 },
+  });
+
+  // Bringing an already visible dictionary forward must not reposition it on the home monitor.
+  const queries = (await named("plugin:window|outer_position")).length;
+  await page.clock.runFor(1_000);
+  // The mock shares is_focused between the home and dictionary windows.
+  await page.evaluate(() =>
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: QaControl })
+      .__LIFE_LAUNCHER_VISUAL_QA__.setMainWindowState({
+        visible: true, minimized: false, focused: false, maximized: false,
+      }),
+  );
+  await toggle();
+  await expect.poll(async () => (await named("plugin:window|show")).filter(
+    (call) => call.args.label === "dictionary",
+  ).length).toBe(3);
+  expect((await named("plugin:window|outer_position")).length).toBe(queries);
+  expect((await named("dictionary_shortcut_anchor")).length).toBe(2);
 });
 
 async function openShortcutSettings(page: Page) {

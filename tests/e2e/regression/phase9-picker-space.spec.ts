@@ -57,7 +57,7 @@ test("P9-08 the three numbered slots and the 0 / 3 progress stay", async ({ page
   }
   for (let index = 0; index < 3; index += 1) {
     await expect(slots.nth(index).locator(".todayPickerSlotEmptyLabel")).toHaveText(
-      "空けておいてもかまいません",
+      index === 0 ? "候補を選んで追加" : "空けておいても大丈夫です",
     );
   }
   const heights = await slots.evaluateAll((nodes) =>
@@ -69,10 +69,9 @@ test("P9-08 the three numbered slots and the 0 / 3 progress stay", async ({ page
   await expect(progress).toHaveCount(1);
   await expect(progress).toHaveAttribute("aria-valuenow", "0");
   expect(Math.round((await progress.locator("span").boundingBox())!.width)).toBe(0);
-  // The wording follows the Picker mock (P10-14e, item 4).
   const dialog = page.getByRole("dialog", { name: "今日やるものを選ぶ" });
-  await expect(dialog).toContainText("3件まで。決めたら、あとは始めるだけです");
-  await expect(dialog).toContainText("ドラッグで順番を変えられます");
+  await expect(dialog).toContainText("1件から始められます。選べるのは3件まで。");
+  await expect(dialog).not.toContainText("ドラッグで順番を変えられます");
   await expect(dialog).toContainText("次の一手");
   await expect(dialog).toContainText("やりたいこと");
   await expect(dialog).not.toContainText("どこから選びますか？");

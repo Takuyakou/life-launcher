@@ -1551,6 +1551,13 @@ fn load_migrates_dictionary_order_once_and_persists_hide_show_transitions() {
     let legacy_json: Value = serde_json::from_slice(&legacy_bytes).expect("parse legacy config");
     assert!(legacy_json.get("dictionaryOrder").is_none());
 
+    // Startup and status queries decode legacy data without consuming the full migration.
+    load_startup_settings().expect("read startup settings");
+    let preview = load_config_for_query().expect("preview settings");
+    assert!(preview.changed);
+    assert_eq!(fs::read(&path).unwrap(), legacy_bytes);
+    assert!(config_backup_files().is_empty());
+
     let first = load_config_from_disk().expect("migrate config");
     assert!(first.changed);
     assert_eq!(
@@ -1826,6 +1833,13 @@ fn creates_daily_backup_zip_and_prunes_old_generations() {
         .expect("write old backup");
     }
 
+    let loaded = load_config_from_disk().expect("load without daily backup");
+    assert!(!loaded.save_blocked);
+    let today = datetime::today_date(loaded.config.settings.day_start_hour).replace('-', "");
+    let expected = backup_dir.join(format!("{DAILY_BACKUP_PREFIX}{today}{DAILY_BACKUP_SUFFIX}"));
+    assert!(!expected.exists());
+    backup_current_config().expect("backup after dashboard paint");
+    assert!(expected.exists());
     let backup_path = daily_backup(&config)
         .expect("daily backup")
         .expect("backup path");

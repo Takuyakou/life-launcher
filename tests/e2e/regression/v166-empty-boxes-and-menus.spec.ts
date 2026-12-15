@@ -82,18 +82,18 @@ async function nativeMenuPrevented(page: Page, selector: string): Promise<boolea
   }, selector);
 }
 
-test("with wishes but no projects the empty Do Now puts a gold まとめて取り込む left of the gold action, on the same row", async ({ page }) => {
+test("with wishes but no projects the empty Do Now puts the primary action before the secondary import", async ({ page }) => {
   await prepare(page, emptyFixture(true));
 
   const empty = page.locator(".doNowEmpty");
   const importButton = empty.getByRole("button", { name: "まとめて取り込む" });
   const addButton = empty.getByRole("button", { name: "プロジェクトを追加" });
-  // Both are ways to start, so both are gold (利用者 2026-12-07 22:13).
-  await expect(importButton).toHaveClass(/mainActionButton--gold/);
+  await expect(importButton).toHaveClass(/mainActionButton--neutral/);
+  await expect(empty.locator(".landscape")).toBeVisible();
   await expect(addButton).toHaveClass(/mainActionButton--gold/);
   const [importBox, addBox] = await Promise.all([importButton.boundingBox(), addButton.boundingBox()]);
   expect(importBox && addBox).toBeTruthy();
-  expect(importBox!.x + importBox!.width).toBeLessThan(addBox!.x);
+  expect(addBox!.x + addBox!.width).toBeLessThan(importBox!.x);
   expect(Math.abs(importBox!.y - addBox!.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(importBox!.height - addBox!.height)).toBeLessThanOrEqual(1);
 
@@ -107,32 +107,71 @@ test("a project without a next step also offers まとめて取り込む next to
     project.weeklyFocus = undefined;
     project.nextStep = undefined;
   });
+  fixture.config.inbox = [];
+  fixture.config.today.items = [];
   fixture.doNowCandidates = [];
   await prepare(page, fixture);
 
   const empty = page.locator(".doNowEmpty");
   await expect(empty.getByRole("button", { name: "まとめて取り込む" })).toBeVisible();
+  await expect(page.locator(".todayEmptyState")).toContainText("やりたいことを入力して始められます");
   await expect(empty.getByRole("button", { name: "次の一手を設定" })).toHaveClass(
     /mainActionButton--gold/,
   );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  for (const name of ["次の一手を設定", "まとめて取り込む"]) {
+    const button = empty.getByRole("button", { name, exact: true });
+    const scale = () => button.evaluate((el) =>
+      new DOMMatrix(getComputedStyle(el, "::after").transform).a,
+    );
+    expect(await scale()).toBe(0);
+    await button.hover();
+    await expect.poll(scale).toBe(1);
+    const line = await button.evaluate((el) => {
+      const style = getComputedStyle(el, "::after");
+      return [style.height, style.transitionDuration, style.backgroundColor === getComputedStyle(el).color];
+    });
+    expect(line).toEqual(["2px", "0.15s", true]);
+    await page.mouse.move(2, 990);
+    await expect.poll(scale).toBe(0);
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const button of await empty.locator(".doNowEmptyActions button").all()) {
+    expect(await button.evaluate((el) => getComputedStyle(el, "::after").transitionDuration)).toBe("0s");
+  }
 });
 
 test("empty Do Now, Today and project boxes turn gold and lift 1px under the pointer, like the victory bar", async ({ page }) => {
   await prepare(page, emptyFixture(true));
   const boxes = [
     page.locator(".doNowEmpty"),
-    page.locator(".todayEmptyState"),
-    page.locator(".projectsBand .sectionEmptyState"),
+    page.locator(".todayEmptyState .emptyEntry"),
+    page.locator(".projectsBand .emptyEntry"),
   ];
   for (const box of boxes) {
     await checkHover(page, box);
   }
 });
 
+test("empty project card opens from its margin in a narrow home", async ({ page }) => {
+  const fixture = emptyFixture(true);
+  fixture.config.buttons = [];
+  await prepare(page, fixture);
+  await page.setViewportSize({ width: 860, height: 560 });
+  const add = page.locator(".projectsBand .emptyEntry");
+  await expect(add).toHaveAccessibleName("プロジェクトを追加");
+  await add.click({ position: { x: 12, y: 14 } });
+  await expect(page.getByRole("dialog", { name: "プロジェクトを追加" })).toBeVisible();
+});
+
 test("the empty wishlist also responds to hover", async ({ page }) => {
   await prepare(page, emptyFixture());
   await page.locator(".wishlistTab").click();
-  await checkHover(page, page.locator(".inboxBand .sectionEmptyState"));
+  // Avoid scrolling the still-clipped SectionCollapse instead of the list.
+  await expect(page.locator(".inboxBand > div")).toHaveCSS("overflow", "visible");
+  await checkHover(page, page.locator(".inboxBand .emptyEntry"));
+  await page.locator(".inboxBand .emptyEntry").click({ position: { x: 12, y: 14 } });
+  await expect(page.getByRole("dialog", { name: "やりたいことを追加" })).toBeVisible();
 });
 
 async function checkHover(page: Page, box: Locator) {
@@ -141,8 +180,8 @@ async function checkHover(page: Page, box: Locator) {
   await expect(box).toHaveCSS("transform", "none");
   const rect = await box.boundingBox();
   if (!rect) throw new Error("empty box is missing");
-  // A point of the box itself, away from its text and button.
-  await page.mouse.move(rect.x + rect.width - 12, rect.y + 8);
+  // Hit the empty margin after layout settles, away from the label and icon.
+  await box.hover({ position: { x: rect.width - 12, y: 8 } });
   await expect(box).toHaveCSS("border-top-color", ACCENT);
   await expect(box).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, -1)");
   await expect
@@ -152,6 +191,24 @@ async function checkHover(page: Page, box: Locator) {
   await expect(box).toHaveCSS("border-top-color", LINE);
   await expect(box).toHaveCSS("transform", "none");
 }
+
+test("the whole empty Today card opens the picker and keeps a single keyboard target", async ({ page }) => {
+  await prepare(page, emptyFixture(true));
+  const card = page.locator(".todayEmptyState");
+  await expect(card).toContainText("次の一手・やりたいことから、3件まで");
+  const action = card.getByRole("button", { name: "今日やるものを選ぶ", exact: true });
+  const dialog = page.getByRole("dialog", { name: "今日やるものを選ぶ", exact: true });
+  await expect(card.getByRole("button")).toHaveCount(1);
+  for (const target of [card.locator("strong"), card.locator(".emptyEntryDetail"), card.locator(".todayCards"), card]) {
+    await target.click(target === card ? { position: { x: 5, y: 8 } } : {});
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(action).toBeFocused();
+  }
+  await action.press("Enter");
+  await expect(dialog).toBeVisible();
+});
 
 test("keyboard focus on an empty box's button keeps the box as it is", async ({ page }) => {
   await prepare(page, emptyFixture(true));
@@ -266,7 +323,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`a section opened again shows the whole hover frame (${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
     await prepare(page, emptyFixture(true));
-    const box = page.locator(".todayEmptyState");
+    const box = page.locator(".todayEmptyState .emptyEntry");
     const disclosure = page.locator(".todaySectionDisclosure");
     await disclosure.click();
     await expect(box).toHaveCount(0);
@@ -279,8 +336,9 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 
     const rect = (await box.boundingBox())!;
     await page.mouse.move(rect.x + rect.width - 12, rect.y + 30);
-    await expect(box).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, -1)");
-    // The top line of the lifted box is where the pointer would hit the box itself.
+    await expect(box).toHaveCSS("border-top-color", ACCENT);
+    await expect(box).toHaveCSS("transform", reducedMotion === "reduce" ? "none" : "matrix(1, 0, 0, 1, 0, -1)");
+    // The upper edge belongs to the visible button in both motion modes.
     const topLineIsBox = await box.evaluate((node) => {
       const now = node.getBoundingClientRect();
       const hit = document.elementFromPoint(now.left + now.width / 2, now.top + 0.5);

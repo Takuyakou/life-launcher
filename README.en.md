@@ -45,16 +45,24 @@ flowchart LR
 
 ### 1. Start without hesitation (main screen)
 
-<img src="docs/screenshots/main-dashboard.png" alt="Sunset behind the central timer, Today's Three on the right and eight next steps below" width="840" />
+<img src="docs/screenshots/main-dashboard.png" alt="Sunset behind the central timer, Today's Three on the right and the first six of eight next steps below" width="840" />
 
 - **On your first launch.** Pick an example such as Reading to fill in both the project and its first step. Edit the suggestion or start a five-minute timer right away.
 - **One step in the center.** Start with five minutes, choose a regular timer or measure elapsed time. Your tools and instructions open with the step. Mini and expanded views are in the top right of the card.
-- **Set your pace.** Drag the minutes up or down, scroll in five-minute increments or click to type. The editor shows whether you are changing just this step or the default for all steps without their own duration.
+- **Set your pace.** Drag the minutes up or down, scroll in five-minute increments or click to type. If the step has its own duration, the change applies to that step. Otherwise it updates the shared default.
 - **Today's Three.** Timer sessions mark items complete. Drag a step into a full list to swap it with an unfinished, inactive item. You can undo a swap. Hide duplicates from the lists below while keeping all three items on the right.
 - **Browse without losing your place.** The first six projects appear initially. Expand the list and scroll to the end while keeping your current step and timer in view. Use Other Step to cycle through suggestions, or right-click it to go back.
 - **Choose a setting.** By default, the app randomly picks mountains, sea or city at launch and whenever the time of day changes. Pick a scene yourself to keep it, or choose a plain background. You can also lock the light to any of seven times of day. Focus mode dims the surrounding controls while you work.
 - **Pick up where you stopped.** Extend a timer or finish and leave a note when prompted. Sessions of at least a minute are recorded locally. After three completions you can stop for the day or keep going.
 - **Projects and bulk import.** Combine colors with optional icons. Copy a prompt for ChatGPT or Claude and preview the returned JSON before adding anything.
+
+#### Choose what to do today
+
+<img src="docs/screenshots/today-picker.png" alt="Reading and exercise selected from the candidates on the left, leaving one slot open in Today's Three" width="840" />
+
+One step is enough to start. Click **＋ 今日へ** (Add to today) or drag a candidate into a slot on the right. Drop it on a selected item to insert it just before that item. Drag to reorder, or use `Alt+Up` / `Alt+Down`.
+
+Choose a project at the top to filter both lists. If something is missing, type it in the bottom-left field and click **＋ 追加** (Add). **決定** (Confirm) saves the new wishes and your selection together.
 
 ### 2. Open your tools, instructions, and clip collections fast
 
@@ -62,13 +70,17 @@ flowchart LR
 
 <img src="docs/screenshots/dictionary.png" alt="Searchable Dictionary showing apps, folders, files, and URLs as tiles" width="810" />
 
-Launch apps, folders, files, and URLs from the sidebar or the Dictionary window. If a registered folder, file, or app is renamed or moved, it is found again and opened, and the button is updated to the new place. Switch between tile and list views (showing full paths and URLs), register items directly from the Dictionary, pin the Dictionary to the Windows taskbar on its own, show and hide it instantly with one key, open several items in a row without closing it (`Ctrl+Click` / `Ctrl+Enter`), color-code tabs, duplicate pages, and drag-and-drop items straight in.
+Open apps, folders, files and websites from the sidebar or the Dictionary. Press `Ctrl+K` to open the Dictionary at the pointer and start typing a name or alias. Use `Ctrl+Click` or `Ctrl+Enter` to open several items without closing the window.
+
+Switch between tiles and a list that shows paths and URLs. Drag items in to register them, color-code tabs, duplicate pages or pin the Dictionary to the Windows taskbar separately.
+
+If a registered item moves or changes its name, Life Launcher may ask you to confirm a match before opening it. Use local paths or HTTP and HTTPS URLs. Direct UNC paths to network shares are unsupported.
 
 #### Instruction Viewer (`Ctrl+Alt+T`)
 
 <img src="docs/screenshots/instruction-viewer.png" alt="Markdown guide with a file tree and a live outline" width="840" />
 
-Read Markdown, plain text, HTML, and MHTML (`.mhtml` / `.mht`) in a dedicated window, with live preview while editing Markdown. Search inside the document (`Ctrl+F`), step back and forward through reading history (`Alt+Left` / `Right`), and jump with a live Markdown outline on wider screens. Image ZIP archives open as books with two-page spreads, right-to-left reading, and automatic bookmarking. One key shows and hides the window while preserving the open document and scroll position.
+Read Markdown, plain text, HTML, and MHTML (`.mhtml` / `.mht`) in a dedicated window, with live preview while editing Markdown. Search inside the document (`Ctrl+F`), step back and forward through reading history (`Alt+Left` / `Right`), and jump with a live Markdown outline on wider screens. Image ZIP archives open as books with two-page spreads, right-to-left reading, and automatic bookmarking. Press `Ctrl+Alt+T` to bring the hidden viewer back at the pointer with the same document and scroll position.
 
 #### Clip collections (`.clips`)
 
@@ -118,7 +130,7 @@ Try the core Life Launcher workflow in your browser without installing anything.
 <img src="docs/screenshots/web-demo.png" alt="Life Launcher Web Demo" width="720" />
 
 > [!TIP]
-> The Web Demo uses synthetic data to demonstrate picking Today's Three, running timers, and removing items. Changes stay in your browser and launching apps, files, or URLs is simulated. It is published separately from the Windows app and is not updated simultaneously.
+> Choose a sample step, start a timer and explore the records and instructions. The demo simulates opening apps and files. Reload the page or click Reset to return to the sample data.
 
 ---
 

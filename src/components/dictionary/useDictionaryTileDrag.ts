@@ -253,6 +253,7 @@ export function useDictionaryTileDrag({
       const body = dictionaryBodyRef.current;
       if (!current || !body) return;
       const rect = body.getBoundingClientRect();
+      if (rect.height <= 0) return;
       const edge = Math.min(48, rect.height / 4);
       let speed = 0;
       if (current.pointerY < rect.top + edge) {
@@ -338,9 +339,7 @@ export function useDictionaryTileDrag({
       });
       if (next === tilePointerRef.current) return;
       const captureTarget = tileGridRef.current ?? event.currentTarget;
-      try {
-        capturePointer(captureTarget, event.pointerId);
-      } catch {
+      if (!capturePointer(captureTarget, event.pointerId)) {
         resetTilePointer();
         return;
       }

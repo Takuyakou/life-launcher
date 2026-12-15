@@ -12,11 +12,11 @@ export function changedSettingsSections(config: AppConfig, settingsDraft: Settin
       settingsDraft.extendTimerMinutes !==
         String(config.settings.extendTimerMinutes ?? DEFAULT_EXTEND_TIMER_MINUTES) ||
       settingsDraft.dayStartHour !== String(config.settings.dayStartHour) ||
-      JSON.stringify(settingsDraft.weeklyFocusProjectIds) !==
+      JSON.stringify([...settingsDraft.weeklyFocusProjectIds].sort()) !==
         JSON.stringify(
           config.projects
             .filter((project) => project.weeklyFocus === true)
-            .map((project) => project.id),
+            .map((project) => project.id).sort(),
         ) ||
       settingsDraft.alwaysOnTop !== config.settings.alwaysOnTop ||
       settingsDraft.autoStart !== config.settings.autoStart ||

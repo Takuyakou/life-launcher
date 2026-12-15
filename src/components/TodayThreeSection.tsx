@@ -27,6 +27,7 @@ import { ProjectIdentity } from "./ProjectIdentity";
 import { SectionCollapse } from "./SectionCollapse";
 import { MeasureElapsedClock } from "./TimerLiveParts";
 import { UiIcon } from "./UiIcon";
+import { EmptyEntry } from "./EmptyState";
 import { tip } from "../tooltip/tooltip";
 import { probeRender } from "../app/renderProbe";
 
@@ -93,6 +94,7 @@ export type TodayThreeSectionProps = {
     buttonsById: Map<string, LauncherButton>;
     completionFeedback: CompletionFeedback | null;
     config: AppConfig;
+    hasTodayCandidates: boolean;
     doNowSelection: { candidate: DoNowCandidate; project: LauncherProject } | undefined;
     isTimerOnTodayItem: (item: TodayItem, index: number) => boolean;
     projectsById: Map<string, LauncherProject>;
@@ -224,18 +226,14 @@ export function TodayThreeSection({ emptyHome, recovery, actions, data, drag, dr
           )}
           {emptyHome || (config.today.items.length === 0 && (
             <div className="todayEmptyState">
-              <div className="todayEmptyStateContent">
-                <strong>今日やるものを選びましょう</strong>
-                <span>次の一手・やりたいことから選べます</span>
-                <button
-                  className="mainActionButton mainActionButton--gold"
-                  onClick={(event) => openTodayPicker(event.currentTarget)}
-                  type="button"
-                >
-                  <UiIcon name="add" size={16} />
-                  今日やるものを選ぶ
-                </button>
-              </div>
+              <EmptyEntry
+                icon="today"
+                heading="今日やるものを選ぶ"
+                detail={data.hasTodayCandidates
+                  ? "次の一手・やりたいことから、3件まで"
+                  : "やりたいことを入力して始められます"}
+                onClick={(event) => openTodayPicker(event.currentTarget)}
+              />
             </div>
           ))}
           {config.today.items.map((item, index) => {

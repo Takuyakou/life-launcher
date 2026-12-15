@@ -244,9 +244,9 @@ export function useToasts() {
         return;
       }
       if (
-        document.querySelector(
+        Array.from(document.querySelectorAll(
           '[aria-modal="true"]:not([data-exiting="true"]):not([data-exiting="true"] *), [role="menu"]:not([data-exiting="true"]):not([data-exiting="true"] *)',
-        )
+        )).some(node => !node.closest(".instructionMarkdown"))
       )
         return;
       const newest = [...toastsRef.current]

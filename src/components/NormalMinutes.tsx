@@ -3,7 +3,7 @@ import { RollingClock } from "./TimerPanel";
 import type { MinuteOwner } from "../normalMinutes";
 import { tip } from "../tooltip/tooltip";
 import { UiIcon } from "./UiIcon";
-import { capturePointer } from "../app/pointerCapture";
+import { capturePointer, releasePointer } from "../app/pointerCapture";
 
 type Props = {
   owner: MinuteOwner;
@@ -40,8 +40,12 @@ export function NormalMinutes({ owner, save, start }: Props) {
 
   function cancel() {
     window.clearTimeout(timer.current);
-    if (drag.current) skipClick.current = true;
+    const activeDrag = drag.current;
     drag.current = null;
+    if (activeDrag) {
+      skipClick.current = true;
+      if (adjust.current) releasePointer(adjust.current, activeDrag.id);
+    }
     edit.current = null;
     setTyping(false);
     display(null);
@@ -106,7 +110,7 @@ export function NormalMinutes({ owner, save, start }: Props) {
       stepRef.current(event.deltaY < 0 ? 5 : -5);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && edit.current && !event.isComposing) {
+      if (event.key === "Escape" && (edit.current || drag.current) && !event.isComposing) {
         event.preventDefault();
         event.stopPropagation();
         restoreFocus.current = document.activeElement === element.querySelector("input");
@@ -176,16 +180,14 @@ export function NormalMinutes({ owner, save, start }: Props) {
             {...tip("上下ドラッグで分数変更", { alwaysDelay: true })}
             onPointerDown={(event) => {
               if (busy || event.button !== 0 || !event.isPrimary) return;
+              if (drag.current || !capturePointer(event.currentTarget, event.pointerId)) return;
               skipClick.current = false;
-              window.clearTimeout(timer.current);
-              capturePointer(event.currentTarget, event.pointerId);
               drag.current = {
                 id: event.pointerId,
                 y: event.clientY,
                 value: Number(value),
                 moved: false,
               };
-              change(value);
             }}
             onPointerMove={(event) => {
               const d = drag.current;
@@ -203,9 +205,11 @@ export function NormalMinutes({ owner, save, start }: Props) {
                 void commit();
               }
             }}
-            onPointerCancel={cancel}
-            onLostPointerCapture={() => {
-              if (drag.current) cancel();
+            onPointerCancel={(event) => {
+              if (drag.current?.id === event.pointerId) cancel();
+            }}
+            onLostPointerCapture={(event) => {
+              if (drag.current?.id === event.pointerId) cancel();
             }}
             onClick={(event) => {
               if (busy || (skipClick.current && event.detail)) return;

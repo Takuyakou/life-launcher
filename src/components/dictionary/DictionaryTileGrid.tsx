@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { UiIcon } from "../UiIcon";
+import { EmptyEntry, EmptyHint } from "../EmptyState";
 import type { MouseEvent, PointerEvent } from "react";
 import { DEFAULT_BUTTON_GROUP } from "../../constants";
 import { getOverlayPageNameForButton, OVERLAY_ALL_PAGE_KEY } from "../../overlayPages";
@@ -199,10 +200,8 @@ export function DictionaryTileGrid({
             })}
           </div>
         ) : (
-          <div className="dictionaryWindowState">
-            <strong>該当する項目がありません</strong>
-            <span>検索語を変えてください。</span>
-          </div>
+          <EmptyHint icon="search" heading="一致する項目がありません"
+            detail="検索語を変えるか、Escで検索を解除できます。" />
         )
       ) : selectedButtons.length > 0 || tileDragActive ? (
         <ul
@@ -301,14 +300,13 @@ export function DictionaryTileGrid({
           })}
         </ul>
       ) : (
-        <div className="dictionaryWindowState">
-          <strong>
-            {effectiveSelectedPageKey === OVERLAY_ALL_PAGE_KEY
-              ? "まだ辞書に項目がありません"
-              : "このページには項目がありません"}
-          </strong>
-          <span>ファイル・フォルダ・URLをドロップして登録できます。</span>
-        </div>
+        <EmptyEntry
+          icon="grid"
+          heading={effectiveSelectedPageKey === OVERLAY_ALL_PAGE_KEY ? "辞書に登録" : "このページに登録"}
+          detail="ファイル・フォルダ・URLをドロップしても追加できます。"
+          disabled={launchingButtonId !== null}
+          onClick={parity.createButton}
+        />
       )}
     </div>
     <DictionaryDestinationLine

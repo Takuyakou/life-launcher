@@ -51,9 +51,7 @@ type WindowGeometry = {
   size: { width: number; height: number };
 };
 
-/** V165 PR 4a.9: where a dictionary opened by the shortcut key goes (physical pixels; the
-    dictionary's centre is put here). Rust decides it: the mouse cursor, or the middle of the
-    monitor of the window in use when that window is on another monitor. */
+/** Centre of the window in physical pixels. Both shortcuts sample the cursor on every opening. */
 export type DictionaryAnchor = { x: number; y: number };
 
 /** V165 PR 4a.9: the position that puts the dictionary's centre on the anchor. The result still
@@ -68,7 +66,7 @@ export function anchoredDictionaryPosition(
   };
 }
 
-async function dictionaryShortcutAnchor(): Promise<DictionaryAnchor | null> {
+export async function shortcutCursorPosition(): Promise<DictionaryAnchor | null> {
   return invoke<DictionaryAnchor | null>("dictionary_shortcut_anchor").catch(() => null);
 }
 
@@ -178,7 +176,7 @@ async function setDictionaryWindowMotion(instant: boolean) {
 }
 
 type DictionaryShowOptions = {
-  /** v1.8.0 D4: the shortcut key — no fade of the window or of the page. */
+  /** Skip the fade for the shortcut key, Escape and successful item launches. */
   instant?: boolean;
 };
 
@@ -189,8 +187,8 @@ async function showAndFocusDictionaryWindow(
 ) {
   const comingOut = !(await dictionaryWindow.isVisible().catch(() => true));
   // V165 PR 4a.9: only a dictionary coming out goes to the anchor; one already shown stays put.
-  await placeDictionaryWindowSafely(dictionaryWindow, comingOut ? anchor : null);
   if (comingOut) {
+    await placeDictionaryWindowSafely(dictionaryWindow, anchor);
     const instant = options.instant === true;
     await setDictionaryWindowMotion(instant);
     if (instant) {
@@ -318,7 +316,10 @@ export function openDictionaryWindow(
 export async function hideDictionaryWindow(options: DictionaryShowOptions = {}): Promise<void> {
   const dictionaryWindow = await WebviewWindow.getByLabel(DICTIONARY_WINDOW_LABEL);
   if (!dictionaryWindow) return;
-  await saveDictionaryWindowBounds();
+  // A failed position save should not prevent the user from closing the window.
+  await saveDictionaryWindowBounds().catch((error) => {
+    console.warn("Could not save dictionary window bounds", error);
+  });
   await setDictionaryWindowMotion(options.instant === true);
   await dictionaryWindow.hide();
   await clearDictionaryTaskbarButton();
@@ -347,12 +348,11 @@ export async function focusDictionaryWindowIfVisible(): Promise<boolean> {
   return true;
 }
 
-/** Only the shortcut key toggles, at once both ways (v1.8.0 D4). V165 PR 4a.9: a dictionary that comes out goes to the anchor
-    (the mouse cursor, or the middle of the monitor in use); one already shown is only focused. */
+/** Only the shortcut key toggles. A hidden dictionary goes to the cursor, a visible one stays put. */
 async function toggleDictionaryWindowInternal(): Promise<void> {
   const dictionaryWindow = await WebviewWindow.getByLabel(DICTIONARY_WINDOW_LABEL);
   if (!dictionaryWindow) {
-    await openDictionaryWindow(await dictionaryShortcutAnchor(), { instant: true });
+    await openDictionaryWindow(await shortcutCursorPosition(), { instant: true });
     return;
   }
 
@@ -367,7 +367,7 @@ async function toggleDictionaryWindowInternal(): Promise<void> {
 
   await showAndFocusDictionaryWindow(
     dictionaryWindow,
-    visible ? null : await dictionaryShortcutAnchor(),
+    visible ? null : await shortcutCursorPosition(),
     { instant: true },
   );
 }

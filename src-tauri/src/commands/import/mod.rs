@@ -859,7 +859,16 @@ fn build_import_plan(
 }
 
 #[tauri::command]
-pub fn preview_import(app: AppHandle, json: String) -> Result<ImportPreviewResponse, String> {
+pub fn preview_import(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    json: String,
+) -> Result<ImportPreviewResponse, String> {
+    let _reset_guard = state.begin_app_write()?;
+    let _write_guard = state
+        .config_write_lock
+        .lock()
+        .map_err(|_| "failed to lock config writes")?;
     let current_response = load_config_internal(&app)?;
     ensure_import_preview_allowed(&current_response)?;
     let parsed = parse_import(&json)?;

@@ -51,8 +51,7 @@ fn local_path(raw: &str) -> Option<String> {
     let expanded = expand_env_path(trimmed);
     if expanded.is_empty()
         || expanded.contains('%')
-        || expanded.starts_with(r"\\")
-        || expanded.starts_with("//")
+        || crate::commands::actions::check_local_path(&expanded).is_err()
     {
         return None;
     }

@@ -8,6 +8,7 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from "react";
 import { UiIcon } from "./UiIcon";
+import { EmptyHint } from "./EmptyState";
 import { WindowControls } from "./WindowControls";
 import { InstructionOutline } from "./InstructionOutline";
 import { InstructionBook } from "./InstructionBook";
@@ -87,6 +88,10 @@ function usesCloseShortcut(value: string | null | undefined): boolean {
 
 function initialInstructionPath(): string | null {
   return new URLSearchParams(window.location.search).get("path");
+}
+
+function viewerOverlayOpen(selector: string) {
+  return Array.from(document.querySelectorAll(selector)).some(node => !node.closest(".instructionMarkdown"));
 }
 
 function guideHelpOpen() {
@@ -189,7 +194,9 @@ export function InstructionViewer() {
   // P96-03: 一覧から → で本文へ移るとき、読み込み中で欄がまだ無ければ読み終わってから移る。
   const focusBodyAfterLoadRef = useRef(false);
   const externalCheckErrorRef = useRef<string | null>(null);
+  const checkOnResumeRef = useRef(false);
   // Only the newest load may show its result: a large document that finishes late must not win.
+  const mhtmlSource = useRef<ArrayBuffer | undefined>(undefined);
   const loadRequestRef = useRef(0);
   const [instruction, setInstruction] = useState<InstructionDocument | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(initialInstructionPath);
@@ -319,12 +326,22 @@ export function InstructionViewer() {
   const [related, setRelated] = useState<InstructionEntry[]>([]);
   const [finding, setFinding] = useState(false);
   const [preview, setPreview] = useState(true);
+  const [previewText, setPreviewText] = useState(draft);
+  useEffect(() => {
+    if (!editing || !preview || !instruction?.name.toLowerCase().endsWith(".md")) return;
+    if (draft === instruction.content || draft.length < 4096) {
+      setPreviewText(draft);
+      return;
+    }
+    const timer = window.setTimeout(() => setPreviewText(draft), 120);
+    return () => window.clearTimeout(timer);
+  }, [draft, editing, instruction, preview]);
   const previewMarkup = useMemo(
     () =>
       editing && preview && instruction?.name.toLowerCase().endsWith(".md")
-        ? renderSafeMarkdown(draft)
+        ? renderSafeMarkdown(previewText)
         : null,
-    [draft, editing, instruction?.name, preview],
+    [previewText, editing, instruction?.name, preview],
   );
   const [history, setHistory] = useState<{ paths: string[]; index: number }>({
     paths: [],
@@ -363,6 +380,8 @@ export function InstructionViewer() {
           const paths = [...previous.paths.slice(0, previous.index + 1), path].slice(-80);
           return { paths, index: paths.length - 1 };
         });
+        mhtmlSource.current = nextDocument.mhtmlBytes;
+        delete nextDocument.mhtmlBytes;
         setInstruction(nextDocument);
         setSelectedPath(nextDocument.path);
         writeLastInstructionPath(nextDocument.path);
@@ -378,6 +397,7 @@ export function InstructionViewer() {
         document.title = `${nextDocument.name} - Life Launcher 手順書ビューアー`;
       } catch (error) {
         if (request !== loadRequestRef.current) return;
+        mhtmlSource.current = undefined;
         setInstruction(null);
         setSelectedPath(path);
         const message = error instanceof Error ? error.message : String(error);
@@ -550,7 +570,7 @@ export function InstructionViewer() {
       anchor.setAttribute("rel", "noopener noreferrer");
       anchor.removeAttribute("target");
     });
-  }, [instruction]);
+  }, [instruction, editing]);
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
@@ -591,7 +611,7 @@ export function InstructionViewer() {
       }
       if (focusLockedRef.current || hidingRef.current || nativeDialogRef.current) return;
       if (dirtyRef.current) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (viewerOverlayOpen('[role="dialog"], [role="alertdialog"]')) return;
       void (async () => {
         if (await instructionWindow.isMinimized().catch(() => false)) return;
         if (!(await instructionWindow.isVisible().catch(() => false))) return;
@@ -630,18 +650,32 @@ export function InstructionViewer() {
     };
   }, [enterFromRest, tauriRuntime]);
 
+  // Finishing the entrance animation must not cancel an in-flight read.
+  const viewerResting = presence === "resting";
   useEffect(() => {
+    if (viewerResting) {
+      checkOnResumeRef.current = true;
+      return;
+    }
     if (!instruction || !selectedPath || loading) return;
     let disposed = false;
     let checking = false;
     const checkExternalChange = async () => {
-      if (checking) return;
+      if (checking || disposed || document.hidden || hidingRef.current) return;
       checking = true;
       try {
         if (isClipCollectionName(selectedPath)) {
+          const info = await readInstructionInfo(selectedPath);
+          if (disposed) return;
+          if (info.modifiedAt === instruction.modifiedAt) {
+            externalCheckErrorRef.current = null;
+            setExternalDocument(null);
+            return;
+          }
           const collection = await readClipCollection(selectedPath);
+          if (disposed) return;
           externalCheckErrorRef.current = null;
-          if (!disposed && collection.modifiedAt !== instruction.modifiedAt) {
+          if (collection.modifiedAt !== instruction.modifiedAt) {
             setExternalDocument((existing) =>
               existing?.modifiedAt === collection.modifiedAt
                 ? existing
@@ -651,15 +685,16 @@ export function InstructionViewer() {
                     clipCollection: collection,
                   },
             );
-          } else if (!disposed) {
+          } else {
             setExternalDocument(null);
           }
           return;
         }
         if (isMhtmlInstructionName(selectedPath) || isInstructionBookName(selectedPath)) {
           const info = await readInstructionInfo(selectedPath);
+          if (disposed) return;
           externalCheckErrorRef.current = null;
-          if (!disposed && info.modifiedAt !== instruction.modifiedAt) {
+          if (info.modifiedAt !== instruction.modifiedAt) {
             setExternalDocument((existing) =>
               existing?.modifiedAt === info.modifiedAt
                 ? existing
@@ -674,18 +709,26 @@ export function InstructionViewer() {
                     readOnly: true,
                   },
             );
-          } else if (!disposed) {
+          } else {
             setExternalDocument(null);
           }
           return;
         }
+        const info = await readInstructionInfo(selectedPath);
+        if (disposed) return;
+        if (info.modifiedAt === instruction.modifiedAt) {
+          externalCheckErrorRef.current = null;
+          setExternalDocument(null);
+          return;
+        }
         const current = await readInstruction(selectedPath);
+        if (disposed) return;
         externalCheckErrorRef.current = null;
-        if (!disposed && current.modifiedAt !== instruction.modifiedAt) {
+        if (current.modifiedAt !== instruction.modifiedAt) {
           setExternalDocument((existing) =>
             existing?.modifiedAt === current.modifiedAt ? existing : current,
           );
-        } else if (!disposed) {
+        } else {
           setExternalDocument(null);
         }
       } catch (error) {
@@ -698,12 +741,26 @@ export function InstructionViewer() {
         checking = false;
       }
     };
-    const interval = window.setInterval(() => void checkExternalChange(), 2_500);
+    let interval: number | undefined;
+    const resume = () => {
+      window.clearInterval(interval);
+      if (document.hidden) return;
+      void checkExternalChange();
+      interval = window.setInterval(() => void checkExternalChange(), 2_500);
+    };
+    if (checkOnResumeRef.current) {
+      checkOnResumeRef.current = false;
+      resume();
+    } else if (!document.hidden) {
+      interval = window.setInterval(() => void checkExternalChange(), 2_500);
+    }
+    document.addEventListener("visibilitychange", resume);
     return () => {
       disposed = true;
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", resume);
     };
-  }, [instruction, loading, notify, selectedPath]);
+  }, [instruction, loading, notify, selectedPath, viewerResting]);
 
   const isMhtmlInstruction = Boolean(instruction && isMhtmlInstructionName(instruction.name));
   const isRichDocument = Boolean(
@@ -739,7 +796,8 @@ export function InstructionViewer() {
   );
 
   useEffect(() => {
-    if (!instruction || !isMhtmlInstructionName(instruction.name) || !instruction.mhtmlBytes) {
+    const bytes = mhtmlSource.current;
+    if (!instruction || !isMhtmlInstructionName(instruction.name) || !bytes) {
       setMhtmlState({ status: "idle", html: null, error: null, code: null });
       return;
     }
@@ -747,18 +805,20 @@ export function InstructionViewer() {
     const abort = new AbortController();
     setMhtmlState({ status: "loading", html: null, error: null, code: null });
     void renderMhtmlDocument(
-      instruction.mhtmlBytes,
+      bytes,
       currentMhtmlLimits(),
       instruction.assetBaseUrl,
       abort.signal,
     )
       .then((html) => {
         if (!disposed) {
+          mhtmlSource.current = undefined;
           setMhtmlState({ status: "ready", html, error: null, code: null });
         }
       })
       .catch((error) => {
         if (!disposed) {
+          mhtmlSource.current = undefined;
           setMhtmlState({
             status: "error",
             html: null,
@@ -1237,8 +1297,9 @@ export function InstructionViewer() {
     const pos = start + leading.length + prefix.length;
     requestAnimationFrame(() => input.setSelectionRange(pos, pos + text.length));
   }
+  const visibleSidebarWidth = clampSidebarWidth(sidebarWidth);
   const workspaceStyle = {
-    "--instruction-sidebar-width": `${clampSidebarWidth(sidebarWidth)}px`,
+    "--instruction-sidebar-width": `${visibleSidebarWidth}px`,
   } as CSSProperties;
 
   return (
@@ -1250,7 +1311,7 @@ export function InstructionViewer() {
           !["ArrowLeft", "ArrowRight"].includes(event.key) ||
           event.defaultPrevented || event.nativeEvent.isComposing || editing ||
           (event.target as HTMLElement).closest("input, textarea, select, [contenteditable]") ||
-          document.querySelector('[aria-modal="true"], [role="menu"]') ||
+          viewerOverlayOpen('[aria-modal="true"], [role="menu"]') ||
           guideHelpOpen()
         ) return;
         event.preventDefault();
@@ -1261,7 +1322,7 @@ export function InstructionViewer() {
         if (
           event.defaultPrevented ||
           event.nativeEvent.isComposing ||
-          document.querySelector('[aria-modal="true"]') ||
+          viewerOverlayOpen('[aria-modal="true"]') ||
           guideHelpOpen()
         )
           return;
@@ -1446,7 +1507,7 @@ export function InstructionViewer() {
           animate={{
             width: sidebarCollapsed
               ? COLLAPSED_SIDEBAR_WIDTH
-              : clampSidebarWidth(sidebarWidth) + DIVIDER_WIDTH,
+              : visibleSidebarWidth + DIVIDER_WIDTH,
           }}
           className="instructionSidebarFrame"
           initial={false}
@@ -1572,7 +1633,7 @@ export function InstructionViewer() {
             aria-orientation="vertical"
             aria-valuemax={Math.round(sidebarBounds().max)}
             aria-valuemin={MIN_SIDEBAR_WIDTH}
-            aria-valuenow={Math.round(clampSidebarWidth(sidebarWidth))}
+            aria-valuenow={visibleSidebarWidth}
             className="instructionSidebarDivider"
             hidden={sidebarCollapsed}
             onDoubleClick={() => toggleSidebar(true, false)}
@@ -1796,8 +1857,13 @@ export function InstructionViewer() {
               </>
             ) : (
               <div className="instructionEmptyState">
-                <strong>手順書を選択</strong>
-                <span>プロジェクトに必要な手順を、ここですぐ確認できます。</span>
+                <EmptyHint
+                  icon="book"
+                  heading="手順書を選ぶと、ここに表示されます"
+                  detail={visibleSidebarWidth < 204
+                    ? "検索欄の下の「読み込む」からフォルダを追加できます。"
+                    : "検索欄の下の「フォルダを読み込む」から追加できます。"}
+                />
               </div>
             )}
           </div>

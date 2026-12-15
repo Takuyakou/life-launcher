@@ -172,50 +172,62 @@
 }
 
 .doNowEmpty {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
-  min-height: 124px;
+  min-width: 0;
+  min-height: 284px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px 20px;
+  border-radius: 16px;
+  padding: 28px 26px;
   background: var(--surface);
 }
 
 .doNowEmptyContent {
-  width: min(520px, 100%);
+  width: 100%;
   display: grid;
+  grid-template-columns: minmax(0,1fr);
   justify-items: start;
-  gap: 5px;
-  margin-inline-start: 14px;
+  gap: 7px;
+  text-shadow: 0 1px 5px #080809b0;
 }
 
-.doNowEmptyContent > strong,
-.todayEmptyStateContent > strong,
-.sectionEmptyStateContent > strong {
+.doNowEmptyContent > h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px;
+  color: #ffe0a2;
+  font-size: max(13px, var(--dashboard-font-meta));
+}
+
+.doNowEmptyContent > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--text);
-  font-size: var(--dashboard-font-action);
-  font-weight: 700;
+  font-size: max(23px, var(--dashboard-font-action));
   line-height: 1.4;
 }
 
-.doNowEmptyContent > span,
-.todayEmptyStateContent > span,
-.sectionEmptyStateContent > span {
-  color: var(--text-muted-readable);
-  font-size: var(--dashboard-font-meta);
-  font-weight: 450;
-  line-height: 1.4;
+.doNowEmptyContent > span {
+  color: #e0d8d1;
+  font-size: max(13px, var(--dashboard-font-meta));
+  line-height: 1.6;
 }
 
-/* v1.6.6: the empty Do Now offers "まとめて取り込む" (neutral) left of its gold action. */
 .doNowEmptyActions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 7px;
+  margin-top: 15px;
 }
 
 .doNowEmptyActions > button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;

@@ -169,7 +169,8 @@
 .instructionTreeLoadShort {
   display: none;
 }
-@container (max-width: 185px) {
+/* The sidebar's 18px horizontal padding leaves 186px at a width of 204px. */
+@container (width < 186px) {
   .instructionTreeLoad {
     padding-inline: 2px;
   }
@@ -555,6 +556,10 @@
   .clipCollection:has(.clipBulk) .guideClipNav {
     position: static;
   }
+}
+/* The window header already shows the count and size when it is visible. */
+@media (min-width: 791px) {
+  .guideClipTitle small { display: none; }
 }
 @container clip-pane (max-width:720px) {
   .guideClipTitle {

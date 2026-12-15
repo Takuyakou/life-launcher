@@ -34,7 +34,7 @@ import { springSnappy } from "./motion";
 import { nextStepStaleDays } from "./nextStepFreshness";
 import {
   applyLaunchTargets,
-  guessedLaunchFromResults,
+  launchQuestions,
   guessedLaunchQuestion,
   launchTargetPaths,
   relocatedMessage,
@@ -64,7 +64,7 @@ import {
   loadNextStepSuggestions,
   loadSessionEntries,
   loadSessionSummary,
-  loadTodaySessionTotal,
+  runDailyBackup,
   loadWeeklyReview,
   openConfigBackups,
   openDataFolder,
@@ -119,7 +119,6 @@ import {
   timerMatchesProjectNextStep,
   timerRunsTodayItem,
 } from "./timerSource";
-import { RecordsView } from "./RecordsView";
 import {
 } from "./sourceEdit";
 import {
@@ -175,6 +174,9 @@ import { useMiniWindowSync } from "./hooks/useMiniWindowSync";
 import { useModalsAndFocus } from "./hooks/useModalsAndFocus";
 import { useFirstRunAndGuidedActions } from "./hooks/useFirstRunAndGuidedActions";
 import { useBootstrapAndSubscriptions } from "./hooks/useBootstrapAndSubscriptions";
+import { releasePointer } from "./app/pointerCapture";
+import { useIconBatch } from "./hooks/useIconBatch";
+import { useLaunchQuestions } from "./hooks/useLaunchQuestions";
 import { useTimerRuntime } from "./hooks/useTimerRuntime";
 import { useTimerCompletion } from "./hooks/useTimerCompletion";
 import { shouldSkipFocusRestore } from "./app/focusRestore";
@@ -196,6 +198,14 @@ import {
   type DialogOpenMap,
   type DismissibleDialogId,
 } from "./app/dialogRegistry";
+
+const loadRecordsView = () => import("./RecordsView");
+const RecordsView = lazy(() => loadRecordsView().then(({ RecordsView }) => ({ default: RecordsView })));
+
+function dailyBackupKey(config: AppConfig) {
+  const { backupFolder, backupKeep, dayStartHour } = config.settings;
+  return backupFolder ? JSON.stringify([config.today.date, backupFolder, backupKeep, dayStartHour]) : null;
+}
 
 const InstructionViewer = lazy(() =>
   import("./components/InstructionViewer").then((module) => ({
@@ -413,12 +423,17 @@ function DashboardApp() {
   const [todayActivityEntries, setTodayActivityEntries] = useState<SessionEntryRow[]>([]);
   const [todayActivityDate, setTodayActivityDate] = useState("");
   const [sessionSearch, setSessionSearch] = useState("");
-  const [sessionProjectFilter, setSessionProjectFilter] = useState("");
+  const [projectFilterId, setSessionProjectFilter] = useState("");
+  const sessionProjectFilter = config?.projects.some(p => p.id === projectFilterId) ? projectFilterId : "";
+  useEffect(() => {
+    if (config && projectFilterId && !sessionProjectFilter) setSessionProjectFilter("");
+  }, [config, projectFilterId, sessionProjectFilter]);
   const [sessionDateScope, setSessionDateScope] = useState<RecordsDateScope>("week");
   const [notesHistory, setNotesHistory] = useState<NotesHistoryResponse | null>(null);
   const [activeTimer, setActiveTimer] = useState<ActiveTimer | null>(null);
   const [expandedTimerOpen, setExpandedTimerOpen] = useState(false);
   const expandTimerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoringRef = useRef(false);
   const timerStartRequestRef = useRef(0);
   const activeTimerRef = useRef<ActiveTimer | null>(null);
   const finishActiveTimerRef = useRef<(timer: ActiveTimer) => void>(() => undefined);
@@ -554,6 +569,13 @@ function DashboardApp() {
   const seenCompletionFeedbackRef = useRef<Set<string>>(new Set());
   const queuedCompletionFollowupsRef = useRef<Set<string>>(new Set());
   const lastBackupErrorRef = useRef<string | null>(null);
+  const [backupPlan, setBackupPlan] = useState<{ key: string | null; handled: boolean } | null>(null);
+  const scheduleDailyBackup = useCallback((next: AppConfig, retry = false) => {
+    const key = dailyBackupKey(next);
+    setBackupPlan((previous) =>
+      !retry && previous?.key === key ? previous : { key, handled: false },
+    );
+  }, []);
   const lastSettingsApplyErrorRef = useRef<string | null>(null);
   const shortcutCaptureActiveRef = useRef(false);
   const victoryInputRef = useRef<HTMLInputElement | null>(null);
@@ -590,6 +612,7 @@ function DashboardApp() {
     });
   }, []);
 
+  const queueLaunchQuestion = useLaunchQuestions(Boolean(confirmDialog), requestConfirmation);
   const requestDiscardConfirmation = useCallback(
     (onConfirm: () => void | boolean | Promise<void | boolean>) => {
       requestConfirmation({
@@ -948,6 +971,7 @@ function DashboardApp() {
     miniSnapshotRef.current = miniSnapshot;
   }, [miniSnapshot]);
 
+  const queueIcon = useIconBatch(setButtonIconSources);
   const refreshButtonIcon = useCallback(async (button: LauncherButton, force = false) => {
     const generation = iconRefreshGenerationRef.current;
     if (!buttonHasIconCacheSource(button)) return;
@@ -966,10 +990,8 @@ function DashboardApp() {
       const source = await ensureButtonIconCache(button);
       if (generation !== iconRefreshGenerationRef.current) return;
       if (source) {
-        setButtonIconSources((current) => ({
-          ...current,
-          [button.id]: source,
-        }));
+        queueIcon(button.id, source, () => generation === iconRefreshGenerationRef.current &&
+          Boolean(configRef.current?.buttons.some(item => item.id === button.id)));
       } else if (force) {
         setButtonIconSources((current) => {
           const next = { ...current };
@@ -990,7 +1012,7 @@ function DashboardApp() {
         iconRequestIdsRef.current.delete(button.id);
       }
     }
-  }, []);
+  }, [queueIcon]);
 
   const applyDoNowResponse = useCallback((response: DoNowResponse) => {
     setDoNowResponse(response);
@@ -1002,12 +1024,28 @@ function DashboardApp() {
     );
   }, []);
 
+  const homeRequest = useRef(0);
+  const [homeReadFailed, setHomeReadFailed] = useState(false);
+  const lastSessionWarning = useRef<string | null>(null);
   const refreshDoNow = useCallback(async () => {
+    const request = ++homeRequest.current;
+    const generation = writeGenerationRef.current;
     try {
-      applyDoNowResponse(await loadDoNowCandidates());
+      const response = await loadDoNowCandidates();
+      if (request !== homeRequest.current || generation !== writeGenerationRef.current) return false;
+      applyDoNowResponse(response);
+      setHomeReadFailed(false);
+      setTodaySessionMinutes(response.totalMinutes);
+      setTodaySessionDate(response.date);
+      if (response.warning && response.warning !== lastSessionWarning.current) {
+        showToast("warn", response.warning);
+      }
+      lastSessionWarning.current = response.warning ?? null;
       return true;
     } catch (error) {
+      if (request !== homeRequest.current || generation !== writeGenerationRef.current) return false;
       const message = error instanceof Error ? error.message : String(error);
+      setHomeReadFailed(true);
       showToast("error", `今やる一手を読めません: ${message}`);
       return false;
     }
@@ -1058,16 +1096,8 @@ function DashboardApp() {
   }, [config, doNowResponse, doNowPickedProjectId]);
 
   const refreshSessions = useCallback(async () => {
-    try {
-      const [response, doNow] = await Promise.all([loadTodaySessionTotal(), loadDoNowCandidates()]);
-      setTodaySessionMinutes(response.totalMinutes);
-      setTodaySessionDate(response.date);
-      applyDoNowResponse(doNow);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      showToast("error", `実行記録を読めません: ${message}`);
-    }
-  }, [applyDoNowResponse, showToast]);
+    await refreshDoNow();
+  }, [refreshDoNow]);
 
   const refreshTodayActivity = useCallback(async () => {
     try {
@@ -1088,50 +1118,55 @@ function DashboardApp() {
     setWeeklyReview(response);
   }, []);
 
-  const refreshWeeklyReview = useCallback(async () => {
+  const entriesRequest = useRef(0);
+  const overviewRequest = useRef(0);
+  const historyWrites = useRef({ revision: 0, saving: 0 });
+  const queryRef = useRef({ query: sessionSearch, projectId: sessionProjectFilter || null, dateScope: sessionDateScope });
+  queryRef.current = { query: sessionSearch, projectId: sessionProjectFilter || null, dateScope: sessionDateScope };
+  const refreshEntries = useCallback(async () => {
+    const id = ++entriesRequest.current;
     try {
-      const [review, freshness] = await Promise.all([loadWeeklyReview(), loadNextStepFreshness()]);
-      applyWeeklyReview(review);
-      setStaleNextStepProjectIds(freshness.staleProjectIds);
+      const entries = await loadSessionEntries(queryRef.current);
+      if (id !== entriesRequest.current) return;
+      setSessionEntries(entries);
+      if (entries.warning) showToast("warn", entries.warning);
     } catch (error) {
-      setReviewFailed(true);
-      const message = error instanceof Error ? error.message : String(error);
-      showToast("error", `先週のふりかえりを読めません: ${message}`);
+      if (id === entriesRequest.current) showToast("error", "記録を読めません: " + String(error));
     }
-  }, [applyWeeklyReview, showToast]);
-
-  const refreshRecords = useCallback(async () => {
+  }, [showToast]);
+  const refreshOverview = useCallback(async () => {
+    const id = ++overviewRequest.current;
+    const notesRevision = historyWrites.current.revision;
     try {
-      const [summary, entries, weekEntries, allEntries, history, review, freshness] =
+      const [summary, weekEntries, allEntries, history, review, freshness] =
         await Promise.all([
           loadSessionSummary(),
-          loadSessionEntries({
-            query: sessionSearch,
-            projectId: sessionProjectFilter || null,
-            dateScope: sessionDateScope,
-          }),
           loadSessionEntries({ dateScope: "week" }),
           loadSessionEntries({ dateScope: "all" }),
           loadNotesHistory(),
           loadWeeklyReview(),
           loadNextStepFreshness(),
         ]);
+      if (id !== overviewRequest.current) return;
       setSessionSummary(summary);
-      setSessionEntries(entries);
       setRecordsWeekSessions(weekEntries.entries);
       setRecordsAllSessions(allEntries.entries);
-      setNotesHistory(history);
+      if (historyWrites.current.revision === notesRevision && !historyWrites.current.saving &&
+          !Array.from(notesSaveTimersRef.current.keys()).some(key => key.startsWith("history-"))) {
+        setNotesHistory(history);
+      }
       applyWeeklyReview(review);
       setStaleNextStepProjectIds(freshness.staleProjectIds);
-      if (entries.warning) {
-        showToast("warn", entries.warning);
-      }
     } catch (error) {
+      if (id !== overviewRequest.current) return;
       setReviewFailed(true);
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `記録を読めません: ${message}`);
     }
-  }, [applyWeeklyReview, sessionDateScope, sessionProjectFilter, sessionSearch, showToast]);
+  }, [applyWeeklyReview, showToast]);
+  const refreshRecords = useCallback(async () => {
+    await Promise.all([refreshEntries(), refreshOverview()]);
+  }, [refreshEntries, refreshOverview]);
 
   const refreshNextStepSuggestions = useCallback(async (projectId: string | null | undefined) => {
     if (!projectId) {
@@ -1151,14 +1186,14 @@ function DashboardApp() {
     async (toastOnSuccess = false) => {
       if (resetInProgressRef.current) return;
       try {
-        const registration = await loadShortcutRegistrationStatus().catch(() => ({
+        const registration = loadShortcutRegistrationStatus().catch(() => ({
           main: false,
           launcher: false,
           mini: false,
           instruction: false,
         }));
         if (resetInProgressRef.current) return;
-        setShortcutRegistration(registration);
+        void registration.then(status => { if (!resetInProgressRef.current) setShortcutRegistration(status); });
         // v1.8.0 E3 (敵対的レビュー H-17): read after the saves already queued, through the same
         // queue, so the screen does not go back to the file as it was before them.
         // v2.0.1 R2 (敵対的レビュー H-12): what was read is put on the screen inside the same turn of
@@ -1186,15 +1221,8 @@ function DashboardApp() {
         if (!response) return;
         setBackupPath(response.backupPath);
         setBanner(response.error ?? null);
-        if (response.backupError && response.backupError !== lastBackupErrorRef.current) {
-          lastBackupErrorRef.current = response.backupError;
-          showToast("warn", `バックアップできません: ${response.backupError}`);
-        }
-        if (!response.backupError) {
-          lastBackupErrorRef.current = null;
-        }
-        await refreshSessions();
-        await refreshTodayActivity();
+        setLoading(false);
+        scheduleDailyBackup(response.config, Boolean(lastBackupErrorRef.current));
         if (toastOnSuccess) {
           showToast("ok", "設定を再読み込みしました");
         }
@@ -1209,7 +1237,7 @@ function DashboardApp() {
         setLoading(false);
       }
     },
-    [adoptions, observeRest, refreshSessions, refreshTodayActivity, showToast],
+    [adoptions, observeRest, scheduleDailyBackup, showToast],
   );
 
   const configuredDayStartHour = config?.settings.dayStartHour;
@@ -1226,17 +1254,24 @@ function DashboardApp() {
         void refreshConfig();
       }
     };
-    checkDay();
-    const timer = window.setInterval(checkDay, 1000);
-    window.addEventListener("focus", checkDay);
-    const onVisibilityChange = () => {
-      if (!document.hidden) checkDay();
+    let timer: number;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      checkDay();
+      // Hidden windows still own the day boundary, including when the mini window is in use.
+      const now = new Date();
+      const boundary = new Date(now);
+      boundary.setHours(configuredDayStartHour, 0, 0, 0);
+      if (boundary <= now) boundary.setDate(boundary.getDate() + 1);
+      timer = window.setTimeout(schedule, document.hidden ? Math.min(30000, boundary.getTime() - now.getTime()) : 1000);
     };
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    schedule();
+    window.addEventListener("focus", checkDay);
+    document.addEventListener("visibilitychange", schedule);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       window.removeEventListener("focus", checkDay);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      document.removeEventListener("visibilitychange", schedule);
     };
   }, [configuredDayStartHour, storedTodayDate, refreshConfig]);
 
@@ -1277,18 +1312,70 @@ function DashboardApp() {
 
   useEffect(() => {
     if (activeView === "records") {
-      void refreshRecords();
+      void refreshOverview();
       // V165 PR 2.5: the records tab shows "今日やったこと", so opening it (or crossing midnight
       // while it is open) reads today's sessions again.
       void refreshTodayActivity();
     }
-  }, [activeView, config?.today.date, refreshRecords, refreshTodayActivity]);
+    const generation = overviewRequest;
+    return () => { generation.current++; };
+  }, [activeView, config?.today.date, refreshOverview, refreshTodayActivity]);
+
+  const previousSearch = useRef(sessionSearch);
+  useEffect(() => {
+    if (activeView !== "records") return;
+    const delay = previousSearch.current !== sessionSearch && sessionSearch.length > 0;
+    previousSearch.current = sessionSearch;
+    const timer = delay ? window.setTimeout(() => void refreshEntries(), 180) : undefined;
+    if (!delay) void refreshEntries();
+    const generation = entriesRequest;
+    return () => { generation.current++; window.clearTimeout(timer); };
+  }, [activeView, config?.today.date, sessionSearch, sessionDateScope, sessionProjectFilter, refreshEntries]);
+
+  // Weekly summaries and the full list of activities belong to Records.
+  useEffect(() => {
+    if (!storedTodayDate) return;
+    let disposed = false;
+    void loadNextStepFreshness()
+      .then((result) => { if (!disposed) setStaleNextStepProjectIds(result.staleProjectIds); })
+      .catch(() => undefined);
+    return () => { disposed = true; };
+  }, [storedTodayDate]);
 
   useEffect(() => {
-    if (config?.today.date) {
-      void refreshWeeklyReview();
-    }
-  }, [config?.today.date, refreshWeeklyReview]);
+    if (loading || !storedTodayDate) return;
+    const warmup = window.setTimeout(() => void loadRecordsView().catch(() => undefined), 600);
+    return () => window.clearTimeout(warmup);
+  }, [loading, storedTodayDate]);
+
+  useEffect(() => {
+    if (loading || configSaveBlocked || !backupPlan?.key || backupPlan.handled) return;
+    let disposed = false;
+    let started = false;
+    const start = () => {
+      if (started || disposed || resetInProgressRef.current) return;
+      started = true;
+      void runDailyBackup().then(() => {
+        if (!disposed) lastBackupErrorRef.current = null;
+      }).catch((error) => {
+        if (disposed || resetInProgressRef.current) return;
+        const message = error instanceof Error ? error.message : String(error);
+        if (lastBackupErrorRef.current !== message) showToast("warn", `バックアップできません: ${message}`);
+        lastBackupErrorRef.current = message;
+      });
+    };
+    // Let the dashboard paint first. A hidden main window (dictionary-only
+    // launch) may never receive an animation frame, so keep a fallback.
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(start);
+    });
+    const fallback = window.setTimeout(start, 1500);
+    return () => {
+      disposed = true;
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(fallback);
+    };
+  }, [loading, configSaveBlocked, backupPlan, showToast]);
 
   useEffect(() => {
     if (config) {
@@ -1400,6 +1487,7 @@ function DashboardApp() {
         lastSettingsApplyErrorRef.current = null;
       },
       onCommitted: (saved) => {
+        scheduleDailyBackup(saved);
         adoptions.observe(saved);
         observeRest(saved);
         setBanner(null);
@@ -1443,13 +1531,21 @@ function DashboardApp() {
 
   // V165 PR 2.7: commands other than a save can also return a whole config (import / undo / backup
   // restore / reload). They are committed configs too, so the queue's fallback target stays exact.
-  const commitServerConfig = useCallback((next: AppConfig) => {
+  const commitServerConfig = useCallback((next: AppConfig, restored?: { backupError?: string | null }) => {
     configRef.current = next;
     adoptions.observe(next);
     observeRest(next, true);
     configSaverRef.current?.noteCommitted(next);
+    if (restored) {
+      // restore_backup already attempted today's backup, even if the folder changed.
+      // Cancel any pending start. A later reload can retry a failed backup.
+      lastBackupErrorRef.current = restored.backupError ?? null;
+      setBackupPlan({ key: dailyBackupKey(next), handled: true });
+    } else {
+      scheduleDailyBackup(next);
+    }
     setConfig(next);
-  }, [adoptions, observeRest]);
+  }, [adoptions, observeRest, scheduleDailyBackup]);
 
   // The settings screen's compensation write after a failed apply, through the same queue.
   const rollbackSettingsSave = useCallback(
@@ -1615,7 +1711,7 @@ function DashboardApp() {
       settingsLiveRef,
       shortcutCaptureActiveRef,
       softwareResetChoiceOpenerRef,
-      timerStartRequestRef,
+      timerStartRequestRef, restoringRef,
       writeGenerationRef,
     },
     setters: {
@@ -1817,7 +1913,6 @@ function DashboardApp() {
     configRef,
     persistConfig,
     showToast,
-    activeTimer,
     activeTimerRef,
     setContextMenu,
     requestConfirmation,
@@ -1943,6 +2038,7 @@ function DashboardApp() {
     writeGenerationRef,
     setNotesSaveStatus,
     notesHistory,
+    historyWrites,
     setNotesHistory,
     mainScrollAreaRef,
     seenCompletionFeedbackRef,
@@ -2139,15 +2235,15 @@ function DashboardApp() {
         const results = await executeActions(actions, configRef.current?.launchTargetIds);
         // v2.0.1 R2 (敵対的レビュー H-03): an app or a script found only by a similar name was not
         // run; the rest is reported as before and the user is asked about that one.
-        const guess = guessedLaunchFromResults(actions, results);
+        const guesses = launchQuestions(actions, results);
         const others = results.filter((result) => !result.needsConfirmation);
         if (others.length > 0) {
           const summary = formatActionSummary(others);
           showToast(summary.tone, summary.message);
         }
         void writeBackLaunchTargets(relocationsFromResults(results));
-        if (guess) {
-          requestConfirmation({
+        for (const guess of guesses) {
+          queueLaunchQuestion({
             ...guessedLaunchQuestion(guess),
             onConfirm: async () => {
               try {
@@ -2176,7 +2272,7 @@ function DashboardApp() {
         setPendingActionId(null);
       }
     },
-    [requestConfirmation, showToast, writeBackLaunchTargets],
+    [queueLaunchQuestion, showToast, writeBackLaunchTargets],
   );
 
   const revealButtonInExplorer = useCallback(
@@ -2423,18 +2519,28 @@ function DashboardApp() {
     }
   }, []);
 
+  // Badge checks still run once after *any* series of saves and immediately on focus.
   useEffect(() => {
     if (!config) return;
+    const timer = window.setTimeout(() => void refreshMissingLaunchTargets(), 400);
+    return () => window.clearTimeout(timer);
+  }, [config, refreshMissingLaunchTargets]);
+
+  const targetsKey = config && JSON.stringify([launchTargetPaths(config), config.launchTargetIds]);
+  useEffect(() => {
+    if (!targetsKey) return;
+    let disposed = false;
     const timer = window.setTimeout(() => {
-      void refreshMissingLaunchTargets();
+      const config = configRef.current;
+      if (!config) return;
       // v1.8.0 D6: learn the identity of new paths and find renamed or moved ones again. A change
       // saves the config, which runs this once more (and then finds nothing to change).
       void inspectLaunchTargets(launchTargetPaths(config), config.launchTargetIds)
-        .then((targets) => writeBackLaunchTargets(targets))
+        .then((targets) => disposed ? undefined : writeBackLaunchTargets(targets))
         .catch(() => undefined);
     }, 400);
-    return () => window.clearTimeout(timer);
-  }, [config, refreshMissingLaunchTargets, writeBackLaunchTargets]);
+    return () => { disposed = true; window.clearTimeout(timer); };
+  }, [targetsKey, writeBackLaunchTargets]);
 
   useEffect(() => {
     const handleFocus = () => {
@@ -2474,7 +2580,7 @@ function DashboardApp() {
       finishingTimerRef, plannedCommitRef, setActiveTimer,
       setCompletionPrompt, setExpandedTimerOpen, setNow: publishTimerNow, showToast, setTodaySessionDate,
       setTodaySessionMinutes, refreshDoNow, refreshTodayActivity, refreshRecords, earlyStopRef,
-      setEarlyStop, sourceEditBusyRef, timerStartRequestRef, setDoNowCompletionHold, runActions,
+      setEarlyStop, sourceEditBusyRef, timerStartRequestRef, restoringRef, setDoNowCompletionHold, runActions,
       returnToMain,
     });
 
@@ -2653,6 +2759,10 @@ function DashboardApp() {
       );
       if (!hadDrag) return;
       event?.preventDefault();
+      for (const ref of [todayPointerDragRef, projectPointerDragRef, inboxPointerDragRef,
+        sidebarPointerDragRef, sidebarGroupPointerDragRef, wishlistGroupPointerDragRef]) {
+        if (ref.current) releasePointer(ref.current.captureTarget, ref.current.pointerId);
+      }
       todayPointerDragRef.current = null;
       projectPointerDragRef.current = null;
       inboxPointerDragRef.current = null;
@@ -2673,9 +2783,11 @@ function DashboardApp() {
     };
     const onBlur = () => cancelPointerDrag();
     window.addEventListener("keydown", cancelPointerDrag);
+    window.addEventListener("resize", onBlur);
     window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", cancelPointerDrag);
+      window.removeEventListener("resize", onBlur);
       window.removeEventListener("blur", onBlur);
     };
   }, []);
@@ -3210,7 +3322,7 @@ function DashboardApp() {
     return project;
   };
   const normalMinutes = selected && (
-    <NormalMinutes owner={minuteOwner(selected, config.settings.defaultTimerMinutes)}
+    <NormalMinutes key={JSON.stringify([selected.id, selected.nextStep?.generationId, selected.nextStep?.text])} owner={minuteOwner(selected, config.settings.defaultTimerMinutes)}
       save={async (owner, minutes) => {
         const current = configRef.current;
         const next = current && minuteTarget(owner) && updateMinutes(current, owner, minutes);
@@ -3452,44 +3564,46 @@ function DashboardApp() {
             )}
 
             {activeView === "records" ? (
-              <RecordsView
-                onCopyActivity={copyTodayActivityLog}
-                copyingActivity={dailyActivityCopying}
-                allSessions={recordsAllSessions}
-                config={config}
-                filteredSessions={sessionEntries}
-                notesHistory={notesHistory}
-                onAddSession={openManualSessionDialog}
-                onDateScopeChange={setSessionDateScope}
-                onRewriteNextStep={(project) =>
-                  openNextStepEditor(project, { mode: "edit" })
-                }
-                reviewingProjectId={nextStepReviewBusy}
-                onHistoryNoteBlur={flushHistoryNotesSave}
-                onHistoryNoteChange={updateHistoryNoteText}
-                onMarkReviewed={(projectId) => void markNextStepReviewed(projectId)}
-                onCopyError={() => showToast("warn", "プロンプトをコピーできませんでした")}
-                onDone={() => setActiveView("main")}
-                onOpenImport={() => openImportDialog("")}
-                onOpenSessionEdit={openSessionEditDialog}
-                onOpenSessionMenu={(session, x, y, opener) =>
-                  openContextMenu({ kind: "session", session }, x, y, opener)
-                }
-                onProjectFilterChange={setSessionProjectFilter}
-                onSearchChange={setSessionSearch}
-                onWeeklyFocusChange={setWeeklyReviewProjectFocus}
-                sessionDateScope={sessionDateScope}
-                sessionProjectFilter={sessionProjectFilter}
-                sessionSearch={sessionSearch}
-                sessionSummary={sessionSummary}
-                staleNextStepProjects={staleNextStepProjects}
-                staleNextStepDays={staleNextStepMap}
-                todayActivityCount={todayActivityCount}
-                todayActivityEntries={todayActivityEntries}
-                weekSessions={recordsWeekSessions}
-                reviewFailed={reviewFailed}
-                weeklyReview={weeklyReview}
-              />
+              <Suspense fallback={null}>
+                <RecordsView
+                  onCopyActivity={copyTodayActivityLog}
+                  copyingActivity={dailyActivityCopying}
+                  allSessions={recordsAllSessions}
+                  config={config}
+                  filteredSessions={sessionEntries}
+                  notesHistory={notesHistory}
+                  onAddSession={openManualSessionDialog}
+                  onDateScopeChange={setSessionDateScope}
+                  onRewriteNextStep={(project) =>
+                    openNextStepEditor(project, { mode: "edit" })
+                  }
+                  reviewingProjectId={nextStepReviewBusy}
+                  onHistoryNoteBlur={flushHistoryNotesSave}
+                  onHistoryNoteChange={updateHistoryNoteText}
+                  onMarkReviewed={(projectId) => void markNextStepReviewed(projectId)}
+                  onCopyError={() => showToast("warn", "プロンプトをコピーできませんでした")}
+                  onDone={() => setActiveView("main")}
+                  onOpenImport={() => openImportDialog("")}
+                  onOpenSessionEdit={openSessionEditDialog}
+                  onOpenSessionMenu={(session, x, y, opener) =>
+                    openContextMenu({ kind: "session", session }, x, y, opener)
+                  }
+                  onProjectFilterChange={setSessionProjectFilter}
+                  onSearchChange={setSessionSearch}
+                  onWeeklyFocusChange={setWeeklyReviewProjectFocus}
+                  sessionDateScope={sessionDateScope}
+                  sessionProjectFilter={sessionProjectFilter}
+                  sessionSearch={sessionSearch}
+                  sessionSummary={sessionSummary}
+                  staleNextStepProjects={staleNextStepProjects}
+                  staleNextStepDays={staleNextStepMap}
+                  todayActivityCount={todayActivityCount}
+                  todayActivityEntries={todayActivityEntries}
+                  weekSessions={recordsWeekSessions}
+                  reviewFailed={reviewFailed}
+                  weeklyReview={weeklyReview}
+                />
+              </Suspense>
             ) : firstRunVisible ? (
               <FirstRunBand
                 onCopyPrompt={copyFirstRunPrompt}
@@ -3705,6 +3819,8 @@ function DashboardApp() {
                           activeTimer,
                           buttonsById,
                           doNowBookPage,
+                          candidatesPending: !doNowResponse && !homeReadFailed &&
+                            config.projects.some((project) => project.nextStep?.text.trim()),
                           doNowCandidates,
                           doNowCompletionHold,
                           doNowCompletionSaving,
@@ -3764,6 +3880,7 @@ function DashboardApp() {
                           buttonsById,
                           completionFeedback,
                           config,
+                          hasTodayCandidates: rawTodayBuilderCandidates.length > 0,
                           doNowSelection,
                           isTimerOnTodayItem,
                           projectsById,

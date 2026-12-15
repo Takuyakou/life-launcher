@@ -153,6 +153,10 @@ test("all records supports filters, keyboard context actions and execution-recor
   await records.getByRole("tab", { name: "すべての記録" }).click();
 
   const search = records.getByRole("textbox", { name: "実行記録を検索" });
+  const historyReads = () => page.evaluate(() => (window as Window & {
+    __LIFE_LAUNCHER_VISUAL_QA__: { invokeCalls: Array<{command: string}> };
+  }).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(call => call.command === "load_notes_history").length);
+  const beforeSearch = await historyReads();
   await search.fill("資料の要点");
   await expect.poll(() => page.evaluate(() =>
     (window as Window & {
@@ -163,6 +167,7 @@ test("all records supports filters, keyboard context actions and execution-recor
   )).toBe(true);
   await expect(records.locator(".recordsCompactRow")).toHaveCount(1);
   await expect(records.locator(".recordsCompactRow").first()).toContainText("資料の要点");
+  expect(await historyReads()).toBe(beforeSearch);
   await search.fill("");
   await records.getByRole("combobox", { name: "プロジェクト" }).selectOption({ label: "ストレッチ" });
   await expect(records.locator(".recordsCompactRow")).toHaveCount(1);

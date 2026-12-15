@@ -146,7 +146,8 @@ test("Today total, execution list and selection roll over together at local midn
   await expect(page.locator(".topTitle")).toContainText("記録");
   await expect.poll(async () => (await currentConfig(page)).today.date).toBe("2026-08-14");
   await expect(activity.locator(".todayActivityRow")).toHaveCount(0);
-  await expect(activity).toContainText("今日はまだ実行記録がありません");
+  await expect(activity).toContainText("今日はまだ記録がありません");
+  await expect(activity).toContainText("一手に取り組むと、ここに記録が残ります。");
   const saved = await currentConfig(page);
   expect(saved.today.date).toBe("2026-08-14");
   expect(saved.today.items).toHaveLength(0);

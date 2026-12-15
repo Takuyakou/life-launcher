@@ -1,6 +1,7 @@
 import { ExitPresence } from "../ExitPresence";
 import { DictionaryTaskbarSetting } from "../DictionaryTaskbarSetting";
 import { UiIcon } from "../UiIcon";
+import { SlidingFace } from "../SlidingFace";
 import { AnimatePresence } from "motion/react";
 import { tip } from "../../tooltip/tooltip";
 
@@ -77,7 +78,10 @@ export function DictionarySettingsDialog({
                         role="radio"
                         type="button"
                       >
-                        {label}
+                        {viewModeDraft === value && (
+                          <SlidingFace className="dictionaryChoiceFace" layoutId="dictionary-view-choice" />
+                        )}
+                        <span>{label}</span>
                       </button>
                     ))}
                   </div>
@@ -107,7 +111,10 @@ export function DictionarySettingsDialog({
                         role="radio"
                         type="button"
                       >
-                        {label}
+                        {tileSizeDraft === value && (
+                          <SlidingFace className="dictionaryChoiceFace" layoutId="dictionary-size-choice" />
+                        )}
+                        <span>{label}</span>
                       </button>
                     ))}
                   </div>

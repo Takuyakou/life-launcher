@@ -353,6 +353,11 @@ function contentLocationValue(headers: Map<string, string>): string | null {
 }
 
 function parsePart(bytes: Uint8Array, depth: number, state: ParseState): void {
+  state.partCount += 1;
+  if (state.partCount > state.limits.maxPartCount) {
+    throw new MhtmlError("too-many-parts", "MHTMLの部分が多すぎます");
+  }
+
   const split = findHeaderEnd(bytes);
   if (!split) throw invalid("MHTMLの部分のヘッダーが途中で切れています");
   const headers = parseHeaders(bytes.subarray(0, split.headerEnd));
@@ -365,7 +370,7 @@ function parsePart(bytes: Uint8Array, depth: number, state: ParseState): void {
     }
     const boundary = contentType.parameters.boundary;
     if (!boundary) throw invalid("MHTMLの入れ子の境界が見つかりません");
-    for (const child of splitMultipart(body, boundary, state.limits.maxPartCount)) {
+    for (const child of splitMultipart(body, boundary, state.limits.maxPartCount - state.partCount)) {
       parsePart(child, depth + 1, state);
     }
     return;
@@ -375,11 +380,6 @@ function parsePart(bytes: Uint8Array, depth: number, state: ParseState): void {
     .trim()
     .toLowerCase();
   if (!SUPPORTED_TRANSFER_ENCODINGS.has(transferEncoding)) return;
-
-  state.partCount += 1;
-  if (state.partCount > state.limits.maxPartCount) {
-    throw new MhtmlError("too-many-parts", "MHTMLの部分が多すぎます");
-  }
 
   const contentId = contentIdValue(headers);
   const contentLocation = contentLocationValue(headers);

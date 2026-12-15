@@ -14,11 +14,29 @@ $PortableName = "Life-Launcher-v$Version-windows-x64-portable.zip"
 $ChecksumName = "SHA256SUMS.txt"
 $ReleaseNotesSource = Join-Path $RepoRoot "docs\releases\v$Version.md"
 
+function Assert-PlainPackageTree([string]$Path) {
+  Assert-PathInsideRepo $Path
+  foreach ($child in Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop) {
+    if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { throw "Reparse point in staging tree" }
+    if ($child.PSIsContainer) { Assert-PlainPackageTree $child.FullName }
+  }
+}
+
 function Assert-PathInsideRepo([string]$Path) {
   $fullPath = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
   $repo = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\') + '\'
   if (-not $fullPath.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to touch path outside repo: $fullPath"
+  }
+  $current = $fullPath
+  while ($current -and $current.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) {
+    if (Test-Path -LiteralPath $current) {
+      $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+      if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing to package through a reparse point: $current"
+      }
+    }
+    $current = [System.IO.Path]::GetDirectoryName($current)
   }
 }
 
@@ -38,12 +56,14 @@ Set-Location $RepoRoot
 
 # V165 PR 4a: nothing is packaged before the public-safety scan passes with the private word list
 # (outside the repository). The scan stops by itself when the list is missing.
+$global:LASTEXITCODE = 1
 node scripts/check-public-safety.mjs
 if ($LASTEXITCODE -ne 0) {
   throw "Public safety check failed (or the private word list is missing); nothing was packaged"
 }
 
 if (Test-Path -LiteralPath $CandidateRoot) {
+  Assert-PlainPackageTree $CandidateRoot
   Remove-Item -LiteralPath $CandidateRoot -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $CandidateRoot | Out-Null

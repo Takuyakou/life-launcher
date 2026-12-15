@@ -34,6 +34,7 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { ContextMenu, ContextMenuItem } from "../ContextMenu";
 import { ExitPresence } from "../ExitPresence";
 import { UiIcon } from "../UiIcon";
+import { EmptyHint } from "../EmptyState";
 import { ClipCard } from "./ClipCard";
 import { ClipLightbox } from "./ClipLightbox";
 import { ClipRail } from "./ClipRail";
@@ -1289,26 +1290,19 @@ export function ClipCollectionView({
       <div className="clipList" ref={listRef}>
         {items.length === 0 ? (
           <div className="instructionEmptyState">
-            <UiIcon className="clipCollectionEmptyIcon" name="clips" size={24} />
-            <strong>クリップはまだありません</strong>
-            <span>X のポストや記事のリンクを取り込むと、ここに並びます。</span>
+            <EmptyHint icon="clips" heading="気になる記事を手元に"
+              detail="Xのポストや記事のリンクを取り込むと、ここに並びます。" />
           </div>
         ) : visible.length === 0 ? (
           <div className="instructionEmptyState">
-            <strong>
-              {searching
-                ? "見つかりません"
-                : filter === "articles"
-                  ? "記事はまだありません"
-                  : "お気に入りはまだありません"}
-            </strong>
-            <span>
-              {searching
-                ? "ほかの言葉で探すか、Esc で検索を消してください。"
-                : filter === "articles"
-                  ? "記事のリンクを取り込むとここに集まります。"
-                  : "カードの ♥ を押すと、ここに集まります。"}
-            </span>
+            <EmptyHint
+              icon={searching ? "search" : filter === "articles" ? "fileText" : "heart"}
+              heading={searching ? "一致する項目がありません"
+                : filter === "articles" ? "記事はまだありません" : "お気に入りはまだありません"}
+              detail={searching ? "検索語を変えるか、Escで検索を解除できます。"
+                : filter === "articles" ? "記事のリンクを取り込むとここに集まります。"
+                : "カードの ♥ を押すと、ここに集まります。"}
+            />
           </div>
         ) : (
           tree.top.map((item) => renderCard(item, 0))

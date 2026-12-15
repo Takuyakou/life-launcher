@@ -36,6 +36,7 @@ export interface TodayAndVictoryDeps
   /** v2.0.1 R2 (敵対的レビュー M-17): runs a write made by Rust in its turn of the save queue. */
   runInSaveQueue: <T>(task: () => Promise<T>) => Promise<T>;
   notesHistory: NotesHistoryResponse | null;
+  historyWrites: MutableRefObject<{ revision: number; saving: number }>;
   notesSaveTimersRef: MutableRefObject<Map<string, number>>;
   resetInProgressRef: MutableRefObject<boolean>;
   seenCompletionFeedbackRef: MutableRefObject<Set<string>>;
@@ -94,7 +95,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     commitServerConfig,
     runInSaveQueue,
     resetInProgressRef,
-    notesSaveTimersRef,
+    historyWrites, notesSaveTimersRef,
     writeGenerationRef,
     setNotesSaveStatus,
     notesHistory,
@@ -375,7 +376,8 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     const run = () => {
       notesSaveTimersRef.current.delete(key);
       if (resetInProgressRef.current || writeGeneration !== writeGenerationRef.current) return;
-      void save();
+      historyWrites.current.saving++;
+      void save().finally(() => { historyWrites.current.saving--; historyWrites.current.revision++; });
     };
     if (immediate) {
       run();
@@ -397,14 +399,16 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     (historyNoteRevisionRef.current.get(date) ?? 0) === revision;
 
   const flushHistoryNotesSave = (date: string) => {
-    if (!notesHistory) return;
+    if (!notesHistory || !notesSaveTimersRef.current.has("history-" + date)) return;
     const items = notesHistory.entries.find((entry) => entry.date === date)?.items ?? [];
     const revision = historyNoteRevisionRef.current.get(date) ?? 0;
+    const generation = writeGenerationRef.current;
     scheduleNotesSave(
       `history-${date}`,
       async () => {
         try {
           const response = await saveNotesForDate({ date, items });
+          if (generation !== writeGenerationRef.current) return;
           setNotesHistory((current) =>
             mergeSavedNotesDate(
               current,
@@ -435,7 +439,9 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
       return { ...entry, items: nextItems };
     });
     setNotesHistory({ ...notesHistory, entries: nextEntries });
+    historyWrites.current.revision++;
     const revision = bumpHistoryNoteRevision(date);
+    const generation = writeGenerationRef.current;
 
     scheduleNotesSave(`history-${date}`, async () => {
       try {
@@ -443,6 +449,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
           date,
           items: nextEntries.find((entry) => entry.date === date)?.items ?? [],
         });
+        if (generation !== writeGenerationRef.current) return;
         setNotesHistory((current) =>
           mergeSavedNotesDate(current, response, date, isNewestHistoryNoteRevision(date, revision)),
         );
@@ -600,7 +607,7 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     return false;
   };
 
-  const chooseTodayCandidate = (candidate: TodayCandidate) => {
+  const chooseTodayCandidate = (candidate: TodayCandidate, index = todayPickerDraftItems.length) => {
     if (todayPickerSaving || todayPickerDraftItems.length >= TODAY_ITEM_LIMIT) return;
     const matchingSourceKeys = new Set([candidate.sourceKey, ...(candidate.sourceAliases ?? [])]);
     if (
@@ -610,7 +617,9 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     ) {
       return;
     }
-    setTodayPickerDraftItems([...todayPickerDraftItems, todayItemFromCandidate(candidate)]);
+    const items = [...todayPickerDraftItems];
+    items.splice(index, 0, todayItemFromCandidate(candidate));
+    setTodayPickerDraftItems(items);
   };
 
   // V163-B7: one line of quick add inside the Picker. The wish is only a draft until 決定

@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 #[cfg(windows)]
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -322,8 +322,16 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
     if size > BACKUP_ZIP_MAX_BYTES {
         return Err("backup ZIP is too large".to_string());
     }
-    let zip_bytes = fs::read(zip_path)
+    let mut zip_bytes = Vec::new();
+    fs::File::open(zip_path)
+        .and_then(|file| {
+            file.take(BACKUP_ZIP_MAX_BYTES + 1)
+                .read_to_end(&mut zip_bytes)
+        })
         .map_err(|error| format!("failed to read {}: {error}", zip_path.display()))?;
+    if zip_bytes.len() as u64 > BACKUP_ZIP_MAX_BYTES {
+        return Err("backup ZIP is too large".into());
+    }
     let entries = read_zip(&zip_bytes)?;
     if !entries.iter().any(|entry| entry.name == CONFIG_FILE_NAME) {
         return Err("backup ZIP does not contain config.json".to_string());
@@ -404,6 +412,7 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
         }
     }
 
+    let mut installed_icons = Vec::new();
     let restored = (|| -> Result<(), String> {
         for name in RUNTIME_BACKUP_FILES {
             let restored = entries
@@ -430,7 +439,9 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
                 format!("failed to create {}: {error}", current_icons_dir.display())
             })?;
             for (file_name, data) in restored_icons {
-                atomic_write_bytes(&current_icons_dir.join(file_name), data)?;
+                let target = current_icons_dir.join(file_name);
+                atomic_write_bytes(&target, data)?;
+                installed_icons.push(target);
             }
         }
         Ok(())
@@ -438,7 +449,15 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
     if let Err(error) = restored {
         // v1.8.0 E2 (H-11): a restore that stops half way puts back what was there (the copies
         // made just above), so the data is never part old and part new.
-        let put_back = put_back_pre_restore(&data_dir, &pre_restore_dir);
+        // Remove only files created by this attempt, even if there was no old icon cache.
+        let mut cleanup_error = None;
+        for path in installed_icons {
+            if let Err(err) = fs::remove_file(path) {
+                cleanup_error = Some(err.to_string());
+            }
+        }
+        let put_back = put_back_pre_restore(&data_dir, &pre_restore_dir)
+            .and_then(|_| cleanup_error.map_or(Ok(()), Err));
         return Err(match put_back {
             Ok(()) => format!("{error} (the data from before the restore was put back)"),
             Err(back_error) => format!(

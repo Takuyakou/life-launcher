@@ -688,6 +688,8 @@ export type DoNowCandidate = {
 
 export type DoNowResponse = {
   date: string;
+  totalMinutes: number;
+  warning?: string | null;
   candidates: DoNowCandidate[];
 };
 

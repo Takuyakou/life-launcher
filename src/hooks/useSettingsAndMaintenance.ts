@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type PointerEvent, type SetStateAction } from "react";
+import { useRef, useCallback, type Dispatch, type PointerEvent, type SetStateAction } from "react";
 import type { DialogDraftLink } from "../app/useDialogDraft";
 import { settingsDraftHasChanges } from "../app/settingsDraftChanges";
 import { emit } from "@tauri-apps/api/event";
@@ -77,7 +77,7 @@ export type SettingsMaintenanceDeps = {
   setAutoStartBusy: (busy: boolean) => void;
   actions: {
     /** V165 PR 2.7: a whole config returned by the server outside a save is a committed config too. */
-    commitServerConfig: (config: AppConfig) => void;
+    commitServerConfig: (config: AppConfig, restored?: { backupError?: string | null }) => void;
     persistConfig: (
       nextConfig: AppConfig,
       applySettingsAfterSave?: boolean,
@@ -120,6 +120,7 @@ export type SettingsMaintenanceDeps = {
     shortcutCaptureActiveRef: { current: boolean };
     softwareResetChoiceOpenerRef: { current: HTMLElement | null };
     timerStartRequestRef: { current: number };
+    restoringRef: { current: boolean };
     writeGenerationRef: { current: number };
   };
   setters: {
@@ -193,7 +194,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     resetInProgressRef,
     shortcutCaptureActiveRef,
     softwareResetChoiceOpenerRef,
-    timerStartRequestRef,
+    timerStartRequestRef, restoringRef,
     writeGenerationRef,
   } = refs;
   const {
@@ -874,7 +875,9 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     });
   };
 
+  const savingSettings = useRef(false);
   const saveSettingsCenter = async () => {
+    if (savingSettings.current) return;
     const settingsDraft = settingsDraftNow();
     if (!config || !settingsDraft) return;
     const shortcutError = validateShortcutSettings(settingsDraft, config.settings);
@@ -917,6 +920,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       showToast("warn", "自動起動を変更中です。完了後にもう一度保存してください");
       return;
     }
+    savingSettings.current = true;
     const previousAutoStart = (configRef.current ?? config).settings.autoStart;
     const changesRegistration = settingsDraft.autoStart !== previousAutoStart;
     const autoStartChanged = !testProfile?.testProfile && changesRegistration;
@@ -931,7 +935,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
         await setAutostart(settingsDraft.autoStart);
       }
 
-      const previousConfig = config;
+      const previousConfig = configRef.current ?? config;
       // v1.8.0 E3 (敵対的レビュー H-17): the settings go onto the config as it is now (a save made
       // while the settings were open, or while the autostart call above waited, is kept).
       const latest = configRef.current ?? config;
@@ -1042,6 +1046,7 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       const message = error instanceof Error ? error.message : String(error);
       showToast("error", `設定を保存できません: ${message}`);
     } finally {
+      savingSettings.current = false;
       if (changesRegistration) {
         autoStartPending.current = false;
         setAutoStartBusy(false);
@@ -1081,7 +1086,13 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
   };
 
   const confirmBackupRestore = async (zipPath: string) => {
-    if (rejectBackupRestoreForTimer()) return false;
+    if (restoringRef.current || rejectBackupRestoreForTimer()) return false;
+    restoringRef.current = true;
+    timerStartRequestRef.current += 1;
+    try { return await restoreWhileBlocked(zipPath); } finally { restoringRef.current = false; }
+  };
+
+  const restoreWhileBlocked = async (zipPath: string) => {
     let shortcutsSuspended = false;
     let response: Awaited<ReturnType<typeof restoreBackup>>;
     // v1.8.0 E3 (敵対的レビュー H-17): before the restore starts (not after it), the saves still
@@ -1111,9 +1122,12 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     iconRequestIdsRef.current.clear();
     setButtonIconSources({});
     clearRest();
-    commitServerConfig(response.config);
+    commitServerConfig(response.config, response.saveBlocked ? undefined : { backupError: response.backupError });
     setBackupPath(response.backupPath);
     setBanner(response.error ?? null);
+    activeTimerRef.current = null;
+    completionPromptRef.current = null;
+    earlyStopRef.current = null;
     setActiveTimer(null);
     setCompletionPrompt(null);
     // v1.8.0 E3 (H-17): the dictionary window reads the restored config too.
@@ -1141,7 +1155,10 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     }
 
     setSettingsDraft(null);
-    const warnings = [settingsWarning, refreshWarning].filter(
+    const backupWarning = response.backupError
+      ? `復元後の自動バックアップに失敗しました（${response.backupError}）`
+      : null;
+    const warnings = [settingsWarning, refreshWarning, backupWarning].filter(
       (warning): warning is string => warning !== null,
     );
     if (warnings.length > 0) {

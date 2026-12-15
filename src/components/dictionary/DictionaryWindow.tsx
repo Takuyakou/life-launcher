@@ -1,4 +1,5 @@
 import type { PointerEvent } from "react";
+import { useLaunchQuestions } from "../../hooks/useLaunchQuestions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExitPresence } from "../ExitPresence";
 import {
@@ -13,7 +14,7 @@ import {
 } from "../../overlayPages";
 import { executeActions, notifyMainLaunchTargetsRelocated } from "../../tauri";
 import {
-  guessedLaunchFromResults,
+  launchQuestions,
   guessedLaunchQuestion,
   relocationsFromResults,
 } from "../../launchTargets";
@@ -159,9 +160,9 @@ export function DictionaryWindow() {
     selectPage: selectDictionaryPage,
     showRegisteredButton,
   });
-  dictionaryBlockingRef.current = parity.blocking || parity.dragActive;
+  dictionaryBlockingRef.current = settingsOpen || parity.blocking || parity.dragActive;
   // v2.0.1 R2 (H-03): the dictionary's own confirm dialog asks about a file found by its name.
-  const setGuessConfirmation = parity.setConfirmation;
+  const setGuessConfirmation = useLaunchQuestions(settingsOpen || parity.blocking, parity.setConfirmation);
   const pageCounts = useMemo(
     () => getOverlayPageCounts(config?.buttons ?? [], overlayPages),
     [config?.buttons, overlayPages],
@@ -217,7 +218,7 @@ export function DictionaryWindow() {
   useEffect(() => {
     if (!pendingReveal || !config) return;
     const button = config.buttons.find((item) => item.id === pendingReveal);
-    if (!button) return;
+    if (!button) { setPendingReveal(null); return; }
     const pageKey = getOverlayPageKeyForButton(button, overlayPages);
     if (effectiveSelectedPageKey !== OVERLAY_ALL_PAGE_KEY && effectiveSelectedPageKey !== pageKey) {
       setSelectedPageKey(pageKey);
@@ -229,9 +230,9 @@ export function DictionaryWindow() {
     setSelectedButtonId(button.id);
     lastFocusedButtonIdsRef.current[effectiveSelectedPageKey] = button.id;
     window.requestAnimationFrame(() => {
-      tileItemRefs.current
-        .get(button.id)
-        ?.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+      const tile = tileItemRefs.current.get(button.id);
+      tile?.querySelector<HTMLButtonElement>(".dictionaryTile")?.focus({ preventScroll: true });
+      tile?.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
     });
   }, [
     config,
@@ -341,8 +342,8 @@ export function DictionaryWindow() {
         // v2.0.1 R2 (敵対的レビュー H-03): an app or a script found only by a similar name was not
         // run. The dictionary asks; it opens it (and the main window writes the path back) only
         // when the user says so.
-        const guess = guessedLaunchFromResults(button.actions, results);
-        if (guess) {
+        const guesses = launchQuestions(button.actions, results);
+        for (const guess of guesses) {
           if (keepOpen) keepOpenRef.current = "idle";
           setGuessConfirmation({
             ...guessedLaunchQuestion(guess),
@@ -357,7 +358,9 @@ export function DictionaryWindow() {
                 void notifyMainLaunchTargetsRelocated([
                   { path: guess.from, relocatedPath: guess.to, fileId: guess.fileId },
                 ]);
-                if (!keepOpen) await hideWindow().catch(() => undefined);
+                if (!keepOpen && guess === guesses[guesses.length - 1]) {
+                  await hideWindow({ instant: true }).catch(() => undefined);
+                }
               } catch (error) {
                 setLaunchError(
                   error instanceof Error && error.message.trim()
@@ -367,8 +370,8 @@ export function DictionaryWindow() {
               }
             },
           });
-          return;
         }
+        if (guesses.length) return;
 
         const failedResult = results.find((result, index) => result.index !== index || !result.ok);
         if (results.length !== button.actions.length || failedResult) {
@@ -381,7 +384,7 @@ export function DictionaryWindow() {
 
         if (keepOpen) return;
         try {
-          await hideWindow();
+          await hideWindow({ instant: true });
         } catch {
           setLaunchError("起動しましたが辞書を閉じられませんでした。");
         }

@@ -358,6 +358,19 @@ export function useDictionaryKeyboardNav({
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (settingsOpen) {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Tab") {
+          const controls = Array.from(settingsDialogRef.current?.querySelectorAll<HTMLElement>(
+            "button:enabled, input:enabled, select:enabled, a[href], [tabindex=\"0\"]",
+          ) ?? []).filter(control => control.tabIndex >= 0 && control.getClientRects().length > 0);
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (first && last && document.activeElement === (event.shiftKey ? first : last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          }
+          return;
+        }
         if (event.key === "Escape") {
           event.preventDefault();
           closeDictionarySettings();
@@ -524,7 +537,7 @@ export function useDictionaryKeyboardNav({
           setSelectedButtonId(null);
           searchInputRef.current?.focus();
         } else {
-          void hideWindow();
+          void hideWindow({ instant: true });
         }
         return;
       }

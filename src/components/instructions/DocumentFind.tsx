@@ -2,11 +2,16 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 import { UiIcon } from "../UiIcon";
 
 function supportsHighlights(): boolean {
-  return (
-    typeof CSS !== "undefined" &&
-    "highlights" in CSS &&
-    typeof Highlight !== "undefined"
-  );
+  return typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
+}
+
+const HIGHLIGHT_LIMIT = 500;
+type HitGroup = { node: Node; offsets: number[]; start: number; length: number };
+function hitRange(group: HitGroup, offset: number) {
+  const range = new Range();
+  range.setStart(group.node, offset);
+  range.setEnd(group.node, offset + group.length);
+  return range;
 }
 
 export function DocumentFind({
@@ -19,38 +24,50 @@ export function DocumentFind({
   close: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [matches, setMatches] = useState<Range[]>([]);
+  const [matches, setMatches] = useState<{ groups: HitGroup[]; length: number }>({
+    groups: [],
+    length: 0,
+  });
   const [index, setIndex] = useState(0);
   useLayoutEffect(() => {
-    const found: Range[] = [];
     const body = content.current;
-    if (query && body) {
+    setIndex(0);
+    setMatches({ groups: [], length: 0 });
+    if (!query || !body) return;
+    const search = () => {
       const nodes = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
       const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      const groups: HitGroup[] = [];
+      const highlights = supportsHighlights() ? new Highlight() : null;
+      let length = 0;
       for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
-        for (const hit of (node.textContent ?? "").matchAll(pattern)) {
-          const range = new Range();
-          range.setStart(node, hit.index);
-          range.setEnd(node, hit.index + hit[0].length);
-          found.push(range);
+        const group: HitGroup = { node, offsets: [], start: length, length: query.length };
+        const text = node.textContent ?? "";
+        let hit: RegExpExecArray | null;
+        while ((hit = pattern.exec(text))) {
+          group.offsets.push(hit.index);
+          if (length++ < HIGHLIGHT_LIMIT) highlights?.add(hitRange(group, hit.index));
         }
+        if (group.offsets.length) groups.push(group);
       }
-      if (supportsHighlights()) {
-        const highlight = new Highlight();
-        found.forEach((range) => highlight.add(range));
-        CSS.highlights.set("guide-results", highlight);
-      }
-    }
-    setMatches(found);
-    setIndex(0);
+      if (highlights) CSS.highlights.set("guide-results", highlights);
+      setMatches({ groups, length });
+    };
+    const timer =
+      (body.textContent?.length ?? 0) > 8192 ? window.setTimeout(search, 100) : undefined;
+    if (timer === undefined) search();
     return () => {
+      window.clearTimeout(timer);
       if (supportsHighlights()) CSS.highlights.delete("guide-results");
     };
   }, [content, query, revision]);
   useLayoutEffect(() => {
-    const current = matches[index];
+    const group = matches.groups.find(
+      (item) => index >= item.start && index < item.start + item.offsets.length,
+    );
     const body = content.current;
-    if (!current || !body) return;
+    if (!group || !body || !body.contains(group.node)) return;
+    const current = hitRange(group, group.offsets[index - group.start]!);
     if (supportsHighlights()) CSS.highlights.set("guide-hit", new Highlight(current));
     body.scrollTop +=
       current.getBoundingClientRect().top -

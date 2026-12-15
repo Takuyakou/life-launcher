@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
-use crate::commands::config::{config_path, load_config_internal};
+use crate::commands::config::{config_path, load_config_for_query, load_startup_settings};
 use crate::state::{AppState, RegisteredShortcutAction};
 
 #[tauri::command]
@@ -29,7 +29,7 @@ pub struct ShortcutRegistrationStatus {
 
 #[tauri::command]
 pub fn shortcut_registration_status(app: AppHandle) -> Result<ShortcutRegistrationStatus, String> {
-    let settings = load_config_internal(&app)?.config.settings;
+    let settings = load_config_for_query()?.config.settings;
     let state = app.state::<AppState>();
     let registered = state
         .registered_shortcuts
@@ -108,20 +108,20 @@ fn apply_dashboard_settings_with_shortcut_policy(
     app: &AppHandle,
     shortcut_errors_are_fatal: bool,
 ) -> Result<(), String> {
-    let loaded = load_config_internal(app)?;
+    let settings = load_startup_settings()?;
     if let Some(window) = app.get_webview_window("main") {
         window
-            .set_always_on_top(loaded.config.settings.always_on_top)
+            .set_always_on_top(settings.always_on_top)
             .map_err(|error| error.to_string())?;
     }
 
-    sync_autostart(app, loaded.config.settings.auto_start);
+    sync_autostart(app, settings.auto_start);
     let shortcut_result = register_shortcuts(
         app,
-        loaded.config.settings.focus_hotkey.as_deref(),
-        loaded.config.settings.launcher_hotkey.as_deref(),
-        loaded.config.settings.mini_hotkey.as_deref(),
-        loaded.config.settings.instruction_hotkey.as_deref(),
+        settings.focus_hotkey.as_deref(),
+        settings.launcher_hotkey.as_deref(),
+        settings.mini_hotkey.as_deref(),
+        settings.instruction_hotkey.as_deref(),
         !shortcut_errors_are_fatal,
     );
     if let Err(error) = shortcut_result {

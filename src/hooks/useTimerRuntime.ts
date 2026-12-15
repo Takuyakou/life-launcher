@@ -47,6 +47,7 @@ export interface TimerRuntimeDeps
   setTodaySessionDate: Dispatch<SetStateAction<string>>;
   setTodaySessionMinutes: Dispatch<SetStateAction<number>>;
   timerStartRequestRef: MutableRefObject<number>;
+  restoringRef: MutableRefObject<boolean>;
 }
 
 export function useTimerRuntime(deps: TimerRuntimeDeps) {
@@ -55,7 +56,7 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
     finishingTimerRef, plannedCommitRef, setActiveTimer, setCompletionPrompt,
     setExpandedTimerOpen, setNow, showToast, setTodaySessionDate, setTodaySessionMinutes,
     refreshDoNow, refreshTodayActivity, refreshRecords, earlyStopRef, setEarlyStop,
-    sourceEditBusyRef, timerStartRequestRef, setDoNowCompletionHold, runActions, returnToMain,
+    sourceEditBusyRef, timerStartRequestRef, restoringRef, setDoNowCompletionHold, runActions, returnToMain,
   } = deps;
 
 
@@ -207,7 +208,7 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
       const cleanLabel = label.trim();
       if (
         !config ||
-        !cleanLabel ||
+        !cleanLabel || restoringRef.current ||
         (sourceEditBusyRef.current !== null &&
           timerSourceKey(configRef.current ?? config, sourceId) === sourceEditBusyRef.current) ||
         earlyStopRef.current ||
@@ -333,7 +334,7 @@ export function useTimerRuntime(deps: TimerRuntimeDeps) {
       setDoNowCompletionHold,
       setExpandedTimerOpen,
       setNow,
-      timerStartRequestRef,
+      timerStartRequestRef, restoringRef,
       persistConfig,
     ],
   );

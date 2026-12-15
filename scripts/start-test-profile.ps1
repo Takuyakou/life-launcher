@@ -86,6 +86,7 @@ if (-not $Profile) {
 # テスト用のフォルダの検証（Rust 側と同じ判定）。
 $rawProfile = $Profile.Trim()
 if ($rawProfile -eq "") { throw "テスト用のフォルダが空です" }
+if ($rawProfile -notmatch '^[A-Za-z]:[\\/]') { throw "テスト用のフォルダはローカルドライブ上の絶対パスで指定してください" }
 if (-not [System.IO.Path]::IsPathRooted($rawProfile)) { throw "テスト用のフォルダは絶対パスで指定してください: $rawProfile" }
 if ($rawProfile -match '(^|[\\/])\.\.([\\/]|$)') { throw "テスト用のフォルダに .. は使えません: $rawProfile" }
 
@@ -109,22 +110,33 @@ if ([System.IO.Path]::GetPathRoot($profilePath).TrimEnd("\") -eq $profilePath.Tr
 }
 
 $dataDir = Join-Path $profilePath $DataDirName
+Assert-NoReparsePoint $dataDir
 New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
-$probe = Join-Path $profilePath ".life-launcher-write-probe"
+$probe = Join-Path $profilePath ([System.IO.Path]::GetRandomFileName())
 try {
-  Set-Content -LiteralPath $probe -Value "probe" -Encoding ASCII
+  $stream = [System.IO.FileStream]::new($probe, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None, 4096, [System.IO.FileOptions]::DeleteOnClose)
+  $stream.Dispose()
 } catch {
   throw "テスト用のフォルダに書けません: $profilePath : $($_.Exception.Message)"
-} finally {
-  Remove-Item -LiteralPath $probe -ErrorAction SilentlyContinue
 }
 
 if ($CopyCurrentData) {
   $source = Join-Path $roaming $DataDirName
+  if ((Test-Path -LiteralPath (Join-Path $source 'config.json')) -and -not (Get-Command node -CommandType Application -ErrorAction SilentlyContinue)) {
+    throw 'テスト用に設定をコピーするには Node.js が必要です'
+  }
   foreach ($name in $DataFiles) {
     $from = Join-Path $source $name
     if (Test-Path -LiteralPath $from) {
-      Copy-Item -LiteralPath $from -Destination (Join-Path $dataDir $name) -Force
+      $destination = Join-Path $dataDir $name
+      Assert-NoReparsePoint $destination
+      if ($name -eq "config.json") {
+        # Keep all values (including opaque ids and timestamps) intact except the daily backup destination.
+        'const fs=require("fs"); const c=JSON.parse(fs.readFileSync(process.argv[2],"utf8")); if(c.settings) c.settings.backupFolder=null; fs.writeFileSync(process.argv[3],JSON.stringify(c,null,2));' | node - $from $destination
+        if ($LASTEXITCODE -ne 0) { throw "テスト用設定を準備できません" }
+      } else {
+        Copy-Item -LiteralPath $from -Destination $destination -Force
+      }
     }
   }
   Write-Host "普段のデータをコピーしました（元のファイルは変更していません）: $source"

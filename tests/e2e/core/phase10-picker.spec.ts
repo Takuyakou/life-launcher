@@ -182,7 +182,7 @@ test("P10-10 決定 warns when Today3 changed while the Picker was open", async 
   expect(live.today.items[0].done).toBe(true);
 });
 
-test("F11 the Picker header has no rule and 今日の3件 sits next to 2 / 3", async ({ page }) => {
+test("F11 the Picker header has no rule and 今日の3件 and count align with the progress bar", async ({ page }) => {
   await prepare(page, createPublicFixture());
   await page.getByRole("button", { name: "今日やるものを選ぶ" }).click();
   const dialog = page.getByRole("dialog", { name: "今日やるものを選ぶ" });
@@ -194,15 +194,13 @@ test("F11 the Picker header has no rule and 今日の3件 sits next to 2 / 3", a
   // Measure both boxes in one evaluate: two boundingBox() calls can straddle a font-load reflow.
   await expect
     .poll(async () => {
-      const { titleRight, counterLeft } = await page.evaluate(
-        ([titleSelector, counterSelector]) => {
-          const titleRect = document.querySelector(titleSelector)!.getBoundingClientRect();
-          const counterRect = document.querySelector(counterSelector)!.getBoundingClientRect();
-          return { titleRight: titleRect.right, counterLeft: counterRect.left };
-        },
-        [".todayPickerDestinationHeader h3", ".todayPickerCounter"],
-      );
-      return Math.abs(counterLeft - (titleRight + 8));
+      return page.evaluate(() => {
+        const title = document.querySelector(".todayPickerDestinationHeader h3")!.getBoundingClientRect();
+        const counter = document.querySelector(".todayPickerCounter")!.getBoundingClientRect();
+        const bar = document.querySelector(".todayPickerProgress")!.getBoundingClientRect();
+        return Math.max(Math.abs(title.left - bar.left), Math.abs(counter.right - bar.right),
+          Math.abs(title.y + title.height / 2 - counter.y - counter.height / 2));
+      });
     })
     .toBeLessThanOrEqual(1);
 });

@@ -6,6 +6,7 @@ import { springSnappy } from "./motion";
 import { ProjectIdentity } from "./components/ProjectIdentity";
 import { TodayActivitySection } from "./components/TodayActivitySection";
 import { UiIcon } from "./components/UiIcon";
+import { EmptyHint } from "./components/EmptyState";
 import { WeeklyPlanning } from "./components/WeeklyPlanning";
 import type {
   AppConfig,
@@ -408,7 +409,7 @@ export function RecordsView({
                                 >
                                   ‹ 前へ
                                 </button>
-                                {Array.from({ length: pageCount }, (_, index) => index + 1).map(
+                                {Array.from({ length: Math.min(7, pageCount) }, (_, index) => Math.max(1, Math.min(page - 3, pageCount - 6)) + index).map(
                                   (number) => (
                                     <button
                                       aria-current={page === number ? "page" : undefined}
@@ -591,7 +592,7 @@ export function RecordsView({
                           }}
                           onClick={() => onOpenSessionEdit(session)}
                           onKeyDown={(event) => {
-                            if (event.target === event.currentTarget && event.key === "Enter") {
+                            if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
                               event.preventDefault();
                               onOpenSessionEdit(session);
                             } else openKeyboardMenu(event, session);
@@ -648,9 +649,8 @@ export function RecordsView({
                 ))}
               </div>
             ) : (
-              <p className="quietText">
-                条件に一致する実行記録がありません。検索語またはフィルターを変更してください。
-              </p>
+              <EmptyHint icon="search" heading="条件に一致する実行記録がありません"
+                detail="検索語またはフィルターを変更してください。" />
             )}
           </section>
 

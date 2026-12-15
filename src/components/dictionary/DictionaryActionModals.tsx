@@ -14,7 +14,7 @@ import { ExitPresence } from "../ExitPresence";
 import { tip } from "../../tooltip/tooltip";
 
 const DIALOG_FOCUSABLE =
-  "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+  "summary, button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
 function DictionaryDialogBehavior({
   exiting = false,
@@ -62,9 +62,10 @@ function DictionaryDialogBehavior({
     if (!dialog) return;
     const focusable = () =>
       Array.from(dialog.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE)).filter(
-        (element) => !element.hidden,
+        (element) => !element.hidden && element.getClientRects().length > 0,
       );
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -359,7 +360,7 @@ export function DictionaryActionModals({
                       maxLength={OVERLAY_PAGE_NAME_MAX_CHARS}
                       onChange={(event) => setPageDraft({ ...pageDraft, name: event.target.value })}
                       onKeyDown={(event) => {
-                        if (event.key === "Enter" && !pageError(pageDraft.name, pageDraft.pageId))
+                        if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229 && !c.savingItem && !pageError(pageDraft.name, pageDraft.pageId))
                           void savePage();
                         if (event.key === "Escape") setPageDraft(null);
                       }}
@@ -419,7 +420,7 @@ export function DictionaryActionModals({
                   <div className="dialogActions formDialogActions">
                     <button
                       className="primaryButton"
-                      disabled={Boolean(pageError(pageDraft.name, pageDraft.pageId))}
+                      disabled={c.savingItem || Boolean(pageError(pageDraft.name, pageDraft.pageId))}
                       onClick={() => void savePage()}
                       type="button"
                     >
@@ -448,6 +449,7 @@ export function DictionaryActionModals({
             {(exiting, exitProps) => (
               <div className="modalBackdrop" role="presentation" {...exitProps}>
                 <section
+                  aria-modal={buttonDraft.creating ? true : undefined}
                   aria-label={buttonDraft.creating ? "辞書に登録" : "ボタン編集"}
                   className="dropDialog editDialog dictionaryParityDialog buttonEditDialog"
                   role="dialog"
@@ -697,7 +699,7 @@ export function DictionaryActionModals({
                     ) : null}
                   </div>
                   <div className="dialogActions formDialogActions buttonEditDialogFooter">
-                    <button className="primaryButton" onClick={() => void saveButton()} type="button">
+                    <button className="primaryButton" disabled={c.savingItem} aria-busy={c.savingItem} onClick={() => void saveButton()} type="button">
                       {buttonDraft.creating ? "登録" : "保存"}
                     </button>
                     <button

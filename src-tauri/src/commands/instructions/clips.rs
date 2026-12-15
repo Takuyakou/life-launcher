@@ -348,10 +348,10 @@ impl LoadedClipCollection {
     }
 }
 
-pub(super) fn load_clip_collection(
+pub(super) fn clip_collection_targets(
     path: &Path,
     roots: &[String],
-) -> Result<LoadedClipCollection, String> {
+) -> Result<(ValidatedTarget, ValidatedTarget), String> {
     let target = validate_existing_target(path, roots)?;
     if !is_clip_collection_dir(&target.path, &target.metadata) {
         return Err("instruction path is not a clip collection".to_string());
@@ -369,13 +369,21 @@ pub(super) fn load_clip_collection(
             ));
         }
     }
-    let mut json = validate_existing_target(&json_path, roots)?;
+    let json = validate_existing_target(&json_path, roots)?;
     if !json.metadata.is_file() {
         return Err("clips.json is not a file".to_string());
     }
     if json.metadata.len() > CLIP_COLLECTION_JSON_MAX_BYTES {
         return Err("clips.json exceeds the 64 MiB limit".to_string());
     }
+    Ok((target, json))
+}
+
+pub(super) fn load_clip_collection(
+    path: &Path,
+    roots: &[String],
+) -> Result<LoadedClipCollection, String> {
+    let (target, mut json) = clip_collection_targets(path, roots)?;
     let mut bytes = Vec::with_capacity(json.metadata.len() as usize);
     json.file
         .as_mut()
@@ -442,13 +450,26 @@ pub(super) fn recycle_clip_media(dir: &Path, item: &ClipItem) {
     recycle_media_files(dir, &item.media_files());
 }
 
+fn plain_media_file(dir: &Path, name: &str) -> Option<fs::Metadata> {
+    if !is_safe_media_name(name) {
+        return None;
+    }
+    let folder = fs::symlink_metadata(dir).ok()?;
+    if !folder.is_dir() || is_blocked_reparse_point(dir, &folder) {
+        return None;
+    }
+    let file = dir.join(name);
+    let metadata = fs::symlink_metadata(&file).ok()?;
+    (metadata.is_file() && !is_blocked_reparse_point(&file, &metadata)).then_some(metadata)
+}
+
 pub(super) fn recycle_media_files(dir: &Path, names: &[String]) {
     for name in names {
         if !is_safe_media_name(name) {
             continue;
         }
         let path = dir.join(CLIPS_MEDIA_DIR).join(name);
-        if path.is_file() {
+        if plain_media_file(&dir.join(CLIPS_MEDIA_DIR), name).is_some() {
             let _ = recycle_path(path);
         }
     }

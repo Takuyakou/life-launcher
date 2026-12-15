@@ -59,31 +59,43 @@ export function useInstructionTreeState({
   const expandedRef = useRef(expanded);
   const suppressTreeClickRef = useRef(false);
 
+  const treeGeneration = useRef(0);
+  const directoryRequests = useRef(new Map<string, number>());
   const loadDirectory = useCallback(async (path: string, force = false) => {
     const key = pathKey(path);
     if (!force && loadingRef.current.has(key)) return;
+    const request = (directoryRequests.current.get(key) ?? 0) + 1;
+    const generation = treeGeneration.current;
+    directoryRequests.current.set(key, request);
     loadingRef.current.add(key);
     setLoadingPaths((current) => new Set(current).add(key));
     try {
       const entries = await listInstructionDirectory(path);
-      setChildrenByPath((current) => ({ ...current, [key]: entries }));
+      if (generation === treeGeneration.current && directoryRequests.current.get(key) === request) {
+        setChildrenByPath((current) => ({ ...current, [key]: entries }));
+      }
+    } catch (error) {
+      if (generation === treeGeneration.current && directoryRequests.current.get(key) === request) throw error;
     } finally {
-      loadingRef.current.delete(key);
-      setLoadingPaths((current) => {
-        const next = new Set(current);
-        next.delete(key);
-        return next;
-      });
+      if (directoryRequests.current.get(key) === request) {
+        loadingRef.current.delete(key);
+        setLoadingPaths((current) => {
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        });
+      }
     }
   }, []);
 
   const refreshTree = useCallback(async () => {
+    const generation = ++treeGeneration.current;
+    const before = new Map(directoryRequests.current);
     setTreeLoading(true);
     setTreeError(null);
     try {
       const nextRoots = await listInstructionRoots();
-      setRoots(nextRoots);
-      setChildrenByPath({});
+      if (generation !== treeGeneration.current) return false;
       const savedFolders = Object.values(expandedRef.current).filter((path) =>
         nextRoots.some((root) => root.available && isWithinPath(path, root.path)),
       );
@@ -99,19 +111,28 @@ export function useInstructionTreeState({
             }
           }),
         );
+        if (generation !== treeGeneration.current) return false;
         for (const item of results) {
           if (item) restoredChildren[item[0]] = item[1];
         }
       }
-      setChildrenByPath(restoredChildren);
+      setRoots(nextRoots);
+      setChildrenByPath(current => {
+        const merged = { ...restoredChildren };
+        for (const [key, children] of Object.entries(current)) {
+          if (before.get(key) !== directoryRequests.current.get(key) && expandedRef.current[key]) merged[key] = children;
+        }
+        return merged;
+      });
       setActivePath((current) => current ?? nextRoots[0]?.path ?? null);
       return true;
     } catch (error) {
+      if (generation !== treeGeneration.current) return false;
       setRoots([]);
       setTreeError(error instanceof Error ? error.message : String(error));
       return false;
     } finally {
-      setTreeLoading(false);
+      if (generation === treeGeneration.current) setTreeLoading(false);
     }
   }, []);
 

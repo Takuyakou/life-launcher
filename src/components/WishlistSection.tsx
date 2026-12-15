@@ -26,6 +26,7 @@ import type { AppConfig, LauncherProject } from "../types";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SectionCollapse } from "./SectionCollapse";
 import { UiIcon } from "./UiIcon";
+import { EmptyEntry } from "./EmptyState";
 import { probeRender } from "../app/renderProbe";
 import { tip } from "../tooltip/tooltip";
 
@@ -149,19 +150,13 @@ export function WishlistSection({
     <div className="inboxBody">
       {config.inbox.length === 0 && (
         <div className="sectionEmptyState">
-          <div className="sectionEmptyStateContent">
-            <strong>やりたいことを設定しましょう</strong>
-            <span>あとでやりたいことを登録して、今日やる候補にできます</span>
-            <button
-              className="mainActionButton mainActionButton--gold"
-              disabled={inboxAddOpen}
-              onClick={(event) => openInboxAddDialog(event.currentTarget)}
-              type="button"
-            >
-              <UiIcon name="add" size={16} />
-              やりたいことを追加する
-            </button>
-          </div>
+          <EmptyEntry
+            icon="bookmark"
+            heading="やりたいことを追加"
+            detail="思いついたことを、あとで選べるように残します。"
+            disabled={inboxAddOpen}
+            onClick={(event) => openInboxAddDialog(event.currentTarget)}
+          />
         </div>
       )}
       <div className="inboxGroups">

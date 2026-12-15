@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   applyLaunchTargets,
   guessedLaunchFromResults,
+  launchQuestions,
   guessedLaunchQuestion,
   pathName,
 } from "../../src/launchTargets";
@@ -43,6 +44,17 @@ describe("H-03 an app or a script found only by a similar name", () => {
       { type: "run_script", payload: { path: SCRIPT } },
       { type: "open_folder", payload: { path: RENAMED_FOLDER } },
     ]);
+  });
+
+  test("asks for each guessed launch, including executable files, without silently repairing them", () => {
+    const actions: LauncherButton["actions"] = [
+      {type:"open_file", payload: {path: SCRIPT}},
+      {type:"open_app", payload: {path: APP}},
+    ];
+    const results = [SCRIPT, APP].map((path,index) => ({ index, ok:false, message:"", actionType: actions[index]!.type, needsConfirmation:true, relocatedFrom:path, relocatedPath: "new-" + path }));
+    expect(launchQuestions(actions, results).map(item => item.from)).toEqual([SCRIPT, APP]);
+    const applied = applyLaunchTargets(config([button("scripts", actions)]), [{path: SCRIPT, relocatedPath: "new", guessed:true}]);
+    expect(applied.relocated).toBe(0);
   });
 
   test("an app found by its identity is still written back", () => {

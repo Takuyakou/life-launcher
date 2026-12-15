@@ -16,6 +16,7 @@ import type { ShortcutRegistrationStatus } from "../tauri";
 import type { AppConfig, LauncherAction, LauncherButton } from "../types";
 import { ShortcutBadge } from "./ShortcutBadge";
 import { UiIcon } from "./UiIcon";
+import { EmptyHint } from "./EmptyState";
 import { tip } from "../tooltip/tooltip";
 import { probeRender } from "../app/renderProbe";
 
@@ -146,12 +147,7 @@ export function SidebarQuickLaunch({ actions, data, timer }: SidebarQuickLaunchP
   </button>
 
   <div className="quickList app-scrollbar" aria-label="クイック起動">
-    {visibleSidebarButtonGroups.length === 0 ? (
-      <p className="quietText quietText--small">
-        サイドバー表示の項目がありません。アプリ、ショートカット、URLをドラッグして追加できます。
-      </p>
-    ) : (
-      visibleSidebarButtonGroups.map((group) => {
+    {visibleSidebarButtonGroups.map((group) => {
         const collapsed = collapsedGroups[group.name] ?? false;
         // P10-02: while a sidebar drag is in flight the open/close is instant (D33).
         const sidebarDragActive =
@@ -319,9 +315,16 @@ export function SidebarQuickLaunch({ actions, data, timer }: SidebarQuickLaunchP
             </AnimatePresence>
           </section>
         );
-      })
+      })}
+    {(allEmpty || visibleSidebarButtonGroups.length === 0) && (
+      <div className="quickListHint">
+        <EmptyHint
+          icon="grid"
+          heading="よく使うものをここに"
+          detail="アプリやショートカット、URLをドラッグして追加できます。"
+        />
+      </div>
     )}
-    {allEmpty && <p className="quickListHint">アプリやファイルをここにドラッグして追加できます。</p>}
   </div>
 
   {sidebarPointerDrag?.targetIndicator ? (

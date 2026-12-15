@@ -69,6 +69,7 @@ export function useDictionaryItemActions({
   const [error, setError] = useState<string | null>(null);
   const [pageDragId, setPageDragId] = useState<string | null>(null);
   const saving = useRef(false);
+  const [savingItem, setSavingItem] = useState(false);
   const statusTimer = useRef<number | null>(null);
   const pageMoveQueue = useRef<Promise<void>>(Promise.resolve());
   const pages = useMemo(() => config?.overlayPages ?? [], [config?.overlayPages]);
@@ -110,6 +111,7 @@ export function useDictionaryItemActions({
     ) => {
       if (saving.current) return false;
       saving.current = true;
+      setSavingItem(true);
       setError(null);
       let finish: (saved: boolean) => void = () => undefined;
       inFlight.current = new Promise<boolean>((resolve) => {
@@ -131,6 +133,7 @@ export function useDictionaryItemActions({
         return false;
       } finally {
         saving.current = false;
+        setSavingItem(false);
         inFlight.current = null;
         finish(saved);
       }
@@ -560,7 +563,8 @@ export function useDictionaryItemActions({
     setButtonInitialDraft(draft);
   };
   const saveButton = async () => {
-    if (!config || !buttonDraft) return;
+    const config = configRef.current;
+    if (!config || !buttonDraft || saving.current) return;
     const label = buttonDraft.label.trim();
     if (!label) return setError("ラベルを入力してください");
     const actions = buttonDraft.actions.map(stripDraft);
@@ -572,11 +576,11 @@ export function useDictionaryItemActions({
       buttonDraft.groupMode === "existing"
         ? buttonDraft.existingGroup.trim()
         : buttonDraft.newGroup.trim();
+    if (!buttonDraft.creating && !original) return setError("この項目はすでに削除されています");
+    if (buttonDraft.groupMode === "new" && !group) return setError("グループ名を入力してください");
     if (buttonDraft.groupMode === "new" && groups.includes(group))
       return setError(`${group} はすでにあります`);
     if (buttonDraft.creating) {
-      if (saving.current) return;
-      if (buttonDraft.groupMode === "new" && !group) return setError("グループ名を入力してください");
       const latest = configRef.current;
       if (!latest) return;
       const pageId = buttonDraft.overlayPageId;
@@ -820,6 +824,7 @@ export function useDictionaryItemActions({
     addButtonToSidebar,
     // v1.8.0 E3 (敵対的レビュー H-18): the item's edit dialog keeps the dictionary up too (a file
     // picker taking the focus no longer hides the window with the edit in it).
+    savingItem,
     blocking: Boolean(pageDraft || confirmation || buttonDraft),
     buttonDraft,
     buttonMenu,

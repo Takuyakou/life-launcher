@@ -6,10 +6,10 @@ use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::commands::config::{
-    atomic_write_bytes, backups_path, configured_day_start_hour, load_config_internal,
+    atomic_write_bytes, backups_path, configured_day_start_hour, load_config_for_query,
 };
 use crate::datetime::{self, Date};
 use crate::models::{
@@ -43,6 +43,10 @@ pub fn record_session(
     session: SessionLogInput,
 ) -> Result<SessionTotalResponse, String> {
     let _reset_guard = state.begin_app_write()?;
+    let _session = state
+        .session_write_lock
+        .lock()
+        .map_err(|_| "failed to lock session writes")?;
     let path = sessions_path()?;
     let date = datetime::today_date(configured_day_start_hour());
 
@@ -80,6 +84,10 @@ pub fn record_manual_session(
     session: ManualSessionInput,
 ) -> Result<SessionSummaryResponse, String> {
     let _reset_guard = state.begin_app_write()?;
+    let _session = state
+        .session_write_lock
+        .lock()
+        .map_err(|_| "failed to lock session writes")?;
     let path = sessions_path()?;
     let date = session.date.trim();
     datetime::parse_date(date)
@@ -201,23 +209,39 @@ pub fn load_weekly_review(_app: AppHandle) -> Result<WeeklyReviewResponse, Strin
 }
 
 #[tauri::command]
-pub fn load_do_now_candidates(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<DoNowResponse, String> {
-    let _reset_guard = state.begin_app_write()?;
-    let _write_guard = state
-        .config_write_lock
-        .lock()
-        .map_err(|_| "failed to lock config writes".to_string())?;
-    let config = load_config_internal(&app)?.config;
-    let date = datetime::today_date(config.settings.day_start_hour);
-    let entries = read_session_entries(&sessions_path()?)?;
-
-    Ok(DoNowResponse {
-        candidates: build_do_now_candidates(&config.projects, &entries, &config.today, &date),
-        date,
+pub async fn load_do_now_candidates(app: AppHandle) -> Result<DoNowResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _reset_guard = state.begin_app_write()?;
+        let config = {
+            let _write = state
+                .config_write_lock
+                .lock()
+                .map_err(|_| "failed to lock config writes")?;
+            load_config_for_query()?.config
+        };
+        let date = datetime::today_date(config.settings.day_start_hour);
+        let read = {
+            let _session = state
+                .session_write_lock
+                .lock()
+                .map_err(|_| "failed to lock session writes")?;
+            read_session_file(&sessions_path()?)?
+        };
+        Ok(DoNowResponse {
+            candidates: build_do_now_candidates(
+                &config.projects,
+                &read.entries,
+                &config.today,
+                &date,
+            ),
+            total_minutes: minutes_for_date(&read.entries, &date),
+            warning: invalid_lines_warning(read.invalid_count),
+            date,
+        })
     })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 /// Where today's Today3 holds an unfinished item adopted from this Project's current Next Step
@@ -425,6 +449,10 @@ pub fn update_session_entry(
     input: UpdateSessionEntryInput,
 ) -> Result<SessionEntriesResponse, String> {
     let _reset_guard = state.begin_app_write()?;
+    let _session = state
+        .session_write_lock
+        .lock()
+        .map_err(|_| "failed to lock session writes")?;
     let path = sessions_path()?;
     let mut read = read_session_file(&path)?;
     let row_key = input.row_key.trim();
@@ -479,6 +507,10 @@ pub fn delete_session_entry(
     input: DeleteSessionEntryInput,
 ) -> Result<SessionEntriesResponse, String> {
     let _reset_guard = state.begin_app_write()?;
+    let _session = state
+        .session_write_lock
+        .lock()
+        .map_err(|_| "failed to lock session writes")?;
     let path = sessions_path()?;
     let mut read = read_session_file(&path)?;
     let row_key = input.row_key.trim();
@@ -566,11 +598,14 @@ fn sessions_path() -> Result<PathBuf, String> {
 }
 
 fn total_for_date(path: &PathBuf, date: &str) -> Result<u32, String> {
-    let entries = read_session_entries(path)?;
-    Ok(entries
-        .into_iter()
+    Ok(minutes_for_date(&read_session_entries(path)?, date))
+}
+
+fn minutes_for_date(entries: &[SessionLogEntry], date: &str) -> u32 {
+    entries
+        .iter()
         .filter(|entry| entry.date == date)
-        .fold(0u32, |total, entry| total.saturating_add(entry.minutes)))
+        .fold(0u32, |total, entry| total.saturating_add(entry.minutes))
 }
 
 fn active_days_between(entries: &[SessionLogEntry], start: Date, end: Date) -> u32 {
@@ -759,8 +794,11 @@ fn normalize_started_at(value: &str) -> Result<String, String> {
 }
 
 fn new_session_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
     format!(
-        "session_{}",
+        "session_{}_{serial}",
         datetime::timestamp_nanos(datetime::now_local())
     )
 }

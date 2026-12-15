@@ -377,6 +377,16 @@ pub(super) fn instruction_file_info_for_roots(
     path: &Path,
     roots: &[String],
 ) -> Result<InstructionFileInfo, String> {
+    if has_clip_collection_extension(path) {
+        let (target, json) = clip_collection_targets(path, roots)?;
+        return Ok(InstructionFileInfo {
+            name: file_name_text(&target.path)?,
+            path: path_for_response(&target.path),
+            modified_at: modified_at_millis(&json.metadata)?,
+            size: json.metadata.len(),
+            read_only: true,
+        });
+    }
     let target = validate_instruction_file(path, roots)?;
     Ok(InstructionFileInfo {
         name: file_name_text(&target.path)?,

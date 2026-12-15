@@ -41,11 +41,7 @@ export function useDictionaryPageTabDrag({
   const pressPageTab = useCallback(
     (event: PointerEvent<HTMLButtonElement>, pageId: string) => {
       if (event.button !== 0 || !event.isPrimary || pagePointerDragRef.current) return;
-      try {
-        capturePointer(event.currentTarget, event.pointerId);
-      } catch {
-        return;
-      }
+      if (!capturePointer(event.currentTarget, event.pointerId)) return;
       if (focusProtectionTimerRef.current !== null) {
         window.clearTimeout(focusProtectionTimerRef.current);
         focusProtectionTimerRef.current = null;

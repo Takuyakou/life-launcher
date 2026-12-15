@@ -290,7 +290,8 @@ test("Do Now does not repeat the just-completed sole candidate", async ({ page }
   await finishDoNowOnly(page, fixture);
   await page.getByRole("button", { name: "次の一手を見る" }).click();
   await expect(page.locator(".doNowEmptyContent")).toBeVisible();
-  await expect(page.locator(".doNowEmptyContent")).toContainText("今は他に提案できる一手がありません。");
+  await expect(page.locator(".doNowEmptyContent")).toContainText("ほかの候補はありません");
+  await expect(page.locator(".doNowEmpty .landscape")).toBeVisible();
   await expect(page.locator(".doNowStartPrimary")).toHaveCount(0);
   // v1.6.6: "まとめて取り込む" is only for an empty Do Now with nothing to suggest yet.
   await expect(

@@ -57,7 +57,11 @@ export function loadPrivateTerms(env = process.env, home = homedir()) {
 
 const asciiWordCharacter = /[A-Za-z0-9]/;
 // Characters that show nothing (soft hyphen, zero-width space and joiners, word joiner, BOM).
-const invisibleCharacters = /[\u00ad\u200b-\u200d\u2060\ufeff]/g;
+const invisibleCharacters = /[\p{Cf}\u0000\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
+
+export function stripInvisible(text) {
+  return text.replace(invisibleCharacters, "");
+}
 
 /**
  * v2.0.1 R3 (敵対的レビュー L-16): text as the search compares it. NFKC makes full-width letters

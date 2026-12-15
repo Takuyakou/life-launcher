@@ -25,6 +25,11 @@
   object-fit: cover;
   object-position: 82% 47%;
 }
+.doNowEmpty .landscape::after {
+  background:
+    linear-gradient(90deg, #0e0e13f5, #0f0f15ba 50%, #0f0f1410 98%),
+    linear-gradient(0deg, #0e1018ad, transparent 65%);
+}
 .landscape::after {
   content: "";
   position: absolute;

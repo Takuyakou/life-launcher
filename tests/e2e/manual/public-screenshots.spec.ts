@@ -146,6 +146,33 @@ test("@manual capture public main dashboard", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("@manual capture public Today picker", async ({ page }) => {
+  const errors = await prepare(page, "/", "main", { width: 1200, height: 780 }, ({ config }) => {
+    config.today.items = [];
+    config.projects = config.projects.slice(0, 3);
+    const [reading, exercise, writing] = config.projects;
+    exercise.name = "運動";
+    exercise.nextStep!.text = "スクワットを10回する";
+    config.inbox = [
+      { id: "next-book", text: "次に読む本を探す", projectId: reading.id },
+      { id: "stretch", text: "寝る前にストレッチをする", projectId: exercise.id },
+      { id: "draft", text: "週末の散歩で撮った写真を選ぶ", projectId: writing.id },
+    ];
+  });
+  await page.getByRole("button", { name: "今日やるものを選ぶ" }).click();
+  const picker = page.getByRole("dialog", { name: "今日やるものを選ぶ" });
+  for (const text of ["気になっていた本を1ページ読む", "スクワットを10回する"]) {
+    await picker.locator(".todayPickerSource .todayPickerRow", { hasText: text })
+      .getByRole("button", { name: "今日へ" }).click();
+  }
+  await page.mouse.move(1, 1);
+  await expect(picker.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
+  await settle(page);
+  await expect(picker.locator(".todayPickerSource .todayPickerRow").last()).toBeInViewport({ ratio: 1 });
+  await picker.screenshot({ path: resolve(SCREENSHOT_DIR, "today-picker.png") });
+  expect(errors).toEqual([]);
+});
+
 test("@manual capture public dictionary", async ({ page }) => {
   const errors = await prepare(page, "/?view=dictionary", "dictionary", {
     width: 810,
@@ -331,6 +358,7 @@ test("@manual capture public clip collection", async ({ page }) => {
 test("@manual create public screenshot contact sheet", async ({ page }) => {
   const items = [
     ["Main dashboard", "main-dashboard.png"],
+    ["Today's Three", "today-picker.png"],
     ["Dictionary", "dictionary.png"],
     ["Instruction viewer", "instruction-viewer.png"],
     ["Clip collection", "clips.png"],

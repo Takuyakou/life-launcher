@@ -29,7 +29,6 @@ type WishlistDeps = {
   configRef: MutableRefObject<AppConfig | null>;
   persistConfig: (next: AppConfig) => Promise<PersistResult>;
   showToast: (tone: ToastTone, message: string, options?: ToastOptions) => void;
-  activeTimer: ActiveTimer | null;
   activeTimerRef: MutableRefObject<ActiveTimer | null>;
   setContextMenu: Dispatch<SetStateAction<ContextMenuState | null>>;
   requestConfirmation: (request: ConfirmDialogRequest) => void;
@@ -48,7 +47,6 @@ export function useWishlistAndSources({
   configRef,
   persistConfig,
   showToast,
-  activeTimer,
   activeTimerRef,
   setContextMenu,
   requestConfirmation,
@@ -247,6 +245,7 @@ export function useWishlistAndSources({
   };
 
   function isTimerActiveForSource(sourceKeys: string[], projectId?: string) {
+    const activeTimer = activeTimerRef.current;
     if (!activeTimer) return false;
     return (
       (projectId !== undefined && activeTimer.sourceId === projectId) ||

@@ -140,6 +140,7 @@ struct CachedBook {
     skipped_count: usize,
 }
 
+static BOOK_STATE_WRITE: Mutex<()> = Mutex::new(());
 static BOOK_CACHE: OnceLock<Mutex<Vec<CachedBook>>> = OnceLock::new();
 
 fn book_cache() -> &'static Mutex<Vec<CachedBook>> {
@@ -501,12 +502,16 @@ fn state_file_path(dir: &Path) -> PathBuf {
 fn read_state_file(dir: &Path) -> Result<(BookStateFile, bool), String> {
     use std::io::Read;
     let path = state_file_path(dir);
-    if !path.exists() {
-        return Ok((BookStateFile::default(), false));
-    }
+    let file = match fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((BookStateFile::default(), false))
+        }
+        Err(error) => return Err(format!("failed to read the book state: {error}")),
+    };
     let mut bytes = Vec::new();
-    fs::File::open(&path)
-        .and_then(|file| file.take(MAX_STATE_FILE_BYTES + 1).read_to_end(&mut bytes))
+    file.take(MAX_STATE_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
         .map_err(|error| format!("failed to read the book state: {error}"))?;
     if bytes.len() as u64 > MAX_STATE_FILE_BYTES {
         return Err("the book state file is too large".to_string());
@@ -590,6 +595,9 @@ fn save_state_in_dir(
     }
     state = sanitize_state(state);
     state.updated_at = Some(updated_at.to_string());
+    let _guard = BOOK_STATE_WRITE
+        .lock()
+        .map_err(|_| "book state lock failed")?;
     let (mut file, broken) = read_state_file(dir)?;
     file.books.retain(|key, _| !same_state_key(key, path_key));
     file.books.insert(path_key.to_string(), state.clone());
@@ -646,6 +654,9 @@ fn rewrite_state_key(key: &str, old_path: &str, new_path: Option<&str>) -> Optio
 }
 
 fn rename_state_in_dir(dir: &Path, old_path: &str, new_path: Option<&str>) {
+    let Ok(_guard) = BOOK_STATE_WRITE.lock() else {
+        return;
+    };
     let Ok((mut file, broken)) = read_state_file(dir) else {
         return;
     };
@@ -694,6 +705,7 @@ pub fn load_instruction_book_state(path: String) -> Result<InstructionBookState,
 
 #[tauri::command]
 pub fn save_instruction_book_state(
+    app_state: tauri::State<'_, crate::state::AppState>,
     app: AppHandle,
     path: String,
     state: InstructionBookState,
@@ -702,6 +714,7 @@ pub fn save_instruction_book_state(
     let canonical = validate_instruction_book_path(Path::new(&path), &roots)?;
     let key = crate::commands::instructions::path_for_response(&canonical);
     let dir = config_dir_path()?;
+    let _reset_guard = app_state.begin_app_write()?;
     let updated_at = datetime::format_rfc3339_millis_utc(datetime::now_utc());
     let saved = save_state_in_dir(&dir, &key, state, &updated_at)?;
     let _ = app.emit(BOOK_STATE_CHANGED_EVENT, serde_json::json!({ "path": key }));

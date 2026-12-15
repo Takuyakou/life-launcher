@@ -107,6 +107,29 @@ test("Dictionary settings opens from the icon and titlebar context menu", async 
   await expect(page.getByRole("dialog", { name: "辞書の設定" })).toBeVisible();
 });
 
+test("dictionary view and size slide independently and retain arrow-key navigation", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await prepare(page, "dictionary", 520);
+  await page.getByRole("button", { name: "辞書の設定" }).click();
+  const list = page.getByRole("radio", { name: "リスト" });
+  const tiny = page.getByRole("radio", { name: "極小" });
+  await list.click();
+  await expect(list).toHaveAttribute("aria-checked", "true");
+  await expect(list.locator(".dictionaryChoiceFace[data-moving]")).toBeVisible();
+  await page.clock.runFor(1000);
+  await expect(list.locator(".dictionaryChoiceFace")).toBeHidden();
+  await page.getByRole("radio", { name: "自動" }).press("ArrowRight");
+  await expect(tiny).toBeFocused();
+  await tiny.press("Space");
+  await expect(tiny).toHaveAttribute("aria-checked", "true");
+  await expect(tiny.locator(".dictionaryChoiceFace[data-moving]")).toBeVisible();
+  await expect(list).toHaveAttribute("aria-checked", "true");
+  await page.clock.runFor(1000);
+  await expect(tiny.locator(".dictionaryChoiceFace")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".dictionaryWindowShell")).toHaveAttribute("data-tile-size", "auto");
+});
+
 test("Dictionary defaults to auto, cancels drafts, and persists every tile size", async ({ page }) => {
   await prepare(page, "dictionary", 520);
   const shell = page.locator(".dictionaryWindowShell");

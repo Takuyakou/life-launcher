@@ -64,9 +64,40 @@ pub fn execute_actions(
 
 /// v2.0.1 R1 (敵対的レビュー H-03): an app or a script found only by a similar name is not run
 /// until the user says it is the right one. Found by its identity (the same file, renamed or
-/// moved), it runs as before; a folder or a file found by its name is only opened, as before.
+/// moved), it runs as before. Ordinary documents and folders still open without a prompt.
 fn confirm_before_running(action: &Action, target: &launch_targets::LaunchTarget) -> bool {
-    target.guessed && matches!(action, Action::OpenApp { .. } | Action::RunScript { .. })
+    target.guessed
+        && match action {
+            Action::OpenApp { .. } | Action::RunScript { .. } => true,
+            Action::OpenFile { path } => Path::new(path)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| {
+                    matches!(
+                        ext.to_ascii_lowercase().as_str(),
+                        "exe"
+                            | "com"
+                            | "bat"
+                            | "cmd"
+                            | "ps1"
+                            | "vbs"
+                            | "vbe"
+                            | "js"
+                            | "jse"
+                            | "wsf"
+                            | "wsh"
+                            | "hta"
+                            | "msi"
+                            | "msp"
+                            | "scr"
+                            | "lnk"
+                            | "url"
+                            | "reg"
+                            | "cpl"
+                    )
+                }),
+            _ => false,
+        }
 }
 
 fn guessed_message(target: &launch_targets::LaunchTarget) -> String {
@@ -97,7 +128,8 @@ fn relocate_action(
         | Action::RunScript { path, .. } => path,
         Action::OpenUrl { .. } | Action::OpenShellSpecial { .. } => return (action.clone(), None),
     };
-    if Path::new(&expand_env_path(path)).exists() {
+    let expanded = expand_env_path(path);
+    if check_local_path(&expanded).is_err() || Path::new(&expanded).exists() {
         return (action.clone(), None);
     }
     let target = launch_targets::locate(path, ids.get(path).map(String::as_str));
@@ -125,7 +157,11 @@ fn execute_one(app: &AppHandle, action: &Action) -> Result<String, String> {
         Action::OpenApp { path, args } => spawn_path(path, args).map(|_| "spawned app".to_string()),
         Action::OpenUrl { url } => app
             .opener()
-            .open_url(url, None::<&str>)
+            .open_url(
+                super::drop::normalize_http_url(url)
+                    .ok_or("URL は http または https で指定してください")?,
+                None::<&str>,
+            )
             .map(|_| "opened url".to_string())
             .map_err(|error| error.to_string()),
         Action::OpenFolder { path } => {
@@ -210,7 +246,22 @@ fn spawn_script(path: &str, args: &[String]) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+pub(crate) fn check_local_path(path: &str) -> Result<(), String> {
+    let normalized = path.trim_start().replace('/', "\\");
+    // Windows also uses a verbatim prefix for long local drive paths.
+    if let Some(drive) = normalized.strip_prefix(r"\\?\") {
+        if matches!(drive.as_bytes(), [letter, b':', b'\\', ..] if letter.is_ascii_alphabetic()) {
+            return Ok(());
+        }
+    }
+    if normalized.starts_with(r"\\") {
+        return Err("ローカルの場所を指定してください".into());
+    }
+    Ok(())
+}
+
 fn ensure_exists(path: &str) -> Result<(), String> {
+    check_local_path(path)?;
     if Path::new(path).exists() {
         Ok(())
     } else {
@@ -272,6 +323,15 @@ fn open_recycle_bin() -> Result<(), String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn local_launch_paths_include_long_drive_paths_but_not_shares() {
+        assert!(check_local_path(r"C:\Docs").is_ok());
+        assert!(check_local_path(r"\\?\C:\Docs").is_ok());
+        assert!(check_local_path(r"\\server\share").is_err());
+        assert!(check_local_path("//server/share").is_err());
+        assert!(check_local_path(r"\\?\UNC\server\share").is_err());
+    }
+
     fn target(guessed: bool) -> launch_targets::LaunchTarget {
         launch_targets::LaunchTarget {
             path: r"C:\Tools\backup.ps1".to_string(),
@@ -302,8 +362,14 @@ mod tests {
         assert!(confirm_before_running(&app, &target(true)));
         // Found by its identity (the same file, renamed or moved): it runs as before.
         assert!(!confirm_before_running(&script, &target(false)));
-        // A file or a folder is only opened, as before.
-        assert!(!confirm_before_running(&file, &target(true)));
+        assert!(confirm_before_running(&file, &target(true)));
+        assert!(!confirm_before_running(&file, &target(false)));
+        assert!(!confirm_before_running(
+            &Action::OpenFile {
+                path: "notes.txt".into()
+            },
+            &target(true)
+        ));
         assert!(!confirm_before_running(&folder, &target(true)));
         assert_eq!(
             guessed_message(&target(true)),

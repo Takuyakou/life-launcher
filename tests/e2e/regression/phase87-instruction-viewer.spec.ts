@@ -34,9 +34,9 @@ test("the minimum sidebar width keeps the load label and icon inside the button"
   await page.setViewportSize({ width: 720, height: 480 });
   await page.locator(".instructionSidebarDivider").press("Home");
   await expect(page.locator(".instructionSidebar")).toHaveCSS("width", "140px");
-  const load = page.getByRole("button", { name: "手順書を読み込む", exact: true });
-  await expect(load).toHaveText(/読み込み/);
-  await expect(load.locator("span:visible")).toHaveText("読み込み");
+  const load = page.getByRole("button", { name: "フォルダを読み込む", exact: true });
+  await expect(load.locator("span:visible")).toHaveText("読み込む");
+  await expect(page.locator(".instructionEmptyState")).toContainText("「読み込む」");
   expect(await load.evaluate(button => {
     const bounds = button.getBoundingClientRect();
     return [...button.children].filter(e => e.getClientRects().length).every(e => {
@@ -44,8 +44,15 @@ test("the minimum sidebar width keeps the load label and icon inside the button"
       return rect.left >= bounds.left && rect.right <= bounds.right;
     });
   })).toBe(true);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".instructionSidebar")).toHaveCSS("width", "188px");
+  await expect(load.locator("span:visible")).toHaveText("読み込む");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".instructionSidebar")).toHaveCSS("width", "204px");
+  await expect(load.locator("span:visible")).toHaveText("フォルダを読み込む");
+  await expect(page.locator(".instructionEmptyState")).toContainText("「フォルダを読み込む」");
   await page.keyboard.press("End");
-  await expect(load.locator("span:visible")).toHaveText("手順書を読み込む");
+  await expect(load.locator("span:visible")).toHaveText("フォルダを読み込む");
 });
 
 test("empty viewer uses the toolbar load action and cancel returns from pending state", async ({ page }) => {

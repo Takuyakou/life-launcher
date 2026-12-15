@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useIconBatch } from "../../hooks/useIconBatch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IDLE_DICTIONARY_TILE_POINTER_STATE,
@@ -49,6 +50,8 @@ let dictionaryReopenState: DictionaryReopenState | null = null;
 export function useDictionaryWindowLifecycle() {
   const dictionaryWindow = useMemo(() => (isTauri() ? getCurrentWindow() : null), []);
   const [config, setConfig] = useState<AppConfig | null>(null);
+  const configRef = useRef(config);
+  configRef.current = config;
   const [configError, setConfigError] = useState<string | null>(null);
   // V165 PR 3.8: the open motion. "resting" = faded while hidden (set after a hide, or when the
   // page is first drawn in the still-hidden window); the next show turns it into "entering".
@@ -95,7 +98,6 @@ export function useDictionaryWindowLifecycle() {
   const focusLockedRef = useRef(focusLocked);
   const focusProtectionRef = useRef(false);
   const focusProtectionTimerRef = useRef<number | null>(null);
-  const focusRestoreTimerRef = useRef<number | null>(null);
   const windowDragActiveRef = useRef(false);
   const dictionaryBlockingRef = useRef(false);
   // v1.8.0 D3: an item opened with Ctrl (or 「新しいウィンドウで開く」) leaves the dictionary open.
@@ -133,10 +135,10 @@ export function useDictionaryWindowLifecycle() {
   }, [focusLayer, focusedPageKey, selectedButtonId, selectedPageKey]);
   const rememberBeforeHideRef = useRef(rememberBeforeHide);
   rememberBeforeHideRef.current = rememberBeforeHide;
-  const hideWindow = useCallback(async () => {
+  const hideWindow = useCallback(async (options?: { instant?: boolean }) => {
     if (!dictionaryWindow) return;
     rememberBeforeHide();
-    await hideDictionaryWindow();
+    await hideDictionaryWindow(options);
   }, [dictionaryWindow, rememberBeforeHide]);
   // v1.8.0 E3 (敵対的レビュー H-18): the window's listeners are put up once per window and call
   // the newest hide through this. Before, every change of the selection put them up again (and
@@ -275,15 +277,6 @@ export function useDictionaryWindowLifecycle() {
   useEffect(() => {
     if (!dictionaryWindow) return;
     let disposed = false;
-    const restoreFocus = () => {
-      if (focusRestoreTimerRef.current !== null) {
-        window.clearTimeout(focusRestoreTimerRef.current);
-      }
-      focusRestoreTimerRef.current = window.setTimeout(() => {
-        focusRestoreTimerRef.current = null;
-        if (dictionaryVisibleRef.current) void dictionaryWindow.setFocus().catch(() => undefined);
-      }, 0);
-    };
     const unlistenPromise = dictionaryWindow.onFocusChanged(({ payload: focused }) => {
       if (focused) {
         if (keepOpenRef.current === "away") keepOpenRef.current = "idle";
@@ -295,8 +288,11 @@ export function useDictionaryWindowLifecycle() {
         keepOpenRef.current = "away";
         return;
       }
+      // An app can take focus before executeActions returns. Let its result decide
+      // whether to hide instantly or keep the dictionary open with an error.
+      if (launchInFlightRef.current) return;
       if (focusProtectionRef.current || dictionaryBlockingRef.current) {
-        restoreFocus();
+        // Keep the draft visible without bringing Windows focus back from another app.
         return;
       }
       if (!focusLockedRef.current) {
@@ -305,9 +301,6 @@ export function useDictionaryWindowLifecycle() {
     });
     return () => {
       disposed = true;
-      if (focusRestoreTimerRef.current !== null) {
-        window.clearTimeout(focusRestoreTimerRef.current);
-      }
       void unlistenPromise
         .then((unlisten) => {
           if (disposed) unlisten();
@@ -317,20 +310,24 @@ export function useDictionaryWindowLifecycle() {
   }, [dictionaryWindow]);
 
   useEffect(() => {
+    let disposed = false;
     let reloadTimer: number | null = null;
 
     void refreshConfig();
     const unlistenPromise = listenForConfigChanges(() => {
+      if (disposed) return;
       if (reloadTimer !== null) window.clearTimeout(reloadTimer);
       reloadTimer = window.setTimeout(() => void refreshConfig(), 250);
     });
 
     return () => {
+      disposed = true;
       if (reloadTimer !== null) window.clearTimeout(reloadTimer);
       void unlistenPromise.then((unlisten) => unlisten()).catch(() => undefined);
     };
   }, [refreshConfig]);
 
+  const queueIcon = useIconBatch(setButtonIconSources);
   // V165 PR 3.12: a save (delete, reorder, rename, ...) keeps every icon on screen. Only a new
   // item, or one whose target or icon changed, is read; a removed item just drops its icon.
   useEffect(() => {
@@ -360,22 +357,11 @@ export function useDictionaryWindowLifecycle() {
         .catch(() => null)
         .then((source) => {
           if (keys.get(button.id) !== key) return;
-          setButtonIconSources((current) => {
-            if (!source) {
-              if (!(button.id in current)) return current;
-              const next = { ...current };
-              delete next[button.id];
-              return next;
-            }
-            iconVersionRef.current += 1;
-            return {
-              ...current,
-              [button.id]: refreshed ? freshIconSource(source, iconVersionRef.current) : source,
-            };
-          });
+          const icon = source && refreshed ? freshIconSource(source, ++iconVersionRef.current) : source;
+          queueIcon(button.id, icon, () => keys.get(button.id) === key);
         });
     }
-  }, [config]);
+  }, [config, queueIcon]);
 
   // V165 PR 3.12: the ↻ button. Every item with an icon source is read again from its file,
   // app or site; the old picture stays until the new one arrives. The main window follows.
@@ -401,7 +387,8 @@ export function useDictionaryWindowLifecycle() {
       setButtonIconSources((current) => {
         const next = { ...current };
         for (const { button, source } of results) {
-          if (button.showInOverlay === false) continue;
+          const latest = configRef.current?.buttons.find(item => item.id === button.id);
+          if (!latest || latest.showInOverlay === false || iconSourceKey(latest) !== iconSourceKey(button)) continue;
           iconKeysRef.current.set(button.id, iconSourceKey(button));
           if (source) next[button.id] = freshIconSource(source, version);
           else delete next[button.id];
@@ -630,12 +617,9 @@ export function useDictionaryShowAndHide({
       enterFromRest();
       // V163-C4: every time the dictionary comes forward, tell the main window the lock state.
       void setDictionaryMainLocked(focusLockedRef.current);
-      // V163-C8: read the config again first, then put the focus back — a re-render between the
-      // two used to steal the focus from the search box. The focus is restored even on failure.
-      void refreshConfig().finally(() => {
-        // A visible window coming to the front keeps its live query and selection.
-        if (!disposed && reopening && dictionaryVisibleRef.current) resetSearchAndFocus();
-      });
+      // Restore immediately so the reload cannot clear newly typed text or interrupt IME.
+      if (!disposed && reopening) resetSearchAndFocus();
+      void refreshConfig();
     });
     return () => {
       disposed = true;

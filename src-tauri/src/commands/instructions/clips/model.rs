@@ -276,7 +276,10 @@ impl ClipItem {
     }
 
     pub fn media_bytes(&self) -> u64 {
-        self.all_media().iter().map(|media| media.bytes).sum()
+        self.all_media()
+            .iter()
+            .map(|media| media.bytes)
+            .fold(0, u64::saturating_add)
     }
 }
 

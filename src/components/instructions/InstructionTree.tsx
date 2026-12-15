@@ -228,12 +228,14 @@ export function InstructionTree({
   const operationSubmittingRef = useRef(false);
   const projectLinkDialogOpen = Boolean(projectLinkDialog);
 
+  const rootsRef = useRef(roots);
+  rootsRef.current = roots;
   useEffect(() => {
     if (!operationDialog) return;
     setOperationName(operationDialog.initialName ?? "");
     setOperationExtension(operationDialog.extension === "txt" ? "txt" : "md");
     setOperationParent(
-      operationDialog.parentPath ?? roots.filter((root) => root.available)[0]?.path ?? "",
+      operationDialog.parentPath ?? rootsRef.current.filter((root) => root.available)[0]?.path ?? "",
     );
     setOperationError(null);
     setOperationSubmitting(false);
@@ -273,7 +275,7 @@ export function InstructionTree({
       document.removeEventListener("keydown", closeOnEscape, true);
       opener?.focus();
     };
-  }, [operationDialog, roots]);
+  }, [operationDialog]);
 
   useEffect(() => {
     if (!projectLinkDialogOpen) return;
@@ -886,7 +888,7 @@ export function InstructionTree({
         </label>
         <button
           className="instructionTreeLoad"
-          aria-label="手順書を読み込む"
+          aria-label="フォルダを読み込む"
           disabled={treeLoading || registeringRoot || roots.length >= INSTRUCTION_FOLDER_LIMIT}
           onClick={() => void registerInstructionFolder()}
           {...tip(
@@ -897,8 +899,8 @@ export function InstructionTree({
           type="button"
         >
           <UiIcon name="folder" size={16} />
-          <span>手順書を読み込む</span>
-          <span className="instructionTreeLoadShort">読み込み</span>
+          <span>フォルダを読み込む</span>
+          <span className="instructionTreeLoadShort">読み込む</span>
         </button>
         <button
           aria-label="手順書一覧を再読み込み"

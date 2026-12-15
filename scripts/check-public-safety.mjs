@@ -12,6 +12,7 @@ import {
   findPrivateTermFindings,
   loadPrivateTerms,
   normalizeForSearch,
+  stripInvisible,
   PRIVATE_TERMS_ENV,
   PRIVATE_TERMS_FILE_NAME,
 } from "./public-safety-private-terms.mjs";
@@ -85,11 +86,7 @@ function extension(path) {
 // v2.0.1 R3 (敵対的レビュー H-20): Git publishes a link as the text of where it points, so that
 // text is what is checked (the place it points to is not followed).
 function readLink(absolute) {
-  try {
-    return readlinkSync(absolute);
-  } catch {
-    return "";
-  }
+  return readlinkSync(absolute);
 }
 
 function walk(directory) {
@@ -209,7 +206,7 @@ const userPathChecks = [
   // Windows can rewrite separators in a relative link target before readlink returns it.
   [/[\\/]Users[\\/]/, "macOS user profile path"],
   [/[\\/]home[\\/]/, "Linux user profile path"],
-  [/(?:^|[^A-Za-z0-9])[D]:\\/im, "absolute D drive path"],
+  [/(?:^|[^A-Za-z0-9])[D]:[\\/]/im, "absolute D drive path"],
 ];
 
 // Chrome names the parts of a saved MHTML like addresses at exactly "mhtml.blink"; those are not
@@ -229,9 +226,15 @@ const wideTerms = privateTerms.terms.map((term) =>
 );
 
 const findings = [];
-const files = gitFileList() ?? walk(ROOT);
+const listed = gitFileList();
+const files = listed ?? walk(ROOT);
+// Include staged versions even when the working file was changed or removed later.
+if (listed) {
+  const changed = execFileSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACMRT", "-z"], {cwd: ROOT, encoding: "utf8"});
+  for (const rel of changed.split("\0").filter(Boolean)) files.push({rel, staged: true});
+}
 
-for (const { absolute, rel, link } of files) {
+for (const { absolute, rel, link, staged } of files) {
   const lower = rel.toLowerCase();
   const ext = extension(rel);
   const segments = lower.split("/");
@@ -278,10 +281,20 @@ for (const { absolute, rel, link } of files) {
   if (link !== undefined) {
     body = link;
   } else {
-    const bytes = readFileSync(absolute);
+    const bytes = staged ? execFileSync("git", ["cat-file", "blob", ":" + rel], { cwd: ROOT, maxBuffer: 128 * 1024 * 1024 }) : readFileSync(absolute);
     const form = detectTextEncoding(bytes);
-    if (form.encoding === "binary" && !textExtensions.has(ext)) {
-      const { runs, wide, notes } = binaryText(bytes);
+    if (form.encoding === "binary") {
+      let decoded;
+      try { decoded = binaryText(bytes); } catch {
+        findings.push(rel + ": unreadable binary metadata");
+        continue;
+      }
+      const runs = stripInvisible(decoded.runs);
+      const notes = stripInvisible(decoded.notes);
+      const wide = decoded.wide;
+      for (const label of [...emailFindings(runs), ...findSecretFindings(runs)]) {
+        findings.push(rel + ": " + label + " (in the binary)");
+      }
       for (const [pattern, label] of userPathChecks) {
         if (pattern.test(runs) || pattern.test(notes)) findings.push(`${rel}: ${label} (in the binary)`);
       }
@@ -296,10 +309,11 @@ for (const { absolute, rel, link } of files) {
           findings.push(`${rel}: ${label} (in the picture's notes)`);
         }
       }
-      continue;
-    }
-    body = form.encoding === "binary" ? bytes.toString("utf8") : decodeText(bytes, form);
+      if (!textExtensions.has(ext)) continue;
+      body = [bytes.toString("utf8"), ...["utf-16le", "utf-16be", "utf-32le", "utf-32be"].map(encoding => decodeText(bytes, {encoding, offset: 0}))].join("\n");
+    } else body = decodeText(bytes, form);
   }
+  body = stripInvisible(body);
   for (const fragment of allowedUserPathFragments.get(rel) ?? []) {
     // A sample is also allowed as it is written inside a JSON, TS or Rust string ("\\").
     body = body.replaceAll(fragment, "[GENERIC_PATH_TEST]");
@@ -329,5 +343,5 @@ console.log(
     ".",
 );
 console.log(
-  `Exact generic path-test exceptions: 2 files; exact internal-artifact exceptions: ${allowedInternalArtifactPaths.size} paths; no global scanner exclusions.`,
+  `Exact generic path-test exceptions: ${allowedUserPathFragments.size} files; exact internal-artifact exceptions: ${allowedInternalArtifactPaths.size} paths; no global scanner exclusions.`,
 );

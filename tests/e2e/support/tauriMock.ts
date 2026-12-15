@@ -42,6 +42,8 @@ export async function installTauriMock(
     testProfile?: boolean;
     /** load_config が「保存を止めている」を返す（P10-11 のはじめての案内の条件用）。 */
     saveBlocked?: boolean;
+    dailyBackupFailure?: string;
+    homeCandidateDelay?: number;
     /** V165 PR 3.11: what `take_launch_request` returns once (e.g. "dictionary"). */
     launchRequest?: string | null;
     /** V165 PR 3.11: the dictionary's Start menu shortcut. */
@@ -329,6 +331,8 @@ export async function installTauriMock(
       };
       // V163-C4: the tests can tell the main window that a Dictionary window exists.
       let dictionaryWindowExists = false;
+      let viewerState: { visible: boolean; focused: boolean } | null = null;
+      const viewerLabel = "life-launcher-instruction";
       // V163-C5: the tests can make the config save slower to look for frames that flicker.
       let saveConfigDelayMs = 0;
       type InstructionRootChoice = {
@@ -399,6 +403,12 @@ export async function installTauriMock(
         },
         setDictionaryWindowExists: (exists: boolean) => {
           dictionaryWindowExists = exists;
+        },
+        setInstructionWindowState: (state: { visible: boolean; focused: boolean }) => {
+          viewerState = state;
+        },
+        setShortcutCursor: (point: { x: number; y: number }) => {
+          if (options.dictionaryPlacement) options.dictionaryPlacement.anchor = point;
         },
         setSaveConfigDelay: (ms: number) => {
           saveConfigDelayMs = ms;
@@ -552,6 +562,9 @@ export async function installTauriMock(
                   changed: false,
                   saveBlocked: options.saveBlocked ?? false,
                 };
+              case "run_daily_backup":
+                if (options.dailyBackupFailure) throw new Error(options.dailyBackupFailure);
+                return null;
               case "shortcut_registration_status":
                 return {
                   main: Boolean(currentConfig.settings.focusHotkey) && !failReapplyDashboardSettings,
@@ -742,7 +755,15 @@ export async function installTauriMock(
                 return cleanStartState ? cleanStartSessionSummary() : liveSessionSummary();
               }
               case "load_do_now_candidates":
+                if (options.homeCandidateDelay) {
+                  await new Promise((resolve) => setTimeout(resolve, options.homeCandidateDelay)); // simulated-latency
+                }
                 return {
+                  totalMinutes: options.rolloverOnLoadConfig
+                    ? (cleanStartState?.sessions ?? fixture.sessionEntries.entries)
+                        .filter((entry) => entry.date === currentConfig.today.date)
+                        .reduce((sum, entry) => sum + entry.minutes, 0)
+                    : cleanStartTotalMinutes(),
                   date: currentConfig.today.date,
                   candidates: cleanStartState
                     ? currentConfig.projects
@@ -983,7 +1004,7 @@ export async function installTauriMock(
                 return {
                   name: entry?.name ?? name,
                   path,
-                  modifiedAt: entry?.modifiedAt ?? 1,
+                  modifiedAt: fixture.clipCollections?.[path]?.modifiedAt ?? entry?.modifiedAt ?? 1,
                   size: entry?.size ?? (encoded ? decodeBase64(encoded).byteLength : 0),
                   readOnly:
                     entry?.readOnly ??
@@ -1616,9 +1637,11 @@ export async function installTauriMock(
               case "reveal_launcher_item":
                 return "Public demo mock: native action not executed";
               case "plugin:window|get_all_windows":
-                return dictionaryWindowExists
-                  ? [currentWindowLabel, "dictionary"]
-                  : [currentWindowLabel];
+                return [
+                  currentWindowLabel,
+                  ...(dictionaryWindowExists ? ["dictionary"] : []),
+                  ...(viewerState ? [viewerLabel] : []),
+                ];
               case "plugin:event|listen": {
                 const event = String(args.event);
                 const listenerId = eventId++;
@@ -1646,11 +1669,13 @@ export async function installTauriMock(
               case "plugin:window|set_always_on_top":
                 return null;
               case "plugin:window|is_visible":
+                if (viewerState && args.label === viewerLabel) return viewerState.visible;
                 if (tracksDictionary(args)) return dictionaryVisible;
                 return mainWindowState.visible;
               case "plugin:window|is_minimized":
                 return mainWindowState.minimized;
               case "plugin:window|is_focused":
+                if (viewerState && args.label === viewerLabel) return viewerState.focused;
                 return mainWindowState.focused;
               case "plugin:window|is_maximized":
                 return mainWindowState.maximized === true;
@@ -1662,6 +1687,7 @@ export async function installTauriMock(
                 mainWindowState = { ...mainWindowState, maximized: !mainWindowState.maximized };
                 return null;
               case "plugin:window|close":
+                if (viewerState && args.label === viewerLabel) return null;
                 mainWindowState = {
                   visible: false,
                   minimized: false,
@@ -1731,11 +1757,13 @@ export async function installTauriMock(
               }
               case "plugin:window|outer_position": {
                 const outer = options.dictionaryPlacement?.outer;
-                return outer && args.label === "dictionary" ? { x: outer.x, y: outer.y } : null;
+                return outer && (args.label === "dictionary" || args.label === viewerLabel)
+                  ? { x: outer.x, y: outer.y }
+                  : null;
               }
               case "plugin:window|outer_size": {
                 const outer = options.dictionaryPlacement?.outer;
-                return outer && args.label === "dictionary"
+                return outer && (args.label === "dictionary" || args.label === viewerLabel)
                   ? { width: outer.width, height: outer.height }
                   : null;
               }

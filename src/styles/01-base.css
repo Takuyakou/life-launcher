@@ -1486,6 +1486,37 @@ everything blue. */
   color: var(--accent-strong);
 }
 
+.dictionarySizeOptions [role="radio"] {
+  position: relative;
+}
+
+.dictionaryChoiceFace {
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  pointer-events: none;
+  visibility: hidden;
+  border: 1px solid var(--accent);
+  border-radius: inherit;
+  background: var(--dictionary-selected-bg);
+}
+
+.dictionaryChoiceFace + span {
+  position: relative;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dictionaryChoiceFace[data-moving] {
+    visibility: visible;
+  }
+
+  .dictionarySizeOptions button.isSelected:has(> .dictionaryChoiceFace[data-moving]) {
+    border-color: var(--line);
+    background: var(--surface-soft);
+  }
+}
+
 .dictionarySettingsActions {
   position: sticky;
   z-index: 1;

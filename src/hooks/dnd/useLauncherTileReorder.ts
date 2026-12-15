@@ -28,7 +28,7 @@ import { todayCandidateFromConfig } from "../../todayCandidates";
 import type { InternalButtonDrag } from "../../app/dashboardTypes";
 import type { LauncherButton } from "../../types";
 import type { DashboardDragAndDropDeps } from "./shared";
-import { capturePointer } from "../../app/pointerCapture";
+import { capturePointer, releasePointer } from "../../app/pointerCapture";
 
 /** Moving things inside the app: sidebar buttons and groups, today, projects, inbox and wishlist groups (pointer and keys). */
 export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
@@ -72,6 +72,10 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     setWishlistGroupViews,
   } = setters;
   const { config } = state;
+  const canStartDrag = (event: PointerEvent<HTMLElement>) => event.isPrimary &&
+    !sidebarPointerDragRef.current && !sidebarGroupPointerDragRef.current &&
+    !todayPointerDragRef.current && !projectPointerDragRef.current &&
+    !inboxPointerDragRef.current && !wishlistGroupPointerDragRef.current;
 
   const moveButtonInSidebar = (
     draggedButtonId: string,
@@ -331,10 +335,12 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    capturePointer(event.currentTarget, event.pointerId);
+    if (!canStartDrag(event) || !capturePointer(event.currentTarget, event.pointerId)) return;
     const rect = event.currentTarget.getBoundingClientRect();
     sidebarPointerDragRef.current = {
       ...drag,
+      pointerId: event.pointerId,
+      captureTarget: event.currentTarget,
       startX: event.clientX,
       startY: event.clientY,
       hasMoved: false,
@@ -347,7 +353,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const updateSidebarPointerDrag = (event: PointerEvent<HTMLButtonElement>) => {
     const drag = sidebarPointerDragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
 
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (!drag.hasMoved && distance >= SIDEBAR_DRAG_THRESHOLD_PX) drag.hasMoved = true;
@@ -377,10 +383,11 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     event.preventDefault();
     event.stopPropagation();
     const drag = sidebarPointerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     sidebarPointerDragRef.current = null;
     setSidebarPointerDrag(null);
 
-    if (!drag) return;
     if (!drag.hasMoved) {
       void runActions(button.id, button.actions);
       return;
@@ -391,7 +398,10 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     moveButtonInSidebar(drag.id, target.groupName, target.buttonId, target.placement);
   };
 
-  const cancelSidebarPointerDrag = () => {
+  const cancelSidebarPointerDrag = (event?: PointerEvent<HTMLElement>) => {
+    const drag = sidebarPointerDragRef.current;
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     sidebarPointerDragRef.current = null;
     setSidebarPointerDrag(null);
   };
@@ -403,10 +413,12 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    capturePointer(event.currentTarget, event.pointerId);
+    if (!canStartDrag(event) || !capturePointer(event.currentTarget, event.pointerId)) return;
     const rect = event.currentTarget.getBoundingClientRect();
     sidebarGroupPointerDragRef.current = {
       group: groupName,
+      pointerId: event.pointerId,
+      captureTarget: event.currentTarget,
       startX: event.clientX,
       startY: event.clientY,
       hasMoved: false,
@@ -419,7 +431,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const updateSidebarGroupPointerDrag = (event: PointerEvent<HTMLButtonElement>) => {
     const drag = sidebarGroupPointerDragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
 
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (!drag.hasMoved && distance >= SIDEBAR_DRAG_THRESHOLD_PX) drag.hasMoved = true;
@@ -446,10 +458,11 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     event.preventDefault();
     event.stopPropagation();
     const drag = sidebarGroupPointerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     sidebarGroupPointerDragRef.current = null;
     setSidebarGroupPointerDrag(null);
 
-    if (!drag) return;
     if (!drag.hasMoved) {
       toggleGroupCollapsed(groupName);
       return;
@@ -460,7 +473,10 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     moveGroupInSidebar(drag.group, target.groupName, target.placement);
   };
 
-  const cancelSidebarGroupPointerDrag = () => {
+  const cancelSidebarGroupPointerDrag = (event?: PointerEvent<HTMLElement>) => {
+    const drag = sidebarGroupPointerDragRef.current;
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     sidebarGroupPointerDragRef.current = null;
     setSidebarGroupPointerDrag(null);
   };
@@ -482,12 +498,14 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (!startConfig || !startItem) return;
     event.preventDefault();
     event.stopPropagation();
-    capturePointer(event.currentTarget, event.pointerId);
+    if (!canStartDrag(event) || !capturePointer(event.currentTarget, event.pointerId)) return;
     const rect = event.currentTarget.getBoundingClientRect();
     todayPointerDragRef.current = {
       index,
       sourceKey: todaySourceKey(startItem, index),
       date: startConfig.today.date,
+      pointerId: event.pointerId,
+      captureTarget: event.currentTarget,
       startX: event.clientX,
       startY: event.clientY,
       hasMoved: false,
@@ -500,7 +518,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const updateTodayPointerDrag = (event: PointerEvent<HTMLElement>) => {
     const drag = todayPointerDragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
 
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (!drag.hasMoved && distance >= SIDEBAR_DRAG_THRESHOLD_PX) drag.hasMoved = true;
@@ -546,6 +564,8 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const finishTodayPointerDrag = (event: PointerEvent<HTMLElement>) => {
     const drag = todayPointerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     const indexNow = drag ? todayDragIndexNow(drag) : -1;
     if (drag && indexNow < 0) {
       todayPointerDragRef.current = null;
@@ -575,7 +595,6 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     todayPointerDragRef.current = null;
     setTodayPointerDrag(null);
 
-    if (!drag) return;
     event.preventDefault();
     event.stopPropagation();
     if (!drag.hasMoved) return;
@@ -589,7 +608,10 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     moveTodayItem(drag.index, target.index, target.placement);
   };
 
-  const cancelTodayPointerDrag = () => {
+  const cancelTodayPointerDrag = (event?: PointerEvent<HTMLElement>) => {
+    const drag = todayPointerDragRef.current;
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     todayPointerDragRef.current = null;
     setTodayPointerDrag(null);
   };
@@ -657,13 +679,15 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (!current) return;
     event.preventDefault();
     event.stopPropagation();
-    capturePointer(event.currentTarget, event.pointerId);
+    if (!canStartDrag(event) || !capturePointer(event.currentTarget, event.pointerId)) return;
     const rect = event.currentTarget.getBoundingClientRect();
     projectPointerDragRef.current = {
       id: projectId,
       sourceKey: `project:${projectId}`,
       origin: "nextStep",
       dayKey: current.today.date,
+      pointerId: event.pointerId,
+      captureTarget: event.currentTarget,
       startX: event.clientX,
       startY: event.clientY,
       hasMoved: false,
@@ -676,7 +700,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const updateProjectPointerDrag = (event: PointerEvent<HTMLElement>) => {
     const drag = projectPointerDragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
 
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (!drag.hasMoved && distance >= SIDEBAR_DRAG_THRESHOLD_PX) {
@@ -741,11 +765,12 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const finishProjectPointerDrag = (event: PointerEvent<HTMLElement>) => {
     const drag = projectPointerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     projectPointerDragRef.current = null;
     setProjectPointerDrag(null);
     stopProjectAutoScroll();
 
-    if (!drag) return;
     event.preventDefault();
     event.stopPropagation();
     if (!drag.hasMoved) return;
@@ -789,7 +814,10 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     moveProject(drag.id, target.id, resolveProjectDropPlacement(drag.id, target));
   };
 
-  const cancelProjectPointerDrag = () => {
+  const cancelProjectPointerDrag = (event?: PointerEvent<HTMLElement>) => {
+    const drag = projectPointerDragRef.current;
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     if (!projectPointerDragRef.current) return;
     projectPointerDragRef.current = null;
     setProjectPointerDrag(null);
@@ -803,13 +831,15 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (!current || !item?.id) return;
     event.preventDefault();
     event.stopPropagation();
-    capturePointer(event.currentTarget, event.pointerId);
+    if (!canStartDrag(event) || !capturePointer(event.currentTarget, event.pointerId)) return;
     const rect = event.currentTarget.getBoundingClientRect();
     inboxPointerDragRef.current = {
       index,
       sourceKey: `wishlist:${item.id}`,
       origin: "wishlist",
       dayKey: current.today.date,
+      pointerId: event.pointerId,
+      captureTarget: event.currentTarget,
       startX: event.clientX,
       startY: event.clientY,
       hasMoved: false,
@@ -822,7 +852,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const updateInboxPointerDrag = (event: PointerEvent<HTMLDivElement>) => {
     const drag = inboxPointerDragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
     const current = configRef.current;
     const sourceId = drag.sourceKey.slice("wishlist:".length);
     const sourceIndex = current?.inbox.findIndex((item) => item.id === sourceId) ?? -1;
@@ -911,9 +941,10 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const finishInboxPointerDrag = (event: PointerEvent<HTMLDivElement>) => {
     const drag = inboxPointerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     inboxPointerDragRef.current = null;
     setInboxPointerDrag(null);
-    if (!drag) return;
     event.preventDefault();
     event.stopPropagation();
     if (!drag.hasMoved) return;
@@ -975,7 +1006,10 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     moveInboxItem(sourceIndex, target.index, inboxDropPlacement(sourceIndex, target));
   };
 
-  const cancelInboxPointerDrag = () => {
+  const cancelInboxPointerDrag = (event?: PointerEvent<HTMLElement>) => {
+    const drag = inboxPointerDragRef.current;
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     if (!inboxPointerDragRef.current) return;
     inboxPointerDragRef.current = null;
     setInboxPointerDrag(null);
@@ -1002,11 +1036,13 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     if (!header || !event.currentTarget.contains(header)) return;
     event.preventDefault();
     event.stopPropagation();
-    capturePointer(event.currentTarget, event.pointerId);
+    if (!canStartDrag(event) || !capturePointer(event.currentTarget, event.pointerId)) return;
     const rect = header.getBoundingClientRect();
     wishlistGroupPointerDragRef.current = {
       key,
       name,
+      pointerId: event.pointerId,
+      captureTarget: event.currentTarget,
       startX: event.clientX,
       startY: event.clientY,
       hasMoved: false,
@@ -1019,7 +1055,7 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const updateWishlistGroupPointerDrag = (event: PointerEvent<HTMLElement>) => {
     const drag = wishlistGroupPointerDragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (!drag.hasMoved && distance >= SIDEBAR_DRAG_THRESHOLD_PX) drag.hasMoved = true;
     if (!drag.hasMoved) return;
@@ -1042,10 +1078,11 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
 
   const finishWishlistGroupPointerDrag = (event: PointerEvent<HTMLElement>) => {
     const drag = wishlistGroupPointerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     wishlistGroupPointerDragRef.current = null;
     setWishlistGroupPointerDrag(null);
     stopProjectAutoScroll();
-    if (!drag) return;
     event.preventDefault();
     event.stopPropagation();
     if (!drag.hasMoved) {
@@ -1058,7 +1095,10 @@ export function useLauncherTileReorder(deps: DashboardDragAndDropDeps) {
     }
   };
 
-  const cancelWishlistGroupPointerDrag = () => {
+  const cancelWishlistGroupPointerDrag = (event?: PointerEvent<HTMLElement>) => {
+    const drag = wishlistGroupPointerDragRef.current;
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    releasePointer(drag.captureTarget, drag.pointerId);
     wishlistGroupPointerDragRef.current = null;
     setWishlistGroupPointerDrag(null);
     stopProjectAutoScroll();

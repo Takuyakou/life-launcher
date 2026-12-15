@@ -236,6 +236,7 @@
 }
 
 .doNowStartPrimary::after,
+.doNowEmptyActions > button::after,
 .normalMinutes::after,
 .doNowMeasureButton::after,
 .todayStartButton::after,
@@ -255,6 +256,7 @@
 
 .doNowStartPrimary:hover:not(:disabled)::after,
 .doNowStartPrimary:focus-visible::after,
+.doNowEmptyActions > button:enabled:is(:hover, :focus-visible)::after,
 .normalMinutes:has(button:enabled:is(:hover, :focus-visible))::after,
 .doNowMeasureButton:hover:not(:disabled)::after,
 .doNowMeasureButton:focus-visible::after,
@@ -1127,6 +1129,7 @@
   .todayStartButton,
   .timerStartHoverGlyph,
   .doNowStartPrimary::after,
+  .doNowEmptyActions > button::after,
   .normalMinutes::after,
   .todayStartButton::after,
   .todayStartButton .nextStepStartGlyph {
@@ -1645,13 +1648,13 @@
 }
 
 /* Home entry actions only reveal gold on interaction. Keep dialog actions unchanged. */
-:is(.sectionEmptyStateContent, .emptyHomeActions) > .mainActionButton--gold {
+.emptyHomeActions > .mainActionButton--gold {
   --main-action-bg: var(--surface-soft);
   --main-action-border: var(--line);
   --main-action-color: var(--text);
 }
 
-.todayEmptyStateContent > .mainActionButton--gold,
+.emptyEntry.mainActionButton--gold,
 .todayPickerEntry {
   --main-action-bg: var(--control-neutral-bg);
   --main-action-border: var(--line);
@@ -1738,10 +1741,6 @@ button.mainActionButton:is(
 }
 
 /* P8.9: Main-only visual alignment and display presets. */
-.mainScrollContent .doNowHeading h2 {
-  margin-inline-start: 34px;
-}
-
 .mainScrollContent .todaySectionDisclosure h2,
 .mainScrollContent .projectsBand .disclosureLabel strong,
 .mainScrollContent .inboxBand .disclosureLabel strong,
@@ -2113,13 +2112,8 @@ button.mainActionButton:is(
 
 /* P9-09: guide shown when an open sidebar group has no buttons (it is still part of the group drop target). */
 .quickListHint {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.85;
-  margin: 12px 6px;
-  padding: 16px 6px 0;
+  margin-top: 12px;
   border-top: 1px solid var(--line-soft);
-  text-wrap: pretty;
 }
 .quickList:has(.quickListHint) .quickGroup {
   margin-bottom: 4px;
