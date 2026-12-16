@@ -366,6 +366,22 @@ fn commit_item(
         }
         Some(index) => {
             item.favorite = fresh.file.items[index].favorite;
+            // A failed retry would otherwise replace a translated post with a bare link.
+            if let Some(text) = fresh.file.items[index]
+                .post
+                .as_ref()
+                .and_then(|post| post.translation.as_ref())
+            {
+                let Some(post) = item
+                    .post
+                    .as_mut()
+                    .filter(|post| !post.plain_text().trim().is_empty())
+                else {
+                    remove_files(written);
+                    return Err("再取得に失敗したため、元のポストと翻訳を残しました。".into());
+                };
+                post.translation = Some(text.clone());
+            }
             // v1.8.1 X1: an X article's brought body stays when the post is taken again (X
             // itself never gives it), and so do its pictures.
             carry_x_article_body(&mut fresh.file.items[index], &mut item);
@@ -1070,6 +1086,7 @@ mod tests {
                 avatar: Some(photo("qa")),
             },
             segments: Vec::new(),
+            translation: None,
             truncated: false,
             media: vec![photo("q1")],
             metrics: ClipMetrics::default(),
@@ -1139,6 +1156,7 @@ mod tests {
                     avatar: None,
                 },
                 segments: Vec::new(),
+                translation: None,
                 truncated: false,
                 media,
                 metrics: ClipMetrics::default(),
@@ -1211,6 +1229,56 @@ mod tests {
     }
 
     #[cfg(windows)]
+    #[test]
+    fn translation_survives_reimport_and_only_explicit_deletion_removes_it() {
+        let dir = std::env::temp_dir().join(format!(
+            "life-launcher-translation-{}-{}",
+            std::process::id(),
+            TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let root = fs::canonicalize(dir).unwrap();
+        let roots = vec![path_for_response(&root)];
+        let entry = create_clip_collection_for_roots(&root, "Translation", &roots).unwrap();
+        let path = PathBuf::from(entry.path);
+        let mut item = post_with(Vec::new());
+        item.post = Some(long_post("original"));
+        item.id = "x-77".into();
+        commit_item(&path, &roots, item.clone(), false, &[]).unwrap();
+        let edit = |expected: Option<&str>, value: Option<&str>| {
+            edit_clip_collection_for_roots(
+                &path,
+                ClipEdit::Translation {
+                    id: "x-77".into(),
+                    expected: expected.map(str::to_owned),
+                    value: value.map(str::to_owned),
+                },
+                &roots,
+            )
+        };
+        let text = "原文の訳\n二行目";
+        assert!(edit(None, Some("  ")).is_err());
+        let limit = "🌱".repeat(30_000);
+        edit(None, Some(&limit)).unwrap();
+        assert!(edit(Some(&limit), Some(&format!("{limit}字"))).is_err());
+        edit(Some(&limit), Some(text)).unwrap();
+        assert!(edit(None, Some("stale")).is_err());
+        commit_item(&path, &roots, item.clone(), true, &[]).unwrap();
+        let mut failed = item.clone();
+        failed.kind = ClipKind::Link;
+        failed.post = None;
+        assert!(commit_item(&path, &roots, failed, true, &[]).is_err());
+        let read = read_clip_collection_for_roots(&path, &roots).unwrap();
+        let post = read.items[0].post.as_ref().unwrap();
+        assert_eq!(post.translation.as_deref(), Some(text));
+        assert_eq!(post.segments, item.post.as_ref().unwrap().segments);
+        edit(Some(text), Some("修正版")).unwrap();
+        assert!(edit(Some(text), None).is_err());
+        let result = edit(Some("修正版"), None).unwrap();
+        assert_eq!(result.items[0], item);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn a_new_clip_goes_on_top_and_taking_it_again_keeps_its_place_and_favorite() {
         let root = std::env::temp_dir().join(format!(

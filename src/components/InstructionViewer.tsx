@@ -17,8 +17,8 @@ import { installFocusModalityTracking } from "../focusModality";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { springCollapse } from "../motion";
+import { WindowLockButton } from "./WindowLockButton";
 import {
-  INSTRUCTION_ALWAYS_ON_TOP_KEY,
   INSTRUCTION_OPEN_EVENT,
   INSTRUCTION_READY_EVENT,
   INSTRUCTION_SHOWN_EVENT,
@@ -27,11 +27,9 @@ import {
   writeInstructionFocusLock,
   cycleInstructionWindowSize,
   type InstructionOpenRequest,
-  readInstructionAlwaysOnTop,
   readInstructionSidebarCollapsed,
   readInstructionSidebarWidth,
   writeLastInstructionPath,
-  writeInstructionAlwaysOnTop,
   writeInstructionSidebarCollapsed,
   writeInstructionSidebarWidth,
 } from "../instructionWindow";
@@ -201,9 +199,6 @@ export function InstructionViewer() {
   const [instruction, setInstruction] = useState<InstructionDocument | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(initialInstructionPath);
   const [loading, setLoading] = useState(Boolean(initialInstructionPath()));
-  const [alwaysOnTop, setAlwaysOnTop] = useState(readInstructionAlwaysOnTop);
-  // v1.8.0 F5 (利用者 2026-12-10): the lock, like the dictionary's. Locked (the default) = a click
-  // outside does not hide the viewer.
   const [focusLocked, setFocusLocked] = useState(readInstructionFocusLock);
   const focusLockedRef = useRef(focusLocked);
   // v1.8.0 F5: the open motion, like the dictionary's. "resting" = faded while hidden (after a hide,
@@ -552,11 +547,10 @@ export function InstructionViewer() {
 
   useEffect(() => {
     if (!instructionWindow) return;
-    void instructionWindow.setAlwaysOnTop(alwaysOnTop).catch((error) => {
+    void instructionWindow.setAlwaysOnTop(focusLocked).catch((error) => {
       notify("error", String(error));
     });
-    writeInstructionAlwaysOnTop(alwaysOnTop);
-  }, [alwaysOnTop, instructionWindow, notify]);
+  }, [focusLocked, instructionWindow, notify]);
 
   useEffect(() => {
     const content = contentRef.current;
@@ -571,16 +565,6 @@ export function InstructionViewer() {
       anchor.removeAttribute("target");
     });
   }, [instruction, editing]);
-
-  useEffect(() => {
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === INSTRUCTION_ALWAYS_ON_TOP_KEY) {
-        setAlwaysOnTop(readInstructionAlwaysOnTop());
-      }
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
 
   useEffect(() => {
     if (!instructionWindow) return;
@@ -1434,7 +1418,6 @@ export function InstructionViewer() {
               <UiIcon name="search" size={16} />
             </button>
           )}
-          {/* v1.8.0 G3 (利用者 2026-12-11): 再読み込み・保存した場所を開く・手前・ロック・サイズの順. */}
           {selectedPath ? (
             <button
               aria-label="手順書を再読み込み"
@@ -1458,33 +1441,12 @@ export function InstructionViewer() {
               <UiIcon name="external" size={18} />
             </button>
           ) : null}
-          <button
-            aria-label={alwaysOnTop ? "常に手前を解除" : "常に手前に表示"}
-            aria-pressed={alwaysOnTop}
-            className="instructionIconButton"
-            onClick={() => setAlwaysOnTop((current) => !current)}
-            {...tip(alwaysOnTop ? "常に手前: オン" : "常に手前: オフ")}
-            type="button"
-          >
-            <UiIcon name="pin" size={18} />
-          </button>
-          {/* v1.8.0 F5: the lock, as in the dictionary. */}
-          <button
-            aria-label={
-              focusLocked ? "範囲外クリックで閉じる: オフ" : "範囲外クリックで閉じる: オン"
-            }
-            aria-pressed={focusLocked}
+          <WindowLockButton
             className="instructionIconButton instructionLockButton"
-            onClick={toggleFocusLock}
-            {...tip(
-              focusLocked
-                ? "ロック中: 範囲外をクリックしても閉じません"
-                : "ロック解除中: 範囲外クリックで閉じます",
-            )}
-            type="button"
-          >
-            <UiIcon name={focusLocked ? "lock" : "unlock"} size={18} />
-          </button>
+            locked={focusLocked}
+            onToggle={toggleFocusLock}
+            size={18}
+          />
           <button
             aria-label="ビューアーのサイズを切り替える"
             className="instructionIconButton"

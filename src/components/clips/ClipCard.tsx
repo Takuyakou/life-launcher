@@ -30,6 +30,8 @@ import {
 // v1.8.0 C2: one clip, drawn like the post on X (or as an article / a link that could not be read).
 
 export type ClipCardActions = {
+  showOriginal: boolean;
+  onToggleTranslation: () => void;
   onOpenUrl: (url: string) => void;
   onToggleFavorite: (item: ClipItem) => void;
   onOpenMenu: (item: ClipItem, x: number, y: number, opener: HTMLElement) => void;
@@ -86,7 +88,7 @@ function VerifiedBadge() {
   );
 }
 
-function Avatar({
+export function ClipAvatar({
   media,
   name,
   collectionPath,
@@ -341,6 +343,55 @@ function MediaGrid({
   );
 }
 
+function OriginalPostText({
+  post,
+  actions,
+  sourceUrl,
+  reducedMotion,
+}: {
+  post: ClipPost;
+  actions: ClipCardActions;
+  sourceUrl: string;
+  reducedMotion: boolean;
+}) {
+  if (!post.segments.length) return null;
+  return post.truncated ? (
+    <p className="clipText">
+      <Segments onOpenUrl={actions.onOpenUrl} segments={post.segments} />
+      {/* v1.8.0 G1: only the words are the link, not the 「…」 before them. */}
+      {" … "}
+      <button
+        className="clipTextMore"
+        onClick={(event) => {
+          event.stopPropagation();
+          actions.onOpenUrl(sourceUrl);
+        }}
+        type="button"
+      >
+        続きは元のポストで
+      </button>
+      {/* v1.8.1 X2: the whole text, from the bookmark. */}
+      {" · "}
+      <button
+        className="clipTextMore"
+        onClick={(event) => {
+          event.stopPropagation();
+          actions.onShowArticleBookmarklet();
+        }}
+        type="button"
+      >
+        全文を取り込む
+      </button>
+    </p>
+  ) : (
+    <PostExcerpt
+      onOpenUrl={actions.onOpenUrl}
+      reducedMotion={reducedMotion}
+      segments={post.segments}
+    />
+  );
+}
+
 function PostBody({
   post,
   item,
@@ -361,10 +412,27 @@ function PostBody({
     : item.url;
   const totalVotes = post.poll?.options.reduce((sum, option) => sum + option.votes, 0) ?? 0;
   const topVotes = Math.max(0, ...(post.poll?.options.map((option) => option.votes) ?? [0]));
+  const translation = !quoted && post.translation;
+  const translated = translation && !actions.showOriginal;
+  const body = useRef<HTMLDivElement>(null);
+  const switchText = () => {
+    const box = body.current;
+    actions.onToggleTranslation();
+    if (!box || reducedMotion) return;
+    const from = box.getBoundingClientRect().height;
+    box.getAnimations().forEach((animation) => animation.cancel());
+    requestAnimationFrame(() => {
+      if (!box.isConnected) return;
+      box.animate(
+        [{ height: `${from}px`, opacity: 0.25 }, { height: `${box.scrollHeight}px`, opacity: 1 }],
+        { duration: 220, easing: "cubic-bezier(.2, .75, .25, 1)" },
+      );
+    });
+  };
   return (
     <div className={quoted ? "clipPost clipPost--quoted" : "clipPost"}>
       {quoted ? null : (
-        <Avatar
+        <ClipAvatar
           collectionPath={collectionPath}
           media={post.author.avatar}
           name={post.author.name}
@@ -373,7 +441,7 @@ function PostBody({
       <div className="clipPostMain">
         <div className="clipPostHeader">
           {quoted ? (
-            <Avatar
+            <ClipAvatar
               collectionPath={collectionPath}
               media={post.author.avatar}
               name={post.author.name}
@@ -402,40 +470,31 @@ function PostBody({
             </a>
           </div>
         ) : null}
-        {post.segments.length === 0 ? null : post.truncated ? (
-          <p className="clipText">
-            <Segments onOpenUrl={actions.onOpenUrl} segments={post.segments} />
-            {/* v1.8.0 G1: only the words are the link, not the 「…」 before them. */}
-            {" … "}
-            <button
-              className="clipTextMore"
-              onClick={(event) => {
-                event.stopPropagation();
-                actions.onOpenUrl(sourceUrl);
-              }}
-              type="button"
-            >
-              続きは元のポストで
-            </button>
-            {/* v1.8.1 X2: the whole text, from the bookmark. */}
-            {" · "}
-            <button
-              className="clipTextMore"
-              onClick={(event) => {
-                event.stopPropagation();
-                actions.onShowArticleBookmarklet();
-              }}
-              type="button"
-            >
-              全文を取り込む
-            </button>
-          </p>
+        {translation ? (
+          <div className="clipTranslation">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2 5h12M8 2v3m3.5 0C11 10 8 14 2 17m2-9c1.5 3.3 3.7 5.4 7 7M12 21l5-13 5 13m-8-4h6" />
+            </svg>
+            {translated ? <span>翻訳済み ·</span> : null}
+            <button type="button" onClick={switchText}>{translated ? "原文を表示" : "翻訳を表示"}</button>
+          </div>
+        ) : null}
+        {translation ? (
+          <div className="clipTranslationBody" ref={body}>
+            {translated ? (
+              <PostExcerpt
+                key="translation"
+                onOpenUrl={actions.onOpenUrl}
+                reducedMotion={reducedMotion}
+                segments={[{ kind: "text", text: translation }]}
+              />
+            ) : (
+              <OriginalPostText actions={actions} post={post} reducedMotion={reducedMotion} sourceUrl={sourceUrl} />
+            )}
+          </div>
         ) : (
-          <PostExcerpt
-            onOpenUrl={actions.onOpenUrl}
-            reducedMotion={reducedMotion}
-            segments={post.segments}
-          />
+          <OriginalPostText actions={actions} post={post} reducedMotion={reducedMotion} sourceUrl={sourceUrl} />
         )}
         <MediaGrid
           collectionPath={collectionPath}
@@ -798,6 +857,8 @@ export function ClipCard(props: ClipCardProps) {
       onContextMenu={(event: ReactMouseEvent<HTMLElement>) => {
         if ((event.target as HTMLElement).closest("video")) return;
         event.preventDefault();
+        // A reply lives inside the parent card. Only the innermost card owns this menu.
+        event.stopPropagation();
         openMenuFrom(event.currentTarget, event.clientX, event.clientY);
       }}
       onKeyDown={onKeyDown}

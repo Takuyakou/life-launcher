@@ -10,6 +10,7 @@ import {
   type Monitor,
 } from "@tauri-apps/api/window";
 import { testProfileWebviewDataDir } from "./tauri";
+import { readDictionaryFocusLock } from "./components/dictionary/dictionaryWindowShared";
 
 export const DICTIONARY_WINDOW_LABEL = "dictionary";
 export const DICTIONARY_READY_EVENT = "dictionary-ready";
@@ -284,6 +285,7 @@ async function openDictionaryWindowInternal(
     decorations: false,
     skipTaskbar: true,
     parent: "main",
+    alwaysOnTop: readDictionaryFocusLock(),
     focus: false,
     visible: false,
     ...(testProfileDataDir ? { dataDirectory: testProfileDataDir } : {}),

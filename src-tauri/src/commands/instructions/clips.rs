@@ -26,6 +26,8 @@ pub use xarticle::{save_clip_x_article, save_clip_x_post_text};
 const CLIPS_JSON: &str = "clips.json";
 const CLIPS_MARKDOWN: &str = "clips.md";
 const CLIPS_MEDIA_DIR: &str = "media";
+/// Unicode scalar values, shared by imported X post text and manual translations.
+const POST_TEXT_MAX_CHARS: usize = 30_000;
 
 /// v1.8.0 C2: one writer at a time for every collection (the edits read clips.json again inside).
 static CLIP_WRITE_LOCK: Mutex<()> = Mutex::new(());
@@ -63,6 +65,11 @@ pub struct ClipCollectionResponse {
     rename_all_fields = "camelCase"
 )]
 pub enum ClipEdit {
+    Translation {
+        id: String,
+        expected: Option<String>,
+        value: Option<String>,
+    },
     Favorite {
         id: String,
         value: bool,
@@ -259,6 +266,31 @@ pub(super) fn apply_clip_edit(
             .ok_or_else(|| "the clip is no longer in the collection".to_string())
     };
     match edit {
+        ClipEdit::Translation {
+            id,
+            expected,
+            value,
+        } => {
+            let index = index_of(&file.items, &id)?;
+            let post = file.items[index]
+                .post
+                .as_mut()
+                .ok_or_else(|| "翻訳するポストが見つかりません。".to_string())?;
+            if post.translation != expected {
+                return Err("翻訳が更新されています。開き直して内容を確認してください。".into());
+            }
+            post.translation = match value {
+                Some(text) if text.trim().is_empty() => {
+                    return Err("訳文を入力してください。".into())
+                }
+                Some(text) if text.trim().chars().nth(POST_TEXT_MAX_CHARS).is_some() => {
+                    return Err("訳文は30,000字以内で入力してください。".into())
+                }
+                Some(text) => Some(text.trim().to_string()),
+                None => None,
+            };
+            Ok(Vec::new())
+        }
         ClipEdit::Favorite { id, value } => {
             let index = index_of(&file.items, &id)?;
             file.items[index].favorite = value;

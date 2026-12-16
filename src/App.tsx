@@ -304,6 +304,7 @@ function DashboardApp() {
   useBootstrapAndSubscriptions({
     dictionaryLocked,
     dictionaryVisible,
+    mainAlwaysOnTop: config?.settings.alwaysOnTop,
     setTestProfile,
   });
 

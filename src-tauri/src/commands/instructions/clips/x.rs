@@ -662,6 +662,7 @@ pub fn parse_post(tweet: &Value, allow_quote: bool) -> Result<ClipPost, String> 
             avatar,
         },
         segments,
+        translation: None,
         truncated: tweet.get("note_tweet").is_some(),
         media: parse_media(tweet),
         metrics: ClipMetrics {

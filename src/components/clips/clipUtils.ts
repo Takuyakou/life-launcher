@@ -108,6 +108,7 @@ export function clipSearchText(item: ClipItem): string {
     addPost(post.quoted);
   };
   addPost(item.post);
+  if (item.post?.translation) parts.push(item.post.translation);
   if (item.article) {
     parts.push(
       item.article.title,
@@ -169,12 +170,12 @@ export function clipPhotos(post: ClipPost | undefined): ClipMedia[] {
   return (post?.media ?? []).filter((media) => media.kind === "photo" && media.file);
 }
 
-function postMarkdown(post: ClipPost, heading: string): string[] {
+function postMarkdown(post: ClipPost, heading: string, translation?: string): string[] {
   const lines = [`${heading} ${post.author.name} (@${post.author.screenName})`];
   if (post.replyTo) lines.push(`返信先: @${post.replyTo.screenName}`);
-  const text = postText(post).trim();
+  const text = (translation ?? postText(post)).trim();
   if (text) lines.push("", text);
-  if (post.truncated) lines.push("", "(長文の途中まで。全文は元のポスト)");
+  if (!translation && post.truncated) lines.push("", "(長文の途中まで。全文は元のポスト)");
   if (post.poll) {
     const total = post.poll.options.reduce((sum, option) => sum + option.votes, 0);
     lines.push("", `投票${post.poll.closed ? "(締め切り)" : ""}:`);
@@ -208,10 +209,11 @@ function postMarkdown(post: ClipPost, heading: string): string[] {
 }
 
 /** 「テキストだけコピー」: the clip as Markdown, with the link to the source. */
-export function clipMarkdown(item: ClipItem): string {
+export function clipMarkdown(item: ClipItem, originals?: ReadonlySet<string>): string {
   const lines: string[] = [];
   if (item.kind === "post" && item.post) {
-    lines.push(...postMarkdown(item.post, "##"), "", `元のポスト: ${item.url}`);
+    const translation = originals?.has(item.id) ? undefined : item.post.translation;
+    lines.push(...postMarkdown(item.post, "##", translation), "", `元のポスト: ${item.url}`);
   } else if (item.kind === "article" && item.article) {
     const article = item.article;
     lines.push(`## ${article.title}`);
@@ -284,8 +286,8 @@ export function savedVideos(item: ClipItem): { count: number; bytes: number } {
 }
 
 /** v1.8.0 C6: 「テキストだけコピー」 of several clips, in the given order. */
-export function clipsMarkdown(items: ClipItem[]): string {
-  return items.map(clipMarkdown).join("\n---\n\n");
+export function clipsMarkdown(items: ClipItem[], originals?: ReadonlySet<string>): string {
+  return items.map((item) => clipMarkdown(item, originals)).join("\n---\n\n");
 }
 
 /** v1.8.0 C4: an X post link goes to the X import; every other link is read as an article.

@@ -314,6 +314,7 @@ mod tests {
                 avatar: None,
             },
             segments: vec![text(body)],
+            translation: None,
             truncated: false,
             media: Vec::new(),
             metrics: ClipMetrics::default(),

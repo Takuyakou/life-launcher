@@ -2514,6 +2514,131 @@ input[type="number"]::-webkit-inner-spin-button {
   font-size: 12px;
 }
 
+.clipTranslation {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  margin: -4px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipTranslation button {
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--clip-link);
+  font-size: inherit;
+  font-weight: 650;
+  transition: color 140ms ease;
+}
+
+.clipTranslation button:is(:hover, :focus-visible) {
+  color: color-mix(in srgb, var(--clip-link), white 30%);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.clipTranslationBody {
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+
+dialog.clipTranslationDialog {
+  width: min(490px, calc(100vw - 32px));
+  margin: auto;
+  color: var(--text);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+
+.clipTranslationDialog::backdrop {
+  background: var(--overlay-scrim);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clipTranslationDialog[open] {
+    animation: ui-dialog-enter 220ms cubic-bezier(.23, 1, .32, 1) both;
+  }
+
+  .clipTranslationDialog[open]::backdrop {
+    animation: ui-backdrop-enter 140ms ease-out both;
+  }
+
+  .clipTranslationDialog[data-exiting="true"] {
+    animation: ui-dialog-exit 150ms cubic-bezier(.32, 0, .67, 0) both;
+  }
+
+  .clipTranslationDialog[data-exiting="true"]::backdrop {
+    animation: ui-backdrop-exit 130ms ease-in both;
+  }
+}
+
+.clipTranslationFields {
+  overflow-y: auto;
+  padding: 3px;
+}
+
+.clipTranslationSource {
+  padding: 11px 13px;
+  margin-bottom: 14px;
+  max-height: min(160px, 24vh);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgb(0 0 0 / 16%);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipTranslationSource > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clipTranslationSource strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.clipTranslationSource p {
+  margin: 8px 0 0;
+  color: var(--text-muted-readable);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.clipTranslationFields textarea.textInput {
+  width: 100%;
+  height: clamp(94px, 23vh, 170px);
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.65;
+  resize: none;
+  user-select: text;
+}
+
+.clipTranslationFields small {
+  display: block;
+  margin-top: 6px;
+  text-align: right;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clipTranslationDialog .dialogActions {
+  grid-template-columns: repeat(2, minmax(0, 94px));
+  justify-content: end;
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+
 .clipExcerptViewport {
   overflow: clip;
   font-size: var(--clip-text);

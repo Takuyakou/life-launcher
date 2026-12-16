@@ -1,11 +1,13 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { loadTestProfileInfo, type TestProfileInfo } from "../tauri";
-import { focusDictionaryWindowIfVisible } from "../dictionaryWindow";
+import { DICTIONARY_WINDOW_LABEL, focusDictionaryWindowIfVisible } from "../dictionaryWindow";
 
 export interface BootstrapAndSubscriptionsDeps {
   dictionaryLocked: boolean;
   dictionaryVisible: boolean;
+  mainAlwaysOnTop: boolean | undefined;
   setTestProfile: Dispatch<SetStateAction<TestProfileInfo | null>>;
 }
 
@@ -13,6 +15,7 @@ export function useBootstrapAndSubscriptions(deps: BootstrapAndSubscriptionsDeps
   const {
     dictionaryLocked,
     dictionaryVisible,
+    mainAlwaysOnTop,
     setTestProfile,
   } = deps;
 
@@ -21,6 +24,21 @@ export function useBootstrapAndSubscriptions(deps: BootstrapAndSubscriptionsDeps
       .then(setTestProfile)
       .catch(() => undefined);
   }, [setTestProfile]);
+
+  // Only main needs the native permission. On Windows, demoting an owned window
+  // also demotes its owner, so a pinned main window must keep its dictionary above it.
+  useEffect(() => {
+    if (!dictionaryVisible || mainAlwaysOnTop === undefined) return;
+    let disposed = false;
+    void WebviewWindow.getByLabel(DICTIONARY_WINDOW_LABEL)
+      .then(async (dictionary) => {
+        if (!disposed) await dictionary?.setAlwaysOnTop(dictionaryLocked || mainAlwaysOnTop);
+      })
+      .catch((error) => console.error("辞書の最前面表示を変更できません", error));
+    return () => {
+      disposed = true;
+    };
+  }, [dictionaryLocked, dictionaryVisible, mainAlwaysOnTop]);
 
   
 

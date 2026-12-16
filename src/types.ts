@@ -428,6 +428,7 @@ export type ClipPost = {
   createdAt: string;
   author: { name: string; screenName: string; verified: boolean; avatar?: ClipMedia };
   segments: ClipSegment[];
+  translation?: string;
   truncated: boolean;
   media: ClipMedia[];
   metrics: { likes?: number; replies?: number; reposts?: number };
@@ -531,6 +532,7 @@ export type ClipArticleDraft = {
 
 /** v1.8.0 C2: the changes the viewer asks Rust to make to clips.json. */
 export type ClipEdit =
+  | { type: "translation"; id: string; expected: string | null; value: string | null }
   | { type: "favorite"; id: string; value: boolean }
   | { type: "move"; id: string; toIndex: number }
   | { type: "remove"; id: string }

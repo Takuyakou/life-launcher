@@ -118,6 +118,134 @@ test("v1.8.0 C2 the cards draw a post, its photos, video, quote, poll, long text
     .toContain("https://x.com/sekkei_tips_demo/status/104");
 });
 
+test("a pasted translation switches only the post body, keeps the media and can be edited or removed", async ({ page }) => {
+  await openCollection(page, { width: 960, height: 620 }, sampleClips(), "no-preference");
+  const first = card(page, "x-101");
+  const menu = first.locator(".clipCardMenu");
+  const command = (name: string) => page.getByRole("menuitem", { name, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: /翻訳を(入力|編集)/ });
+  const field = dialog.getByRole("textbox", { name: "翻訳文" });
+  const save = dialog.getByRole("button", { name: "決定" });
+  const cancel = dialog.getByRole("button", { name: "キャンセル" });
+  await first.locator(".clipText").click({ button: "right" });
+  await command("翻訳を入力");
+  await expect(field).toBeFocused();
+  await expect(save).toBeDisabled();
+  await expect(cancel).toHaveCSS("color", "rgb(255, 180, 173)");
+  await field.fill("Start with the first 20 ms of the attack.\nSlightly detune a few harmonics to make the sound more natural.");
+  await expect(save).toHaveCSS("color", "rgb(111, 207, 151)");
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(first).toBeFocused();
+  expect(await invokes(page, "edit_clip_collection")).toEqual([]);
+  await page.keyboard.press("Shift+F10");
+  await command("翻訳を入力");
+  const draft = "Natural harmonics <b>plain text</b>\n2\n3\n4\n5\n6\n7\n8";
+  await field.fill(draft);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(first.locator(".clipText")).toHaveText(draft);
+  await expect(first.locator(".clipText b")).toHaveCount(0);
+  await expect(first.locator(".clipExcerptToggle")).toHaveText("さらに表示");
+  await first.locator(".clipExcerptToggle").click();
+  await expect(first.locator(".clipExcerptToggle")).toHaveText("折りたたむ");
+  const media = await first.locator(".clipMediaTile").first().elementHandle();
+  await menu.click();
+  await command("テキストだけコピー");
+  expect(await page.evaluate(() => (window as unknown as QaWindow).__copied?.[0])).toContain(draft);
+  await first.getByRole("button", { name: "原文を表示" }).click();
+  await expect(first.locator(".clipText")).toContainText("アタック");
+  await expect(first.locator(".clipText a").first()).toBeVisible();
+  expect(await media.evaluate((node) => node.isConnected)).toBe(true);
+  const search = page.getByRole("searchbox", { name: "クリップ集の中を検索" });
+  await search.fill("harmonics アタック");
+  await expect(page.locator(".clipCard")).toHaveCount(1);
+  await search.clear();
+  await menu.click();
+  await command("翻訳を編集");
+  await expect(field).toHaveValue(draft);
+  await expect(save).toBeDisabled();
+  await field.fill("Edited");
+  await field.press("Control+Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(first.locator(".clipText")).toHaveText("Edited");
+  await menu.click();
+  await command("翻訳を削除");
+  await page.getByRole("button", { name: "削除", exact: true }).click();
+  await expect(first.locator(".clipTranslation")).toHaveCount(0);
+  await expect(first.locator(".clipText")).toContainText("アタック");
+  await expect(first.locator(".clipMediaTile")).toHaveCount(4);
+  expect(await invokes(page, "edit_clip_collection")).toHaveLength(3);
+});
+
+test("translation accepts 30,000 code points and never silently cuts a large paste", async ({ page }) => {
+  await openCollection(page, { width: 860, height: 560 });
+  await card(page, "x-101").locator(".clipCardMenu").click();
+  await page.getByRole("menuitem", { name: "翻訳を入力" }).click();
+  const dialog = page.getByRole("dialog", { name: "翻訳を入力" });
+  const field = dialog.getByRole("textbox", { name: "翻訳文" });
+  const save = dialog.getByRole("button", { name: "決定" });
+  await field.fill("入力中");
+  const rejected = await field.evaluate((node) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "あ".repeat(100_000));
+    return !node.dispatchEvent(new ClipboardEvent("paste", {
+      bubbles: true, cancelable: true, clipboardData: data,
+    }));
+  });
+  expect(rejected).toBe(true);
+  await expect(field).toHaveValue("入力中");
+  await expect(dialog.getByRole("alert")).toContainText("貼り付けませんでした");
+  const limit = "あ".repeat(29_999) + "🌱";
+  await field.fill(limit + "字");
+  await expect(save).toBeDisabled();
+  await field.press("Control+Enter");
+  expect(await invokes(page, "edit_clip_collection")).toHaveLength(0);
+  await field.fill(limit);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await card(page, "x-101").locator(".clipText").textContent()).toBe(limit);
+});
+
+test("translation respects Esc, preserves quotes and is unavailable on non-posts", async ({ page }) => {
+  const items = sampleClips();
+  items[2]!.post!.translation = "A translated comment";
+  await openCollection(page, { width: 860, height: 560 }, items);
+  const clip = card(page, "x-103");
+  const quote = clip.locator(".clipPost--quoted .clipText");
+  const originalQuote = await quote.textContent();
+  await clip.getByRole("button", { name: "原文を表示" }).click();
+  await clip.getByRole("button", { name: "翻訳を表示" }).click();
+  await expect(quote).toHaveText(originalQuote!);
+  await clip.locator(".clipCardMenu").click();
+  await page.getByRole("menuitem", { name: "翻訳を編集" }).click();
+  await page.getByRole("textbox", { name: "翻訳文" }).press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(clip.locator(".clipCardMenu")).toBeFocused();
+  await card(page, "web-a1").locator(".clipCardMenu").click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /翻訳/ })).toHaveCount(0);
+  expect(await invokes(page, "edit_clip_collection")).toEqual([]);
+});
+
+test("right-clicking a nested reply translates the reply alone", async ({ page }) => {
+  const items = sampleClips();
+  items[1]!.post!.replyTo = { id: "101", screenName: "neiro_memo_demo" };
+  await openCollection(page, { width: 860, height: 560 }, items);
+  await card(page, "x-101").locator(".clipRepliesToggle").click();
+  const reply = card(page, "x-102");
+  await reply.locator(".clipText").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "翻訳を入力" }).click();
+  const dialog = page.getByRole("dialog", { name: "翻訳を入力" });
+  await expect(dialog).toContainText("@kenban_demo");
+  await dialog.getByRole("textbox").fill("A reply");
+  await dialog.getByRole("button", { name: "決定" }).click();
+  await expect(reply.locator(".clipText")).toHaveText("A reply");
+  await expect(card(page, "x-101").locator(".clipText").first()).toContainText("アタック");
+});
+
 test("long posts fold after six rendered lines without hiding media or trapping Tab", async ({ page }) => {
   const items = sampleClips();
   items[0]!.post!.segments = [
@@ -257,6 +385,7 @@ test("v1.8.0 C2 the card menu copies, moves with Alt+arrows and removes after as
   await expect(menu.getByRole("menuitem")).toHaveText([
     "元のポストのリンクをコピー",
     "テキストだけコピー",
+    "翻訳を入力",
     "AI に渡す形でコピー",
     "AI に渡す形でコピー(動画も)",
     "コピー先を開く",

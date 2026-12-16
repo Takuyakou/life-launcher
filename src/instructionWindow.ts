@@ -25,11 +25,10 @@ export const INSTRUCTION_SHOWN_EVENT = "instruction-shown";
 export const INSTRUCTION_RELOAD_TREE_EVENT = "instruction-reload-tree";
 /** V160-B4: sent between windows after a book remembers a new page. */
 export const INSTRUCTION_BOOK_STATE_CHANGED_EVENT = "instruction-book-state-changed";
-export const INSTRUCTION_ALWAYS_ON_TOP_KEY = "life-launcher-instruction-always-on-top";
 export const INSTRUCTION_LAST_OPENED_PATH_KEY = "life-launcher-instruction-last-opened-path";
 export const INSTRUCTION_SIDEBAR_COLLAPSED_KEY = "life-launcher-instruction-sidebar-collapsed";
 export const INSTRUCTION_SIDEBAR_WIDTH_KEY = "life-launcher-instruction-sidebar-width";
-/** v1.8.0 F5: the viewer's lock (like the dictionary's). Locked = a click outside does not hide it. */
+/** The lock controls both staying on top and keeping the viewer open on blur. */
 export const INSTRUCTION_FOCUS_LOCK_KEY = "life-launcher-instruction-focus-lock";
 
 const INITIAL_WIDTH = 960;
@@ -65,14 +64,6 @@ export type InstructionWindowOpenOptions = InstructionOpenRequest & {
       here, as with the dictionary). A viewer already shown is not moved. */
   anchor?: DictionaryAnchor | null;
 };
-
-export function readInstructionAlwaysOnTop(): boolean {
-  return window.localStorage.getItem(INSTRUCTION_ALWAYS_ON_TOP_KEY) !== "false";
-}
-
-export function writeInstructionAlwaysOnTop(value: boolean) {
-  window.localStorage.setItem(INSTRUCTION_ALWAYS_ON_TOP_KEY, String(value));
-}
 
 /** v1.8.0 D1: unlocked unless it was turned on, like the dictionary (F5 had it locked). The
     choice is kept once made. */
@@ -343,7 +334,14 @@ async function showInstructionWindow(
     if (alreadyVisible) return;
     await instructionWindow.setFocusable(false);
     try {
-      await instructionWindow.show();
+      // A timer start should reveal the document without taking keyboard focus.
+      // Raise it for the show only, then leave it pinned only if the user locked it.
+      await instructionWindow.setAlwaysOnTop(true);
+      try {
+        await instructionWindow.show();
+      } finally {
+        if (!readInstructionFocusLock()) await instructionWindow.setAlwaysOnTop(false);
+      }
     } finally {
       await instructionWindow.setFocusable(true);
     }
@@ -428,7 +426,6 @@ export async function openInstructionWindow({
   if (existing) {
     const alreadyVisible = await existing.isVisible();
     if (!alreadyVisible) await placeInstructionWindowSafely(existing, anchor);
-    await existing.setAlwaysOnTop(readInstructionAlwaysOnTop());
     if (path) {
       await emitTo(INSTRUCTION_WINDOW_LABEL, INSTRUCTION_OPEN_EVENT, { path });
     }
@@ -448,7 +445,7 @@ export async function openInstructionWindow({
     minHeight: MIN_HEIGHT,
     decorations: false,
     resizable: true,
-    alwaysOnTop: readInstructionAlwaysOnTop(),
+    alwaysOnTop: readInstructionFocusLock(),
     focus: false,
     focusable: false,
     visible: false,

@@ -329,9 +329,6 @@ pub struct ClipXPostDraftSegment {
     pub url: Option<String>,
 }
 
-/// X's longest posts are 25,000 letters.
-const POST_TEXT_MAX_CHARS: usize = 30_000;
-
 #[tauri::command]
 pub async fn save_clip_x_post_text(
     path: String,

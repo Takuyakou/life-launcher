@@ -180,8 +180,10 @@ test("v1.8.0 D1 the lock is off by default and the choice is kept", async ({ pag
   await openDictionary(page);
   const lock = page.getByRole("button", { name: /^範囲外クリックで閉じる/ });
   await expect(lock).toHaveAttribute("aria-pressed", "false");
+  await expect(lock).toHaveAttribute("data-tooltip", "ロック解除中: 範囲外クリックで閉じます");
   await lock.click();
   await expect(lock).toHaveAttribute("aria-pressed", "true");
+  await expect(lock).toHaveAttribute("data-tooltip", "ロック中: 常に手前に表示します");
   expect(
     await page.evaluate(() => window.localStorage.getItem("life-launcher.dictionary-focus-lock")),
   ).toBe("true");

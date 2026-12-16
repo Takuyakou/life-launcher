@@ -1050,14 +1050,22 @@ export async function installTauriMock(
                   const edit = args.edit as {
                     type: string;
                     id?: string;
-                    value?: boolean;
+                    value?: boolean | string | null;
                     toIndex?: number;
+                    expected?: string | null;
                   };
                   const index = items.findIndex((item) => item.id === edit.id);
                   if (edit.type === "autoImport") {
                     stored.autoImport = Boolean(edit.value);
                   } else if (index < 0) {
                     throw new Error("the clip is no longer in the collection");
+                  } else if (edit.type === "translation") {
+                    const post = items[index].post;
+                    if (!post || (post.translation ?? null) !== edit.expected) {
+                      throw new Error("translation changed");
+                    }
+                    if (typeof edit.value === "string") post.translation = edit.value;
+                    else delete post.translation;
                   } else if (edit.type === "favorite") {
                     items[index] = { ...items[index], favorite: Boolean(edit.value) };
                   } else if (edit.type === "move") {

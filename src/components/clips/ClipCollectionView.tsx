@@ -36,6 +36,7 @@ import { ExitPresence } from "../ExitPresence";
 import { UiIcon } from "../UiIcon";
 import { EmptyHint } from "../EmptyState";
 import { ClipCard } from "./ClipCard";
+import { ClipTranslationDialog } from "./ClipTranslationDialog";
 import { ClipLightbox } from "./ClipLightbox";
 import { ClipRail } from "./ClipRail";
 import { decodePage, readArticle } from "./readArticle";
@@ -172,6 +173,9 @@ export function ClipCollectionView({
   const favoritesOnly = filter === "favorites";
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [translating, setTranslating] = useState<MenuState | null>(null);
+  const [deletingTranslation, setDeletingTranslation] = useState<ClipItem | null>(null);
+  const [originals, setOriginals] = useState<Set<string>>(() => new Set());
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number; opener: HTMLElement } | null>(
     null,
   );
@@ -260,6 +264,7 @@ export function ClipCollectionView({
   // Ctrl+F finds in the collection while it is open (the viewer has no other Ctrl+F).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (translating || deletingTranslation) return;
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f") {
         event.preventDefault();
         searchRef.current?.focus();
@@ -269,7 +274,7 @@ export function ClipCollectionView({
     // Capture: a handler below may stop the key before it reaches the window.
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, []);
+  }, [translating, deletingTranslation]);
 
   const runEdit = async (edit: ClipEdit): Promise<boolean> => {
     try {
@@ -949,6 +954,26 @@ export function ClipCollectionView({
 
   useEffect(() => stopReorderScroll, []);
 
+  const showOriginal = (id: string, original: boolean) => {
+    setOriginals((current) => {
+      const next = new Set(current);
+      if (original) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const saveTranslation = async (item: ClipItem, value: string | null) => {
+    const saved = await runEdit({
+      type: "translation",
+      id: item.id,
+      value,
+      expected: item.post?.translation ?? null,
+    });
+    if (saved) showOriginal(item.id, false);
+    return saved;
+  };
+
   const renderCard = (item: ClipItem, depth: number): JSX.Element => {
     const children = tree.replies.get(item.id) ?? [];
     const open = openReplies.has(item.id);
@@ -961,6 +986,8 @@ export function ClipCollectionView({
         flash={flashId === item.id}
         item={item}
         key={item.id}
+        showOriginal={originals.has(item.id)}
+        onToggleTranslation={() => showOriginal(item.id, !originals.has(item.id))}
         onMoveByKey={(target, delta) => void moveBy(target, delta)}
         onOpenMenu={(target, x, y, opener) => setMenu({ item: target, x, y, opener })}
         onOpenPhotos={(photos, index) => setLightbox({ photos, index })}
@@ -1354,11 +1381,33 @@ export function ClipCollectionView({
                 <ContextMenuItem
                   onClick={() => {
                     setMenu(null);
-                    void copy(clipMarkdown(menuItem), "テキストをコピーしました(Markdown)");
+                    void copy(clipMarkdown(menuItem, originals), "テキストをコピーしました(Markdown)");
                   }}
                 >
                   テキストだけコピー
                 </ContextMenuItem>
+                {menuItem.kind === "post" && menuItem.post &&
+                (menuItem.post.translation || postText(menuItem.post).trim()) ? (
+                  <ContextMenuItem
+                    onClick={() => {
+                      setTranslating(menu);
+                      setMenu(null);
+                    }}
+                  >
+                    {menuItem.post.translation ? "翻訳を編集" : "翻訳を入力"}
+                  </ContextMenuItem>
+                ) : null}
+                {menuItem.post?.translation ? (
+                  <ContextMenuItem
+                    className="contextMenuDanger"
+                    onClick={() => {
+                      setDeletingTranslation(menuItem);
+                      setMenu(null);
+                    }}
+                  >
+                    翻訳を削除
+                  </ContextMenuItem>
+                ) : null}
                 <ContextMenuItem
                   disabled={pdfRunning}
                   onClick={() => {
@@ -1534,7 +1583,7 @@ export function ClipCollectionView({
                   onClick={() => {
                     setMoreMenu(null);
                     void copy(
-                      clipsMarkdown(visible),
+                      clipsMarkdown(visible, originals),
                       `${visible.length} 件のテキストをコピーしました(Markdown)`,
                     );
                   }}
@@ -1603,6 +1652,31 @@ export function ClipCollectionView({
         ) : null}
       </AnimatePresence>
 
+      <AnimatePresence initial={false}>
+        {translating?.item.post ? (
+          <ExitPresence key="clip-translation">
+            {(_, exitProps) => (
+              <ClipTranslationDialog
+                exitProps={exitProps}
+                post={translating.item.post!}
+                collectionPath={collection.path}
+                opener={translating.opener}
+                onCancel={() => setTranslating(null)}
+                onSave={(text) => saveTranslation(translating.item, text)}
+              />
+            )}
+          </ExitPresence>
+        ) : null}
+      </AnimatePresence>
+      <ConfirmDialog
+        title="翻訳を削除しますか？"
+        message="入力した訳文だけを削除します。原文や画像、動画は残ります。"
+        confirmLabel="削除"
+        tone="danger"
+        open={Boolean(deletingTranslation)}
+        onCancel={() => setDeletingTranslation(null)}
+        onConfirm={() => deletingTranslation ? saveTranslation(deletingTranslation, null) : false}
+      />
       <ConfirmDialog
         confirmLabel="消す"
         message="保存した画像と動画は、ごみ箱へ移します。"

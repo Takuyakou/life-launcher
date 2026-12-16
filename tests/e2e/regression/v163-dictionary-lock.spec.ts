@@ -18,10 +18,12 @@ type QaWindow = Window & {
 const VISIBILITY_EVENT = "dictionary-visibility-changed";
 const LOCK_EVENT = "dictionary-lock-changed";
 
-async function openMain(page: Page) {
+async function openMain(page: Page, mainAlwaysOnTop = false) {
   await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
   await page.setViewportSize({ width: 1366, height: 768 });
-  await installTauriMock(page, createFullTodayFixture(), "main");
+  const fixture = createFullTodayFixture();
+  fixture.config.settings.alwaysOnTop = mainAlwaysOnTop;
+  await installTauriMock(page, fixture, "main");
   await page.goto("/");
   await waitForBundledFonts(page);
   await expect(page.locator(".doNowBand")).toBeVisible();
@@ -54,6 +56,23 @@ async function clickThroughScrim(page: Page) {
   expect(box).not.toBeNull();
   await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await page.clock.runFor(100);
+}
+
+for (const pinned of [false, true]) {
+  test(`the dictionary follows its lock without demoting a pinned owner (main pinned: ${pinned})`, async ({ page }) => {
+    await openMain(page, pinned);
+    const topmost = () => page.evaluate(() =>
+      (window as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls
+        .filter(({ command }) => command === "plugin:window|set_always_on_top")
+        .map(({ args }) => [args.label, args.value]),
+    );
+    await emit(page, VISIBILITY_EVENT, true);
+    await expect.poll(topmost).toEqual([["dictionary", pinned]]);
+    await emit(page, LOCK_EVENT, true);
+    await expect.poll(topmost).toEqual([["dictionary", pinned], ["dictionary", true]]);
+    await emit(page, LOCK_EVENT, false);
+    await expect.poll(topmost).toEqual([["dictionary", pinned], ["dictionary", true], ["dictionary", pinned]]);
+  });
 }
 
 test("V163-C4 1 the lock stops clicks and Tab on the main screen, and brings the dictionary back", async ({

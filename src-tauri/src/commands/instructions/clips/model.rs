@@ -42,6 +42,9 @@ pub struct ClipPost {
     pub author: ClipAuthor,
     #[serde(default)]
     pub segments: Vec<ClipSegment>,
+    /// A reader's plain text, kept separate from the imported post and its links.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translation: Option<String>,
     /// A long post whose text X gives only in part (276 characters).
     #[serde(default)]
     pub truncated: bool,

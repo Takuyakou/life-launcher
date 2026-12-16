@@ -8,6 +8,7 @@ import {
 } from "../../overlayPages";
 import type { AppConfig, LauncherButton } from "../../types";
 import { UiIcon } from "../UiIcon";
+import { WindowLockButton } from "../WindowLockButton";
 import { motion } from "motion/react";
 import { SlidingFace } from "../SlidingFace";
 import { tip } from "../../tooltip/tooltip";
@@ -84,20 +85,12 @@ export function DictionaryToolbar({
         >
           <UiIcon name="settings" size={16} />
         </button>
-        <button
-          aria-label={focusLocked ? "範囲外クリックで閉じる: オフ" : "範囲外クリックで閉じる: オン"}
-          aria-pressed={focusLocked}
+        <WindowLockButton
           className="dictionaryWindowLock"
-          onClick={toggleFocusLock}
-          {...tip(
-            focusLocked
-              ? "ロック中: 範囲外をクリックしても閉じません"
-              : "ロック解除中: 範囲外クリックで閉じます",
-          )}
-          type="button"
-        >
-          <UiIcon name={focusLocked ? "lock" : "unlock"} size={16} />
-        </button>
+          locked={focusLocked}
+          onToggle={toggleFocusLock}
+          size={16}
+        />
         <button
           aria-label="辞書ウィンドウを閉じる"
           className="dictionaryWindowClose"

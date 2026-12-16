@@ -5,7 +5,7 @@ import { waitForBundledFonts } from "../support/bundledFonts";
 
 // v1.8.0 F5 (利用者 2026-12-10): the instruction viewer behaves like the dictionary.
 // - × / Ctrl+W / the shortcut key hide it (never destroy), so the next show is instant.
-// - The lock next to the window buttons: locked (the default) keeps it when the focus goes;
+// - The lock next to the window buttons: locked keeps it on top when the focus goes;
 //   unlocked hides it then, but not over unsaved edits or one of its dialogs.
 // - A hidden viewer waits faded and comes back in with the dictionary's motion.
 // - The instruction shortcut key follows the cursor on every opening, just like Ctrl+K.
@@ -118,22 +118,27 @@ test("a resumed external check survives the entrance fade without a second poll"
   await expect(page.getByRole("heading", { name: "ようこそ" })).toBeVisible();
 });
 
-// v1.8.0 D1: off by default (it was on in F5); the choice is still remembered.
+const topmost = (page: Page) => page.evaluate(() =>
+  (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(
+    (call) => call.command === "plugin:window|set_always_on_top" && call.args.label === "life-launcher-instruction",
+  ).at(-1)?.args.value,
+);
+
 test("v1.8.0 F5 the lock sits next to the window buttons and is off by default", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("life-launcher-instruction-always-on-top", "true"));
   await prepareViewer(page);
   const lock = page.getByRole("button", { name: /^範囲外クリックで閉じる/ });
   await expect(lock).toHaveAttribute("aria-pressed", "false");
   await expect(lock).toHaveAccessibleName("範囲外クリックで閉じる: オン");
 
-  // v1.8.0 G3 (利用者 2026-12-11): 再読み込み・保存した場所を開く・手前・ロック・サイズ, then the
-  // window buttons.
+  await expect.poll(() => topmost(page)).toBe(false);
+  await expect(page.getByRole("button", { name: /常に手前/ })).toHaveCount(0);
   const names = await page
     .locator(".instructionHeaderActions > button")
     .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
-  expect(names.slice(-5)).toEqual([
+  expect(names.slice(-4)).toEqual([
     "手順書を再読み込み",
     expect.stringMatching(/で開く$|保存した場所を開く/),
-    expect.stringMatching(/常に手前/),
     "範囲外クリックで閉じる: オン",
     "ビューアーのサイズを切り替える",
   ]);
@@ -144,6 +149,8 @@ test("v1.8.0 F5 the lock sits next to the window buttons and is off by default",
   await lock.click();
   await expect(lock).toHaveAttribute("aria-pressed", "true");
   await expect(lock).toHaveAccessibleName("範囲外クリックで閉じる: オフ");
+  await expect(lock).toHaveAttribute("data-tooltip", "ロック中: 常に手前に表示します");
+  await expect.poll(() => topmost(page)).toBe(true);
   expect(await page.evaluate((key) => window.localStorage.getItem(key), LOCK_KEY)).toBe("true");
 
   // Locked, losing the focus keeps the viewer.
@@ -158,6 +165,37 @@ test("v1.8.0 F5 the lock sits next to the window buttons and is off by default",
     "aria-pressed",
     "true",
   );
+  await expect.poll(() => topmost(page)).toBe(true);
+  await lock.press("Space");
+  await expect.poll(() => topmost(page)).toBe(false);
+  await emit(page, "tauri://blur");
+  await expect.poll(() => calls(page, "plugin:window|hide")).toBe(1);
+});
+
+test("timer opens the viewer without taking focus and only a lock keeps it pinned", async ({ page }) => {
+  await installTauriMock(page, createPublicFixture(), "main");
+  await page.goto("/");
+  await expect(page.locator(".doNowBand")).toBeVisible();
+  for (const locked of [false, true]) {
+    await page.evaluate(({ key, locked }) => {
+      localStorage.setItem(key, String(locked));
+      const qa = (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__;
+      qa.setInstructionWindowState({ visible: false, focused: false });
+      qa.invokeCalls.length = 0;
+      qa.emit("instruction-window-show", { focus: false });
+    }, { key: LOCK_KEY, locked });
+    const events = () => page.evaluate(() =>
+      (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls
+        .filter(({ args, command }) => args.label === "life-launcher-instruction" &&
+          /^plugin:window\|(set_focusable|set_focus|show|set_always_on_top)$/.test(command))
+        .map(({ command, args }) => [command.split("|")[1], args.value ?? null]),
+    );
+    await expect.poll(events).toEqual([
+      ["set_focusable", false], ["set_always_on_top", true], ["show", null],
+      ...(locked ? [] : [["set_always_on_top", false]]),
+      ["set_focusable", true],
+    ]);
+  }
 });
 
 test("v1.8.0 F5 unlocked, losing the focus hides the viewer", async ({ page }) => {

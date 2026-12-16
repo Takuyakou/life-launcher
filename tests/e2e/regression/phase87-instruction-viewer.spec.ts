@@ -60,7 +60,8 @@ test("empty viewer uses the toolbar load action and cancel returns from pending 
   await expect(page).toHaveTitle("Life Launcher 手順書ビューアー");
   await expect(page.getByRole("button", { name: "手順書を編集" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "手順書ウィンドウを閉じる" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /常に手前/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /常に手前/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "範囲外クリックで閉じる: オン" })).toBeVisible();
   await expect(page.getByRole("button", { name: "ビューアーのサイズを切り替える" })).toBeVisible();
   const empty = page.locator(".instructionTreeMessage");
   await expect(empty.getByRole("button")).toHaveCount(0);
