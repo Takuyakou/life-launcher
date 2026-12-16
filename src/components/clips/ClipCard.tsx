@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type {
   ReactNode,
   PointerEvent as ReactPointerEvent,
@@ -18,6 +18,8 @@ import { tip } from "../../tooltip/tooltip";
 import { UiIcon } from "../UiIcon";
 import {
   clipLabel,
+  clipScrollHost,
+  clipToolbarHeight,
   formatClipDate,
   xArticleReadingMinutes,
   formatCount,
@@ -136,6 +138,94 @@ function Segments({
         ),
       )}
     </>
+  );
+}
+
+/** Measure the uncut paragraph so wrapping, font changes and pasted text use the same limit. */
+function PostExcerpt({
+  segments,
+  onOpenUrl,
+  reducedMotion,
+}: {
+  segments: ClipSegment[];
+  onOpenUrl: ClipCardActions["onOpenUrl"];
+  reducedMotion: boolean;
+}) {
+  const id = useId();
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [canFold, setCanFold] = useState(false);
+
+  useLayoutEffect(() => {
+    const text = paragraph.current;
+    if (!text) return;
+    const measure = () => {
+      const limit = 6 * parseFloat(getComputedStyle(text).lineHeight);
+      const full = text.offsetHeight;
+      if (!full) return;
+      const overflows = full > limit + 1;
+      setCanFold(overflows);
+      // A clipped link must not take focus from the disclosure button.
+      const edge = text.getBoundingClientRect().top + limit;
+      for (const link of text.querySelectorAll("a")) {
+        link.inert = !expanded && overflows && link.getBoundingClientRect().top >= edge - 1;
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [expanded, segments]);
+
+  const toggle = () => {
+    const text = paragraph.current;
+    const box = text?.parentElement;
+    if (!text || !box) return;
+    const from = box.getBoundingClientRect().height;
+    const to = expanded ? 6 * parseFloat(getComputedStyle(text).lineHeight) : text.offsetHeight;
+    if (expanded) {
+      // Keep the start of the post below the sticky toolbar when folding from far down.
+      const list = box.closest<HTMLElement>(".clipList");
+      const host = clipScrollHost(list);
+      if (host) {
+        const top = box.closest(".clipPost")?.getBoundingClientRect().top ?? box.getBoundingClientRect().top;
+        const delta = top - host.getBoundingClientRect().top - clipToolbarHeight(list) - 12;
+        if (delta < 0) host.scrollTop += delta;
+      }
+    }
+    box.getAnimations().forEach((animation) => animation.cancel());
+    if (!reducedMotion) {
+      box.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+        duration: 220,
+        easing: "cubic-bezier(.2, .75, .25, 1)",
+      });
+    }
+    setExpanded(!expanded);
+  };
+
+  return (
+    <div>
+      <div className="clipExcerptViewport" data-folded={canFold && !expanded} id={id}>
+        <p className="clipText" ref={paragraph}>
+          <Segments onOpenUrl={onOpenUrl} segments={segments} />
+        </p>
+      </div>
+      {canFold && (
+        <button
+          aria-controls={id}
+          aria-expanded={expanded}
+          className="clipExcerptToggle"
+          onClick={(event) => {
+            event.stopPropagation();
+            toggle();
+          }}
+          type="button"
+        >
+          {expanded ? "折りたたむ" : "さらに表示"}
+          <UiIcon name="chevronDown" size={16} />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -312,39 +402,41 @@ function PostBody({
             </a>
           </div>
         ) : null}
-        {post.segments.length > 0 ? (
+        {post.segments.length === 0 ? null : post.truncated ? (
           <p className="clipText">
             <Segments onOpenUrl={actions.onOpenUrl} segments={post.segments} />
-            {post.truncated ? (
-              <>
-                {/* v1.8.0 G1: only the words are the link, not the 「…」 before them. */}
-                {" … "}
-                <button
-                  className="clipTextMore"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    actions.onOpenUrl(sourceUrl);
-                  }}
-                  type="button"
-                >
-                  続きは元のポストで
-                </button>
-                {/* v1.8.1 X2: the whole text, from the bookmark. */}
-                {" · "}
-                <button
-                  className="clipTextMore"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    actions.onShowArticleBookmarklet();
-                  }}
-                  type="button"
-                >
-                  全文を取り込む
-                </button>
-              </>
-            ) : null}
+            {/* v1.8.0 G1: only the words are the link, not the 「…」 before them. */}
+            {" … "}
+            <button
+              className="clipTextMore"
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.onOpenUrl(sourceUrl);
+              }}
+              type="button"
+            >
+              続きは元のポストで
+            </button>
+            {/* v1.8.1 X2: the whole text, from the bookmark. */}
+            {" · "}
+            <button
+              className="clipTextMore"
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.onShowArticleBookmarklet();
+              }}
+              type="button"
+            >
+              全文を取り込む
+            </button>
           </p>
-        ) : null}
+        ) : (
+          <PostExcerpt
+            onOpenUrl={actions.onOpenUrl}
+            reducedMotion={reducedMotion}
+            segments={post.segments}
+          />
+        )}
         <MediaGrid
           collectionPath={collectionPath}
           media={post.media}

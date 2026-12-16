@@ -17,7 +17,12 @@ type QaWindow = Window & {
   __copied?: string[];
 };
 
-async function openCollection(page: Page, size = { width: 1180, height: 780 }) {
+async function openCollection(
+  page: Page,
+  size = { width: 1180, height: 780 },
+  items = sampleClips(),
+  reducedMotion: "reduce" | "no-preference" = "reduce",
+) {
   const fixture = createPublicFixture();
   fixture.instructionExtraEntries = [
     {
@@ -29,9 +34,9 @@ async function openCollection(page: Page, size = { width: 1180, height: 780 }) {
       readOnly: false,
     },
   ];
-  fixture.clipCollections = { [READING]: { items: sampleClips(), modifiedAt: 1 } };
+  fixture.clipCollections = { [READING]: { items, modifiedAt: 1 } };
   await page.setViewportSize(size);
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.emulateMedia({ reducedMotion });
   await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
   await page.route("http://asset.localhost/**", (route) =>
     route.request().url().endsWith(".png")
@@ -111,6 +116,76 @@ test("v1.8.0 C2 the cards draw a post, its photos, video, quote, poll, long text
   await expect
     .poll(async () => JSON.stringify(await invokes(page, "execute_actions")))
     .toContain("https://x.com/sekkei_tips_demo/status/104");
+});
+
+test("long posts fold after six rendered lines without hiding media or trapping Tab", async ({ page }) => {
+  const items = sampleClips();
+  items[0]!.post!.segments = [
+    { kind: "link", text: "冒頭", url: "https://example.com/start" },
+    { kind: "text", text: "\n読書のメモ".repeat(48) + "\n" },
+    { kind: "link", text: "末尾の参考資料", url: "https://example.com/end" },
+  ];
+  items[1]!.post!.segments = [{ kind: "text", text: "1\n2\n3\n4\n5\n6" }];
+  await openCollection(page, undefined, items);
+  const first = card(page, "x-101");
+  const box = first.locator(".clipExcerptViewport");
+  const toggle = first.locator(".clipExcerptToggle");
+  await expect(toggle).toHaveAccessibleName("さらに表示");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(card(page, "x-102").locator(".clipExcerptToggle")).toHaveCount(0);
+  const lines = () => box.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight));
+  expect(await lines()).toBeCloseTo(6, 1);
+  await expect(first.locator(".clipMediaTile").first()).toBeInViewport();
+  await first.getByRole("link", { name: "冒頭" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAccessibleName("折りたたむ");
+  expect(await lines()).toBeCloseTo(50, 1);
+  expect(await box.evaluate((el) => el.getAnimations().length)).toBe(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(first.getByRole("link", { name: "末尾の参考資料" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toBeInViewport();
+  await expect(toggle).toBeFocused();
+  expect(await lines()).toBeCloseTo(6, 1);
+  await expect(first.locator(".clipPostHeader")).toBeInViewport();
+  await page.getByRole("searchbox", { name: "クリップ集の中を検索" }).fill("末尾の参考資料");
+  await expect.poll(() => cardIds(page)).toEqual(["x-101"]);
+  expect(await invokes(page, "edit_clip_collection")).toEqual([]);
+});
+
+test("post folding adapts to line wrapping and reverses during animation", async ({ page }) => {
+  const items = sampleClips();
+  items[0]!.post!.segments = [{ kind: "text", text: "読".repeat(240) }];
+  await openCollection(page, { width: 1100, height: 780 }, items, "no-preference");
+  const first = card(page, "x-101");
+  const toggle = first.locator(".clipExcerptToggle");
+  const box = first.locator(".clipExcerptViewport");
+  await expect(toggle).toBeVisible();
+  await page.setViewportSize({ width: 1920, height: 1040 });
+  await expect(toggle).toHaveCount(0);
+  await page.setViewportSize({ width: 1100, height: 780 });
+  await expect(toggle).toBeVisible();
+  const initial = (await box.boundingBox())!.height;
+  const intermediate = await box.evaluate((el) => {
+    const button = el.nextElementSibling as HTMLButtonElement;
+    button.click();
+    const transition = el.getAnimations()[0]!;
+    transition.pause();
+    transition.currentTime = 100;
+    return el.getBoundingClientRect().height;
+  });
+  expect(intermediate).toBeGreaterThan(initial);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => (await box.boundingBox())!.height).toBeCloseTo(initial, 1);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(async () => (await box.boundingBox())!.height).toBeGreaterThan(intermediate);
 });
 
 test("v1.8.0 C2 the top rows stay while the cards scroll", async ({ page }) => {

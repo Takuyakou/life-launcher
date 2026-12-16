@@ -2514,6 +2514,51 @@ input[type="number"]::-webkit-inner-spin-button {
   font-size: 12px;
 }
 
+.clipExcerptViewport {
+  overflow: clip;
+  font-size: var(--clip-text);
+  line-height: 1.6;
+}
+
+.clipExcerptViewport[data-folded="true"] {
+  height: 6lh;
+  mask-image: linear-gradient(to bottom, black 75%, rgb(0 0 0 / 28%));
+}
+
+.clipExcerptToggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--clip-link);
+  font-size: 13px;
+  font-weight: 650;
+  overflow-anchor: none;
+}
+
+.clipExcerptToggle:is(:hover, :focus-visible) {
+  color: color-mix(in srgb, var(--clip-link), white 30%);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.clipExcerptToggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clipExcerptToggle svg {
+    transition: transform 220ms ease;
+  }
+
+  .clipExcerptToggle {
+    transition: color 140ms ease;
+  }
+}
+
 .clipText {
   margin: 0;
   color: var(--text);
