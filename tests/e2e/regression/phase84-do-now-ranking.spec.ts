@@ -143,7 +143,11 @@ test("P84 Do Now keeps a neutral resting card and follows the Project colour on 
     .locator(".doNowStatusDot")
     .evaluate((node) => getComputedStyle(node).backgroundColor);
   expect(secondDot).not.toBe(firstDot);
+  // v2.1.3: a mouse click leaves no emphasis once the pointer moves away.
   await page.mouse.move(1, 1);
+  await expect(card).toHaveCSS("border-left-color", resting.left);
+  await expect(card).toHaveCSS("transform", "none");
+  await card.hover();
   await expect(card).toHaveCSS("border-left-color", secondDot);
   await expect(card).toHaveCSS("border-right-color", secondDot);
   const afterSwitch = await card.evaluate((node) => {
