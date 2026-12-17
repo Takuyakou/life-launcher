@@ -38,7 +38,7 @@
     linear-gradient(90deg, #101114f5 0%, #101114cf 27%, #1011147d 55%, transparent 88%),
     linear-gradient(0deg, #0b0c13ce, transparent 54%, #10131942);
 }
-.launchDeck .doNowBand:is(:hover, :focus-within) .landscape::after {
+.launchDeck .doNowBand:is(:hover, :focus-visible, :has(:focus-visible)) .landscape::after {
   box-shadow: inset 0 0 58px
     color-mix(in srgb, var(--project-color, var(--accent)) 21%, transparent);
   border-radius: inherit;

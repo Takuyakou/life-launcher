@@ -151,7 +151,7 @@ test("V163-B7 2 the quick add makes a wish of the filtered project and 決定 sa
   const input = dialog.getByRole("textbox", { name: "「音づくり」のやりたいことを追加" });
   await expect(input).toHaveAttribute(
     "placeholder",
-    "「音づくり」のやりたいことを足して今日へ",
+    "「音づくり」にやりたいことを追加",
   );
   await expect(input).toHaveAttribute("maxLength", "120");
   await input.fill("イントロの音を1つ選ぶ");
@@ -186,16 +186,22 @@ test("V163-B7 2 the quick add makes a wish of the filtered project and 決定 sa
     projectId: MUSIC.id,
   });
 
-  // With すべて the quick add makes an unassigned wish, and the ＋ 追加 button works too.
+  // With すべて the quick add makes an unassigned wish, and the ＋ 今日へ button works too.
   await openPicker(page);
   const allInput = dialogOf(page).getByRole("textbox", { name: "やりたいことを追加" });
-  await expect(allInput).toHaveAttribute("placeholder", "やりたいことを足して今日へ");
+  await expect(allInput).toHaveAttribute("placeholder", "やりたいことを入力");
+  const quickAdd = dialogOf(page).locator(".todayPickerQuickAddButton");
+  await expect(quickAdd).toBeDisabled();
+  await expect(quickAdd).toHaveAccessibleName("＋ 今日へ");
   await allInput.fill("ガラスを1枚ふく");
-  await dialogOf(page).getByRole("button", { name: "＋ 追加" }).click();
+  await quickAdd.click();
+  await expect(allInput).toBeFocused();
+  await expect(quickAdd).toBeDisabled();
   const looseRow = wishlistSection(page).locator(".todayPickerRow", {
     hasText: "ガラスを1枚ふく",
   });
   await expect(looseRow).toHaveCount(1);
+  await expect(looseRow).toBeInViewport({ ratio: 1 });
   await expect(looseRow).toContainText("未分類");
 });
 
@@ -240,6 +246,7 @@ test("V163-B7 4 a full Today3 keeps the fourth wish as a candidate, protects the
 
   const input = dialog.getByRole("textbox", { name: "やりたいことを追加" });
   await input.fill("4件目になるやりたいこと");
+  await expect(dialog.locator(".todayPickerQuickAddButton")).toHaveAccessibleName("＋ 候補へ");
   await input.press("Enter");
   await expect(page.getByText("今日の3件は3件埋まっています。候補に追加しました")).toBeVisible();
   await expect(selectedRows(page)).toHaveCount(3);
@@ -249,6 +256,7 @@ test("V163-B7 4 a full Today3 keeps the fourth wish as a candidate, protects the
 
   // An empty (or blank) line adds nothing.
   await input.fill("   ");
+  await expect(dialog.locator(".todayPickerQuickAddButton")).toBeDisabled();
   await input.press("Enter");
   await expect(
     page.locator(".todayPickerRow", { hasText: "4件目になるやりたいこと" }),
