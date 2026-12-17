@@ -32,6 +32,51 @@ async function openPicker(page: Page) {
   return dialog;
 }
 
+test("V213 Picker selects from the task, the row padding and the keyboard without double adds", async ({ page }) => {
+  const dialog = await openPicker(page);
+  const rows = dialog.locator(".todayPickerSource .todayPickerRow");
+  const texts = dialog.locator(".todayPickerSlotTask");
+  await rows.first().locator(".todayPickerTask").hover();
+  await expect(rows.first().getByRole("button")).toHaveCSS("color", "rgb(255, 211, 121)");
+  await rows.first().locator(".todayPickerTask").click();
+  await rows.first().click();
+  await expect(texts).toHaveText(["一手1"]);
+  await rows.nth(1).getByRole("button").press("Space");
+  await expect(rows.nth(2).getByRole("button")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog.locator(".todayPickerConfirmButton")).toBeFocused();
+  await rows.nth(3).locator(".todayPickerTask").click();
+  await expect(texts).toHaveText(["一手1", "一手2", "一手3"]);
+  await dialog.locator(".todayPickerRemoveButton").last().click();
+  await dialog.getByRole("button", { name: "やりたいこと 24件" }).click();
+  const wish = dialog.locator('[data-today-picker-section="wishlist"] .todayPickerRow').first();
+  await expect(wish).toBeInViewport();
+  await wish.click({ position: { x: 6, y: 12 } });
+  await expect(texts).toHaveText(["一手1", "一手2", "候補1"]);
+});
+
+test("V213 Picker ignores cancelled drags, including when released over the original row", async ({ page }) => {
+  const dialog = await openPicker(page);
+  const rows = dialog.locator(".todayPickerSource .todayPickerRow");
+  const start = (await rows.first().boundingBox())!;
+  const x = start.x + 50;
+  const y = start.y + 18;
+  for (const mode of ["return", "outside", "escape"]) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 75, y + 58, { steps: 6 });
+    await expect(page.locator(".todayPickerPreview")).toBeVisible();
+    if (mode !== "outside") await page.mouse.move(x + 5, y);
+    if (mode === "escape") await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(dialog.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
+  }
+  await rows.first().getByRole("button").dragTo(dialog.locator(".todayPickerSlot").first());
+  await expect(dialog.locator(".todayPickerSlotTask")).toHaveText("一手1");
+  await rows.nth(1).locator(".todayPickerProject").click();
+  await expect(dialog.locator(".todayPickerSlotTask")).toHaveText(["一手1", "一手2"]);
+});
+
 test("V211 Picker inserts a candidate, reorders by drag and keyboard, and saves the final draft", async ({
   page,
 }) => {

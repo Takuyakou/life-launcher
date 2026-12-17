@@ -115,6 +115,7 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
   const renderTodayPickerCandidate = (candidate: TodayCandidate) => {
     const project = candidate.projectId ? rows.projectsById.get(candidate.projectId) : undefined;
     const selected = rows.todayPickerCandidateSelected(candidate);
+    const available = !selected && !full && !todayPickerSaving;
     return (
       <div
         className="todayPickerRow"
@@ -123,11 +124,26 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
         }
         key={candidate.key}
         data-chosen={selected}
-        {...drag.source(
-          { key: candidate.key },
-          candidate.text,
-          !selected && !full && !todayPickerSaving,
-        )}
+        {...drag.source({ key: candidate.key }, candidate.text, available)}
+        onClick={(event) => {
+          if (!available) return;
+          // Pointer capture sends clicks to the row. Keyboard clicks bubble from
+          // its single native button, which disappears when the item is chosen.
+          if (event.detail === 0) {
+            const dialog = event.currentTarget.closest(".todayPickerDialog");
+            const buttons = Array.from(
+              dialog?.querySelectorAll<HTMLButtonElement>(".todayPickerAddButton:enabled") ?? [],
+            );
+            const index = buttons.findIndex((button) => event.currentTarget.contains(button));
+            const next = buttons[index + 1] ?? buttons[index - 1];
+            requestAnimationFrame(() => {
+              if (!dialog?.isConnected) return;
+              if (next?.isConnected && !next.disabled) next.focus();
+              else dialog.querySelector<HTMLButtonElement>(".todayPickerConfirmButton")?.focus();
+            });
+          }
+          rows.chooseTodayCandidate(candidate);
+        }}
       >
         <div className="todayPickerCopy">
           <span className="todayPickerProject">
@@ -149,12 +165,14 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
         ) : (
           <button
             className="todayPickerAddButton"
-            disabled={todayPickerSaving || full}
-            onClick={() => void rows.chooseTodayCandidate(candidate)}
+            aria-label="＋ 今日へ"
+            aria-description={candidate.text}
+            disabled={!available}
             {...tip(full ? "今日の3件は3件埋まっています" : undefined)}
             type="button"
           >
-            ＋ 今日へ
+            <UiIcon name="add" size={16} />
+            今日へ
           </button>
         )}
       </div>
@@ -207,7 +225,16 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
               className="todayPickerQuickAdd"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (todayPickerSaving || !todayPickerQuickText.trim()) return;
+                // The submit button becomes disabled as the field clears. Keep
+                // typing available and reveal the appended wish in the left pane.
+                const form = event.currentTarget;
+                form.querySelector("input")?.focus({ preventScroll: true });
                 addTodayPickerQuickWish();
+                requestAnimationFrame(() => {
+                  const source = form.parentElement?.querySelector(".todayPickerSource");
+                  source?.scrollTo({ top: source.scrollHeight, behavior: reduced ? "instant" : "smooth" });
+                });
               }}
             >
               <input
@@ -228,22 +255,24 @@ export function TodayPickerDialog(props: TodayPickerDialogProps) {
                     return;
                   }
                   event.preventDefault();
-                  addTodayPickerQuickWish();
+                  event.currentTarget.form?.requestSubmit();
                 }}
                 placeholder={
                   todayPickerQuickProject
-                    ? `「${todayPickerQuickProject.name}」のやりたいことを足して今日へ`
-                    : "やりたいことを足して今日へ"
+                    ? `「${todayPickerQuickProject.name}」にやりたいことを追加`
+                    : "やりたいことを入力"
                 }
                 type="text"
                 value={todayPickerQuickText}
               />
               <button
                 className="secondaryButton todayPickerQuickAddButton"
-                disabled={todayPickerSaving}
+                aria-label={full ? "＋ 候補へ" : "＋ 今日へ"}
+                disabled={todayPickerSaving || !todayPickerQuickText.trim()}
                 type="submit"
               >
-                ＋ 追加
+                <UiIcon name="add" size={16} />
+                {full ? "候補へ" : "今日へ"}
               </button>
             </form>
           </section>

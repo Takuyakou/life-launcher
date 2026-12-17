@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent } from "react";
 import { capturePointer, releasePointer } from "../app/pointerCapture";
 import { TODAY_ITEM_LIMIT } from "../constants";
 import type { TodayPickerDialogProps } from "./todayPickerTypes";
@@ -25,6 +25,9 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
   } | null>(null);
   const preview = useRef<HTMLDivElement>(null);
   const destination = useRef<HTMLElement>(null);
+  // WebView2 can dispatch a click to the capture owner after pointerup, even
+  // for a cancelled drop. Keep this flag through reset until the next press.
+  const dragged = useRef(false);
 
   const reset = useCallback(() => {
     const p = pointer.current;
@@ -85,6 +88,7 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
   // Retain native drag for input devices where capture is unavailable.
   function source(origin: Origin, text: string, enabled: boolean) {
     function begin(el: HTMLElement) {
+      dragged.current = true;
       const color =
         getComputedStyle(el).getPropertyValue("--project-color").trim() || "var(--good)";
       setCarry({ origin, text, color });
@@ -98,9 +102,10 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
           !enabled ||
           !event.isPrimary ||
           event.button !== 0 ||
-          (event.target as Element).closest("button")
+          (event.target as Element).closest(".todayPickerRemoveButton")
         )
           return;
+        dragged.current = false;
         if (!capturePointer(event.currentTarget, event.pointerId)) return;
         pointer.current = {
           id: event.pointerId,
@@ -128,11 +133,17 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
         if (pointer.current.started) finish(event.clientX, event.clientY);
         else pointer.current = null;
       },
+      onClickCapture(event: MouseEvent<HTMLDivElement>) {
+        if ("key" in origin && event.detail > 0 && dragged.current) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      },
       onLostPointerCapture(event: PointerEvent<HTMLDivElement>) {
         if (pointer.current?.id === event.pointerId) reset();
       },
       onDragStartCapture(event: DragEvent<HTMLDivElement>) {
-        if (!enabled || pointer.current || (event.target as Element).closest("button")) {
+        if (!enabled || pointer.current || (event.target as Element).closest(".todayPickerRemoveButton")) {
           event.preventDefault();
           return;
         }

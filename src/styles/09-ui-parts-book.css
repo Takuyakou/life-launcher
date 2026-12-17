@@ -323,7 +323,8 @@
 }
 
 .doNowContent[data-project-color]:hover,
-.doNowContent[data-project-color]:focus-within {
+.doNowContent[data-project-color]:focus-visible,
+.doNowContent[data-project-color]:has(:focus-visible) {
   border-color: var(--project-color, var(--accent));
   background: var(--surface-strong);
   transform: translateY(-1px);

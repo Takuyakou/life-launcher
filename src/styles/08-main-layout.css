@@ -306,7 +306,8 @@
 }
 
 .doNowContent:hover,
-.doNowContent:focus-within {
+.doNowContent:focus-visible,
+.doNowContent:has(:focus-visible) {
   border-color: var(--project-color, var(--accent));
   background: var(--surface-strong);
   transform: translateY(-1px);

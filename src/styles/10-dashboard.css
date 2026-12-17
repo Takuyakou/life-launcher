@@ -257,7 +257,7 @@
   background: linear-gradient(122deg, var(--surface), color-mix(in srgb, var(--project-color, var(--accent)) 9%, var(--surface)));
   border-radius: 16px;
 }
-.launchDeck .doNowBand:is(:hover,:focus-within) .doNowContent {
+.launchDeck .doNowBand:is(:hover,:focus-visible,:has(:focus-visible)) .doNowContent {
   background-color: var(--surface-strong);
   border-color: var(--project-color, var(--accent));
   box-shadow: inset 0 0 65px color-mix(in srgb, var(--project-color, var(--accent)) 12%, transparent);

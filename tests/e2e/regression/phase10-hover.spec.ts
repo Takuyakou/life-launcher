@@ -30,6 +30,28 @@ test("F1 the Do Now box keeps its Project border and lifts on hover", async ({ p
   expect(await box.evaluate((node) => getComputedStyle(node).transform)).not.toBe("none");
 });
 
+test("Do Now releases mouse emphasis when moving to a different control and keeps keyboard focus visible", async ({ page }) => {
+  await prepare(page);
+  const box = page.locator(".doNowContent--active");
+  const normal = await box.evaluate((node) => getComputedStyle(node).borderTopColor);
+  const project = await box.locator(".doNowStatusDot").evaluate((node) => getComputedStyle(node).backgroundColor);
+  await box.locator("h2").click();
+  await expect(box).toHaveCSS("border-top-color", project);
+  const edit = page.locator(".nextStepRowAction").first();
+  await edit.hover();
+  await expect(edit).toHaveCSS("color", "rgb(255, 206, 91)");
+  await expect(box).toHaveCSS("border-top-color", normal);
+  await expect(box).toHaveCSS("transform", "none");
+  await box.hover();
+  await expect(box).toHaveCSS("border-top-color", project);
+  await page.mouse.move(1, 1);
+  await box.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveCSS("border-top-color", project);
+});
+
 test("F1 row buttons turn yellow on hover, and 他の一手 only changes its colour", async ({
   page,
 }) => {
