@@ -163,6 +163,22 @@ test("V160-B2 the cover opens alone and the turn zones stop at both ends", async
   await expect(page.locator(".bookPageLabel")).toHaveText("1 / 120");
 });
 
+test("a fast document switch saves the last page before the debounce expires", async ({ page }) => {
+  await openBook(page, bookFixture({ state: { lastPage: 34 } }));
+  await page.locator(".bookStage").press("ArrowLeft");
+  await expect(page.locator(".bookPageLabel")).toHaveText("36–37 / 120");
+  const navigate = (path: string) => page.evaluate((path) => {
+    (window as unknown as { __LIFE_LAUNCHER_VISUAL_QA__: {
+      emit: (event: string, payload: { path: string }) => void;
+    } }).__LIFE_LAUNCHER_VISUAL_QA__.emit("instruction-open-requested", { path });
+  }, path);
+  await navigate(`${ROOT}\\guide.md`);
+  await expect(page.locator(".bookPane")).toHaveCount(0);
+  await navigate(BOOK_PATH);
+  await waitForBook(page);
+  await expect(page.locator(".bookPageLabel")).toHaveText("36–37 / 120");
+});
+
 test("V160-B2 keys follow the reading direction and the page mode", async ({ page }) => {
   await openBook(page, bookFixture({ state: { lastPage: 34 } }));
   const stage = page.locator(".bookStage");

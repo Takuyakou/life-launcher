@@ -305,7 +305,7 @@ test("P10-17 N3-5 8, 9 & 10 Next Step edit updates/clears resumeNote, maxLength 
   expect(savedStep).toBeUndefined();
 });
 
-test("P10-18 O1 initial focus lands on Continue (+15 min) with or without resume input, Enter continues, and Shift+Tab goes through the extend minutes to the input", async ({
+test("P10-18 O1 expiry waits for an explicit choice with or without a resume field, and keeps the Tab order", async ({
   page,
 }) => {
   // With resume input (standalone Next Step).
@@ -313,6 +313,11 @@ test("P10-18 O1 initial focus lands on Continue (+15 min) with or without resume
   const dialogWithInput = await startDoNowAndExpire(page);
   const continueButton = dialogWithInput.getByRole("button", { name: "続ける(+15分)" });
   const input = dialogWithInput.getByLabel("次はここから(任意)");
+  await expect(dialogWithInput).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await expect(dialogWithInput).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(continueButton).toBeFocused();
 
   // The custom value and four presets precede Continue.
@@ -354,6 +359,13 @@ test("P10-18 O1 initial focus lands on Continue (+15 min) with or without resume
   const dialogWithoutInput = page.getByRole("dialog", { name: "タイマー満了" });
   await expect(dialogWithoutInput).toBeVisible();
   await expect(dialogWithoutInput.getByLabel("次はここから(任意)")).toHaveCount(0);
+  await expect(dialogWithoutInput).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  await expect(dialogWithoutInput).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(dialogWithoutInput.getByRole("button", { name: "終わる" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
   await expect(dialogWithoutInput.getByRole("button", { name: "続ける(+15分)" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialogWithoutInput).toHaveCount(0);

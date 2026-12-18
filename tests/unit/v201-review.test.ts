@@ -97,6 +97,17 @@ describe("H-03 an app or a script found only by a similar name", () => {
     expect(question.initialFocus).toBe("cancel");
   });
 
+  test.each(["pif", "MSC", "jar"])("asks about a guessed .%s file only on request", (extension) => {
+    const path = `target.${extension}`;
+    const actions: LauncherButton["actions"] = [{ type: "open_file", payload: { path } }];
+    const result = {
+      index: 0, actionType: "open_file", ok: false, message: "",
+      relocatedFrom: path, relocatedPath: `target-old.${extension}`, needsConfirmation: true,
+    } as ActionResult;
+    expect(launchQuestions(actions, [result])).toHaveLength(1);
+    expect(launchQuestions(actions, [{ ...result, needsConfirmation: false }])).toHaveLength(0);
+  });
+
   test("nothing is asked when no result waits, or for a folder", () => {
     const actions: LauncherButton["actions"] = [{ type: "open_folder", payload: { path: FOLDER } }];
     expect(

@@ -214,6 +214,23 @@ test("v1.8.0 D1 a click into the search box shows no yellow frame; the arrows br
   await expect(search).not.toHaveClass(/dictionarySearchInput--below/);
 });
 
+test("Escape cancels a page drag without closing the dictionary or reordering", async ({ page }) => {
+  await openDictionary(page);
+  const source = tab(page, "ツール");
+  const target = tab(page, "参考資料");
+  const order = await page.locator(".dictionaryPageTab").allTextContents();
+  await source.hover();
+  await page.mouse.down();
+  await target.hover({ force: true });
+  await expect(source).toHaveClass(/dictionaryPageTab--dragging/);
+  await page.keyboard.press("Escape");
+  await expect(source).not.toHaveClass(/dictionaryPageTab--dragging/);
+  await page.mouse.up();
+  await page.clock.runFor(300);
+  await expect(source).toBeVisible();
+  expect(await page.locator(".dictionaryPageTab").allTextContents()).toEqual(order);
+});
+
 test("v1.8.0 D1 moving an item to another page shows no line", async ({ page }) => {
   await openDictionary(page);
   const item = page.locator('[data-dictionary-button-id="sample-editor"] .dictionaryTile');

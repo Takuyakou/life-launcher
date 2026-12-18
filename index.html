@@ -4,9 +4,104 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Life Launcher</title>
+    <style>
+      html { background: #161512 }
+      #launch:not([hidden]) {
+        position: fixed; inset: 0; z-index: 10000; pointer-events: none;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: #161512; color: #f2eee5; font: 600 20px "Segoe UI", sans-serif;
+        --glow: #ffbc73; --light: #ffe5ac; --shadow: #49382d; --front: #231f1b; --peak: #ae7451;
+      }
+      #launch[data-sky="dawn"] { --glow: #ffa582; --shadow: #463540; --peak: #bd806e }
+      #launch[data-sky="day"] { --glow: #ffd690; --light: #fff3cc; --shadow: #424046 }
+      #launch[data-sky="evening"] { --glow: #fa9366; --shadow: #513138; --peak: #cf7b54 }
+      #launch:is([data-sky="night"],[data-sky="midnight"]) {
+        --glow: #8eabeb; --shadow: #32384e; --front: #1e2029; --peak: #778dbb;
+      }
+      #launch[data-sky="midnight"] { --glow: #8894cd; --shadow: #2b2c41 }
+      #launch:not([data-sky="night"],[data-sky="midnight"]) .launch-night,
+      #launch:is([data-sky="night"],[data-sky="midnight"]) .launch-day { display: none }
+      .launch-ridge { width: 350px; margin: -28px 0 13px }
+      .launch-name { display: flex; align-items: center; gap: .43em; letter-spacing: -.032em }
+      .launch-name svg { width: 1.63em; height: 1.63em }
+      @media (prefers-reduced-motion: no-preference) {
+        #launch:not([data-still]) > * { animation: launch-in .3s ease-out both }
+        #launch:not([data-still]) .launch-sol { animation: launch-rise 2.9s cubic-bezier(.28,.6,.32,1) both }
+        #launch:not([data-still]) .launch-birds { animation: launch-glide 5s ease-out both }
+        #launch:not([data-still]) .launch-haze { animation: launch-glow 2.35s ease-in-out infinite alternate }
+      }
+      @keyframes launch-in { from { opacity: 0 } }
+      @keyframes launch-rise { from { transform: translateY(22px) } }
+      @keyframes launch-glide { from { transform: translate(-9px,3px) } to { transform: translate(12px,-3px) } }
+      @keyframes launch-glow { from { opacity: .62 } to { opacity: 1 } }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Available before React and the configuration. No subresources or minimum display time. -->
+    <div id="launch" hidden role="status" aria-label="Life Launcher を起動中">
+      <svg class="launch-ridge" viewBox="0 0 360 115" aria-hidden="true">
+        <defs>
+          <radialGradient id="launch-rise"><stop stop-color="var(--glow)" stop-opacity=".38"/><stop offset=".48" stop-color="var(--glow)" stop-opacity=".12"/><stop offset="1" stop-color="var(--glow)" stop-opacity="0"/></radialGradient>
+          <linearGradient id="launch-light" x2="0" y2="1"><stop stop-color="var(--light)"/><stop offset="1" stop-color="var(--glow)"/></linearGradient>
+          <linearGradient id="launch-edge"><stop stop-color="#161512"/><stop offset=".28" stop-color="var(--shadow)"/><stop offset=".57" stop-color="var(--peak)"/><stop offset=".87" stop-color="var(--shadow)"/><stop offset="1" stop-color="#161512"/></linearGradient>
+          <linearGradient id="launch-hill" x2="0" y2="1"><stop stop-color="var(--shadow)"/><stop offset="1" stop-color="#161512"/></linearGradient>
+          <linearGradient id="launch-fog"><stop stop-color="#161512"/><stop offset=".28" stop-color="#161512" stop-opacity="0"/><stop offset=".72" stop-color="#161512" stop-opacity="0"/><stop offset="1" stop-color="#161512"/></linearGradient>
+        </defs>
+        <g class="launch-sol">
+          <ellipse class="launch-haze" cx="190" cy="66" rx="115" ry="66" fill="url(#launch-rise)"/>
+          <circle class="launch-day" cx="190" cy="66" r="18" fill="url(#launch-light)"/>
+          <path class="launch-night" fill="#e2e7ff" d="M193 36a17 17 0 1 0 14 24A18 18 0 0 1 193 36Z"/>
+        </g>
+        <g class="launch-night" fill="#c7d5ff">
+          <path d="M140 25l.9 3.2L144 29l-3.1.8L140 33l-.9-3.2L136 29l3.1-.8Z M235 37l.8 2.4 2.2.6-2.2.7-.8 2.3-.7-2.3-2.3-.7 2.3-.6Z"/>
+          <circle cx="112" cy="41" r=".9"/><circle cx="149" cy="54" r=".8"/>
+          <circle cx="159" cy="18" r=".65"/><circle cx="219" cy="23" r="1"/>
+          <circle cx="250" cy="27" r=".65"/><circle cx="215" cy="52" r=".7"/>
+        </g>
+        <g class="launch-day" fill="none" stroke-linecap="round">
+          <path stroke="#d9aa71" opacity=".28" d="M115 51h29m-6-4h13m61 13h36m-5-4h13m-106 5h11"/>
+          <path class="launch-birds" stroke="#c4a77f" stroke-width="1.25" d="M216 35q3-.6 5 2 2-3 6-3m5 8q2 0 3.5 1.7Q237 41 240 41m-39-13q2 0 3 1.5 1-2 3-2"/>
+        </g>
+        <path fill="url(#launch-hill)" stroke="url(#launch-edge)" d="M0 87 47 70 66 73 81 64 93 69 116 55 123 58 131 56 162 73 174 68 187 74 199 71 214 63 223 67 241 58 248 61 265 51 284 64 296 62 311 72 327 75 360 90V114H0"/>
+        <path fill="var(--front)" stroke="url(#launch-edge)" stroke-width=".85" d="M0 85 40 79 73 63 83 67 102 62 109 68 122 71 139 83 155 78 169 83 181 85 201 77 215 80 230 72 241 76 252 72 273 80 297 69 331 80 360 83V110H0"/>
+        <path fill="#161512" d="M0 87 46 72 68 82 77 79 96 84 106 82 147 95 162 93 181 97 224 85 246 87 285 75 308 83 360 79V115H0"/>
+        <rect width="360" height="115" fill="url(#launch-fog)"/>
+        <path fill="#161512" d="M0 106h360v9H0z"/>
+      </svg>
+      <div class="launch-name"><svg viewBox="0 0 1024 1024" aria-hidden="true">
+        <rect x="64" y="64" width="896" height="896" rx="176" fill="#191813"/>
+        <rect x="70" y="70" width="884" height="884" rx="170" fill="none" stroke="#3a362b" stroke-width="12"/>
+        <path d="M250 236H680V356H370V668H680V788H250Z" fill="#f2eee5"/>
+        <path d="M406 651L581 476L514 409H758V653L691 586L516 761Z" fill="#c9a33a"/>
+      </svg>Life Launcher</div>
+    </div>
+    <script id="launch-start">
+      (() => {
+        const launch = document.getElementById("launch");
+        if (new URLSearchParams(location.search).has("view")) {
+          launch.remove();
+          return;
+        }
+        setTimeout(() => {
+          if (!launch.isConnected) return;
+          // Follow the home scene's automatic clock or pinned period (src/scenery.ts).
+          const now = new Date();
+          const minutes = now.getHours() * 60 + now.getMinutes();
+          let period = [270, 360, 600, 840, 990, 1140, 1380].reduce(
+            (value, start, i) => minutes >= start ? i : value, 6,
+          );
+          try {
+            const display = JSON.parse(localStorage.getItem("life-launcher-v2-display-v1") || "{}");
+            if (Number.isInteger(display.period) && display.period >= 0 && display.period <= 6)
+              period = display.period;
+            if (display.moving === false) launch.dataset.still = "";
+          } catch { /* Storage may be unavailable during recovery. */ }
+          launch.dataset.sky = ["dawn", "morning", "day", "day", "evening", "night", "midnight"][period];
+          launch.hidden = false;
+        }, 220);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

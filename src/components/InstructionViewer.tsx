@@ -42,6 +42,7 @@ import {
   executeActions,
   instructionAssetBaseUrl,
   loadConfig,
+  listenForConfigChanges,
   openInstructionFolder,
   openInstructionInDefaultEditor,
   readClipCollection,
@@ -287,23 +288,28 @@ export function InstructionViewer() {
 
   useEffect(() => {
     if (!tauriRuntime) return;
+    let generation = 0;
     let disposed = false;
-    void loadConfig()
-      .then(({ config }) => {
-        if (disposed) return;
-        const settings = config.settings;
-        setCloseShortcutDisabled(
-          [
-            settings.focusHotkey,
-            settings.launcherHotkey,
-            settings.miniHotkey,
-            settings.instructionHotkey,
-          ].some(usesCloseShortcut),
-        );
-      })
-      .catch(() => undefined);
+    const refresh = async () => {
+      const request = ++generation;
+      try {
+        const { config: { settings } } = await loadConfig();
+        if (disposed || request !== generation) return;
+        setCloseShortcutDisabled([
+          settings.focusHotkey,
+          settings.launcherHotkey,
+          settings.miniHotkey,
+          settings.instructionHotkey,
+        ].some(usesCloseShortcut));
+      } catch {
+        // Keep the last known binding when a config update cannot be read.
+      }
+    };
+    const unlisten = listenForConfigChanges(() => void refresh());
+    void refresh();
     return () => {
       disposed = true;
+      void unlisten.then((stop) => stop()).catch(() => undefined);
     };
   }, [tauriRuntime]);
 

@@ -10,10 +10,8 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(packageJson.version),
   },
   clearScreen: false,
-  // V163-S3: split the external libraries into react / motion / vendor chunks so the main chunk
-  // stays under the 500 kB warning. Only the chunking changes; the drawing order does not.
-  // V165: the hooks (and the plain helpers they import) move to a static `app-core` chunk. They are
-  // imported by the entry, so nothing is loaded lazily and the first paint keeps the same order.
+  // Let Rolldown separate dashboard hooks from helpers shared with other windows.
+  // A shared app-core or catch-all vendor group would also pull in unrelated code.
   build: {
     rolldownOptions: {
       output: {
@@ -27,14 +25,6 @@ export default defineConfig({
               name: "motion",
               test: /[\\/]node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/,
             },
-            {
-              name: "app-core",
-              test: /[\\/]src[\\/]hooks[\\/]/,
-            },
-            {
-              name: "vendor",
-              test: /[\\/]node_modules[\\/]/,
-            },
           ],
         },
       },
@@ -47,12 +37,19 @@ export default defineConfig({
     watch: {
       ignored: ["**/src-tauri/**"],
     },
-    // Transform the entry and the two lazily loaded windows when the server starts. Without this,
+    // Transform the entry, windows and dialogs when the server starts. Without this,
     // the first Visual QA test that opens the dictionary or the viewer pays for the transform and
     // can miss its 5 s expect timeout on a busy machine.
     warmup: {
       clientFiles: [
         "./src/main.tsx",
+        "./src/App.tsx",
+        "./src/components/ButtonEditDialog.tsx",
+        "./src/components/DropRegisterDialog.tsx",
+        "./src/components/HelpGuideDialog.tsx",
+        "./src/components/ImportDialog.tsx",
+        "./src/components/SettingsDialog.tsx",
+        "./src/components/TodayPickerDialog.tsx",
         "./src/components/DictionaryWindow.tsx",
         "./src/components/InstructionViewer.tsx",
       ],

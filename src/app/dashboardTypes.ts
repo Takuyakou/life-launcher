@@ -597,6 +597,7 @@ export type NumberInputDragField =
   | "projectShort";
 
 export type NumberInputDrag = {
+  captureTarget: Element;
   pointerId: number;
   field: NumberInputDragField;
   startY: number;

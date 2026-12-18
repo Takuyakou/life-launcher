@@ -94,6 +94,9 @@ fn confirm_before_running(action: &Action, target: &launch_targets::LaunchTarget
                             | "url"
                             | "reg"
                             | "cpl"
+                            | "pif"
+                            | "msc"
+                            | "jar"
                     )
                 }),
             _ => false,
@@ -370,6 +373,13 @@ mod tests {
             },
             &target(true)
         ));
+        for extension in ["pif", "MSC", "jar"] {
+            let file = Action::OpenFile {
+                path: format!("example.{extension}"),
+            };
+            assert!(confirm_before_running(&file, &target(true)));
+            assert!(!confirm_before_running(&file, &target(false)));
+        }
         assert!(!confirm_before_running(&folder, &target(true)));
         assert_eq!(
             guessed_message(&target(true)),

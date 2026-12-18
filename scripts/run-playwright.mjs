@@ -12,7 +12,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createReadStream, existsSync, readFileSync, rmSync, statSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { extname, join, normalize, resolve, sep } from "node:path";
 
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -72,6 +72,14 @@ const APP_CSP = JSON.parse(readFileSync(join(repoRoot, "src-tauri", "tauri.conf.
   .app.security.csp;
 
 async function startServer() {
+  // Tauri hashes embedded scripts at build time. Allow only the exact startup
+  // script on the entry page, keeping other inline scripts blocked in QA.
+  const entry = join(buildDir, "index.html");
+  const startup = readFileSync(entry, "utf8").match(/<script id="launch-start">([\s\S]*?)<\/script>/)?.[1];
+  const entryCsp = startup
+    ? APP_CSP + "; script-src 'self' 'sha256-" +
+      createHash("sha256").update(startup.replace(/\r\n?/g, "\n")).digest("base64") + "'"
+    : APP_CSP;
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     let pathname = decodeURIComponent(url.pathname);
@@ -89,7 +97,7 @@ async function startServer() {
       "cache-control": "no-store",
       "content-type": CONTENT_TYPES[extname(filePath)] ?? "application/octet-stream",
       // v1.8.0 E4 (敵対的レビュー M-1): the same CSP as the app, so a test sees what it refuses.
-      "content-security-policy": APP_CSP,
+      "content-security-policy": filePath === entry ? entryCsp : APP_CSP,
     });
     createReadStream(filePath).pipe(response);
   });

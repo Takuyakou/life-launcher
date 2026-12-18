@@ -111,38 +111,53 @@ export function useModalsAndFocus(deps: ModalsAndFocusDeps) {
     setHelpGuideOpen,
   ]);
 
+  // Keep the original opener for the entire modal stack. Opening the guide from
+  // Settings only suspends its Tab trap, even while the guide module is loading.
   useEffect(() => {
-    if (
-      confirmDialog ||
-      earlyStop ||
-      helpGuideOpen ||
-      (!hasDismissibleModal && !completionPrompt)
-    ) {
-      return;
-    }
-
+    if (confirmDialog || earlyStop || (!hasDismissibleModal && !completionPrompt)) return;
     const opener = dialogOpener();
-    const topSurface = () => {
+    return () => opener?.focus();
+  }, [completionPrompt, confirmDialog, earlyStop, hasDismissibleModal]);
+
+  useEffect(() => {
+    if (confirmDialog || earlyStop || helpGuideOpen || (!hasDismissibleModal && !completionPrompt)) return;
+
+    const topBackdrop = () => {
       const surfaces = document.querySelectorAll<HTMLElement>(
         '.modalBackdrop:not([data-exiting="true"])',
       );
-      return surfaces.item(surfaces.length - 1)?.querySelector<HTMLElement>("section") ?? null;
+      return surfaces.item(surfaces.length - 1);
     };
+    const topSurface = () => topBackdrop()?.querySelector<HTMLElement>("section") ?? null;
     const focusableInside = (surface: HTMLElement) =>
       Array.from(
         surface.querySelectorAll<HTMLElement>(
           'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       );
-    const focusFrame = window.requestAnimationFrame(() => {
-      const surface = topSurface();
+    const focusWhenReady = () => {
+      const backdrop = topBackdrop();
+      if (backdrop?.hasAttribute("data-dialog-pending")) {
+        focusFrame = window.requestAnimationFrame(focusWhenReady);
+        return;
+      }
+      const surface = backdrop?.querySelector<HTMLElement>("section");
       if (!surface || surface.contains(document.activeElement)) return;
+      if (surface.hasAttribute("data-initial-focus")) {
+        surface.focus();
+        return;
+      }
       (
         surface.querySelector<HTMLElement>("[data-initial-focus]:not([disabled])") ??
         focusableInside(surface)[0] ??
         surface
       ).focus();
-    });
+    };
+    // A timer can raise the window asynchronously. Don't leave the previous
+    // control active for an extra frame when the countdown ends.
+    let focusFrame: number | undefined;
+    if (completionPrompt) focusWhenReady();
+    else focusFrame = window.requestAnimationFrame(focusWhenReady);
     const trapFocus = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Tab") return;
       const surface = topSurface();
@@ -169,9 +184,8 @@ export function useModalsAndFocus(deps: ModalsAndFocusDeps) {
 
     document.addEventListener("keydown", trapFocus, true);
     return () => {
-      window.cancelAnimationFrame(focusFrame);
+      if (focusFrame !== undefined) window.cancelAnimationFrame(focusFrame);
       document.removeEventListener("keydown", trapFocus, true);
-      opener?.focus();
     };
   }, [
     completionPrompt,

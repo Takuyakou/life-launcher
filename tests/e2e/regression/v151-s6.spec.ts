@@ -75,8 +75,11 @@ test("V151-S6 T1 the completion dialog leads with what happened, then what the t
   await expect(dialog.locator(".extensionChoices button")).toHaveText(["5分", "10分", "15分", "25分"]);
   await expect(dialog.locator(".timerCompleteHeader [data-icon=clock]")).toBeVisible();
 
-  // Focus and buttons are unchanged.
-  await expect(dialog.getByRole("button", { name: "続ける(+15分)" })).toBeFocused();
+  // Neither action is armed when the prompt takes focus.
+  await expect(dialog).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "続ける(+15分)" })).toBeEnabled();
+  await page.keyboard.press("ArrowUp");
+  await expect(dialog.getByRole("button", { name: "終わる" })).toBeFocused();
   // V163-B4: the extension presets add buttons, so look at the action row only.
   await expect(dialog.locator(".dialogActions").getByRole("button")).toHaveText([
     "続ける",

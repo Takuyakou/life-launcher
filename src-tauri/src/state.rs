@@ -16,6 +16,8 @@ pub enum RegisteredShortcutAction {
 #[derive(Default)]
 pub struct AppState {
     pub session_write_lock: Mutex<()>,
+    pub notes_write_lock: Mutex<()>,
+    pub shortcuts_suspended: AtomicBool,
     pub config_write_lock: Mutex<()>,
     reset_gate: RwLock<()>,
     reset_in_progress: AtomicBool,

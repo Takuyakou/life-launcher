@@ -1,3 +1,4 @@
+import { useDragInterruption } from "../../hooks/useDragInterruption";
 import type { PointerEvent } from "react";
 import { useCallback } from "react";
 import { DICTIONARY_TILE_DRAG_THRESHOLD_PX } from "./dictionaryTilePointer";
@@ -49,6 +50,7 @@ export function useDictionaryPageTabDrag({
       focusProtectionRef.current = true;
       setPageDragState({
         pageId,
+        captureTarget: event.currentTarget,
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
@@ -123,6 +125,8 @@ export function useDictionaryPageTabDrag({
     },
     [pagePointerDragRef, protectFocusForClick, setPageDragState],
   );
+
+  useDragInterruption(pagePointerDragRef, cancelPageTab);
 
   return {
     pressPageTab,

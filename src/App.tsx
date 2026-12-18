@@ -163,7 +163,7 @@ import { type ActiveTimer, type ActiveView, type ButtonEditDraft, type ButtonGro
 import { MiniModeApp } from "./components/MiniModeApp";
 import { getSoftwareResetRecoveryForBoot, restoreSoftwareResetStorage } from "./app/softwareReset";
 import { buttonGroupName, buttonHasIconCacheSource, formatActionSummary, formatClock, formatDateKeyForHeader, isCloseShortcutValue, isEditableTarget, limitToday, matchesHotkey, readCollapsedGroups, shortcutFromKeyboardEvent, showButtonInOverlay, showButtonInSidebar, todayBatchComplete, todayEntries, todaySourceKey, todayTimerSourceId, uniqueGroupNames, writeCollapsedGroups } from "./app/helpers";
-import { inactiveMiniSnapshot, isDictionaryView, isInstructionView, isMiniModeView, timerActionText } from "./app/miniWindow";
+import { inactiveMiniSnapshot, isMiniModeView, timerActionText } from "./app/miniWindow";
 import { notifyTimerComplete } from "./app/dropTargets";
 import { useWishlistAndSources } from "./hooks/useWishlistAndSources";
 import { useAppWindows } from "./hooks/useAppWindows";
@@ -207,34 +207,8 @@ function dailyBackupKey(config: AppConfig) {
   return backupFolder ? JSON.stringify([config.today.date, backupFolder, backupKeep, dayStartHour]) : null;
 }
 
-const InstructionViewer = lazy(() =>
-  import("./components/InstructionViewer").then((module) => ({
-    default: module.InstructionViewer,
-  })),
-);
-
-const DictionaryWindow = lazy(() =>
-  import("./components/DictionaryWindow").then((module) => ({
-    default: module.DictionaryWindow,
-  })),
-);
 export default function App() {
-  if (isMiniModeView()) return <MiniModeApp />;
-  if (isDictionaryView()) {
-    return (
-      <Suspense fallback={<main className="dictionaryWindowLoading">辞書を準備しています</main>}>
-        <DictionaryWindow />
-      </Suspense>
-    );
-  }
-  if (isInstructionView()) {
-    return (
-      <Suspense fallback={<main className="instructionLoading">手順書を準備しています</main>}>
-        <InstructionViewer />
-      </Suspense>
-    );
-  }
-  return <DashboardApp />;
+  return isMiniModeView() ? <MiniModeApp /> : <DashboardApp />;
 }
 
 function DashboardApp() {
@@ -274,6 +248,19 @@ function DashboardApp() {
   const lastDayRefreshRef = useRef("");
   const [banner, setBanner] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  useLayoutEffect(() => {
+    if (loading) return;
+    // The home (or recovery screen) is already interactive beneath the non-blocking overlay.
+    const launch = document.getElementById("launch");
+    if (!launch) return;
+    if (launch.hidden || launch.hasAttribute("data-still") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      launch.remove();
+      return;
+    }
+    launch.setAttribute("aria-hidden", "true");
+    const fade = launch.animate({ opacity: [1, 0] }, { duration: 200, easing: "ease-out", fill: "forwards" });
+    fade.onfinish = fade.oncancel = () => launch.remove();
+  }, [loading]);
   const [dictionaryVisible, setDictionaryVisible] = useState(false);
   // V163-C4: while the dictionary keeps the main screen locked (範囲外クリックで閉じる: オフ).
   const [dictionaryLocked, setDictionaryLocked] = useState(false);
@@ -304,6 +291,8 @@ function DashboardApp() {
   useBootstrapAndSubscriptions({
     dictionaryLocked,
     dictionaryVisible,
+    setDictionaryVisible,
+    setDictionaryLocked,
     mainAlwaysOnTop: config?.settings.alwaysOnTop,
     setTestProfile,
   });
@@ -1169,17 +1158,17 @@ function DashboardApp() {
     await Promise.all([refreshEntries(), refreshOverview()]);
   }, [refreshEntries, refreshOverview]);
 
+  const suggestionRequest = useRef(0);
   const refreshNextStepSuggestions = useCallback(async (projectId: string | null | undefined) => {
-    if (!projectId) {
-      setProjectNextStepSuggestions([]);
-      return;
-    }
+    const request = ++suggestionRequest.current;
+    setProjectNextStepSuggestions([]);
+    if (!projectId) return;
 
     try {
       const suggestions = await loadNextStepSuggestions(projectId);
-      setProjectNextStepSuggestions(suggestions);
+      if (request === suggestionRequest.current) setProjectNextStepSuggestions(suggestions);
     } catch {
-      setProjectNextStepSuggestions([]);
+      // A failed request leaves this project without suggestions.
     }
   }, []);
 
@@ -1298,14 +1287,18 @@ function DashboardApp() {
       }
       if (active) void refreshConfig();
     })();
+    let pendingReload: number | undefined;
     const unlisten = listenForConfigChanges(() => {
-      window.setTimeout(() => void refreshConfig(), 250);
+      if (!active) return;
+      window.clearTimeout(pendingReload);
+      pendingReload = window.setTimeout(() => void refreshConfig(), 250);
     });
     const notesSaveTimers = notesSaveTimersRef.current;
 
     return () => {
       active = false;
       unlisten.then((dispose) => dispose()).catch(() => undefined);
+      window.clearTimeout(pendingReload);
       notesSaveTimers.forEach((timer) => window.clearTimeout(timer));
       notesSaveTimers.clear();
     };
@@ -1782,10 +1775,6 @@ function DashboardApp() {
     return () => window.removeEventListener("keydown", captureShortcut, true);
   }, [finishShortcutRecording, shortcutRecordingField, showToast]);
 
-  useEffect(() => {
-    if (settingsDraft !== null || !shortcutCaptureActiveRef.current) return;
-    void finishShortcutRecording();
-  }, [finishShortcutRecording, settingsDraft]);
 
 
 
@@ -1962,7 +1951,6 @@ function DashboardApp() {
     sourceEditBusyRef,
     sourceEditOriginRef,
     warnSourceEditBlocked,
-    setProjectNextStepSuggestions,
     projectEditDraft,
     setProjectEditDraft,
     setProjectEditSaving,
@@ -2008,7 +1996,6 @@ function DashboardApp() {
     addTodayPickerQuickWish,
     removeTodayPickerDraftItem,
     moveTodayPickerItem,
-    moveTodayPickerItemToIndex,
     startNextTodayBatch,
   } = useTodayAndVictory({
     commitServerConfig,
@@ -2021,7 +2008,6 @@ function DashboardApp() {
     todayTriggerDraft,
     setVictoryEditing,
     setTodayTriggerEditingIndex,
-    todayPickerDragIndex,
     setTodayPickerDragIndex,
     todayPickerCandidateSelected: (candidate: TodayCandidate) =>
       todayPickerCandidateSelectedRef.current(candidate),
@@ -2943,13 +2929,7 @@ function DashboardApp() {
   useRestReward(resting && !activeTimer && !expandedTimerOpen && activeView === "main" &&
     !waiting && !Object.values(dialogOpen).some(Boolean), reward, setReward, showCompletionFeedback);
 
-  if (loading) {
-    return (
-      <main className="appShell appShell--loading">
-        <div className="loadingMark" />
-      </main>
-    );
-  }
+  if (loading) return null;
 
   if (!config) {
     return (
@@ -4113,7 +4093,6 @@ function DashboardApp() {
         setTodayPickerFilter={setTodayPickerFilter}
         quickTextLiveRef={todayPickerQuickTextLiveRef}
         addTodayPickerQuickWish={addTodayPickerQuickWish}
-        moveTodayPickerItemToIndex={moveTodayPickerItemToIndex}
         requestCloseTodayPicker={requestCloseTodayPicker}
         saveTodayPickerDraft={saveTodayPickerDraft}
         activeTimer={activeTimer}

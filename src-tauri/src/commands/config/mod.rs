@@ -951,9 +951,18 @@ pub(crate) fn validate_existing_config_before_save(path: &Path) -> Result<(), St
     }
     let raw = fs::read_to_string(path)
         .map_err(|error| format!("failed to validate {} before save: {error}", path.display()))?;
-    let parsed = serde_json::from_str::<Value>(&raw).map_err(|error| {
+    let mut parsed = serde_json::from_str::<Value>(&raw).map_err(|error| {
         format!("config.json is invalid; save was blocked to preserve the original file: {error}")
     })?;
+    // Accept the legacy list just as load and restore do. A missing list or a
+    // malformed value still blocks writes, and the original file stays intact.
+    if let Some(object) = parsed.as_object_mut() {
+        if !object.contains_key("inbox") {
+            if let Some(later) = object.remove("later") {
+                object.insert("inbox".into(), later);
+            }
+        }
+    }
     decode_config_for_v3(&parsed)
         .map(|_| ())
         .map_err(|error| format!("config.json could not be validated; save was blocked: {error}"))

@@ -37,7 +37,8 @@ async function startAndExpire(page: Page) {
   await expect(page.locator(".timerDock .timerStateBadge")).toHaveText("実行中");
   await page.clock.fastForward(60_500);
   await expect(dialogOf(page)).toBeVisible();
-  // The first focus is placed in an animation frame, which follows the paused page clock.
+  // Keep the neutral focus after the next animation frames as well.
+  await expect(dialogOf(page)).toBeFocused();
   await page.clock.runFor(100);
 }
 
@@ -49,13 +50,17 @@ async function recordedMinutes(page: Page) {
   );
 }
 
-test("V163-B4 1 the prompt starts at 15 minutes with 続ける(+15分) focused", async ({ page }) => {
+test("V163-B4 1 the 15-minute preset does not arm Continue until the user selects it", async ({ page }) => {
   await open(page);
   await startAndExpire(page);
   await expect(dialogOf(page).getByRole("button", { name: "15分", exact: true })).toHaveAttribute("aria-pressed", "true");
   const extend = dialogOf(page).getByRole("button", { name: "続ける(+15分)" });
-  await expect(extend).toBeFocused();
+  await expect(dialogOf(page)).toBeFocused();
+  await expect(dialogOf(page)).toHaveCSS("outline-style", "none");
   await expect(extend).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("ArrowLeft");
+  await expect(extend).toBeFocused();
+  await expect(extend).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await expect(extend).toBeFocused();
@@ -64,6 +69,24 @@ test("V163-B4 1 the prompt starts at 15 minutes with 続ける(+15分) focused",
     "続ける",
     "終わる",
   ]);
+});
+
+test("Enter and Space leave an expired timer waiting until Shift+Tab selects Finish", async ({ page }) => {
+  await open(page);
+  await startAndExpire(page);
+  const dialog = dialogOf(page);
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.keyboard.press("Space");
+  await page.clock.fastForward(TEN_MINUTES);
+  await expect(dialog).toBeFocused();
+  expect(await recordedMinutes(page)).toEqual([]);
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.getByRole("button", { name: "終わる" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => recordedMinutes(page)).toEqual([1]);
 });
 
 test("V163-B4 2 Shift + arrows move by 5 and a typed value extends by that many minutes", async ({
@@ -95,6 +118,7 @@ test("V163-B4 2 Shift + arrows move by 5 and a typed value extends by that many 
   await page.clock.fastForward(10 * 60_000 + 500);
   await expect(dialogOf(page)).toBeVisible();
   await expect(dialogOf(page).locator(".timerCompleteMinutes")).toHaveText("予定 11分");
+  await expect(dialogOf(page)).toBeFocused();
   await dialogOf(page).getByRole("button", { name: "終わる" }).click();
   await expect.poll(() => recordedMinutes(page)).toEqual([11]);
 });
@@ -124,7 +148,12 @@ test("V163-B4 3 the default from Settings > 基本 is used the next time the pro
   await expect(page.locator(".doNowBand")).toBeVisible();
   await startAndExpire(page);
   await expect(dialogOf(page).getByRole("button", { name: "25分", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialogOf(page)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(dialogOf(page).getByRole("button", { name: "続ける(+25分)" })).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(dockClock(page)).toHaveText(/^(25:00|24:59)$/);
 });
 
 test("V163-B4 4 an empty, 0 or 999 entry falls back safely", async ({ page }) => {
@@ -134,7 +163,7 @@ test("V163-B4 4 an empty, 0 or 999 entry falls back safely", async ({ page }) =>
   const input = extendInput(page);
   for (const value of ["", "0", "999", "1.5"]) {
     await input.fill(value);
-    await expect(dialog.locator("[data-initial-focus]")).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "続ける", exact: true })).toBeDisabled();
     await input.press("Enter");
     await expect(dialog).toBeVisible();
     await input.press("Escape");

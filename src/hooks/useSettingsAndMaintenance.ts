@@ -1,4 +1,5 @@
-import { useRef, useCallback, type Dispatch, type PointerEvent, type SetStateAction } from "react";
+import { useDragInterruption } from "./useDragInterruption";
+import { useRef, useEffect, useCallback, type Dispatch, type PointerEvent, type SetStateAction } from "react";
 import type { DialogDraftLink } from "../app/useDialogDraft";
 import { settingsDraftHasChanges } from "../app/settingsDraftChanges";
 import { emit } from "@tauri-apps/api/event";
@@ -246,7 +247,10 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     [settingsLiveRef],
   );
 
+  // The window can lose focus while the native unregister request is pending.
+  const startingCapture = useRef<{ cancelled: boolean } | null>(null);
   const finishShortcutRecording = useCallback(async () => {
+    if (startingCapture.current) startingCapture.current.cancelled = true;
     setShortcutRecordingField(null);
     if (!shortcutCaptureActiveRef.current) return;
     shortcutCaptureActiveRef.current = false;
@@ -262,7 +266,27 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     }
   }, [setShortcutRecordingField, shortcutCaptureActiveRef, showToast]);
 
+  useEffect(() => {
+    const cancel = () => {
+      if (startingCapture.current || shortcutCaptureActiveRef.current) void finishShortcutRecording();
+    };
+    if (!settingsOpenedWith) {
+      cancel();
+      return;
+    }
+    const onVisibility = () => {
+      if (document.hidden) cancel();
+    };
+    window.addEventListener("blur", cancel);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [settingsOpenedWith, finishShortcutRecording, shortcutCaptureActiveRef]);
+
   const beginShortcutRecording = async (field: ShortcutDraftField) => {
+    if (startingCapture.current) return;
     if (shortcutCaptureActiveRef.current) {
       if (shortcutRecordingField === field) {
         await finishShortcutRecording();
@@ -271,9 +295,15 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
       setShortcutRecordingField(field);
       return;
     }
+    const request = { cancelled: false };
+    startingCapture.current = request;
     try {
       await suspendDashboardShortcuts();
       shortcutCaptureActiveRef.current = true;
+      if (request.cancelled || document.hidden) {
+        await finishShortcutRecording();
+        return;
+      }
       setShortcutRecordingField(field);
     } catch (error) {
       showToast(
@@ -282,6 +312,8 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
           error instanceof Error ? error.message : String(error)
         }`,
       );
+    } finally {
+      startingCapture.current = null;
     }
   };
 
@@ -357,17 +389,18 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
     field: NumberInputDragField,
     value: number,
   ) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || numberInputDragRef.current) return;
     window.getSelection()?.removeAllRanges();
     if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+    if (!capturePointer(event.currentTarget, event.pointerId)) return;
     numberInputDragRef.current = {
+      captureTarget: event.currentTarget,
       pointerId: event.pointerId,
       field,
       startY: event.clientY,
       startValue: value,
       moved: false,
     };
-    capturePointer(event.currentTarget, event.pointerId);
   };
 
   const updateNumberInputDrag = (event: PointerEvent<HTMLElement>) => {
@@ -413,12 +446,13 @@ export function useSettingsAndMaintenance(deps: SettingsMaintenanceDeps) {
 
   };
 
-  const cancelNumberInputDrag = (event: PointerEvent<HTMLElement>) => {
-    const drag = numberInputDragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
+  const cancelDrag = useCallback((pointerId: number) => {
+    if (numberInputDragRef.current?.pointerId !== pointerId) return;
     numberInputDragRef.current = null;
     setNumberInputDragging(null);
-  };
+  }, [numberInputDragRef, setNumberInputDragging]);
+  useDragInterruption(numberInputDragRef, cancelDrag);
+  const cancelNumberInputDrag = (event: PointerEvent<HTMLElement>) => cancelDrag(event.pointerId);
 
   const chooseBackupFolder = async () => {
     const settingsDraft = settingsDraftNow();

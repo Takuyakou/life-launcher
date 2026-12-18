@@ -5,6 +5,8 @@ import { loadTestProfileInfo, type TestProfileInfo } from "../tauri";
 import { DICTIONARY_WINDOW_LABEL, focusDictionaryWindowIfVisible } from "../dictionaryWindow";
 
 export interface BootstrapAndSubscriptionsDeps {
+  setDictionaryVisible: Dispatch<SetStateAction<boolean>>;
+  setDictionaryLocked: Dispatch<SetStateAction<boolean>>;
   dictionaryLocked: boolean;
   dictionaryVisible: boolean;
   mainAlwaysOnTop: boolean | undefined;
@@ -15,6 +17,8 @@ export function useBootstrapAndSubscriptions(deps: BootstrapAndSubscriptionsDeps
   const {
     dictionaryLocked,
     dictionaryVisible,
+    setDictionaryVisible,
+    setDictionaryLocked,
     mainAlwaysOnTop,
     setTestProfile,
   } = deps;
@@ -66,7 +70,11 @@ export function useBootstrapAndSubscriptions(deps: BootstrapAndSubscriptionsDeps
     let disposed = false;
     const unlistenPromise = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
       if (!focused || disposed) return;
-      void focusDictionaryWindowIfVisible();
+      void focusDictionaryWindowIfVisible().then((focused) => {
+        if (disposed || focused) return;
+        setDictionaryVisible(false);
+        setDictionaryLocked(false);
+      }).catch((error) => console.warn("Could not check dictionary visibility", error));
     });
     return () => {
       disposed = true;
@@ -76,6 +84,6 @@ export function useBootstrapAndSubscriptions(deps: BootstrapAndSubscriptionsDeps
         })
         .catch(() => undefined);
     };
-  }, [dictionaryLocked, dictionaryVisible]);
+  }, [dictionaryLocked, dictionaryVisible, setDictionaryVisible, setDictionaryLocked]);
 
 }

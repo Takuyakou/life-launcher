@@ -216,6 +216,17 @@ test("maintenance arrows keep row order, return to the tab and reveal offscreen 
   await move("Down", "手順書一覧を再読み込み");
   await move("Down", "タスクを初期化");
   await move("Right", "ソフトウェアリセット");
+  const reset = settings.getByRole("region", { name: "初期化" });
+  const tasks = reset.getByRole("button", { name: "タスクを初期化" });
+  const software = reset.getByRole("button", { name: "ソフトウェアリセット" });
+  await expect(tasks).toHaveAccessibleDescription(/設定・記録は残ります。.*自動でバックアップ/);
+  await expect(software).toHaveAccessibleDescription(/初回起動時の状態.*次の画面でバックアップするか選べます/);
+  await expect(tasks).toHaveCSS("color", "rgb(255, 180, 173)");
+  await expect(software).toHaveCSS("color", "rgb(255, 180, 173)");
+  const left = (await tasks.boundingBox())!;
+  const right = (await software.boundingBox())!;
+  expect(left.x + left.width).toBeLessThan(right.x);
+  expect(Math.abs(left.y - right.y)).toBeLessThan(1);
   await move("Left", "タスクを初期化");
   await move("Up", "手順書一覧を再読み込み");
   expect(await commandCount(page, "software_reset")).toBe(0);

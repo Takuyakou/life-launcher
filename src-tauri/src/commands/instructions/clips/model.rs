@@ -230,7 +230,42 @@ pub struct ClipArticle {
     pub paragraphs: Vec<String>,
 }
 
+impl ClipMedia {
+    fn validate_names(&mut self) {
+        for name in [&mut self.file, &mut self.poster] {
+            if name
+                .as_deref()
+                .is_some_and(|value| !is_safe_media_name(value))
+            {
+                *name = None;
+            }
+        }
+    }
+}
+
 impl ClipPost {
+    fn validate_media(&mut self) {
+        for media in self.author.avatar.iter_mut().chain(&mut self.media) {
+            media.validate_names();
+        }
+        if let Some(image) = self.card.as_mut().and_then(|card| card.image.as_mut()) {
+            image.validate_names();
+        }
+        if let Some(article) = &mut self.x_article {
+            for media in article.cover.iter_mut().chain(
+                article
+                    .body
+                    .iter_mut()
+                    .filter_map(|block| block.image.as_mut()),
+            ) {
+                media.validate_names();
+            }
+        }
+        if let Some(quoted) = &mut self.quoted {
+            quoted.validate_media();
+        }
+    }
+
     /// The post's own media, then the quoted post's, then the pictures of its cards.
     pub fn all_media(&self) -> Vec<&ClipMedia> {
         let mut all: Vec<&ClipMedia> = Vec::new();
@@ -258,6 +293,20 @@ impl ClipPost {
 }
 
 impl ClipItem {
+    // Filter the response only. Reading a collection must never rewrite the user's JSON.
+    pub(super) fn validate_media(&mut self) {
+        if let Some(post) = &mut self.post {
+            post.validate_media();
+        }
+        if let Some(image) = self
+            .article
+            .as_mut()
+            .and_then(|article| article.image.as_mut())
+        {
+            image.validate_names();
+        }
+    }
+
     pub fn all_media(&self) -> Vec<&ClipMedia> {
         let mut all = Vec::new();
         if let Some(post) = &self.post {

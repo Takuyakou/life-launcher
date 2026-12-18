@@ -289,6 +289,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     : "fieldStack fieldStack--numberDrag"
                 }
                 onPointerCancel={cancelNumberInputDrag}
+                onLostPointerCapture={cancelNumberInputDrag}
                 onPointerDown={(event) =>
                   startNumberInputDrag(
                     event,
@@ -330,6 +331,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     : "fieldStack fieldStack--numberDrag"
                 }
                 onPointerCancel={cancelNumberInputDrag}
+                onLostPointerCapture={cancelNumberInputDrag}
                 onPointerDown={(event) =>
                   startNumberInputDrag(
                     event,
@@ -371,6 +373,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     : "fieldStack fieldStack--numberDrag"
                 }
                 onPointerCancel={cancelNumberInputDrag}
+                onLostPointerCapture={cancelNumberInputDrag}
                 onPointerDown={(event) =>
                   startNumberInputDrag(
                     event,
@@ -413,6 +416,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     : "fieldStack fieldStack--numberDrag"
                 }
                 onPointerCancel={cancelNumberInputDrag}
+                onLostPointerCapture={cancelNumberInputDrag}
                 onPointerDown={(event) =>
                   startNumberInputDrag(
                     event,
@@ -875,37 +879,48 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 className="maintenanceGroup maintenanceGroup--reset"
               >
                 <h4 id="maintenance-reset-heading">初期化</h4>
-                {/* V165 PR 3.8: 「タスクを初期化」 sits beside the software reset. */}
-                <dl className="maintenanceResetList">
-                  <dt>タスクを初期化</dt>
-                  <dd>
-                    プロジェクト・次の一手・今日の3件・勝利条件・やりたいことを消します。サイドバーのボタン・辞書・設定・記録は残ります。
-                  </dd>
-                  <dt>ソフトウェアリセット</dt>
-                  <dd>Life Launcherを初回起動時の状態へ戻します。</dd>
-                </dl>
                 <div className="settingsButtonRow maintenanceResetButtons">
-                  <button
-                    className="dangerButton settingsButton--danger taskResetButton"
-                    disabled={softwareResetStage !== "idle"}
-                    onClick={requestTaskReset}
-                    type="button"
-                  >
-                    タスクを初期化
-                  </button>
-                  <button
-                    className="dangerButton settingsButton--danger softwareResetButton"
-                    disabled={softwareResetStage !== "idle"}
-                    onClick={requestSoftwareReset}
-                    type="button"
-                  >
-                    ソフトウェアリセット
-                  </button>
+                  <div className="maintenanceResetCard">
+                    <strong><UiIcon name="list" size={16} />タスクだけを消す</strong>
+                    <p id="task-reset-scope">
+                      プロジェクト・次の一手・今日の3件・勝利条件・やりたいことを消します。<span>サイドバーのボタン・辞書・設定・記録は残ります。</span>
+                    </p>
+                    <small id="task-reset-backup">初期化の前に自動でバックアップします。</small>
+                    <button
+                      aria-describedby="task-reset-scope task-reset-backup"
+                      className="dangerButton taskResetButton"
+                      disabled={softwareResetStage !== "idle"}
+                      onClick={requestTaskReset}
+                      type="button"
+                    >
+                      タスクを初期化
+                    </button>
+                  </div>
+                  <div className="maintenanceResetCard">
+                    <strong><UiIcon name="refresh" size={16} />設定・記録も含めて初期化</strong>
+                    <p id="software-reset-scope">
+                      Life Launcherを初回起動時の状態へ戻します。サイドバーや辞書の登録も消えます。<span>元のファイル・手順書・バックアップは残ります。</span>
+                    </p>
+                    <small id="software-reset-backup">次の画面でバックアップするか選べます。</small>
+                    <button
+                      aria-describedby="software-reset-scope software-reset-backup"
+                      className="dangerButton softwareResetButton"
+                      disabled={softwareResetStage !== "idle"}
+                      onClick={requestSoftwareReset}
+                      type="button"
+                    >
+                      ソフトウェアリセット
+                    </button>
+                  </div>
                 </div>
               </section>
             </div>
             <p className="quietText quietText--small settingsVersion">
-              バージョン {APP_VERSION}
+              <span>
+                <img alt="" draggable={false} src="/life-launcher-icon.svg" />
+                <strong>Life Launcher</strong>
+                バージョン {APP_VERSION}
+              </span>
               <button
                 className="settingsReleaseLink"
                 onClick={() => {

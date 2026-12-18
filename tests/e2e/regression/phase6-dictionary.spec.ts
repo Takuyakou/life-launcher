@@ -269,6 +269,8 @@ test("Quick button and group drag save only on drop and survive reload", async (
     .toBe(true);
 
   await page.reload();
+  // The document load event can precede the first render of the saved sidebar.
+  await expect(page.locator(".quickGroup", { hasText: "資料" }).locator(".quickButton").first()).toBeVisible();
   const renderedButtonLabels = await page
     .locator(".quickGroup", { hasText: "資料" })
     .locator(".quickButton")
@@ -305,6 +307,8 @@ test("Quick button and group drag save only on drop and survive reload", async (
     })
     .toBe(true);
   await page.reload();
+  await expect(page.locator(".quickGroupHeader", { hasText: "資料" })).toBeVisible();
+  await expect(page.locator(".quickGroupHeader", { hasText: "リンク" })).toBeVisible();
   const groupNames = await page.locator(".quickGroupHeader").allTextContents();
   const linkIndex = groupNames.findIndex((name) => name.includes("リンク"));
   const materialsIndex = groupNames.findIndex((name) => name.includes("資料"));

@@ -184,6 +184,7 @@ export async function setAutostart(enabled: boolean): Promise<void> {
 
 export async function reapplyDashboardSettings(): Promise<void> {
   await invoke("reapply_dashboard_settings");
+  await emitTo("life-launcher-instruction", "config-changed").catch(() => undefined);
 }
 
 export type ShortcutRegistrationStatus = {
@@ -579,6 +580,7 @@ export async function cancelClipImport(): Promise<void> {
 
 /** v1.8.0 C2: the asset URL of a file in a collection's media folder. */
 export function clipMediaUrl(collectionPath: string, file: string): string {
+  if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,119}$/.test(file) || file.includes("..")) return "data:,";
   return convertFileSrc(`${collectionPath}\\media\\${file}`);
 }
 

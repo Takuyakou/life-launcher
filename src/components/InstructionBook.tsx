@@ -250,48 +250,37 @@ export function InstructionBook({ path, name }: { path: string; name: string }) 
     [groups, shownGroupIndex],
   );
 
-  useEffect(() => {
-    if (!book) return;
-    const timer = window.setTimeout(() => {
-      void saveInstructionBookState(path, {
-        ...stateRef.current,
-        lastPage: positionRef.current,
-      }).catch(() => undefined);
-    }, SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [
-    book,
-    path,
-    bookState.direction,
-    bookState.spread,
-    bookState.coverSingle,
-    bookState.zoomPercent,
-    position,
-  ]);
+
+  const pendingSave = useRef<number | null>(null);
+  const flushBook = useCallback(() => {
+    if (pendingSave.current === null) return;
+    window.clearTimeout(pendingSave.current);
+    pendingSave.current = null;
+    void saveInstructionBookState(path, {
+      ...stateRef.current,
+      lastPage: positionRef.current,
+    }).catch(() => undefined);
+  }, [path]);
 
   useEffect(() => {
     if (!book) return;
-    const flush = () => {
-      if (document.visibilityState === "hidden") {
-        void saveInstructionBookState(path, {
-          ...stateRef.current,
-          lastPage: positionRef.current,
-        }).catch(() => undefined);
-      }
+    if (pendingSave.current !== null) window.clearTimeout(pendingSave.current);
+    pendingSave.current = window.setTimeout(flushBook, SAVE_DELAY_MS);
+  }, [book, flushBook, bookState.direction, bookState.spread, bookState.coverSingle, bookState.zoomPercent, position]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushBook();
     };
-    const onPageHide = () => {
-      void saveInstructionBookState(path, {
-        ...stateRef.current,
-        lastPage: positionRef.current,
-      }).catch(() => undefined);
-    };
-    document.addEventListener("visibilitychange", flush);
-    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", flushBook);
     return () => {
-      document.removeEventListener("visibilitychange", flush);
-      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", flushBook);
+      // Switching documents unmounts the keyed book without hiding the window.
+      flushBook();
     };
-  }, [book, path]);
+  }, [flushBook]);
 
   // Keep the current opening and two on each side ready.
   const neededPages = useMemo(() => {

@@ -565,11 +565,6 @@ h3 {
   pointer-events: none;
 }
 
-.appShell--loading {
-  display: grid;
-  place-items: center;
-}
-
 .sidebar {
   -webkit-user-select: none;
   user-select: none;

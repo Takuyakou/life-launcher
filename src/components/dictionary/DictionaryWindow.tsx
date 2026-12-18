@@ -343,6 +343,17 @@ export function DictionaryWindow() {
         // run. The dictionary asks; it opens it (and the main window writes the path back) only
         // when the user says so.
         const guesses = launchQuestions(button.actions, results);
+        const failedResult = results.find((result, index) =>
+          result.index !== index || (!result.ok && !result.needsConfirmation),
+        );
+        let hasFailure = !!failedResult || results.length !== button.actions.length ||
+          guesses.length !== results.filter(result => result.needsConfirmation).length;
+        if (hasFailure) {
+          if (keepOpen) keepOpenRef.current = "idle";
+          setLaunchError(
+            failedResult?.message?.trim() || "項目を起動できませんでした。設定を確認してください。",
+          );
+        }
         for (const guess of guesses) {
           if (keepOpen) keepOpenRef.current = "idle";
           setGuessConfirmation({
@@ -351,17 +362,19 @@ export function DictionaryWindow() {
               try {
                 const opened = await executeActions([guess.action], launchTargetIds);
                 const failed = opened.find((result) => !result.ok);
-                if (failed) {
-                  setLaunchError(failed.message.trim() || "項目を起動できませんでした。");
+                if (failed || opened.length !== 1) {
+                  hasFailure = true;
+                  setLaunchError(failed?.message.trim() || "項目を起動できませんでした。");
                   return;
                 }
                 void notifyMainLaunchTargetsRelocated([
                   { path: guess.from, relocatedPath: guess.to, fileId: guess.fileId },
                 ]);
-                if (!keepOpen && guess === guesses[guesses.length - 1]) {
+                if (!hasFailure && !keepOpen && guess === guesses[guesses.length - 1]) {
                   await hideWindow({ instant: true }).catch(() => undefined);
                 }
               } catch (error) {
+                hasFailure = true;
                 setLaunchError(
                   error instanceof Error && error.message.trim()
                     ? error.message
@@ -371,18 +384,7 @@ export function DictionaryWindow() {
             },
           });
         }
-        if (guesses.length) return;
-
-        const failedResult = results.find((result, index) => result.index !== index || !result.ok);
-        if (results.length !== button.actions.length || failedResult) {
-          if (keepOpen) keepOpenRef.current = "idle";
-          setLaunchError(
-            failedResult?.message?.trim() || "項目を起動できませんでした。設定を確認してください。",
-          );
-          return;
-        }
-
-        if (keepOpen) return;
+        if (guesses.length || hasFailure || keepOpen) return;
         try {
           await hideWindow({ instant: true });
         } catch {
