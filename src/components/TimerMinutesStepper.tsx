@@ -59,6 +59,7 @@ export function TimerMinutesStepper({
             : "nextStepTimerStepperValue fieldStack--numberDrag"
         }
         onPointerCancel={onDragCancel}
+        onLostPointerCapture={onDragCancel}
         onPointerDown={(event) => onDragStart(event, Number.parseInt(value, 10) || fallback)}
         onPointerMove={onDragMove}
         onPointerUp={onDragEnd}

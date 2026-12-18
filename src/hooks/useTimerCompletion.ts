@@ -375,35 +375,31 @@ export function useTimerCompletion(deps: TimerCompletionDeps) {
       finishingTimerRef.current !== null
     )
       return;
-    if (!activeTimer || activeTimerRef.current?.instanceId !== activeTimer.instanceId) return;
+    const timer = activeTimerRef.current;
+    if (
+      !activeTimer || !timer || timer.instanceId !== activeTimer.instanceId ||
+      timer.sourceId !== completionPrompt.sourceId ||
+      timer.targetMinutes !== completionPrompt.targetMinutes
+    ) return;
     setCompletionPrompt(null);
     const continuedAt = Date.now();
     setNow(continuedAt);
-    setActiveTimer((timer) => {
-      if (
-        !timer ||
-        timer.sourceId !== completionPrompt.sourceId ||
-        timer.targetMinutes !== completionPrompt.targetMinutes
-      ) {
-        return timer;
-      }
 
-      // V151-S7: the time spent on the prompt is not counted; the extension starts from the press.
-      // Count a forward gap as waiting. A backward jump must not subtract
-      // work already completed or make the new countdown longer.
-      const gapMs = continuedAt - (timer.expiredAtMs ?? continuedAt);
-      const extended = {
-        ...timer,
-        continuedAfterCompletion: true,
-        targetMinutes:
-          (timer.targetMinutes ?? completionPrompt.targetMinutes) + completionExtendMinutes,
-        pausedTotalMs: timer.pausedTotalMs + Math.max(0, gapMs),
-        clockRollbackMs: (timer.clockRollbackMs ?? 0) + Math.max(0, -gapMs),
-        expiredAtMs: null,
-      };
-      activeTimerRef.current = extended;
-      return extended;
-    });
+    // V151-S7: the time spent on the prompt is not counted; the extension starts from the press.
+    // Count a forward gap as waiting. A backward jump must not subtract
+    // work already completed or make the new countdown longer.
+    const gapMs = continuedAt - (timer.expiredAtMs ?? continuedAt);
+    const extended = {
+      ...timer,
+      continuedAfterCompletion: true,
+      targetMinutes:
+        (timer.targetMinutes ?? completionPrompt.targetMinutes) + completionExtendMinutes,
+      pausedTotalMs: timer.pausedTotalMs + Math.max(0, gapMs),
+      clockRollbackMs: (timer.clockRollbackMs ?? 0) + Math.max(0, -gapMs),
+      expiredAtMs: null,
+    };
+    activeTimerRef.current = extended;
+    setActiveTimer(extended);
   };
 
   const finishCompletedTimer = () => {
@@ -518,25 +514,31 @@ export function useTimerCompletion(deps: TimerCompletionDeps) {
     finishCompletedTimer();
   };
 
+  const pendingReviews = useRef(new Set<string>());
   const markNextStepReviewed = async (projectId: string) => {
     if (!config) return false;
     // P10-05: one press at a time — the button is disabled while the save runs.
-    if (nextStepReviewBusy === projectId) return false;
+    if (nextStepReviewBusy === projectId || pendingReviews.current.has(projectId)) return false;
+    pendingReviews.current.add(projectId);
     setNextStepReviewBusy(projectId);
-    const reviewedAt = new Date().toISOString();
-    const saved = await persistConfig({
-      ...config,
-      projects: config.projects.map((project) =>
-        project.id === projectId && project.nextStep
-          ? { ...project, nextStep: { ...project.nextStep, reviewedAt } }
-          : project,
-      ),
-    });
-    if (saved === "ok") {
-      setStaleNextStepProjectIds((ids) => ids.filter((id) => id !== projectId));
+    try {
+      const reviewedAt = new Date().toISOString();
+      const saved = await persistConfig({
+        ...config,
+        projects: config.projects.map((project) =>
+          project.id === projectId && project.nextStep
+            ? { ...project, nextStep: { ...project.nextStep, reviewedAt } }
+            : project,
+        ),
+      });
+      if (saved === "ok") {
+        setStaleNextStepProjectIds((ids) => ids.filter((id) => id !== projectId));
+      }
+      return saved === "ok";
+    } finally {
+      pendingReviews.current.delete(projectId);
+      setNextStepReviewBusy((id) => id === projectId ? null : id);
     }
-    setNextStepReviewBusy(null);
-    return saved === "ok";
   };
 
   return {

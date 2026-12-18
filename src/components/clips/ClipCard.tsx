@@ -29,6 +29,15 @@ import {
 
 // v1.8.0 C2: one clip, drawn like the post on X (or as an article / a link that could not be read).
 
+function clipHref(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export type ClipCardActions = {
   showOriginal: boolean;
   onToggleTranslation: () => void;
@@ -127,7 +136,7 @@ function Segments({
         ) : (
           <a
             className="clipLink"
-            href={segment.url}
+            href={clipHref(segment.url)}
             key={index}
             onClick={(event) => {
               event.preventDefault();
@@ -907,7 +916,7 @@ export function ClipCard(props: ClipCardProps) {
           <p className="clipFailedReason">{item.failure ?? FAILURE_TEXT}</p>
           <a
             className="clipLink"
-            href={item.url}
+            href={clipHref(item.url)}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();

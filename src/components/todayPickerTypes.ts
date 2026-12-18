@@ -17,7 +17,6 @@ export type TodayPickerDialogProps = {
   setTodayPickerFilter: Dispatch<SetStateAction<string>>;
   setTodayPickerQuickText: Dispatch<SetStateAction<string>>;
   addTodayPickerQuickWish: () => void;
-  moveTodayPickerItemToIndex: (index: number) => void;
   requestCloseTodayPicker: () => void;
   saveTodayPickerDraft: () => void;
   /** V164-A3: what the two row renderers need from the screen. */

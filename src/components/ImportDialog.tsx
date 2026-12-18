@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence } from "motion/react";
 import { ProjectIcon } from "./ProjectIcon";
 import { CopyButton } from "./CopyButton";
-import { ExitPresence, type ExitPresenceAttributes } from "./ExitPresence";
+import type { ExitPresenceAttributes } from "./ExitPresence";
 import { IMPORT_PROMPT_FIRST, IMPORT_PROMPT_REPEAT } from "../content/importPrompt";
 import { buildImportCurrentState } from "../importCurrentState";
 import { extractImportJson } from "../importJson";
@@ -16,7 +15,6 @@ import type {
 } from "../types";
 
 type ImportDialogProps = {
-  open: boolean;
   initialText: string;
   initialError?: string | null;
   config: AppConfig | null;
@@ -167,38 +165,6 @@ function timeLabel(row: ImportRow): string | null {
 }
 
 export function ImportDialog({
-  open,
-  initialText,
-  initialError,
-  config,
-  onClose,
-  onImported,
-  onNotify,
-}: ImportDialogProps) {
-  return (
-    <AnimatePresence initial={false}>
-      {open && (
-        <ExitPresence key="import-dialog">
-          {(_exiting, exitProps) => (
-            <ImportDialogBody
-              config={config}
-              exitProps={exitProps}
-              initialError={initialError}
-              initialText={initialText}
-              onClose={onClose}
-              onImported={onImported}
-              onNotify={onNotify}
-              open={open}
-            />
-          )}
-        </ExitPresence>
-      )}
-    </AnimatePresence>
-  );
-}
-
-function ImportDialogBody({
-  open,
   initialText,
   initialError,
   config,
@@ -276,7 +242,6 @@ function ImportDialogBody({
   }, []);
 
   useEffect(() => {
-    if (!open) return;
     clearReadTimer();
     readSequenceRef.current += 1;
     setText(initialText);
@@ -294,7 +259,7 @@ function ImportDialogBody({
       window.requestAnimationFrame(() => textareaRef.current?.focus());
     }
     return clearReadTimer;
-  }, [open, initialText, initialError, runPreview, clearReadTimer]);
+  }, [initialText, initialError, runPreview, clearReadTimer]);
 
   const groups = useMemo(
     () => (preview ? buildGroups(preview.preview, config) : []),
@@ -305,8 +270,6 @@ function ImportDialogBody({
     (sum, group) => sum + groupCount(group, group.key !== null && projectOff.has(group.key), rowOff),
     0,
   );
-
-  if (!open) return null;
 
   const currentState = buildImportCurrentState(config);
 

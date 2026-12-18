@@ -366,7 +366,10 @@ pub(super) struct LoadedClipCollection {
 }
 
 impl LoadedClipCollection {
-    pub(super) fn into_response(self) -> Result<ClipCollectionResponse, String> {
+    pub(super) fn into_response(mut self) -> Result<ClipCollectionResponse, String> {
+        for item in &mut self.file.items {
+            item.validate_media();
+        }
         let media_bytes = self.file.items.iter().map(ClipItem::media_bytes).sum();
         Ok(ClipCollectionResponse {
             name: file_name_text(&self.dir)?,
@@ -693,6 +696,29 @@ mod tests {
         let edit: ClipEdit =
             serde_json::from_str("{\"type\":\"move\",\"id\":\"b\",\"toIndex\":1}").unwrap();
         assert!(matches!(edit, ClipEdit::Move { to_index: 1, .. }));
+    }
+
+    #[test]
+    fn collection_response_filters_media_paths_without_losing_the_post() {
+        let item: ClipItem = serde_json::from_str(
+            r#"{"id":"x-1","kind":"post","url":"https://x.com/a/status/1","savedAt":"2026-12-10T00:00:00Z",
+            "post":{"id":"1","createdAt":"2026-12-10T00:00:00Z","author":{"name":"A","screenName":"a","avatar":{"kind":"photo","file":"../other.jpg"}},
+            "media":[{"kind":"photo","file":"photo-1.jpg"},
+            {"kind":"video","file":"C:\\PublicDemo\\a.mp4","poster":"../poster.jpg"}]}}"#,
+        ).unwrap();
+        let response = LoadedClipCollection {
+            dir: PathBuf::from("Test.clips"),
+            root: PathBuf::new(),
+            modified_at: 0,
+            file: ClipCollectionFile {
+                version: 1,
+                auto_import: false,
+                items: vec![item],
+            },
+        }
+        .into_response()
+        .unwrap();
+        assert_eq!(response.items[0].media_files(), ["photo-1.jpg"]);
     }
 
     #[test]

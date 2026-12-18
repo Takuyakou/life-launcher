@@ -2522,6 +2522,21 @@ fn central_save_validation_rejects_invalid_existing_config_without_writing() {
     );
     assert!(config_backup_files().is_empty());
 
+    let mut legacy = serde_json::to_value(sample_config()).unwrap();
+    let object = legacy.as_object_mut().unwrap();
+    let inbox = object.remove("inbox").unwrap();
+    object.insert("later".into(), inbox);
+    let bytes = serde_json::to_vec(&legacy).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    validate_existing_config_before_save(&path).expect("valid legacy list");
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    legacy["later"] = serde_json::json!("broken");
+    fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    assert!(validate_existing_config_before_save(&path).is_err());
+    legacy.as_object_mut().unwrap().remove("later");
+    fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    assert!(validate_existing_config_before_save(&path).is_err());
+
     restore_test_appdata(previous_appdata, &root);
 }
 

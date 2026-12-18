@@ -34,7 +34,7 @@ export function launchTargetPaths(config: AppConfig): string[] {
 /** v2.0.1 R1 (H-03): actions that only open, so a path found by a similar name may follow. */
 function runsProgram(action: LauncherAction): boolean {
   return action.type === "open_app" || action.type === "run_script" ||
-    (action.type === "open_file" && /\.(exe|com|bat|cmd|ps1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|scr|lnk|url|reg|cpl)$/i.test(action.payload.path));
+    (action.type === "open_file" && /\.(exe|com|bat|cmd|ps1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|scr|lnk|url|reg|cpl|pif|msc|jar)$/i.test(action.payload.path));
 }
 
 /**

@@ -54,7 +54,6 @@ export interface TodayAndVictoryDeps
   todayPickerAddedWishes: InboxItem[];
   todayPickerCandidateSelected: (candidate: TodayCandidate) => boolean;
   todayPickerDraftItems: TodayItem[];
-  todayPickerDragIndex: number | null;
   todayPickerFilter: string;
   todayPickerInitialItemsRef: MutableRefObject<TodayItem[]>;
   /** V170 A7: the Picker's quick-add line (TodayPickerHost sets it on every render). */
@@ -106,7 +105,6 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     todayPickerQuickTextLiveRef,
     todayPickerFilter,
     closeTodayPicker,
-    todayPickerDragIndex,
     setTodayPickerDragIndex,
     todayPickerCandidateSelected,
     announceToday,
@@ -700,14 +698,6 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     });
   };
 
-  const moveTodayPickerItemToIndex = (index: number) => {
-    if (todayPickerDragIndex === null) return;
-    moveTodayPickerItem(
-      todayPickerDragIndex,
-      Math.min(index, Math.max(0, todayPickerDraftItems.length - 1)),
-    );
-  };
-
   const startNextTodayBatch = async () => {
     // V165 PR 2.7: the same condition the button uses (exactly 3 items, all done). One or two done
     // items must never clear today.items or selectionMutationTokens.
@@ -748,7 +738,6 @@ export function useTodayAndVictory(deps: TodayAndVictoryDeps) {
     chooseTodayCandidate,
     removeTodayPickerDraftItem,
     moveTodayPickerItem,
-    moveTodayPickerItemToIndex,
     startNextTodayBatch,
   };
 }

@@ -63,7 +63,6 @@ export interface ProjectsAndNextStepsDeps
   setNextStepOpenPicker: Dispatch<SetStateAction<"buttons" | "instructions" | null>>;
   setProjectEditDraft: Dispatch<SetStateAction<ProjectEditDraft | null>>;
   setProjectEditSaving: Dispatch<SetStateAction<boolean>>;
-  setProjectNextStepSuggestions: Dispatch<SetStateAction<string[]>>;
   showProjects: () => void;
 }
 
@@ -84,7 +83,6 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     sourceEditBusyRef,
     sourceEditOriginRef,
     warnSourceEditBlocked,
-    setProjectNextStepSuggestions,
     projectEditDraft,
     setProjectEditDraft,
     setProjectEditSaving,
@@ -347,7 +345,7 @@ export function useProjectsAndNextSteps(deps: ProjectsAndNextStepsDeps) {
     setNextStepOpenMenuOpen(false);
     setNextStepOpenPicker(null);
     setNextStepEditDraft(draft);
-    setProjectNextStepSuggestions([]);
+    void refreshNextStepSuggestions(null);
     void refreshInstructionChoices();
   };
 

@@ -106,6 +106,19 @@ test("V163-C4 1 the lock stops clicks and Tab on the main screen, and brings the
   ).toBeGreaterThan(0);
 });
 
+test("a lost dictionary unlocks the dashboard on focus without a scrim click", async ({ page }) => {
+  await openMain(page);
+  await emit(page, VISIBILITY_EVENT, true);
+  await emit(page, LOCK_EVENT, true);
+  await expect(scrim(page)).toHaveClass(/dictionaryMainScrim--locked/);
+  await page.evaluate(() => (window as QaWindow).__LIFE_LAUNCHER_VISUAL_QA__.setDictionaryWindowExists(false));
+  await emit(page, "tauri://focus", undefined);
+  await expect(scrim(page)).toHaveCount(0);
+  await expect(page.locator(".appShell [inert]")).toHaveCount(0);
+  await addProjectButton(page).focus();
+  await expect(addProjectButton(page)).toBeFocused();
+});
+
 test("V163-C4 2 without the lock the main screen still takes the clicks", async ({ page }) => {
   await openMain(page);
   await emit(page, VISIBILITY_EVENT, true);

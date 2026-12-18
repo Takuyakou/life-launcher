@@ -32,6 +32,22 @@ async function openPicker(page: Page) {
   return dialog;
 }
 
+test("the first pointer move marks the destination and cancellation leaves it empty", async ({ page }) => {
+  const dialog = await openPicker(page);
+  const source = dialog.locator(".todayPickerSource .todayPickerRow").first();
+  const slot = dialog.locator('[data-today-picker-slot-index="0"]');
+  const box = (await slot.boundingBox())!;
+  await source.hover();
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 1 });
+  await expect(slot).toHaveAttribute("data-insert", "fill");
+  await source.dispatchEvent("pointercancel", { pointerId: 1 });
+  await page.mouse.up();
+  await expect(dialog.locator(".todayPickerSlotTask")).toHaveCount(0);
+  await source.click();
+  await expect(dialog.locator(".todayPickerSlotTask")).toHaveText(["一手1"]);
+});
+
 test("V213 Picker selects from the task, the row padding and the keyboard without double adds", async ({ page }) => {
   const dialog = await openPicker(page);
   const rows = dialog.locator(".todayPickerSource .todayPickerRow");

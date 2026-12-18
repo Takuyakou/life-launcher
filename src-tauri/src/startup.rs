@@ -15,6 +15,9 @@ use crate::state::{AppState, RegisteredShortcutAction};
 
 #[tauri::command]
 pub fn reapply_dashboard_settings(app: AppHandle) -> Result<(), String> {
+    app.state::<AppState>()
+        .shortcuts_suspended
+        .store(false, std::sync::atomic::Ordering::Release);
     apply_dashboard_settings(&app)
 }
 
@@ -74,11 +77,17 @@ pub fn suspend_dashboard_shortcuts(app: AppHandle) -> Result<(), String> {
         .unregister_all()
         .map_err(|error| format!("failed to suspend shortcuts: {error}"))?;
     registered.clear();
+    state
+        .shortcuts_suspended
+        .store(true, std::sync::atomic::Ordering::Release);
     Ok(())
 }
 
 #[tauri::command]
 pub fn resume_dashboard_shortcuts(app: AppHandle) -> Result<(), String> {
+    app.state::<AppState>()
+        .shortcuts_suspended
+        .store(false, std::sync::atomic::Ordering::Release);
     apply_dashboard_settings_with_shortcut_policy(&app, false)
 }
 
@@ -287,6 +296,13 @@ fn register_shortcuts(
         .lock()
         .map_err(|_| "failed to lock shortcut state".to_string())?;
 
+    // A config watcher event can arrive while the shortcut recorder owns the keyboard.
+    if state
+        .shortcuts_suspended
+        .load(std::sync::atomic::Ordering::Acquire)
+    {
+        return Ok(());
+    }
     let requested = [
         (RegisteredShortcutAction::Main, main_hotkey),
         (RegisteredShortcutAction::Launcher, launcher_hotkey),

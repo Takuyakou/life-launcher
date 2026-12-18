@@ -11,10 +11,10 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
     todayPickerDraftItems: items,
     todayPickerSaving,
     rows,
-    moveTodayPickerItemToIndex,
   } = props;
   const { setTodayPickerDragIndex: setIndex } = rows;
   const [carry, setCarry] = useState<Carry | null>(null);
+  const originRef = useRef<Origin | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const pointer = useRef<{
     id: number;
@@ -34,6 +34,7 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
     pointer.current = null;
     if (p) releasePointer(p.el, p.id);
     setHover(null);
+    originRef.current = null;
     setCarry(null);
     setIndex(null);
   }, [setIndex]);
@@ -56,14 +57,15 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
   }, [carry, reset]);
 
   function targetAt(x: number, y: number) {
-    if (!carry || todayPickerSaving) return null;
+    const origin = originRef.current;
+    if (!origin || todayPickerSaving) return null;
     const target = document.elementFromPoint(x, y);
     if (!target || !destination.current?.contains(target)) return null;
     const slot = target.closest<HTMLElement>("[data-today-picker-slot-index]");
-    if ("index" in carry.origin) {
+    if ("index" in origin) {
       if (!slot) return null;
       const index = Math.min(Number(slot.dataset.todayPickerSlotIndex), items.length - 1);
-      return index === carry.origin.index ? null : index;
+      return index === origin.index ? null : index;
     }
     if (items.length >= TODAY_ITEM_LIMIT) return null;
     return slot ? Math.min(Number(slot.dataset.todayPickerSlotIndex), items.length) : items.length;
@@ -71,9 +73,9 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
 
   function finish(x: number, y: number) {
     const index = targetAt(x, y);
-    const origin = carry?.origin;
+    const origin = originRef.current;
     if (index !== null && origin) {
-      if ("index" in origin) moveTodayPickerItemToIndex(index);
+      if ("index" in origin) rows.moveTodayPickerItem(origin.index, index);
       else {
         const candidate =
           props.todayPickerVisibleNextSteps.find((c) => c.key === origin.key) ??
@@ -91,6 +93,7 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
       dragged.current = true;
       const color =
         getComputedStyle(el).getPropertyValue("--project-color").trim() || "var(--good)";
+      originRef.current = origin;
       setCarry({ origin, text, color });
       if (preview.current) preview.current.hidden = !pointer.current;
       if ("index" in origin) setIndex(origin.index);
@@ -138,6 +141,9 @@ export function useTodayPickerDrag(props: TodayPickerDialogProps) {
           event.preventDefault();
           event.stopPropagation();
         }
+      },
+      onPointerCancel(event: PointerEvent<HTMLDivElement>) {
+        if (pointer.current?.id === event.pointerId) reset();
       },
       onLostPointerCapture(event: PointerEvent<HTMLDivElement>) {
         if (pointer.current?.id === event.pointerId) reset();

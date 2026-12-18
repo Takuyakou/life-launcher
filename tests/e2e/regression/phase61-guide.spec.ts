@@ -41,6 +41,18 @@ async function openGuide(page: Page) {
   return dialog;
 }
 
+test("Guide starts with the first-run fields and keeps all topics reachable at minimum size", async ({ page }) => {
+  await prepare(page, { width: 860, height: 560 });
+  const dialog = await openGuide(page);
+  const first = dialog.locator("#help-getting-started li");
+  await expect(first).toHaveText([/続けたいこと/, /最初の一手/, /5分で始める/]);
+  const nav = dialog.getByRole("navigation", { name: "使い方の目次" });
+  await expect(nav.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+  expect(await nav.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  expect(await dialog.locator(".helpGuideBody").evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect(dialog.locator("#help-settings-data")).toContainText("バックアップして続行");
+});
+
 test("Guide contents move focus to a section and mark the current location", async ({ page }) => {
   await prepare(page);
   const dialog = await openGuide(page);

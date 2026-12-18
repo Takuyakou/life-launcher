@@ -525,66 +525,107 @@
 
 .maintenanceGroup--reset {
   margin-top: 4px;
-  border-top: 1px solid color-mix(in srgb, var(--error) 32%, var(--line));
   padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
 }
 
-.maintenanceGroup--reset p {
-  color: var(--muted);
+.settingsButtonRow.maintenanceResetButtons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr auto auto;
+  gap: 10px;
+}
+
+.maintenanceResetCard {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  transition: border-color 160ms ease;
+}
+
+.maintenanceResetCard:has(button:is(:hover, :focus-visible):enabled) {
+  border-color: var(--control-danger-hover-border);
+}
+
+.maintenanceResetCard strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.maintenanceResetCard .uiIcon { color: var(--accent-strong); }
+.maintenanceResetCard:has(.softwareResetButton) .uiIcon { color: #ffb4ad; }
+.maintenanceResetCard p,
+.maintenanceResetCard small {
   font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  text-wrap: pretty;
 }
 
-/* P97-04: the version is the last line of the Maintenance tab, with no controls. */
+.maintenanceResetCard p span {
+  display: block;
+  margin-top: 5px;
+  color: var(--text);
+}
+
+.maintenanceResetCard small {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 9px;
+}
+
+.maintenanceResetCard :is(.taskResetButton, .softwareResetButton) {
+  width: 100%;
+  min-height: 36px;
+  border-color: var(--control-danger-active-border);
+  scroll-margin-block: 24px;
+}
+
+@media (max-width: 700px) {
+  .settingsButtonRow.maintenanceResetButtons { grid-template-columns: 1fr; grid-template-rows: auto; }
+  .maintenanceResetCard { grid-template-rows: auto; grid-row: auto; }
+}
+
+.settingsVersion,
+.settingsVersion > span,
+.settingsReleaseLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .settingsVersion {
+  flex-wrap: wrap;
+  justify-content: space-between;
   margin: 16px 0 0;
   padding-top: 12px;
   border-top: 1px solid var(--line-soft);
 }
 
+.settingsVersion > span { flex-wrap: wrap; }
+.settingsVersion img { width: 25px; height: 25px; }
+.settingsVersion strong { color: var(--text); }
+
 .settingsReleaseLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 12px;
-  padding: 0;
+  gap: 5px;
+  padding: 6px 0;
   border: 0;
   background: none;
   color: var(--muted);
   font: inherit;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
   cursor: pointer;
+  transition: color 160ms ease;
 }
 
-.settingsReleaseLink:hover,
-.settingsReleaseLink:focus-visible {
-  color: var(--accent-strong);
-}
-
-.softwareResetButton,
-.taskResetButton {
-  width: fit-content;
-  min-width: 172px;
-}
-
-/* V165 PR 3.8: the two ways to start over, each with one line on what it keeps. */
-.maintenanceResetList {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 12px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.maintenanceResetList dt {
-  color: var(--text);
-  font-weight: 700;
-}
-
-.maintenanceResetList dd {
-  margin: 0;
-}
+.settingsReleaseLink:is(:hover, :focus-visible) { color: var(--accent-strong); }
 
 /* V165 PR 3.11: 辞書をスタートメニューに置く(ショートカットの欄の下). */
 .dictionaryTaskbarSetting {
@@ -648,10 +689,6 @@
 .dictionarySizeOptions button:disabled {
   cursor: default;
   opacity: 0.55;
-}
-
-.maintenanceResetButtons {
-  margin-top: 2px;
 }
 
 .softwareResetChoiceBackdrop {
@@ -1545,9 +1582,9 @@
   gap: 12px;
   margin-top: 4px;
 }
-/* Only the automatic first focus is quiet. Tab navigation keeps its focus ring. */
+/* The neutral surface gets focus on expiry. Keep the ring on chosen actions. */
 @media (forced-colors: none) {
-  .timerCompleteDialog [data-auto-focus]:focus-visible { outline: none; }
+  .timerCompleteDialog:focus-visible { outline: none; }
 }
 
 .timerCompleteDialog .dialogActions button {
@@ -1598,8 +1635,7 @@
   gap: 8px;
 }
 
-.spinner,
-.loadingMark {
+.spinner {
   width: 24px;
   height: 24px;
   border: 3px solid rgba(244, 240, 232, 0.25);
@@ -1612,11 +1648,6 @@
   width: 18px;
   height: 18px;
   border-width: 2px;
-}
-
-.loadingMark {
-  width: 42px;
-  height: 42px;
 }
 
 @keyframes spin {

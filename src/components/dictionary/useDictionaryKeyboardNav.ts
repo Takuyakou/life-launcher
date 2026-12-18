@@ -357,8 +357,8 @@ export function useDictionaryKeyboardNav({
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (settingsOpen) {
-        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Tab") {
           const controls = Array.from(settingsDialogRef.current?.querySelectorAll<HTMLElement>(
             "button:enabled, input:enabled, select:enabled, a[href], [tabindex=\"0\"]",
@@ -418,7 +418,7 @@ export function useDictionaryKeyboardNav({
         event.preventDefault();
         return;
       }
-      if (event.isComposing || parity.blocking || !document.hasFocus()) return;
+      if (parity.blocking || !document.hasFocus()) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const searchHasFocus = target === searchInputRef.current;
       const arrowDirection =

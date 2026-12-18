@@ -1,13 +1,13 @@
+import { lazy } from "react";
+import { LazyDialog } from "./LazyDialog";
 import { AnimatePresence } from "motion/react";
 import { timerActionText } from "../app/miniWindow";
 import { CompletionNextStepDialog } from "./CompletionNextStepDialog";
 import type { CompletionNextStepDialogProps } from "./CompletionNextStepDialog";
 import { CompletionFollowupDialog } from "./CompletionFollowupDialog";
 import type { CompletionFollowupDialogProps } from "./CompletionFollowupDialog";
-import { ButtonEditHost } from "./ButtonEditDialog";
 import type { ButtonEditHostProps } from "./ButtonEditDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { DropRegisterHost } from "./DropRegisterDialog";
 import type { DropRegisterHostProps } from "./DropRegisterDialog";
 import { ExitPresence } from "./ExitPresence";
 import { ExpandedTimerOverlay } from "./ExpandedTimerOverlay";
@@ -17,8 +17,6 @@ import type { EarlyStop } from "../hooks/sharedDeps";
 import type { AppConfig, LauncherProject } from "../types";
 import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react";
 import { GroupNameHost } from "./GroupNameDialog";
-import { HelpGuideDialog } from "./HelpGuideDialog";
-import { ImportDialog } from "./ImportDialog";
 import { InboxEditHost } from "./InboxEditDialog";
 import type { InboxEditHostProps } from "./InboxEditDialog";
 import { InboxAddHost } from "./InboxAddDialog";
@@ -32,15 +30,33 @@ import type { ProjectEditHostProps } from "./ProjectEditDialog";
 import { ProjectIdentity } from "./ProjectIdentity";
 import { SearchPaletteHost } from "./SearchPaletteHost";
 import type { SearchPaletteHostProps } from "./SearchPaletteHost";
-import { SettingsHost } from "./SettingsDialog";
 import type { SettingsHostProps } from "./SettingsDialog";
 import {
   SoftwareResetChoiceDialog,
   SoftwareResetProgressDialog,
 } from "./SoftwareResetDialogs";
-import { TodayPickerHost } from "./TodayPickerDialog";
 import type { TodayPickerHostProps } from "./TodayPickerDialog";
 import { probeRender } from "../app/renderProbe";
+
+const ButtonEditHost = lazy(() =>
+  import("./ButtonEditDialog").then((module) => ({ default: module.ButtonEditHost })),
+);
+const DropRegisterHost = lazy(() =>
+  import("./DropRegisterDialog").then((module) => ({ default: module.DropRegisterHost })),
+);
+const HelpGuideDialog = lazy(() =>
+  import("./HelpGuideDialog").then((module) => ({ default: module.HelpGuideDialog })),
+);
+const ImportDialog = lazy(() =>
+  import("./ImportDialog").then((module) => ({ default: module.ImportDialog })),
+);
+const SettingsHost = lazy(() =>
+  import("./SettingsDialog").then((module) => ({ default: module.SettingsHost })),
+);
+const TodayPickerHost = lazy(() =>
+  import("./TodayPickerDialog").then((module) => ({ default: module.TodayPickerHost })),
+);
+
 // V165 PR 2.6: the Settings and session dialog boundaries are typed from the child components
 // themselves, so a prop that stops being passed is a compile error here instead of a dialog that
 // silently loses a value. V170 T3: every other dialog has its boundary typed the same way.
@@ -309,7 +325,6 @@ export function DashboardModals(props: Props) {
     todayPickerVisibleWishlist,
     setTodayPickerFilter,
     addTodayPickerQuickWish,
-    moveTodayPickerItemToIndex,
     requestCloseTodayPicker,
     saveTodayPickerDraft,
     activeTimer,
@@ -452,7 +467,7 @@ export function DashboardModals(props: Props) {
       </AnimatePresence>
       <AnimatePresence initial={false}>
         {todayPickerOpen && (
-          <ExitPresence key="today-picker">
+          <LazyDialog key="today-picker">
             {(_exiting, exitProps) => (
               <TodayPickerHost
                 exitProps={exitProps}
@@ -467,7 +482,6 @@ export function DashboardModals(props: Props) {
                 todayPickerVisibleWishlist={todayPickerVisibleWishlist}
                 setTodayPickerFilter={setTodayPickerFilter}
                 addTodayPickerQuickWish={addTodayPickerQuickWish}
-                moveTodayPickerItemToIndex={moveTodayPickerItemToIndex}
                 requestCloseTodayPicker={requestCloseTodayPicker}
                 rows={{
                   activeTimer,
@@ -481,7 +495,7 @@ export function DashboardModals(props: Props) {
                 saveTodayPickerDraft={saveTodayPickerDraft}
               />
             )}
-          </ExitPresence>
+          </LazyDialog>
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
@@ -516,7 +530,7 @@ export function DashboardModals(props: Props) {
       </AnimatePresence>
       <AnimatePresence initial={false}>
         {settingsDraft && (
-          <ExitPresence key="settings">
+          <LazyDialog key="settings">
             {(_exiting, exitProps) => (
               <SettingsHost
                 exitProps={exitProps}
@@ -563,7 +577,7 @@ export function DashboardModals(props: Props) {
                 }}
               />
             )}
-          </ExitPresence>
+          </LazyDialog>
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
@@ -600,7 +614,7 @@ export function DashboardModals(props: Props) {
       </AnimatePresence>
       <AnimatePresence initial={false}>
         {buttonEditDraft && (
-          <ExitPresence key="button-edit">
+          <LazyDialog key="button-edit">
             {(_exiting, exitProps) => (
               <ButtonEditHost
                 exitProps={exitProps}
@@ -615,7 +629,7 @@ export function DashboardModals(props: Props) {
                 setActionDragId={setActionDragId}
               />
             )}
-          </ExitPresence>
+          </LazyDialog>
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
@@ -814,7 +828,7 @@ export function DashboardModals(props: Props) {
       </AnimatePresence>
       <AnimatePresence initial={false}>
         {dropOpening && (
-          <ExitPresence key="drop-register">
+          <LazyDialog key="drop-register">
             {(_exiting, exitProps) => (
               <DropRegisterHost
                 exitProps={exitProps}
@@ -828,7 +842,7 @@ export function DashboardModals(props: Props) {
                 overlayPages={overlayPages}
               />
             )}
-          </ExitPresence>
+          </LazyDialog>
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
@@ -870,7 +884,7 @@ export function DashboardModals(props: Props) {
       <SearchPaletteHost inputs={searchPaletteInputs} searchOpenRef={searchOpenRef} />
       <AnimatePresence initial={false}>
         {helpGuideOpen && (
-          <ExitPresence key="help">
+          <LazyDialog key="help">
             {(_exiting, exitProps) => (
               <HelpGuideDialog
                 exitProps={exitProps}
@@ -885,7 +899,7 @@ export function DashboardModals(props: Props) {
                 }
               />
             )}
-          </ExitPresence>
+          </LazyDialog>
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
@@ -913,15 +927,23 @@ export function DashboardModals(props: Props) {
           </ExitPresence>
         )}
       </AnimatePresence>
-      <ImportDialog
-        config={config}
-        initialError={importInitialError}
-        initialText={importInitialText}
-        onClose={closeImportDialog}
-        onImported={handleImported}
-        onNotify={showToast}
-        open={importDialogOpen}
-      />
+      <AnimatePresence initial={false}>
+        {importDialogOpen && (
+          <LazyDialog key="import-dialog" onPendingEscape={closeImportDialog}>
+            {(_exiting, exitProps) => (
+              <ImportDialog
+                exitProps={exitProps}
+                config={config}
+                initialError={importInitialError}
+                initialText={importInitialText}
+                onClose={closeImportDialog}
+                onImported={handleImported}
+                onNotify={showToast}
+              />
+            )}
+          </LazyDialog>
+        )}
+      </AnimatePresence>
     </>
   );
 }

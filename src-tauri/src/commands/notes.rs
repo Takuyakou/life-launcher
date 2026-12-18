@@ -47,21 +47,8 @@ pub fn save_today_notes(
     let _reset_guard = state.begin_app_write()?;
     let path = notes_path()?;
     let date = datetime::today_date(configured_day_start_hour());
-    let mut notes = read_notes_file(&path)?;
     let items = sanitize_note_items(&input.items);
-
-    if items.is_empty() {
-        notes.remove(&date);
-    } else {
-        notes.insert(
-            date.clone(),
-            NotesDay {
-                items: items.clone(),
-            },
-        );
-    }
-
-    write_notes_file(&path, &notes)?;
+    save_day(&state, &path, &date, &items)?;
 
     Ok(TodayNotesResponse {
         date,
@@ -89,25 +76,13 @@ pub fn save_notes_for_date(
 ) -> Result<NotesHistoryResponse, String> {
     let _reset_guard = state.begin_app_write()?;
     let path = notes_path()?;
-    let mut notes = read_notes_file(&path)?;
     let date = input.date.trim();
     if crate::datetime::parse_date(date).is_none() {
         return Err(format!("invalid note date: {}", input.date));
     }
 
     let items = sanitize_note_items(&input.items);
-    if items.is_empty() {
-        notes.remove(date);
-    } else {
-        notes.insert(
-            date.to_string(),
-            NotesDay {
-                items: items.clone(),
-            },
-        );
-    }
-
-    write_notes_file(&path, &notes)?;
+    let notes = save_day(&state, &path, date, &items)?;
 
     Ok(NotesHistoryResponse {
         entries: notes_to_history(notes),
@@ -115,12 +90,38 @@ pub fn save_notes_for_date(
     })
 }
 
+// Today's editor and history update the same file. Lock the entire read/modify/write.
+fn save_day(
+    state: &AppState,
+    path: &Path,
+    date: &str,
+    items: &[String],
+) -> Result<BTreeMap<String, NotesDay>, String> {
+    let _notes_guard = state
+        .notes_write_lock
+        .lock()
+        .map_err(|_| "failed to lock note writes".to_string())?;
+    let mut notes = read_notes_file(path)?;
+    if items.is_empty() {
+        notes.remove(date);
+    } else {
+        notes.insert(
+            date.to_string(),
+            NotesDay {
+                items: items.to_vec(),
+            },
+        );
+    }
+    write_notes_file(path, &notes)?;
+    Ok(notes)
+}
+
 fn notes_path() -> Result<PathBuf, String> {
     // 保存先は起動の最初に1回だけ決める（app_paths）。ここで %APPDATA% を直接読まない。
     Ok(crate::app_paths::data_dir()?.join(NOTES_FILE_NAME))
 }
 
-fn read_notes_file(path: &PathBuf) -> Result<BTreeMap<String, NotesDay>, String> {
+fn read_notes_file(path: &Path) -> Result<BTreeMap<String, NotesDay>, String> {
     if !path.exists() {
         return Ok(BTreeMap::new());
     }
@@ -175,6 +176,32 @@ fn notes_to_history(notes: BTreeMap<String, NotesDay>) -> Vec<NotesHistoryEntry>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_edits_to_different_days_are_preserved() {
+        let state = AppState::default();
+        let path = std::env::temp_dir().join(format!(
+            "life-launcher-notes-{}-{}.json",
+            std::process::id(),
+            datetime::timestamp_nanos(datetime::now_local())
+        ));
+        let dates = ["2026-01-01", "2026-01-02", "2026-01-03"];
+        let ready = std::sync::Barrier::new(dates.len());
+        std::thread::scope(|scope| {
+            for date in dates {
+                let (state, path, ready) = (&state, &path, &ready);
+                scope.spawn(move || {
+                    ready.wait();
+                    save_day(state, path, date, &[date.into()]).unwrap();
+                });
+            }
+        });
+        let notes = read_notes_file(&path).unwrap();
+        let _ = fs::remove_file(path);
+        for date in dates {
+            assert_eq!(notes[date].items, [date]);
+        }
+    }
 
     #[test]
     fn sanitizes_note_items() {

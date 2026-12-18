@@ -417,7 +417,19 @@ function instructionUrl(path?: string): string {
   return `/?${params.toString()}`;
 }
 
-export async function openInstructionWindow({
+// Wait for the viewer's ready event before delivering another path. A second
+// request can have a different file or focus policy, so keep both requests.
+let opening: Promise<WebviewWindow> | undefined;
+export function openInstructionWindow(options: InstructionWindowOpenOptions): Promise<WebviewWindow> {
+  const open = () => openInstructionWindowInternal(options);
+  const request = (opening ? opening.then(open, open) : open()).finally(() => {
+    if (opening === request) opening = undefined;
+  });
+  opening = request;
+  return request;
+}
+
+async function openInstructionWindowInternal({
   path,
   focus,
   anchor = null,

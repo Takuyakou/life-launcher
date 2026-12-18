@@ -1,4 +1,4 @@
-import { useState } from "react";
+import type { KeyboardEvent } from "react";
 import { Landscape } from "./Scenery";
 import { ExtensionMinutes } from "./ExtensionMinutes";
 import type { TimerCompletionPrompt } from "../app/dashboardTypes";
@@ -24,6 +24,24 @@ type TimerCompletionDialogProps = {
   exitProps?: ExitPresenceAttributes;
 };
 
+// The window can come to the front while the user is typing in another app.
+// Only route keys from the neutral surface. Fields and buttons keep their own keys.
+function selectAction(event: KeyboardEvent<HTMLElement>) {
+  if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.keyCode === 229) return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const first = event.key === "ArrowLeft" || event.key === "ArrowDown" || (event.key === "Tab" && !event.shiftKey);
+  const last = event.key === "ArrowRight" || event.key === "ArrowUp" || (event.key === "Tab" && event.shiftKey);
+  if (!first && !last) return;
+  event.preventDefault();
+  const actions = event.currentTarget.querySelectorAll<HTMLButtonElement>(".dialogActions button:enabled");
+  actions[first ? 0 : actions.length - 1]?.focus();
+}
+
 /** Prompt shown when a countdown timer reaches its planned duration. */
 export function TimerCompletionDialog({
   prompt,
@@ -39,7 +57,6 @@ export function TimerCompletionDialog({
   onFinish,
   exitProps,
 }: TimerCompletionDialogProps) {
-  const [initialFocus, setInitialFocus] = useState(true);
   return (
     <div className="modalBackdrop" role="presentation" {...exitProps}>
       <div aria-hidden="true" className="modalDragBand" data-tauri-drag-region="" />
@@ -47,6 +64,8 @@ export function TimerCompletionDialog({
         aria-label="タイマー満了"
         aria-modal="true"
         className="dropDialog timerCompleteDialog"
+        data-initial-focus=""
+        onKeyDown={selectAction}
         role="dialog"
         tabIndex={-1}
       >
@@ -106,9 +125,6 @@ export function TimerCompletionDialog({
         <div className="dialogActions">
           <button
             className="confirmDialogButton confirmDialogButton--positive"
-            data-initial-focus=""
-            data-auto-focus={initialFocus || undefined}
-            onBlur={() => setInitialFocus(false)}
             aria-label={extendMinutes ? "続ける(+" + extendMinutes + "分)" : "続ける"}
             disabled={saving || !extendMinutes}
             onClick={onContinue}

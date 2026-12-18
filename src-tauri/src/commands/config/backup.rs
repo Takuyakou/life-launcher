@@ -396,9 +396,14 @@ pub(super) fn restore_backup_from_path(zip_path: &PathBuf) -> Result<PathBuf, St
         })?;
         for entry in fs::read_dir(&current_icons_dir)
             .map_err(|error| format!("failed to read {}: {error}", current_icons_dir.display()))?
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
         {
+            let entry = entry.map_err(|error| format!("failed to list icon cache: {error}"))?;
+            let kind = entry
+                .file_type()
+                .map_err(|error| format!("failed to inspect icon cache: {error}"))?;
+            if !kind.is_file() {
+                continue;
+            }
             let file_name = entry.file_name();
             let entry_name = format!("{ICON_BACKUP_PREFIX}{}", file_name.to_string_lossy());
             if icon_backup_file_name(&entry_name).is_some() {

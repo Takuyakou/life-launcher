@@ -10,6 +10,7 @@ export type DictionaryPageTab = {
 };
 
 export type DictionaryPagePointerDrag = {
+  captureTarget: Element;
   pageId: string;
   pointerId: number;
   startX: number;
