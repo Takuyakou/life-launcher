@@ -18,6 +18,12 @@ import {
 } from "./public-safety-private-terms.mjs";
 
 const ROOT = process.cwd();
+const mode = process.argv[2];
+// A Git error may contain a private path or the input itself. Do not echo it.
+process.on("uncaughtException", () => {
+  console.error("Public safety check stopped: unable to read input or Git metadata. Check Git access, noreply identity and the private list.");
+  process.exit(1);
+});
 const skippedDirectories = new Set([
   ".git",
   "node_modules",
@@ -134,8 +140,8 @@ if (privateTerms.terms.length === 0) {
   process.exit(1);
 }
 
-const trackedPaths = gitPaths(["ls-files", "-z"]);
-const ignoredPaths = gitPaths(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"]);
+const trackedPaths = mode ? new Set() : gitPaths(["ls-files", "-z"]);
+const ignoredPaths = mode ? new Set() : gitPaths(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"]);
 
 function sameDirectory(a, b) {
   try {
@@ -226,15 +232,37 @@ const wideTerms = privateTerms.terms.map((term) =>
 );
 
 const findings = [];
-const listed = gitFileList();
-const files = listed ?? walk(ROOT);
+function inspectMetadata(label, raw, isPath = false) {
+  const body = stripInvisible(raw.normalize("NFKC"));
+  // Tauri names scaled icons with a size and a pixel ratio.
+  const mailText = isPath && /^src-tauri\/icons\/\d+x\d+@\dx\.png$/.test(body)
+    ? ""
+    : body.replace(/[\w.+-]+@users\.noreply\.github\.com\b(?![.-])/gi, "");
+  const reasons = [
+    ...findPrivateTermFindings(body, privateTerms.terms),
+    ...findSecretFindings(body),
+    ...emailFindings(mailText),
+  ];
+  for (const [pattern, reason] of userPathChecks) {
+    if (pattern.test(body)) reasons.push(reason);
+  }
+  for (const reason of reasons) findings.push(label + ": " + reason);
+  return reasons.length > 0;
+}
+
+const listed = mode ? null : gitFileList();
+const files = mode
+  ? (await import("./public-safety-git.mjs")).gitChanges(mode, inspectMetadata)
+  : listed ?? walk(ROOT);
 // Include staged versions even when the working file was changed or removed later.
 if (listed) {
   const changed = execFileSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACMRT", "-z"], {cwd: ROOT, encoding: "utf8"});
   for (const rel of changed.split("\0").filter(Boolean)) files.push({rel, staged: true});
 }
 
-for (const { absolute, rel, link, staged } of files) {
+for (const { absolute, rel, link, staged, read } of files) {
+  // Check the name before including it in any error, even for a forbidden file.
+  if (inspectMetadata("redacted file name", rel, true)) continue;
   const lower = rel.toLowerCase();
   const ext = extension(rel);
   const segments = lower.split("/");
@@ -250,6 +278,12 @@ for (const { absolute, rel, link, staged } of files) {
     continue;
   }
 
+  if ([".life-launcher-private-terms.txt", ".git-guard-words.txt"].includes(basename)
+      || [".handoff", ".local"].includes(segments[0])
+      || [".sqlite", ".sqlite3", ".db"].includes(ext)
+      || lower === ".githooks/privacy-guard.sh") {
+    findings.push("Local privacy or data file is prohibited");
+  }
   if (segments.includes(".git")) findings.push(`${rel}: Git metadata is prohibited`);
   if (blockedArtifactExtensions.has(ext)) findings.push(`${rel}: packaged artifact is prohibited`);
   if (["config.json", "sessions.jsonl", "notes.json"].includes(basename)) {
@@ -267,10 +301,6 @@ for (const { absolute, rel, link, staged } of files) {
   if (basename === ".env" || (basename.startsWith(".env.") && basename !== ".env.example")) {
     findings.push(`${rel}: environment file is prohibited`);
   }
-  // V165 PR 4a: a private word in a file or folder name is stopped too.
-  for (const label of findPrivateTermFindings(rel, privateTerms.terms)) {
-    findings.push(`${rel}: ${label} (in the path)`);
-  }
   // V165 PR 4a: this scanner and its rules are scanned like every other file (no self exception).
   // A file with another or no extension (.gitignore, .nsh, LICENSE, ...) is read as text too.
   // v2.0.1 R3 (敵対的レビュー H-20 / L-16): a link is checked by where it points. Text in UTF-16 or
@@ -281,7 +311,11 @@ for (const { absolute, rel, link, staged } of files) {
   if (link !== undefined) {
     body = link;
   } else {
-    const bytes = staged ? execFileSync("git", ["cat-file", "blob", ":" + rel], { cwd: ROOT, maxBuffer: 128 * 1024 * 1024 }) : readFileSync(absolute);
+    const bytes = read ? read() : staged
+      ? execFileSync("git", ["cat-file", "blob", ":" + rel], {
+          cwd: ROOT, maxBuffer: 128 * 1024 * 1024, stdio: "pipe",
+        })
+      : readFileSync(absolute);
     const form = detectTextEncoding(bytes);
     if (form.encoding === "binary") {
       let decoded;
@@ -336,6 +370,7 @@ if (findings.length > 0) {
   for (const finding of findings) console.error(`- ${finding}`);
   process.exit(1);
 }
+if (mode) process.exit(0);
 console.log(`Public safety check passed: ${files.length} files scanned, 0 blockers.`);
 console.log(
   `Private words: ${privateTerms.terms.length} from ${privateTerms.sources.join(" + ")}` +

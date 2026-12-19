@@ -46,3 +46,13 @@ Thumbs.db
 .tmp/
 *.tmp
 *.temp
+
+# Local privacy checks and data (never publish these)
+.githooks/privacy-guard.sh
+.life-launcher-private-terms.txt
+.git-guard-words.txt
+.handoff/
+.local/
+*.sqlite
+*.sqlite3
+*.db

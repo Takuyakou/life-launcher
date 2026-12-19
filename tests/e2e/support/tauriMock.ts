@@ -1014,6 +1014,26 @@ export async function installTauriMock(
                       extension === "zip"),
                 };
               }
+              case "rename_instruction_file": {
+                const before = String(args.path);
+                const entries = fixture.instructionExtraEntries ?? [];
+                const target = entries.find(e => e.path === before && e.extension === "clips");
+                if (!target) throw new Error("Missing clip collection");
+                const name = String(args.newName) + ".clips";
+                const after = before.slice(0, -target.name.length) + name;
+                if (entries.some(e => e !== target && e.path.toLowerCase() === after.toLowerCase()))
+                  throw new Error("同名のクリップ集があります");
+                target.name = name;
+                target.path = after;
+                const files = fixture.clipCollections;
+                if (files?.[before] && before !== after) {
+                  files[after] = files[before];
+                  delete files[before];
+                }
+                return { oldPath: before, newPath: after };
+              }
+              case "update_instruction_references":
+                return { changed: false, projectNames: [] };
               case "create_clip_collection": {
                 const parent = String(args.parent ?? "");
                 const name = String(args.name ?? "");
@@ -1059,6 +1079,16 @@ export async function installTauriMock(
                     stored.autoImport = Boolean(edit.value);
                   } else if (index < 0) {
                     throw new Error("the clip is no longer in the collection");
+                  } else if (edit.type === "articleTranslation") {
+                    const article = items[index].post?.xArticle;
+                    const change = args.edit as Extract<import("../../../src/types").ClipEdit, { type: "articleTranslation" }>;
+                    if (!article || article.url !== change.url ||
+                      (article.bodySavedAt ?? null) !== change.bodySavedAt ||
+                      JSON.stringify(article.translation ?? null) !== JSON.stringify(change.expected)) {
+                      throw new Error("article changed");
+                    }
+                    if (change.value) article.translation = change.value;
+                    else delete article.translation;
                   } else if (edit.type === "translation") {
                     const post = items[index].post;
                     if (!post || (post.translation ?? null) !== edit.expected) {

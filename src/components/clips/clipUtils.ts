@@ -6,6 +6,8 @@ import type {
   ClipXArticleBlock,
 } from "../../types";
 
+import { articleKey, translatedArticle } from "./articleTranslation";
+
 // v1.8.0 C2: the parts of the clip collection that use neither React nor the DOM.
 
 export type ClipSort =
@@ -101,6 +103,7 @@ export function clipSearchText(item: ClipItem): string {
     if (post.card) parts.push(post.card.title, post.card.description, post.card.domain);
     if (post.xArticle) {
       parts.push(post.xArticle.title, post.xArticle.preview);
+      if (post.xArticle.translation) parts.push(post.xArticle.translation.title, post.xArticle.translation.text);
       // v1.8.1 X1: the brought body is searched too.
       for (const block of post.xArticle.body ?? []) if (block.text) parts.push(block.text);
     }
@@ -213,7 +216,10 @@ export function clipMarkdown(item: ClipItem, originals?: ReadonlySet<string>): s
   const lines: string[] = [];
   if (item.kind === "post" && item.post) {
     const translation = originals?.has(item.id) ? undefined : item.post.translation;
-    lines.push(...postMarkdown(item.post, "##", translation), "", `元のポスト: ${item.url}`);
+    const post = item.post.xArticle?.translation && !originals?.has(articleKey(item.id))
+      ? { ...item.post, xArticle: translatedArticle(item.post.xArticle) }
+      : item.post;
+    lines.push(...postMarkdown(post, "##", translation), "", `元のポスト: ${item.url}`);
   } else if (item.kind === "article" && item.article) {
     const article = item.article;
     lines.push(`## ${article.title}`);
@@ -357,10 +363,11 @@ export function countReplies(id: string, replies: Map<string, ClipItem[]>, depth
 // v1.8.0 G1: for the rail at the right edge (ClipRail) and the drag by the handle.
 
 /** What a mark of the rail says: whose post and how it begins (or the article / the link). */
-export function clipRailLabel(item: ClipItem): string {
+export function clipRailLabel(item: ClipItem, originals?: ReadonlySet<string>): string {
   if (item.post) {
     const words = (
       postText(item.post) ||
+      (!originals?.has(articleKey(item.id)) && item.post.xArticle?.translation?.title) ||
       item.post.xArticle?.title ||
       item.post.card?.title ||
       (item.post.media[0] ? (item.post.media[0].kind === "photo" ? "写真" : "動画") : "")
@@ -481,6 +488,7 @@ export function xArticleMarkdown(body: ClipXArticleBlock[]): string[] {
   let number = 0;
   for (const block of body) {
     const text = block.text ?? "";
+    if (block.kind === "paragraph" && !text) continue;
     if (block.kind !== "numbered") number = 0;
     switch (block.kind) {
       case "heading":

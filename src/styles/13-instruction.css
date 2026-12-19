@@ -89,7 +89,7 @@
 }
 .instructionShell
   :is(
-    .guideGroup button,
+    .guideGroup button:not(.libraryToggle),
     .guideHistory button,
     .guideFind button,
     .instructionIconButton:not(.instructionLockButton[aria-pressed="true"]),
@@ -154,8 +154,7 @@
 .instructionTreeTools {
   grid-template-columns: minmax(0, 1fr) 34px;
   gap: 7px;
-  padding: 0 3px 12px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 0 3px 10px;
 }
 .instructionSearchField {
   grid-column: 1/-1;
@@ -252,30 +251,147 @@
   color: var(--gold);
   border-color: var(--gold);
 }
+.librarySection {
+  --library-color: var(--gold);
+  --branch-indent: clamp(7px, 8cqw, 19px);
+  --tree-indent: clamp(3px, (100cqw - 110px) / 7, 20px);
+  padding-block: 3px;
+}
+.librarySection[data-library-id="clips"] { --library-color: #c8bdfb; }
+.librarySection[data-library-id="docs"] { --library-color: #91bcff; }
+.librarySection[data-library-id="web"] { --library-color: #76d3c9; }
+.librarySection[data-library-id="books"] { --library-color: #efa3ba; }
 .guideGroup {
-  justify-content: space-between;
-  margin: 8px 2px 2px 9px;
-  color: var(--muted);
-  font-size: 11px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  gap: 3px;
+  min-height: 39px;
+  padding: 0 4px 0 0;
+  background: #302d27;
+  border: 1px solid #3b372e;
+  border-radius: 7px;
+}
+.guideGroup:has(.libraryToggle[aria-expanded="true"]) {
+  background: #36322a;
+  border-color: #494336;
+}
+.guideGroup:is(:hover, :focus-within) {
+  background: #39352c;
+  border-color: #62563c;
+}
+.guideGroup button:not(.libraryToggle) {
+  width: 26px;
+  height: 28px;
+}
+.guideGroup .libraryToggle {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 1px 0 9px;
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 14px;
   font-weight: 700;
 }
-.guideGroup .guideClipsToggle {
-  display: flex;
-  flex: 1;
-  gap: 5px;
-  width: auto;
-  margin-left: -8px;
-  padding-inline: 7px;
-  font: inherit;
+.guideGroup .libraryToggle:focus-visible { outline-offset: -2px; }
+.libraryToggle svg { flex: none; }
+.libraryToggle .libraryType { color: var(--library-color); }
+.libraryToggle .libraryChevron { margin-left: auto; color: var(--muted); }
+.libraryToggle[aria-expanded="true"] .libraryChevron { transform: rotate(90deg); color: var(--text); }
+.libraryToggle small {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
-.guideClipsToggle[aria-expanded="true"] svg {
-  transform: rotate(90deg);
+.guideGroup .libraryToggle:is(:hover, :focus-visible),
+.libraryToggle:is(:hover, :focus-visible) .libraryChevron { color: var(--gold); }
+.libraryToggle, .guideShortcut { user-select: none; touch-action: none; cursor: grab; }
+.libraryToggle:active, .guideShortcut:active { cursor: grabbing; }
+
+/* Keep guides inside the collapsing content and out of drag hit testing. */
+.libraryBranch, .instructionTreeGroup { position: relative; }
+.libraryBranch { padding-left: var(--branch-indent); }
+.libraryBranch::before, .instructionTreeGroup::before {
+  content: "";
+  position: absolute;
+  inset-block: 1px;
+  left: calc(var(--branch-indent) * .6);
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(#625949aa 92%, transparent);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .guideClipsToggle svg {
-    transition: transform 0.2s ease;
+.instructionTreeGroup::before {
+  left: calc((var(--branch-level) - 1) * var(--tree-indent) + 10px);
+}
+.instructionLibrary .instructionTreeRow {
+  --offset: calc((var(--instruction-tree-level) - 1) * var(--tree-indent));
+  margin-left: var(--offset);
+  width: calc(100% - var(--offset));
+  padding-left: 0;
+}
+@container (width < 224px) {
+  .guideGroup .libraryToggle { gap: 5px; font-size: 13px; padding-left: 5px; }
+}
+@container (width < 190px) {
+  .libraryToggle small { display: none; }
+  .guideGroup .libraryToggle { font-size: 12px; }
+  .libraryToggle .libraryType { width: 15px; }
+  .instructionLibrary .instructionTreeRow {
+    grid-template-columns: 17px 18px minmax(0, 1fr) auto;
+    padding-right: 0;
   }
+  .instructionLibrary .instructionTreeDisclosure { width: 17px; }
 }
+@container (width < 162px) {
+  .guideGroup { grid-template-columns: minmax(0, 1fr) 22px; padding-right: 1px; gap: 0; }
+  .guideGroup button:not(.libraryToggle) { width: 22px; }
+  .guideGroup .libraryToggle { gap: 3px; padding-left: 3px; font-size: 11px; }
+  .libraryToggle .libraryChevron { width: 12px; height: 12px; }
+  .libraryToggle .libraryType { width: 13px; }
+  .libraryToggle span { white-space: normal; text-wrap: balance; text-align: left; line-height: 1.3; }
+  .instructionLibrary .instructionTreeMore { width: 18px; }
+}
+.instructionLibrary [data-reordering] { translate: 0 var(--reorder-y); }
+.instructionLibrary [data-dragging] { opacity: .3; }
+.libraryGhost {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: fixed;
+  z-index: 500;
+  pointer-events: none;
+  padding: 8px 10px;
+  max-width: 196px;
+  color: var(--accent-strong);
+  background: #373126;
+  border: 1px solid #ffd37988;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px #0005;
+  font-size: 13px;
+  font-weight: 700;
+}
+.libraryGhost svg { flex: none; }
+.libraryGhost span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: no-preference) {
+  .instructionLibrary [data-reordering] { transition: translate 180ms cubic-bezier(.2,.78,.23,1); }
+  .guideGroup { transition: background-color .18s, border-color .18s; }
+  .libraryToggle .libraryChevron { transition: transform .2s ease, color .16s; }
+}
+.libraryFolderIcon {
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+}
+.libraryFolderIcon:hover { background: #ffd37925; box-shadow: 0 0 0 3px #ffd37925; }
+.instructionContextMenu.libraryIconMenu { width: 236px; grid-template-columns: repeat(6,1fr); gap: 2px; }
+.instructionContextMenu.libraryIconMenu button { padding: 0; justify-content: center; }
+.libraryIconMenu button[aria-pressed=true] { color: var(--accent-strong); background: #ffd37917; }
+.libraryIconMenu button:last-child { grid-column: 1/-1; }
 .guideHint {
   display: block;
   font-size: 11px;
@@ -296,10 +412,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.guideShortcut svg {
-  color: #b9acf1;
-  flex: none;
-}
+.guideShortcut .instructionFileIcon { display: grid; flex: none; }
+.guideShortcut .instructionFileIcon--clips { color: #b9acf1; }
 .instructionTreeRow,
 .guideShortcut {
   height: 36px;
@@ -484,19 +598,72 @@
 
 .guideClipTitle {
   display: flex;
+  height: 36px;
   align-items: center;
   gap: 12px;
   width: min(100%, var(--clip-column));
-  margin: 0 auto 12px;
+  margin: 0 auto 8px;
+}
+.guideClipTitle .clipRename {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  min-width: 0;
+  max-width: 55%;
+}
+.clipRename svg { flex: none; color: var(--muted); }
+.clipRename:hover:not(:disabled), .clipRename:hover:not(:disabled) svg { color: var(--gold); }
+.guideClipTitle:has(.clipRenameEdit) > :is(span, small) { display: none; }
+.clipRenameEdit {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 7px;
+}
+.clipRenameEdit input {
+  min-width: 0;
+  height: 36px;
+  flex: 1;
+  font-size: 17px;
+  padding: 0 9px;
+}
+.clipRenameEdit button { flex: none; height: 36px; padding: 0 10px; }
+.clipRenameEdit button svg { display: none; }
+@container clip-toolbar (max-width: 350px) {
+  .clipRenameEdit button span { display: none; }
+  .clipRenameEdit button svg { display: block; }
+  .clipRenameEdit button { min-width: 36px; padding: 0 9px; }
+}
+.clipRenameEdit [role=alert] {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 3px);
+  left: 0;
+  max-width: 100%;
+  max-height: 5lh;
+  overflow: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--error);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
 }
 .guideClipTitle strong {
   font-size: 21px;
-  max-width: 55%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.guideClipTitle span {
+.guideClipTitle > span {
   font-size: 11px;
   padding: 3px 8px;
   border-radius: 7px;
@@ -562,9 +729,10 @@
   .guideClipTitle small { display: none; }
 }
 @container clip-pane (max-width:720px) {
-  .guideClipTitle {
-    display: none;
-  }
+  .guideClipTitle { gap: 7px; margin-bottom: 7px; }
+  .guideClipTitle strong { font-size: 17px; }
+  .guideClipTitle .clipRename { max-width: calc(100% - 84px); }
+  .guideClipTitle small { display: none; }
   .clipToolbarRow {
     flex-wrap: wrap;
     gap: 6px;

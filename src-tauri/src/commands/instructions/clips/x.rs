@@ -585,6 +585,7 @@ fn parse_x_article(tweet: &Value) -> Option<ClipXArticle> {
         cover,
         body: Vec::new(),
         body_saved_at: None,
+        translation: None,
     })
 }
 

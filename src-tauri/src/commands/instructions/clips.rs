@@ -16,6 +16,8 @@ mod web;
 mod x;
 mod xarticle;
 mod xpage;
+#[cfg(windows)]
+mod xview;
 
 pub use import::*;
 pub use model::*;
@@ -65,6 +67,13 @@ pub struct ClipCollectionResponse {
     rename_all_fields = "camelCase"
 )]
 pub enum ClipEdit {
+    ArticleTranslation {
+        id: String,
+        url: String,
+        body_saved_at: Option<String>,
+        expected: Option<ClipArticleTranslation>,
+        value: Option<ClipArticleTranslation>,
+    },
     Translation {
         id: String,
         expected: Option<String>,
@@ -266,6 +275,49 @@ pub(super) fn apply_clip_edit(
             .ok_or_else(|| "the clip is no longer in the collection".to_string())
     };
     match edit {
+        ClipEdit::ArticleTranslation {
+            id,
+            url,
+            body_saved_at,
+            expected,
+            value,
+        } => {
+            let index = index_of(&file.items, &id)?;
+            let article = file.items[index]
+                .post
+                .as_mut()
+                .and_then(|post| post.x_article.as_mut())
+                .ok_or_else(|| "翻訳する X の記事が見つかりません。".to_string())?;
+            if article.url != url
+                || article.body_saved_at != body_saved_at
+                || article.translation != expected
+            {
+                return Err(
+                    "記事または翻訳が更新されています。開き直して内容を確認してください。".into(),
+                );
+            }
+            article.translation = match value {
+                None => None,
+                Some(value) => {
+                    let text = value.text.trim();
+                    let title = value.title.trim();
+                    if text.is_empty() {
+                        return Err("訳文を入力してください。".into());
+                    }
+                    if text.chars().nth(100_000).is_some() {
+                        return Err("記事の訳文は100,000字以内で入力してください。".into());
+                    }
+                    if title.chars().nth(500).is_some() || title.contains(['\n', '\r']) {
+                        return Err("タイトルは500字以内の1行で入力してください。".into());
+                    }
+                    Some(ClipArticleTranslation {
+                        title: title.to_string(),
+                        text: text.to_string(),
+                    })
+                }
+            };
+            Ok(Vec::new())
+        }
         ClipEdit::Translation {
             id,
             expected,

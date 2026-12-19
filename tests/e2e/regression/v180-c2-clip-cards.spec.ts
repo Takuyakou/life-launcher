@@ -454,7 +454,12 @@ test("v1.8.0 C2 a card is dragged to a new place only in 自分の並び", async
   await page.mouse.down();
   await target.scrollIntoViewIfNeeded();
   const to = (await target.boundingBox())!;
-  await page.mouse.move(to.x + 200, to.y + 8, { steps: 6 });
+  // Keep every step outside the 56px edge-scroll zone. A frame there moves
+  // the card by 14px before the pointer reaches its intended upper half.
+  const toolbar = (await page.locator(".clipToolbar").boundingBox())!;
+  const dropY = Math.max(to.y + 8, toolbar.y + toolbar.height + 68);
+  expect(dropY).toBeLessThan(to.y + to.height / 2);
+  await page.mouse.move(to.x + 200, dropY, { steps: 6 });
   await expect(target).toHaveClass(/clipCard--drop-before/);
   await expect(source).toHaveClass(/clipCard--dragging/);
   await page.mouse.up();

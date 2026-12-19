@@ -201,6 +201,76 @@ function makeRepository() {
   };
 }
 
+test("escaped domain rules are scanned even in the scanner or JSON", () => {
+  const domain = "synthetic.example";
+  for (const value of [String.raw`synthetic\.example`, String.raw`synthetic\\.example`]) {
+    assert.equal(containsPrivateTerm(value, domain), true);
+    assert.equal(containsPrivateTerm("abc" + value, domain), false);
+    assert.equal(findPrivateTermFindings(value, [domain]).length, 1);
+  }
+});
+
+test("Git checks cover the index, messages, outgoing history and tag metadata without echoing values", () => {
+  const { root, cleanup } = makeRepository();
+  try {
+    copyFileSync(new URL("./public-safety-git.mjs", import.meta.url), join(root, "scripts/public-safety-git.mjs"));
+    const word = runtimeWord();
+    const email = ["synthetic", "users.noreply.github.com"].join("@");
+    const env = {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Synthetic", GIT_COMMITTER_NAME: "Synthetic",
+      GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_EMAIL: email,
+      PUBLIC_SAFETY_PRIVATE_TERMS: word,
+      PUBLIC_SAFETY_PRIVATE_TERMS_FILE: join(root, "absent"),
+    };
+    const git = (...args) => {
+      const result = spawnSync("git", args, { cwd: root, encoding: "utf8", env });
+      assert.equal(result.status, 0);
+      return result.stdout.trim();
+    };
+    const scan = (args, input, override) => {
+      const result = spawnSync(process.execPath, ["scripts/check-public-safety.mjs", ...args], {
+        cwd: root, encoding: "utf8", input, env: { ...env, ...override },
+      });
+      assert.ok(!result.stderr.includes(word) && !result.stdout.includes(word));
+      return result.status;
+    };
+    const push = (sha, destination = "refs/heads/main") =>
+      scan(["--push", "origin"], "HEAD " + sha + " " + destination + " " + "0".repeat(40) + "\n");
+
+    const file = join(root, "README.md");
+    git("add", "README.md");
+    assert.equal(scan(["--staged"]), 0);
+    assert.equal(scan(["--staged"], "", { GIT_AUTHOR_NAME: word }), 1);
+    assert.equal(scan(["--staged"], "", { GIT_AUTHOR_EMAIL: ["fake", "example.test"].join("@") }), 1);
+    git("commit", "-qm", "clean");
+    const clean = git("rev-parse", "HEAD");
+    assert.equal(push(clean), 0);
+    git("update-ref", "refs/remotes/origin/main", clean);
+    assert.equal(push(clean), 0);
+    assert.equal(push(clean, "refs/heads/" + word), 1);
+    git("tag", "-a", "sample", "-m", word);
+    assert.equal(push(git("rev-parse", "refs/tags/sample"), "refs/tags/sample"), 1);
+
+    writeFileSync(file, word);
+    assert.equal(scan(["--message", "README.md"]), 1);
+    git("add", "README.md");
+    writeFileSync(file, "safe");
+    assert.equal(scan(["--message", "README.md"]), 0);
+    assert.equal(scan(["--staged"]), 1);
+    git("commit", "-qm", "intermediate");
+    git("add", "README.md");
+    git("commit", "-qm", "clean again");
+    assert.equal(push(git("rev-parse", "HEAD")), 1);
+    writeFileSync(join(root, word + ".txt"), "safe");
+    assert.equal(scan([]), 1);
+    git("add", word + ".txt");
+    assert.equal(scan(["--staged"]), 1);
+  } finally {
+    cleanup();
+  }
+});
+
 // Build values at runtime so this file does not hold a complete blocker-shaped string.
 const blockerPath = fake("D", ":", "\\", "work", "\\", "note.txt");
 

@@ -55,7 +55,7 @@ import {
 import { useClipRemoval } from "./clips/useClipRemoval";
 import { DocumentFind } from "./instructions/DocumentFind";
 import type { ClipCollection, InstructionEntry, InstructionDocument } from "../types";
-import { InstructionTree } from "./instructions/InstructionTree";
+import { InstructionTree, type RenameClip } from "./instructions/InstructionTree";
 import { isClipCollectionName } from "./instructions/instructionTreeUtils";
 import { ClipCollectionView } from "./clips/ClipCollectionView";
 import { formatStorage } from "./clips/clipUtils";
@@ -173,6 +173,7 @@ export function InstructionViewer() {
     () => (tauriRuntime ? WebviewWindow.getCurrent() : null),
     [tauriRuntime],
   );
+  const renameClipRef = useRef<RenameClip>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -197,6 +198,8 @@ export function InstructionViewer() {
   // Only the newest load may show its result: a large document that finishes late must not win.
   const mhtmlSource = useRef<ArrayBuffer | undefined>(undefined);
   const loadRequestRef = useRef(0);
+  // A new document resets the clip view. A rename changes its path, not its identity.
+  const [clipViewKey, setClipViewKey] = useState(0);
   const [instruction, setInstruction] = useState<InstructionDocument | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(initialInstructionPath);
   const [loading, setLoading] = useState(Boolean(initialInstructionPath()));
@@ -383,6 +386,7 @@ export function InstructionViewer() {
         });
         mhtmlSource.current = nextDocument.mhtmlBytes;
         delete nextDocument.mhtmlBytes;
+        if (nextDocument.clipCollection) setClipViewKey(request);
         setInstruction(nextDocument);
         setSelectedPath(nextDocument.path);
         writeLastInstructionPath(nextDocument.path);
@@ -988,6 +992,25 @@ export function InstructionViewer() {
     }));
     if (!selectedPath || !pathWithin(selectedPath, oldPath)) return;
     const nextPath = `${newPath}${selectedPath.slice(oldPath.length)}`;
+    if (instruction?.clipCollection && !loading) {
+      const name = nextPath.split(/[\\/]/).pop() ?? instruction.name;
+      const remap = (doc: InstructionDocument | null) =>
+        doc?.clipCollection && doc.path === selectedPath
+          ? {
+              ...doc,
+              path: nextPath,
+              name,
+              assetBaseUrl: instructionAssetBaseUrl(`${nextPath}\\clips.json`),
+              clipCollection: { ...doc.clipCollection, path: nextPath, name },
+            }
+          : doc;
+      setInstruction(remap);
+      setExternalDocument(remap);
+      setSelectedPath(nextPath);
+      writeLastInstructionPath(nextPath);
+      document.title = `${name} - Life Launcher 手順書ビューアー`;
+      return;
+    }
     if (instruction && editing) {
       const nextName = nextPath.split(/[\\/]/).pop() ?? instruction.name;
       setInstruction({ ...instruction, name: nextName, path: nextPath });
@@ -1111,7 +1134,9 @@ export function InstructionViewer() {
           const row =
             document.querySelector<HTMLElement>('.instructionTreeRow[aria-selected="true"]') ??
             document.querySelector<HTMLElement>('.instructionTreeRow[tabindex="0"]') ??
-            document.querySelector<HTMLElement>(".instructionTreeRow");
+            document.querySelector<HTMLElement>(".instructionTreeRow") ??
+            document.querySelector<HTMLElement>(".guideShortcut[aria-current=page]") ??
+            document.querySelector<HTMLElement>(".libraryToggle");
           if (row && !row.closest("[hidden]")) {
             row.focus();
           } else {
@@ -1140,7 +1165,9 @@ export function InstructionViewer() {
     const row =
       document.querySelector<HTMLElement>('.instructionTreeRow[aria-selected="true"]') ??
       document.querySelector<HTMLElement>('.instructionTreeRow[tabindex="0"]') ??
-      document.querySelector<HTMLElement>(".instructionTreeRow");
+      document.querySelector<HTMLElement>(".instructionTreeRow") ??
+      document.querySelector<HTMLElement>(".guideShortcut[aria-current=page]") ??
+      document.querySelector<HTMLElement>(".libraryToggle");
     row?.focus();
   };
 
@@ -1572,6 +1599,7 @@ export function InstructionViewer() {
               </button>
             </div>
             <InstructionTree
+              renameClipRef={renameClipRef}
               onRelated={setRelated}
               onReadFailure={(message, retry) =>
                 showToast("error", message, {
@@ -1766,8 +1794,16 @@ export function InstructionViewer() {
                     <ClipCollectionView
                       // v1.8.0 E1 (H-16): another collection starts fresh (no dialog, bulk or
                       // queue of the one before).
-                      key={clipCollection.path}
+                      key={clipViewKey}
                       collection={clipCollection}
+                      onRename={async (name) => {
+                        if (!renameClipRef.current) throw new Error("一覧を読み込み中です");
+                        await renameClipRef.current(
+                          clipCollection.path,
+                          clipCollection.name.replace(/\.clips$/i, ""),
+                          name,
+                        );
+                      }}
                       withImport={withImport}
                       onCollectionChange={applyCollection}
                       onFlushPendingRemovals={() => flushPendingClipRemovals(clipCollection.path)}

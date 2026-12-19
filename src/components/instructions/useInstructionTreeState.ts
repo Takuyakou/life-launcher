@@ -18,6 +18,7 @@ import {
   writeExpandedFolders,
   matchingRoot,
   readInstructionOrder,
+  replacePathPrefix,
   orderEntries,
   type VisibleTreeNode,
 } from "./instructionTreeUtils";
@@ -215,7 +216,25 @@ export function useInstructionTreeState({
     return result;
   }, [childrenByPath, expanded, instructionOrder, roots]);
 
-  const moveInstructionNode = (sourcePath: string, targetPath: string) => {
+  const remapOrder = (from: string, to: string) => {
+    setInstructionOrder(current => Object.fromEntries(
+      Object.entries(current).map(([parent, list]) => [
+        pathKey(replacePathPrefix(parent, from, to) ?? parent),
+        list.map(path => replacePathPrefix(path, from, to) ?? path),
+      ]),
+    ));
+  };
+  const lastOrder = useRef(instructionOrder);
+  useEffect(() => {
+    if (lastOrder.current === instructionOrder) return;
+    lastOrder.current = instructionOrder;
+    try {
+      window.localStorage.setItem(INSTRUCTION_ORDER_KEY, JSON.stringify(instructionOrder));
+    } catch {
+      // Keep the in-memory order if storage is unavailable.
+    }
+  }, [instructionOrder]);
+  const moveInstructionNode = (sourcePath: string, targetPath: string, after?: boolean) => {
     const source = visibleNodes.find((node) => pathKey(node.path) === pathKey(sourcePath));
     const target = visibleNodes.find((node) => pathKey(node.path) === pathKey(targetPath));
     if (
@@ -235,10 +254,10 @@ export function useInstructionTreeState({
     if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
     const [moved] = ordered.splice(sourceIndex, 1);
     if (!moved) return;
-    ordered.splice(targetIndex, 0, moved);
+    const destination = after === undefined ? targetIndex : targetIndex + Number(after) - Number(sourceIndex < targetIndex);
+    ordered.splice(destination, 0, moved);
     setInstructionOrder((current) => {
       const next = { ...current, [parentKey]: ordered.map((entry) => entry.path) };
-      window.localStorage.setItem(INSTRUCTION_ORDER_KEY, JSON.stringify(next));
       return next;
     });
   };
@@ -421,6 +440,7 @@ export function useInstructionTreeState({
     setFolderExpanded,
     visibleNodes,
     moveInstructionNode,
+    remapOrder,
     openSearchResult,
     handleSearchKeyDown,
     focusNode,

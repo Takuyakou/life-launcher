@@ -1,5 +1,5 @@
-import type { KeyboardEvent } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { springCollapse, staggerMax, staggerStep } from "../../motion";
 import {
@@ -22,7 +22,20 @@ import { resolveProjectColorId } from "../../projectIdentity";
 import { SOURCE_LOCK_REASON, sourceLockedByUnfinishedToday } from "../../sourceEdit";
 import { ContextMenu } from "../ContextMenu";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { SectionCollapse } from "../SectionCollapse";
+import { useLibraryDrag } from "./useLibraryDrag";
+import { InstructionLibrary } from "./InstructionLibrary";
+import {
+  libraryKey,
+  readLibrary,
+  remapLibrary,
+  type SectionId,
+  type Library,
+} from "./libraryPreferences";
+import { ProjectIcon } from "../ProjectIcon";
+import { PROJECT_ICON_IDS, type ProjectIconId } from "../../types";
+import { PROJECT_ICON_LABELS } from "../../projectIdentity";
+
+export type RenameClip = (path: string, initialName: string, name: string) => Promise<void>;
 import {
   BOOKMARKLET_COPIED,
   BOOKMARKLET_HELP,
@@ -64,6 +77,7 @@ import { InstructionTreeRow } from "./InstructionTreeRow";
 import { InstructionTreeDialogs } from "./InstructionTreeDialogs";
 
 type InstructionTreeProps = {
+  renameClipRef: React.Ref<RenameClip>;
   selectedPath: string | null;
   onRelated: (entries: InstructionEntry[]) => void;
   onReadFailure: (message: string, retry: () => Promise<void>) => void;
@@ -95,6 +109,7 @@ function MenuIcon({ name, tone }: { name: UiIconName; tone?: "folder" | "markdow
 }
 
 export function InstructionTree({
+  renameClipRef,
   selectedPath,
   onRelated,
   onReadFailure,
@@ -126,6 +141,7 @@ export function InstructionTree({
     searchIndex,
     setSearchIndex,
     instructionOrder,
+    remapOrder,
     draggedPath,
     setDraggedPath,
     dropPath,
@@ -139,39 +155,74 @@ export function InstructionTree({
     setFolderExpanded,
     visibleNodes,
     moveInstructionNode,
-    openSearchResult,
+    openSearchResult: chooseSearchResult,
     handleSearchKeyDown,
     focusNode,
     focusSearchField,
   } = useInstructionTreeState({ selectedPath, onSelectFile, focusToken });
-  const [indexedClips, setIndexedClips] = useState<InstructionEntry[]>([]);
-  const [clipsOpen, setClipsOpen] = useState(true);
-  const clipsId = useId();
+  const [library, setLibrary] = useState(readLibrary);
+  const [opened, setOpened] = useState<SectionId[]>(["folders"]);
+  const [iconMenu, setIconMenu] = useState<{
+    path: string;
+    x: number;
+    y: number;
+    opener: HTMLElement | null;
+  } | null>(null);
+  const updateLibrary = (value: Library) => {
+    setLibrary(value);
+    try {
+      localStorage.setItem(libraryKey, JSON.stringify(value));
+    } catch {
+      onError("サイドバーの設定を保存できませんでした");
+    }
+  };
+  const chooseIcon = (path: string, icon?: ProjectIconId) => {
+    const icons = { ...library.icons };
+    if (icon) icons[pathKey(path)] = icon;
+    else delete icons[pathKey(path)];
+    updateLibrary({ ...library, icons });
+    setIconMenu(null);
+  };
+  const toggleSection = (id: SectionId, open: boolean) =>
+    setOpened((current) =>
+      open ? [...new Set([...current, id])] : current.filter((s) => s !== id),
+    );
+  const [index, setIndex] = useState<InstructionEntry[]>([]);
+  const [partial, setPartial] = useState(false);
   const [clipIndexVersion, setClipIndexVersion] = useState(0);
   useEffect(() => {
     let active = true;
     if (!roots.length) {
-      setIndexedClips([]);
+      setIndex([]);
       return;
     }
-    void searchInstructionFiles(".clips")
-      .then((entries) => {
-        if (active) setIndexedClips(entries);
+    // Every supported file has an extension. Keep the dedicated clip scan for large libraries.
+    void searchInstructionFiles(".")
+      .then(async (entries) => {
+        if (!active) return;
+        const limited = entries.length >= 500;
+        const extra = limited ? await searchInstructionFiles(".clips").catch(() => []) : [];
+        if (active) {
+          setIndex([...entries, ...extra]);
+          setPartial(limited);
+        }
       })
       .catch(() => {
-        if (active) setIndexedClips([]);
+        if (active) {
+          setIndex([]);
+          setPartial(true);
+        }
       });
     return () => {
       active = false;
     };
   }, [roots, clipIndexVersion]);
-  const clips = Array.from(
+  const entries = Array.from(
     new Map(
-      [...indexedClips, ...Object.values(childrenByPath).flat()]
+      [...index, ...Object.values(childrenByPath).flat()]
         .filter(
           (entry) =>
             entry.kind === "file" &&
-            isClipCollectionName(entry.name) &&
             roots.some((root) => root.available && isWithinPath(entry.path, root.path)),
         )
         .map((entry) => [pathKey(entry.path), entry]),
@@ -185,7 +236,8 @@ export function InstructionTree({
       (group ?? [])
         .filter(
           (entry) =>
-            entry.kind === "file" && (!selectedPath || pathKey(entry.path) !== pathKey(selectedPath)),
+            entry.kind === "file" &&
+            (!selectedPath || pathKey(entry.path) !== pathKey(selectedPath)),
         )
         .slice(0, 4),
     );
@@ -235,7 +287,9 @@ export function InstructionTree({
     setOperationName(operationDialog.initialName ?? "");
     setOperationExtension(operationDialog.extension === "txt" ? "txt" : "md");
     setOperationParent(
-      operationDialog.parentPath ?? rootsRef.current.filter((root) => root.available)[0]?.path ?? "",
+      operationDialog.parentPath ??
+        rootsRef.current.filter((root) => root.available)[0]?.path ??
+        "",
     );
     setOperationError(null);
     setOperationSubmitting(false);
@@ -440,6 +494,7 @@ export function InstructionTree({
       }
       if (!(await refreshTree())) return;
       await loadDirectory(selected.path, true);
+      toggleSection("folders", true);
       setExpanded((current) => ({ ...current, [pathKey(selected.path)]: selected.path }));
       setActivePath(selected.path);
       onNotice("手順書を読み込みました");
@@ -471,8 +526,60 @@ export function InstructionTree({
     setExpanded(next);
   };
 
+  // Saving can finish after the user has already opened another document.
+  const pathChangedRef = useRef(onPathChanged);
+  useLayoutEffect(() => {
+    pathChangedRef.current = onPathChanged;
+  }, [onPathChanged]);
+
+  const renameEntry = async (
+    targetPath: string,
+    initialName: string,
+    name: string,
+    file: boolean,
+  ) => {
+    const change = file
+      ? await renameInstructionFile(targetPath, name)
+      : await renameInstructionFolder(targetPath, name);
+    try {
+      await updateInstructionReferences(change.oldPath, change.newPath);
+    } catch (saveError) {
+      try {
+        if (file) {
+          // initialName is already without its extension; cutting it again would drop "a.b" to "a".
+          await renameInstructionFile(change.newPath, initialName);
+        } else {
+          await renameInstructionFolder(change.newPath, initialName);
+        }
+      } catch (rollbackError) {
+        throw new Error(
+          `config保存と名前の復元に失敗しました: ${String(saveError)} / ${String(rollbackError)}`,
+          { cause: rollbackError },
+        );
+      }
+      throw saveError;
+    }
+    replaceExpandedPaths(change.oldPath, change.newPath);
+    updateLibrary(remapLibrary(library, change.oldPath, change.newPath));
+    remapOrder(change.oldPath, change.newPath);
+    pathChangedRef.current(change.oldPath, change.newPath);
+    await refreshTree();
+    setActivePath(change.newPath);
+  };
+  useImperativeHandle(renameClipRef, () => async (path, initialName, name) => {
+    if (!selectedPath || pathKey(path) !== pathKey(selectedPath) || !isClipCollectionName(path))
+      throw new Error("対象のクリップ集が変わりました");
+    if (operationSubmittingRef.current) throw new Error("名前を変更中です");
+    operationSubmittingRef.current = true;
+    try {
+      await renameEntry(path, initialName, name, true);
+    } finally {
+      operationSubmittingRef.current = false;
+    }
+  });
+
   const submitOperationDialog = async () => {
-    if (!operationDialog || operationSubmitting) return false;
+    if (!operationDialog || operationSubmitting || operationSubmittingRef.current) return false;
     const name = operationName.trim();
     if (!name) {
       setOperationError("名前を入力してください");
@@ -497,6 +604,7 @@ export function InstructionTree({
       if (operationDialog.kind === "create-file") {
         if (!operationParent) throw new Error("作成先フォルダを選んでください");
         const entry = await createInstructionFile(operationParent, name, operationExtension);
+        toggleSection("folders", true);
         onSelectFile(entry.path);
         setActivePath(entry.path);
         setOperationDialog(null);
@@ -512,7 +620,7 @@ export function InstructionTree({
       } else if (operationDialog.kind === "create-clips") {
         if (!operationParent) throw new Error("作成先フォルダを選んでください");
         const entry = await createClipCollection(operationParent, name);
-        setClipsOpen(true);
+        toggleSection("clips", true);
         onSelectFile(entry.path);
         setActivePath(entry.path);
         setOperationDialog(null);
@@ -528,6 +636,7 @@ export function InstructionTree({
       } else if (operationDialog.kind === "create-folder") {
         if (!operationParent) throw new Error("作成先フォルダを選んでください");
         const entry = await createInstructionFolder(operationParent, name);
+        toggleSection("folders", true);
         setActivePath(entry.path);
         setOperationDialog(null);
         try {
@@ -543,32 +652,12 @@ export function InstructionTree({
       } else {
         const targetPath = operationDialog.targetPath;
         if (!targetPath) throw new Error("名前を変更する項目がありません");
-        const change =
-          operationDialog.kind === "rename-file"
-            ? await renameInstructionFile(targetPath, name)
-            : await renameInstructionFolder(targetPath, name);
-        try {
-          await updateInstructionReferences(change.oldPath, change.newPath);
-        } catch (saveError) {
-          try {
-            if (operationDialog.kind === "rename-file") {
-              // initialName is already without its extension; cutting it again would drop "a.b" to "a".
-              await renameInstructionFile(change.newPath, operationDialog.initialName ?? "");
-            } else {
-              await renameInstructionFolder(change.newPath, operationDialog.initialName ?? "");
-            }
-          } catch (rollbackError) {
-            throw new Error(
-              `config保存と名前の復元に失敗しました: ${String(saveError)} / ${String(rollbackError)}`,
-              { cause: rollbackError },
-            );
-          }
-          throw saveError;
-        }
-        replaceExpandedPaths(change.oldPath, change.newPath);
-        onPathChanged(change.oldPath, change.newPath);
-        await refreshTree();
-        setActivePath(change.newPath);
+        await renameEntry(
+          targetPath,
+          operationDialog.initialName ?? "",
+          name,
+          operationDialog.kind === "rename-file",
+        );
       }
       setOperationDialog(null);
       return true;
@@ -613,6 +702,7 @@ export function InstructionTree({
     const { target } = confirmState;
     await updateInstructionReferences(target.path, null, true);
     replaceExpandedPaths(target.path, null);
+    updateLibrary(remapLibrary(library, target.path, null));
     onPathRemoved(target.path);
     await refreshTree();
     return true;
@@ -758,7 +848,16 @@ export function InstructionTree({
 
   const reducedMotion = useReducedMotion() ?? false;
 
+  const treeDrag = useLibraryDrag((_, source, target, after) => {
+    moveInstructionNode(source.slice(5), target.slice(5), after);
+  });
   const rowProps = {
+    bindDrag: treeDrag.bind,
+    icons: library.icons,
+    onIcon: (path: string, opener: HTMLElement) => {
+      const bounds = opener.getBoundingClientRect();
+      setIconMenu({ path, opener, x: bounds.left, y: bounds.bottom + 3 });
+    },
     expanded,
     selectedPath,
     loadingPaths,
@@ -808,6 +907,7 @@ export function InstructionTree({
           <motion.div
             animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
             className="instructionTreeGroup"
+            style={{ "--branch-level": Math.min(node.level, 8) } as CSSProperties}
             exit={
               reducedMotion
                 ? { height: 0, opacity: 0 }
@@ -824,6 +924,8 @@ export function InstructionTree({
                 exit={{ opacity: 0 }}
                 initial={reducedMotion ? false : { opacity: 0, y: -4 }}
                 key={row.path}
+                data-library-id={"tree:" + row.path}
+                data-dragging={treeDrag.source === "tree:" + row.path || undefined}
                 transition={
                   reducedMotion
                     ? { duration: 0 }
@@ -853,7 +955,11 @@ export function InstructionTree({
         error: root.error,
       };
       return (
-        <div key={root.path}>
+        <div
+          key={root.path}
+          data-library-id={"tree:" + root.path}
+          data-dragging={treeDrag.source === "tree:" + root.path || undefined}
+        >
           <InstructionTreeRow node={node} {...rowProps} />
           {renderTreeChildren(node)}
         </div>
@@ -863,6 +969,7 @@ export function InstructionTree({
 
   return (
     <div className="instructionTreePanel">
+      {treeDrag.ghost}
       <div className="instructionTreeTools">
         <label className="instructionSearchField">
           <span className="srOnly">手順書名またはフォルダ名を検索</span>
@@ -878,7 +985,15 @@ export function InstructionTree({
             aria-expanded={hasQuery}
             aria-autocomplete="list"
             onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={handleSearchKeyDown}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                searchResults[searchIndex]?.kind === "folder" &&
+                !e.nativeEvent.isComposing
+              )
+                toggleSection("folders", true);
+              handleSearchKeyDown(e);
+            }}
             placeholder="手順書を検索"
             ref={searchInputRef}
             role="combobox"
@@ -941,7 +1056,10 @@ export function InstructionTree({
                     className={`instructionSearchResult${index === searchIndex ? " instructionSearchResult--active" : ""}`}
                     id={`instruction-search-result-${index}`}
                     key={entry.path}
-                    onClick={() => openSearchResult(entry)}
+                    onClick={() => {
+                      if (entry.kind === "folder") toggleSection("folders", true);
+                      chooseSearchResult(entry);
+                    }}
                     onMouseEnter={() => setSearchIndex(index)}
                     role="option"
                     type="button"
@@ -955,12 +1073,16 @@ export function InstructionTree({
                             : `instructionFileIcon instructionFileIcon--${instructionFileTone(entry.name)}`
                         }
                       >
-                        <UiIcon
-                          name={
-                            entry.kind === "folder" ? "folder" : instructionFileIcon(entry.name)
-                          }
-                          size={16}
-                        />
+                        {entry.kind === "folder" && library.icons[pathKey(entry.path)] ? (
+                          <ProjectIcon iconId={library.icons[pathKey(entry.path)] ?? "folder"} />
+                        ) : (
+                          <UiIcon
+                            name={
+                              entry.kind === "folder" ? "folder" : instructionFileIcon(entry.name)
+                            }
+                            size={16}
+                          />
+                        )}
                       </span>
                       <strong>{entry.name}</strong>
                     </span>
@@ -983,74 +1105,60 @@ export function InstructionTree({
             <span>Markdown・Text・HTML・MHTML・画像のZIPをまとめたフォルダを読み込めます。</span>
           </div>
         ) : (
-          <>
-            <div className="guideGroup">
-              <button
-                type="button"
-                className="guideClipsToggle"
-                aria-controls={clipsId}
-                aria-expanded={clipsOpen}
-                onClick={() => setClipsOpen((open) => !open)}
-                onKeyDown={(event) => {
-                  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setClipsOpen(event.key === "ArrowRight");
-                }}
-              >
-                クリップ集
-                <UiIcon name="chevronRight" size={12} />
-              </button>
-              <button
-                type="button"
-                aria-label="クリップ集を作成"
-                {...tip("クリップ集を作成")}
-                onClick={() => openCreateDialog("create-clips")}
-              >
-                <UiIcon name="add" size={16} />
-              </button>
-            </div>
-            <div id={clipsId} {...(clipsOpen ? {} : { inert: "" })}>
-              <SectionCollapse open={clipsOpen} dragActive={reducedMotion}>
-                {clips.map((entry) => (
-                  <button
-                    className="guideShortcut"
-                    key={entry.path}
-                    type="button"
-                    {...tip(entry.path)}
-                    aria-current={
-                      selectedPath && pathKey(selectedPath) === pathKey(entry.path)
-                        ? "page"
-                        : undefined
-                    }
-                    onClick={() => onSelectFile(entry.path)}
-                  >
-                    <UiIcon name="clips" size={16} />
-                    <span>{fileStem(entry.name)}</span>
-                  </button>
-                ))}
-                {!clips.length && <small className="guideHint">＋ からクリップ集を作れます</small>}
-              </SectionCollapse>
-            </div>
-            <div className="guideGroup">
-              フォルダ
-              <button
-                type="button"
-                aria-label="手順書を作成"
-                {...tip("手順書を作成")}
-                onClick={() => openCreateDialog("create-file")}
-              >
-                <UiIcon name="add" size={16} />
-              </button>
-            </div>
+          <InstructionLibrary
+            library={library}
+            update={updateLibrary}
+            entries={entries}
+            roots={roots.length}
+            open={opened}
+            toggle={toggleSection}
+            create={openCreateDialog}
+            select={onSelectFile}
+            selectedPath={selectedPath}
+            reducedMotion={reducedMotion}
+            partial={partial}
+            menu={(entry, x, y) =>
+              openContextMenu(
+                makeTreeNode(entry, 1, entry.path.slice(0, -entry.name.length - 1)),
+                x,
+                y,
+              )
+            }
+          >
             <div aria-label="手順書フォルダ" role="tree">
               {renderTreeLevel()}
             </div>
-          </>
+          </InstructionLibrary>
         )}
       </div>
 
+      {iconMenu && (
+        <ContextMenu
+          ariaLabel="フォルダのアイコン"
+          className="instructionContextMenu libraryIconMenu"
+          x={iconMenu.x}
+          y={iconMenu.y}
+          opener={iconMenu.opener}
+          onClose={() => setIconMenu(null)}
+        >
+          {PROJECT_ICON_IDS.map((id) => (
+            <button
+              key={id}
+              aria-label={PROJECT_ICON_LABELS[id]}
+              {...tip(PROJECT_ICON_LABELS[id])}
+              aria-pressed={library.icons[pathKey(iconMenu.path)] === id}
+              type="button"
+              role="menuitem"
+              onClick={() => chooseIcon(iconMenu.path, id)}
+            >
+              <ProjectIcon iconId={id} />
+            </button>
+          ))}
+          <button type="button" role="menuitem" onClick={() => chooseIcon(iconMenu.path)}>
+            標準に戻す
+          </button>
+        </ContextMenu>
+      )}
       {contextMenu ? (
         <ContextMenu
           ariaLabel="手順書操作"
@@ -1287,6 +1395,24 @@ export function InstructionTree({
                 再読み込み
               </button>
             </>
+          )}
+          {(contextMenu.target.kind === "root" || contextMenu.target.kind === "folder") && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setIconMenu({
+                  path: contextMenu.target.path,
+                  x: contextMenu.x,
+                  y: contextMenu.y,
+                  opener: contextMenuOpenerRef.current,
+                });
+                setContextMenu(null);
+              }}
+            >
+              <MenuIcon name="grid" />
+              アイコンを変更
+            </button>
           )}
         </ContextMenu>
       ) : null}

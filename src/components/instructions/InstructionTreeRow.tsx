@@ -1,5 +1,8 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
+import { ProjectIcon } from "../ProjectIcon";
+import type { useLibraryDrag } from "./useLibraryDrag";
+import type { ProjectIconId } from "../../types";
 import { UiIcon } from "../UiIcon";
 import { tip } from "../../tooltip/tooltip";
 import {
@@ -11,6 +14,9 @@ import {
 } from "./instructionTreeUtils";
 type InstructionTreeRowProps = {
   node: VisibleTreeNode;
+  bindDrag: ReturnType<typeof useLibraryDrag>["bind"];
+  icons: Record<string, ProjectIconId>;
+  onIcon: (path: string, opener: HTMLElement) => void;
   expanded: Record<string, string>;
   selectedPath: string | null;
   loadingPaths: Set<string>;
@@ -33,6 +39,9 @@ type InstructionTreeRowProps = {
 /** One row of the instruction tree (a root, a folder or a file). */
 export function InstructionTreeRow({
   node,
+  bindDrag,
+  icons,
+  onIcon,
   expanded,
   selectedPath,
   loadingPaths,
@@ -56,6 +65,11 @@ export function InstructionTreeRow({
   const isExpanded = Boolean(expanded[key]);
   const isSelected = node.kind === "file" && pathKey(selectedPath ?? "") === key;
   const isLoading = loadingPaths.has(key);
+  const icon = node.kind !== "file" && icons[key] ? (
+    <ProjectIcon iconId={icons[key]} />
+  ) : (
+    <UiIcon name={node.kind === "file" ? instructionFileIcon(node.name) : "folder"} size={16} />
+  );
   return (
     <div
       aria-expanded={expandable ? isExpanded : undefined}
@@ -63,6 +77,7 @@ export function InstructionTreeRow({
       aria-selected={isSelected}
       className={`instructionTreeRow${isSelected ? " instructionTreeRow--selected" : ""}${!node.available ? " instructionTreeRow--unavailable" : ""}${draggedPath && pathKey(draggedPath) === key ? " instructionTreeRow--dragging" : ""}${dropPath && pathKey(dropPath) === key && pathKey(draggedPath ?? "") !== key ? " instructionTreeRow--dropTarget" : ""}`}
       draggable={node.available}
+      {...(node.available ? bindDrag("folders", "tree:" + node.path, node.name, icon) : {})}
       key={node.path}
       onClick={() => {
         if (suppressTreeClickRef.current) return;
@@ -138,16 +153,32 @@ export function InstructionTreeRow({
       ) : (
         <span className="instructionTreeDisclosure" aria-hidden="true" />
       )}
-      <span
-        className={`instructionTreeKind${
-          node.kind === "file"
-            ? ` instructionFileIcon instructionFileIcon--${instructionFileTone(node.name)}`
-            : ""
-        }`}
-        aria-hidden="true"
-      >
-        <UiIcon name={node.kind === "file" ? instructionFileIcon(node.name) : "folder"} size={16} />
-      </span>
+      {expandable ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          className="instructionTreeKind libraryFolderIcon"
+          aria-label={node.name + "のアイコンを変更"}
+          {...tip("アイコンを変更")}
+          onClick={(e) => {
+            e.stopPropagation();
+            onIcon(node.path, e.currentTarget);
+          }}
+        >
+          {icon}
+        </button>
+      ) : (
+        <span
+          className={`instructionTreeKind${
+            node.kind === "file"
+              ? ` instructionFileIcon instructionFileIcon--${instructionFileTone(node.name)}`
+              : ""
+          }`}
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+      )}
       <span className="instructionTreeName">{node.name}</span>
       {!node.available ? <span className="instructionTreeUnavailable">!</span> : null}
       {node.available ? (

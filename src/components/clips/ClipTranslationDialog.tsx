@@ -1,13 +1,14 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
-import type { ClipPost } from "../../types";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ClipPost, ClipXArticle } from "../../types";
 import type { ExitPresenceAttributes } from "../ExitPresence";
 import { UiIcon } from "../UiIcon";
 import { ClipAvatar } from "./ClipCard";
+import { articleSource, translationLines } from "./articleTranslation";
 import { postText } from "./clipUtils";
 
 // Match Rust's str::chars rather than HTML maxLength (UTF-16 code units).
-const TRANSLATION_LIMIT = 30_000;
-const limitMessage = "訳文は30,000字以内で入力してください。";
+const POST_LIMIT = 30_000;
+const ARTICLE_LIMIT = 100_000;
 
 type Props = {
   post: ClipPost;
@@ -15,11 +16,13 @@ type Props = {
   opener: HTMLElement;
   exitProps: ExitPresenceAttributes;
   onCancel: () => void;
-  onSave: (text: string) => Promise<boolean>;
+  article?: ClipXArticle;
+  onSave: (text: string, title?: string) => Promise<boolean>;
 };
 
 export function ClipTranslationDialog({
   post,
+  article,
   collectionPath,
   opener,
   exitProps,
@@ -30,14 +33,30 @@ export function ClipTranslationDialog({
   const counter = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [draft, setDraft] = useState(post.translation ?? "");
+  const original = useMemo(() => (article ? articleSource(article) : []), [article]);
+  const existing = article ? article.translation?.text : post.translation;
+  const limit = article ? ARTICLE_LIMIT : POST_LIMIT;
+  const [draft, setDraft] = useState(existing ?? "");
+  const [heading, setHeading] = useState(article?.translation?.title ?? "");
+  const [copyLabel, setCopyLabel] = useState("原文をコピー");
+  const copySource = async () => {
+    try {
+      await navigator.clipboard.writeText(original.join("\n"));
+      setCopyLabel("コピーしました");
+    } catch {
+      setCopyLabel("コピーできませんでした");
+    }
+  };
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [pasteRejected, setPasteRejected] = useState(false);
   const text = draft.trim();
   const count = Array.from(text).length;
-  const overLimit = count > TRANSLATION_LIMIT;
-  const canSave = !saving && !overLimit && count > 0 && text !== post.translation;
+  const overLimit = count > limit;
+  const titleTooLong = Array.from(heading.trim()).length > 500;
+  const changed = text !== existing || heading.trim() !== (article?.translation?.title ?? "");
+  const canSave = !saving && !overLimit && !titleTooLong && count > 0 && changed;
+  const lines = article && !overLimit ? translationLines(text).length : 0;
 
   useLayoutEffect(() => {
     const node = dialog.current!;
@@ -53,7 +72,7 @@ export function ClipTranslationDialog({
     if (!canSave) return;
     setSaving(true);
     setFailed(false);
-    if (await onSave(text)) {
+    if (await onSave(text, heading.trim())) {
       onCancel();
     } else {
       setSaving(false);
@@ -67,7 +86,7 @@ export function ClipTranslationDialog({
       {...exitProps}
       aria-labelledby={title}
       aria-modal="true"
-      className="dropDialog clipTranslationDialog"
+      className={`dropDialog clipTranslationDialog${article ? " clipTranslationDialog--article" : ""}`}
       onCancel={(event) => {
         event.preventDefault();
         if (!saving) onCancel();
@@ -84,7 +103,10 @@ export function ClipTranslationDialog({
       role="dialog"
     >
       <div className="confirmDialogHeader">
-        <h2 id={title}>{post.translation ? "翻訳を編集" : "翻訳を入力"}</h2>
+        <h2 id={title}>
+          {article && "記事の"}
+          {existing ? "翻訳を編集" : "翻訳を入力"}
+        </h2>
         <button
           aria-label="翻訳を閉じる"
           className="confirmDialogClose"
@@ -105,9 +127,33 @@ export function ClipTranslationDialog({
               collectionPath={collectionPath}
             />
             <strong>{post.author.name}</strong> @{post.author.screenName}
+            {article && original.length > 0 && (
+              <button type="button" className="clipInlineLink" onClick={copySource}>
+                {copyLabel}
+              </button>
+            )}
           </div>
-          <p dir="auto">{postText(post)}</p>
+          {article && <strong dir="auto">{article.title}</strong>}
+          <p dir="auto">{article ? original.join("\n") : postText(post)}</p>
         </div>
+        {article && (
+          <label className="fieldStack">
+            <span>タイトルの訳（任意）</span>
+            <input
+              type="text"
+              autoComplete="off"
+              className="textInput"
+              placeholder="空欄なら原題を表示します"
+              value={heading}
+              readOnly={saving}
+              aria-invalid={titleTooLong}
+              onChange={(event) => {
+                setHeading(event.target.value);
+                setFailed(false);
+              }}
+            />
+          </label>
+        )}
         <label className="fieldStack">
           <span>翻訳文</span>
           <textarea
@@ -123,11 +169,11 @@ export function ClipTranslationDialog({
             }}
             onPaste={(event) => {
               const pasted = event.clipboardData.getData("text/plain").trim();
-              if (pasted.length <= TRANSLATION_LIMIT) return;
+              if (pasted.length <= limit) return;
               // A code point or CRLF in a textarea uses at most two UTF-16 units.
               if (
-                pasted.length > 2 * TRANSLATION_LIMIT ||
-                Array.from(pasted.replace(/\r\n/g, "\n")).length > TRANSLATION_LIMIT
+                pasted.length > 2 * limit ||
+                Array.from(pasted.replace(/\r\n/g, "\n")).length > limit
               ) {
                 event.preventDefault();
                 setPasteRejected(true);
@@ -139,11 +185,29 @@ export function ClipTranslationDialog({
             value={draft}
           />
         </label>
-        <small id={counter}>{count.toLocaleString("ja-JP")} / 30,000 字</small>
+        <small id={counter}>
+          {article && (
+            <span>
+              {!article.body?.length
+                ? "保存されている原文は冒頭のみです。"
+                : lines && lines !== original.length
+                  ? `原文 ${original.length} 段落・訳文 ${lines} 段落。見出しや画像・動画の位置がずれることがあります。`
+                  : "見出しや箇条書きも含め、原文の段落ごとに改行してください。"}
+            </span>
+          )}
+          <span>
+            {count.toLocaleString("ja-JP")} / {limit.toLocaleString("ja-JP")} 字
+          </span>
+        </small>
+        {titleTooLong && (
+          <p className="confirmDialogError" role="alert">
+            タイトルは500字以内で入力してください。
+          </p>
+        )}
         {(overLimit || pasteRejected) && (
           <p className="confirmDialogError" role="alert">
             {pasteRejected && "貼り付けませんでした。"}
-            {limitMessage}
+            訳文は{limit.toLocaleString("ja-JP")}字以内で入力してください。
           </p>
         )}
         {failed && (

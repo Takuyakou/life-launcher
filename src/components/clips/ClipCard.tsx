@@ -13,6 +13,7 @@ import type {
   ClipXArticle,
   ClipXArticleBlock,
 } from "../../types";
+import { translatedArticle } from "./articleTranslation";
 import { clipMediaUrl } from "../../tauri";
 import { tip } from "../../tooltip/tooltip";
 import { UiIcon } from "../UiIcon";
@@ -39,6 +40,8 @@ function clipHref(value: string): string | undefined {
 }
 
 export type ClipCardActions = {
+  showArticleOriginal: boolean;
+  onToggleArticleTranslation: () => void;
   showOriginal: boolean;
   onToggleTranslation: () => void;
   onOpenUrl: (url: string) => void;
@@ -556,6 +559,7 @@ function PostBody({
           <XArticleView
             actions={actions}
             article={post.xArticle}
+            quoted={quoted}
             collectionPath={collectionPath}
             sourceUrl={sourceUrl}
           />
@@ -594,6 +598,7 @@ function XArticleBlocks({
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index]!;
     const text = block.text ?? "";
+    if (!text && block.kind === "paragraph") continue;
     if (block.kind === "item" || block.kind === "numbered") {
       const kind = block.kind;
       const items: string[] = [];
@@ -696,17 +701,22 @@ function XArticleBlocks({
     whole text when it was brought by the bookmark. Without it, how to bring it.
     v1.8.1 X4: the body is read from the post's page when the post is taken. */
 function XArticleView({
-  article,
+  article: source,
+  quoted,
   collectionPath,
   sourceUrl,
   actions,
 }: {
   article: ClipXArticle;
+  quoted: boolean;
   collectionPath: string;
   sourceUrl: string;
   actions: ClipCardActions;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const canSwitch = !quoted && !!source.translation;
+  const translated = canSwitch && !actions.showArticleOriginal;
+  const article = translated ? translatedArticle(source) : source;
   const body = article.body ?? [];
   const lead = body
     .filter((block) => !block.image && block.kind !== "rule" && block.text)
@@ -718,7 +728,17 @@ function XArticleView({
       {article.cover?.file ? (
         <img alt="" className="clipArticleImage" src={clipMediaUrl(collectionPath, article.cover.file)} />
       ) : null}
-      <div className="clipArticleMeta">X の記事</div>
+      <div className="clipArticleMeta">X の記事
+        {canSwitch && (
+          <span className="clipTranslation">
+            {translated && <span>翻訳済み ·</span>}
+            <button type="button" onClick={(event) => {
+              event.stopPropagation();
+              actions.onToggleArticleTranslation();
+            }}>{translated ? "原文を表示" : "翻訳を表示"}</button>
+          </span>
+        )}
+      </div>
       <div className="clipArticleTitle">{article.title}</div>
       {body.length === 0 ? (
         <>

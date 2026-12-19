@@ -33,9 +33,11 @@ import { tip } from "../../tooltip/tooltip";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ContextMenu, ContextMenuItem } from "../ContextMenu";
 import { ExitPresence } from "../ExitPresence";
+import { ClipHeading } from "./ClipHeading";
 import { UiIcon } from "../UiIcon";
 import { EmptyHint } from "../EmptyState";
 import { ClipCard } from "./ClipCard";
+import { articleKey } from "./articleTranslation";
 import { ClipTranslationDialog } from "./ClipTranslationDialog";
 import { ClipLightbox } from "./ClipLightbox";
 import { ClipRail } from "./ClipRail";
@@ -84,6 +86,7 @@ import {
 import { capturePointer } from "../../app/pointerCapture";
 
 type ClipCollectionViewProps = {
+  onRename:(name:string)=>Promise<void>;
   collection: ClipCollection;
   reducedMotion: boolean;
   /** v1.8.0 C5: a system dialog (the file picker) is open; the viewer must not hide on blur. */
@@ -159,6 +162,7 @@ function errorText(error: unknown): string {
  */
 export function ClipCollectionView({
   collection,
+  onRename,
   reducedMotion,
   onNativeDialog,
   onCollectionChange,
@@ -173,8 +177,8 @@ export function ClipCollectionView({
   const favoritesOnly = filter === "favorites";
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<MenuState | null>(null);
-  const [translating, setTranslating] = useState<MenuState | null>(null);
-  const [deletingTranslation, setDeletingTranslation] = useState<ClipItem | null>(null);
+  const [translating, setTranslating] = useState<(MenuState & { article: boolean }) | null>(null);
+  const [deletingTranslation, setDeletingTranslation] = useState<{item: ClipItem; article: boolean} | null>(null);
   const [originals, setOriginals] = useState<Set<string>>(() => new Set());
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number; opener: HTMLElement } | null>(
     null,
@@ -963,14 +967,28 @@ export function ClipCollectionView({
     });
   };
 
-  const saveTranslation = async (item: ClipItem, value: string | null) => {
-    const saved = await runEdit({
+  const saveTranslation = async (
+    target: { item: ClipItem; article: boolean },
+    value: string | null,
+    title = "",
+  ) => {
+    const { item } = target;
+    const article = target.article ? item.post?.xArticle : undefined;
+    if (target.article && !article) return false;
+    const saved = await runEdit(article ? {
+      type: "articleTranslation",
+      id: item.id,
+      url: article.url,
+      bodySavedAt: article.bodySavedAt ?? null,
+      expected: article.translation ?? null,
+      value: value === null ? null : { title, text: value },
+    } : {
       type: "translation",
       id: item.id,
       value,
       expected: item.post?.translation ?? null,
     });
-    if (saved) showOriginal(item.id, false);
+    if (saved) showOriginal(article ? articleKey(item.id) : item.id, false);
     return saved;
   };
 
@@ -986,6 +1004,8 @@ export function ClipCollectionView({
         flash={flashId === item.id}
         item={item}
         key={item.id}
+        showArticleOriginal={originals.has(articleKey(item.id))}
+        onToggleArticleTranslation={() => showOriginal(articleKey(item.id), !originals.has(articleKey(item.id)))}
         showOriginal={originals.has(item.id)}
         onToggleTranslation={() => showOriginal(item.id, !originals.has(item.id))}
         onMoveByKey={(target, delta) => void moveBy(target, delta)}
@@ -1016,6 +1036,8 @@ export function ClipCollectionView({
   };
 
   const menuItem = menu?.item;
+  const hasPostText = !!(menuItem?.post && (menuItem.post.translation || postText(menuItem.post).trim()));
+  const hasArticle = !!menuItem?.post?.xArticle;
   const menuIndex = menuItem ? items.findIndex((entry) => entry.id === menuItem.id) : -1;
   const sortLabel = CLIP_SORTS.find((entry) => entry.id === sort)?.label ?? "自分の並び";
 
@@ -1026,7 +1048,7 @@ export function ClipCollectionView({
     >
       <div className="clipToolbar">
         <div className="guideClipTitle">
-          <strong>{collection.name.replace(/\.clips$/i, "")}</strong>
+          <ClipHeading name={collection.name.replace(/\.clips$/i,"")} disabled={importing} onRename={onRename}/>
           <span>クリップ集</span>
           <small>
             {items.length} 件 ・ {formatStorage(collection.mediaBytes)}
@@ -1343,9 +1365,9 @@ export function ClipCollectionView({
               key={item.id}
               type="button"
               onClick={() => jumpToCard(item.id)}
-              {...tip(clipRailLabel(item))}
+              {...tip(clipRailLabel(item, originals))}
             >
-              {clipRailLabel(item)}
+              {clipRailLabel(item, originals)}
             </button>
           ))}
         </nav>
@@ -1386,26 +1408,41 @@ export function ClipCollectionView({
                 >
                   テキストだけコピー
                 </ContextMenuItem>
-                {menuItem.kind === "post" && menuItem.post &&
-                (menuItem.post.translation || postText(menuItem.post).trim()) ? (
+                {menuItem.kind === "post" && menuItem.post?.xArticle && (
+                  <ContextMenuItem onClick={() => {
+                    setTranslating({ ...menu, article: true });
+                    setMenu(null);
+                  }}>
+                    {hasPostText ? "記事の" : ""}{menuItem.post.xArticle.translation ? "翻訳を編集" : "翻訳を入力"}
+                  </ContextMenuItem>
+                )}
+                {menuItem.post?.xArticle?.translation && (
+                  <ContextMenuItem className="contextMenuDanger" onClick={() => {
+                    setDeletingTranslation({ item: menuItem, article: true });
+                    setMenu(null);
+                  }}>
+                    {hasPostText ? "記事の" : ""}翻訳を削除
+                  </ContextMenuItem>
+                )}
+                {menuItem.kind === "post" && menuItem.post && hasPostText ? (
                   <ContextMenuItem
                     onClick={() => {
-                      setTranslating(menu);
+                      setTranslating({ ...menu, article: false });
                       setMenu(null);
                     }}
                   >
-                    {menuItem.post.translation ? "翻訳を編集" : "翻訳を入力"}
+                    {hasArticle ? "ポストの" : ""}{menuItem.post.translation ? "翻訳を編集" : "翻訳を入力"}
                   </ContextMenuItem>
                 ) : null}
                 {menuItem.post?.translation ? (
                   <ContextMenuItem
                     className="contextMenuDanger"
                     onClick={() => {
-                      setDeletingTranslation(menuItem);
+                      setDeletingTranslation({ item: menuItem, article: false });
                       setMenu(null);
                     }}
                   >
-                    翻訳を削除
+                    {hasArticle ? "ポストの" : ""}翻訳を削除
                   </ContextMenuItem>
                 ) : null}
                 <ContextMenuItem
@@ -1662,14 +1699,15 @@ export function ClipCollectionView({
                 collectionPath={collection.path}
                 opener={translating.opener}
                 onCancel={() => setTranslating(null)}
-                onSave={(text) => saveTranslation(translating.item, text)}
+                article={translating.article ? translating.item.post!.xArticle : undefined}
+                onSave={(text, title) => saveTranslation(translating, text, title)}
               />
             )}
           </ExitPresence>
         ) : null}
       </AnimatePresence>
       <ConfirmDialog
-        title="翻訳を削除しますか？"
+        title={deletingTranslation?.article ? "記事の翻訳を削除しますか？" : "翻訳を削除しますか？"}
         message="入力した訳文だけを削除します。原文や画像、動画は残ります。"
         confirmLabel="削除"
         tone="danger"
