@@ -1,6 +1,6 @@
 [package]
 name = "life-launcher"
-version = "2.1.4"
+version = "2.1.5"
 description = "Life Launcher desktop dashboard"
 authors = ["Takuyakou"]
 edition = "2021"
@@ -47,6 +47,10 @@ windows = { version = "0.61.3", features = [
 ] }
 windows-core = "0.61.2"
 zip = { version = "=9.4.1", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.38.2"
+tempfile = "3.27"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-autostart = "2.5.1"

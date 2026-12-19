@@ -115,6 +115,9 @@ test("reading, history, search and the live draft stay in the same viewer", asyn
   await page.locator(".instructionEditorTextarea").fill("# 変更中");
   await expect(page.locator(".guidePreview h1")).toHaveText("変更中");
   await page.getByRole("button", { name: "破棄", exact: true }).click();
+  const toggle = page.getByRole("button", {name:"クリップ集", exact:true});
+  await expect(toggle).toHaveAttribute("aria-expanded","false");
+  await toggle.click();
   await page.locator(".guideShortcut").first().click();
   await expect(page.locator(".clipCard").first()).toBeVisible();
   await shot("collection");
@@ -131,7 +134,7 @@ test("reading, history, search and the live draft stay in the same viewer", asyn
   await clips.press("Tab");
   await expect(page.getByRole("button", { name: "クリップ集を作成" })).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "手順書を作成", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "手順書・メモ", exact: true })).toBeFocused();
   const search = page.getByPlaceholder("手順書を検索");
   await search.fill("guide");
   await expect(clips).toBeHidden();
@@ -156,6 +159,8 @@ test("a collapsed empty clip group opens only after creation succeeds", async ({
   const clips = page.getByRole("button", { name: "クリップ集", exact: true });
   const add = page.getByRole("button", { name: "クリップ集を作成" });
   const dialog = page.getByRole("dialog", { name: "手順書操作" });
+  await expect(clips).toHaveAttribute("aria-expanded","false");
+  await clips.press("Space");
   await expect(page.locator(".guideHint")).toBeVisible();
   await clips.press("Space");
   await expect(page.locator(".guideHint")).toBeHidden();

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+updates=$(cat)
+printf '%s\n' "$updates" | node scripts/check-public-safety.mjs --push "$1"
+printf '%s\n' "$updates" | bash .githooks/privacy-guard.sh push "$@" >/dev/null 2>&1 || {
+  echo "Privacy guard blocked the push. Check outgoing commits, identities and local guard installation." >&2
+  exit 1
+}

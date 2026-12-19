@@ -57,9 +57,8 @@ jobs:
           --ignore RUSTSEC-2026-0649
           --ignore RUSTSEC-2026-0650
           --ignore RUSTSEC-2026-0659
-      # The whole tree (dev tools included) is reported; it does not stop the run yet, because the
-      # fixed cross-spawn and minimatch releases are younger than 14 days. What ships
-      # (--omit=dev) stops it.
+      # Report development advisories separately. ESLint's dependency chain still
+      # requires minimatch 10. The production audit below is mandatory.
       - run: npm.cmd audit
         continue-on-error: true
       - run: npm.cmd audit --omit=dev

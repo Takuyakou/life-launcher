@@ -9,9 +9,21 @@ use std::time::Duration;
 
 /// Shown on a link-only card. Never says for sure why (X does not tell).
 pub const FAILURE_TEXT: &str = "取り込めませんでした(鍵付き・削除済み・年齢制限などの可能性)";
+fn failure_text(error: &FetchError) -> &'static str {
+    match error {
+        FetchError::Status(403) => {
+            "X が埋め込み用データの取得を拒否しました（HTTP 403）。リンクのみ保存しました。"
+        }
+        FetchError::Status(429) => {
+            "X の取得回数の上限に達しました。時間を置いてもう一度お試しください。"
+        }
+        _ => FAILURE_TEXT,
+    }
+}
+
 /// 利用者 2026-12-10: one post's videos (its own and the quoted post's) up to 100MB together.
 pub const POST_VIDEO_LIMIT: u64 = 100 * 1024 * 1024;
-const POST_JSON_MAX: u64 = 2 * 1024 * 1024;
+pub(super) const POST_JSON_MAX: u64 = 2 * 1024 * 1024;
 const IMAGE_MAX: u64 = 20 * 1024 * 1024;
 const VIDEO_MAX: u64 = 2 * 1024 * 1024 * 1024;
 const JSON_TIMEOUT: Duration = Duration::from_secs(20);
@@ -162,7 +174,14 @@ pub(super) fn import_clip_for_roots(
         ));
     };
     let id = format!("x-{post_id}");
-    if !options.replace && loaded.file.items.iter().any(|item| item.id == id) {
+    // Re-pasting a link that never imported is a retry. Completed posts remain duplicates.
+    if !options.replace
+        && loaded
+            .file
+            .items
+            .iter()
+            .any(|item| item.id == id && !failed_x_link(item))
+    {
         return Ok(response(
             "duplicate",
             Some(id),
@@ -174,14 +193,7 @@ pub(super) fn import_clip_for_roots(
     let dir = loaded.dir.clone();
     drop(loaded);
 
-    let fetched = fetcher
-        .get(&x::syndication_url(&post_id), POST_JSON_MAX, JSON_TIMEOUT)
-        .and_then(|fetched| {
-            serde_json::from_slice::<Value>(&fetched.bytes)
-                .map_err(|_| FetchError::Other("the answer is not a post".to_string()))
-        })
-        .and_then(|value| x::parse_post(&value, true).map_err(FetchError::Other));
-    let (mut item, message) = match fetched {
+    let (mut item, message) = match fetch_post(&fetcher, &post_id) {
         Err(FetchError::Cancelled) => {
             return Ok(response(
                 "cancelled",
@@ -200,31 +212,23 @@ pub(super) fn import_clip_for_roots(
                 favorite: false,
                 post: None,
                 article: None,
-                failure: Some(FAILURE_TEXT.to_string()),
+                failure: Some(failure_text(&error).to_string()),
             },
             Some(error.to_string()),
         ),
-        Ok(mut post) => {
-            // v1.8.1 X2: the oEmbed of G1 gave the same first part of a long post (the real check
-            // of G1: 275 -> 276 letters, still cut), so it is not asked any more.
-            // v1.8.1 X3: the whole text comes from the post's own public page; when that does not
-            // give it, from the bookmark (save_clip_x_post_text).
-            // v1.8.1 X4: an X article's body too, from the same page.
-            fill_from_page(&fetcher, &mut post);
-            (
-                ClipItem {
-                    id: id.clone(),
-                    kind: ClipKind::Post,
-                    url: x::post_url(&post.author.screen_name, &post.id),
-                    saved_at: now_rfc3339(),
-                    favorite: false,
-                    post: Some(post),
-                    article: None,
-                    failure: None,
-                },
-                None,
-            )
-        }
+        Ok(post) => (
+            ClipItem {
+                id: id.clone(),
+                kind: ClipKind::Post,
+                url: x::post_url(&post.author.screen_name, &post.id),
+                saved_at: now_rfc3339(),
+                favorite: false,
+                post: Some(post),
+                article: None,
+                failure: None,
+            },
+            None,
+        ),
     };
 
     let mut written: Vec<PathBuf> = Vec::new();
@@ -254,6 +258,16 @@ pub(super) fn import_clip_for_roots(
             }
         }
     }
+    if fetcher.check_cancel().is_err() {
+        remove_files(&written);
+        return Ok(response(
+            "cancelled",
+            Some(id),
+            None,
+            None,
+            load_clip_collection(path, roots)?.into_response()?,
+        ));
+    }
     let failed = item.kind == ClipKind::Link;
     let status = commit_item(path, roots, item, options.replace, &written)?;
     let collection = load_clip_collection(path, roots)?.into_response()?;
@@ -275,6 +289,58 @@ pub(super) fn import_clip_for_roots(
     })
 }
 
+fn failed_x_link(item: &ClipItem) -> bool {
+    item.kind == ClipKind::Link
+        && item.id.starts_with("x-")
+        && item.failure.is_some()
+        && item.post.is_none()
+}
+
+fn fetch_post(fetcher: &Fetcher, id: &str) -> Result<ClipPost, FetchError> {
+    let direct = fetcher
+        .get(&x::syndication_url(id), POST_JSON_MAX, JSON_TIMEOUT)
+        .and_then(|data| {
+            let value: Value = serde_json::from_slice(&data.bytes)
+                .map_err(|_| FetchError::Other("the answer is not a post".into()))?;
+            if matches!(
+                value.get("__typename").and_then(Value::as_str),
+                Some("TweetTombstone" | "TweetUnavailable")
+            ) {
+                return Err(FetchError::Status(404));
+            }
+            let mut post = x::parse_post(&value, true).map_err(FetchError::Other)?;
+            if post.id != id {
+                return Err(FetchError::Other("unexpected post id".into()));
+            }
+            fill_from_page(fetcher, &mut post);
+            Ok(post)
+        });
+    fetcher.check_cancel()?;
+    #[cfg(windows)]
+    if needs_webview(&direct) {
+        let rendered = super::xview::read(*fetcher, id, direct.as_ref().ok().cloned());
+        fetcher.check_cancel()?;
+        if let Some(post) = rendered {
+            return Ok(post);
+        }
+    }
+    direct
+}
+
+#[cfg(windows)]
+fn needs_webview(result: &Result<ClipPost, FetchError>) -> bool {
+    match result {
+        Ok(post) => needs_body(post),
+        Err(FetchError::Status(403 | 500..=599) | FetchError::Other(_)) => true,
+        // No retry for cancellation, a size limit, unavailable posts or rate limits.
+        Err(_) => false,
+    }
+}
+
+pub(super) fn needs_body(post: &ClipPost) -> bool {
+    post.truncated || post.x_article.as_ref().is_some_and(|a| a.body.is_empty())
+}
+
 enum Committed {
     Added,
     Replaced,
@@ -287,11 +353,7 @@ enum Committed {
 /// these two. Anything that goes wrong leaves the post as it was (the first part and 「続きは元の
 /// ポストで」, the article's start and 「本文を取り込む」).
 fn fill_from_page(fetcher: &Fetcher, post: &mut ClipPost) {
-    let wants_article = post
-        .x_article
-        .as_ref()
-        .is_some_and(|article| article.body.is_empty());
-    if post.truncated || wants_article {
+    if needs_body(post) {
         let url = x::post_url(&post.author.screen_name, &post.id);
         fill_from_page_at(fetcher, post, &url);
     }
@@ -301,9 +363,12 @@ fn fill_from_page_at(fetcher: &Fetcher, post: &mut ClipPost, url: &str) {
     let Ok(fetched) = fetcher.get(url, xpage::PAGE_MAX, xpage::PAGE_TIMEOUT) else {
         return;
     };
-    let html = String::from_utf8_lossy(&fetched.bytes);
+    fill_from_html(post, &String::from_utf8_lossy(&fetched.bytes));
+}
+
+pub(super) fn fill_from_html(post: &mut ClipPost, html: &str) {
     if post.truncated {
-        if let Some(segments) = xpage::whole_text(&html, &post.id, &post.segments) {
+        if let Some(segments) = xpage::whole_text(html, &post.id, &post.segments) {
             post.segments = segments;
             post.truncated = false;
         }
@@ -313,7 +378,7 @@ fn fill_from_page_at(fetcher: &Fetcher, post: &mut ClipPost, url: &str) {
         .as_mut()
         .filter(|article| article.body.is_empty())
     {
-        if let Some(body) = xpage::article_body(&html, &article.preview) {
+        if let Some(body) = xpage::article_body(html, &article.preview) {
             article.body = body;
             article.body_saved_at = Some(now_rfc3339());
         }
@@ -360,13 +425,24 @@ fn commit_item(
         .iter()
         .position(|entry| entry.id == item.id);
     let (status, old) = match existing {
-        Some(_) if !replace => {
+        Some(index)
+            if !replace
+                && !((item.kind == ClipKind::Post || failed_x_link(&item))
+                    && failed_x_link(&fresh.file.items[index])) =>
+        {
             remove_files(written);
             return Ok(Committed::Duplicate);
         }
         Some(index) => {
             item.favorite = fresh.file.items[index].favorite;
-            // A failed retry would otherwise replace a translated post with a bare link.
+            // A failed retry must not replace a saved post (and its media) with a bare link.
+            if item.kind == ClipKind::Link && fresh.file.items[index].post.is_some() {
+                remove_files(written);
+                return Err(
+                    "再取得できなかったため、保存済みのポストをそのまま残しました。".into(),
+                );
+            }
+            // A successful retry must still have text to pair with an existing translation.
             if let Some(text) = fresh.file.items[index]
                 .post
                 .as_ref()
@@ -384,7 +460,39 @@ fn commit_item(
             }
             // v1.8.1 X1: an X article's brought body stays when the post is taken again (X
             // itself never gives it), and so do its pictures.
+            if let Some(old) = fresh.file.items[index]
+                .post
+                .as_ref()
+                .and_then(|p| p.x_article.as_ref())
+                .filter(|a| a.translation.is_some())
+            {
+                let Some(article) = item
+                    .post
+                    .as_mut()
+                    .and_then(|p| p.x_article.as_mut())
+                    .filter(|a| a.url == old.url && (!a.url.is_empty() || a.title == old.title))
+                else {
+                    remove_files(written);
+                    return Err(
+                        "同じ記事を確認できなかったため、元の記事と翻訳を残しました。".into(),
+                    );
+                };
+                article.translation = old.translation.clone();
+            }
             carry_x_article_body(&mut fresh.file.items[index], &mut item);
+            if let Some((before, after)) = fresh.file.items[index]
+                .post
+                .as_ref()
+                .zip(item.post.as_ref())
+            {
+                if loses_saved_content(before, after) {
+                    remove_files(written);
+                    return Err(
+                        "本文や画像・動画の一部を再取得できなかったため、元のポストを残しました。"
+                            .into(),
+                    );
+                }
+            }
             let old = std::mem::replace(&mut fresh.file.items[index], item);
             (Committed::Replaced, Some(old))
         }
@@ -553,6 +661,47 @@ fn save_item_media(
         }
     }
     Ok((!save_videos).then_some(video_total))
+}
+
+// A public embed can succeed while one or more media requests fail, or the
+// page contains only a thumbnail. Do not recycle the better local copy.
+fn loses_saved_content(before: &ClipPost, after: &ClipPost) -> bool {
+    fn saved(post: &ClipPost) -> [usize; 3] {
+        let mut counts = [0; 3];
+        for media in post.media.iter().chain(post.x_article.iter().flat_map(|a| {
+            a.cover
+                .iter()
+                .chain(a.body.iter().filter_map(|b| b.image.as_ref()))
+        })) {
+            if is_video(media) {
+                counts[1] += usize::from(media.file.is_some());
+                counts[2] += usize::from(media.poster.is_some());
+            } else {
+                counts[0] += usize::from(media.file.is_some());
+            }
+        }
+        counts
+    }
+    if saved(before)
+        .into_iter()
+        .zip(saved(after))
+        .any(|(old, new)| old > new)
+    {
+        return true;
+    }
+    if before
+        .x_article
+        .as_ref()
+        .is_some_and(|a| !a.body.is_empty())
+        && after.x_article.as_ref().is_none_or(|a| a.body.is_empty())
+    {
+        return true;
+    }
+    match (before.quoted.as_ref(), after.quoted.as_ref()) {
+        (Some(old), Some(new)) => loses_saved_content(old, new),
+        (Some(old), None) => saved(old) != [0; 3],
+        _ => false,
+    }
 }
 
 /// v1.8.1 X1: moves the brought body of an X article from the clip taken before into the one
@@ -900,6 +1049,7 @@ mod tests {
             cover: None,
             body: Vec::new(),
             body_saved_at: None,
+            translation: None,
         });
         fill_from_page_at(
             &Fetcher::for_local_tests(),
@@ -958,6 +1108,156 @@ mod tests {
             !post.truncated && after > before,
             "the page did not give the whole text"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn public_page_fallback_is_only_for_recoverable_failures_or_missing_text() {
+        for err in [
+            FetchError::Cancelled,
+            FetchError::TooLarge,
+            FetchError::Status(404),
+            FetchError::Status(401),
+            FetchError::Status(429),
+        ] {
+            assert!(!needs_webview(&Err(err)));
+        }
+        assert!(needs_webview(&Err(FetchError::Status(403))));
+        assert!(!needs_webview(&Ok(post_with(vec![]).post.unwrap())));
+        assert!(needs_webview(&Ok(long_post("first lines"))));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn retrying_a_failed_link_preserves_its_position_and_cannot_overwrite_a_completed_post() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap();
+        let roots = vec![path_for_response(&root)];
+        let entry = create_clip_collection_for_roots(&root, "Retry", &roots).unwrap();
+        let path = PathBuf::from(entry.path);
+        let post = post_with(vec![]);
+        let mut failed = post.clone();
+        failed.kind = ClipKind::Link;
+        failed.post = None;
+        failed.failure = Some(FAILURE_TEXT.into());
+        failed.favorite = true;
+        let mut another = post.clone();
+        another.id = "x-8".into();
+        commit_item(&path, &roots, failed.clone(), false, &[]).unwrap();
+        commit_item(&path, &roots, another, false, &[]).unwrap();
+        assert!(matches!(
+            commit_item(&path, &roots, post, false, &[]),
+            Ok(Committed::Replaced)
+        ));
+        assert!(matches!(
+            commit_item(&path, &roots, failed, false, &[]),
+            Ok(Committed::Duplicate)
+        ));
+        let read = read_clip_collection_for_roots(&path, &roots).unwrap();
+        assert_eq!(read.items.len(), 2);
+        assert!(read.items[1].favorite && read.items[1].post.is_some());
+        let result = import_clip_for_roots(
+            &path,
+            "https://x.com/a/status/9",
+            ImportOptions::default(),
+            &roots,
+            Fetcher::for_local_tests(),
+        )
+        .unwrap();
+        assert_eq!(result.status, "duplicate");
+    }
+
+    // Opt-in live check. A new, disposable collection goes through the same save
+    // and reload path as the UI. Never print post text or touch the user's library.
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn public_x_import_roundtrip() {
+        let url = std::env::var("LL_X_URL").expect("LL_X_URL");
+        let id = x::post_id_from_url(&url).expect("public post link");
+        let temp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap();
+        let roots = vec![path_for_response(&root)];
+        let entry = create_clip_collection_for_roots(&root, "Probe", &roots).unwrap();
+        let path = PathBuf::from(entry.path);
+        let response = import_clip_for_roots(
+            &path,
+            &url,
+            ImportOptions::default(),
+            &roots,
+            Fetcher::new(),
+        )
+        .unwrap();
+        assert_eq!(response.status, "added", "{:?}", response.message);
+        let read = read_clip_collection_for_roots(&path, &roots).unwrap();
+        assert_eq!(read.items.len(), 1);
+        let item = &read.items[0];
+        assert_eq!(item.id, format!("x-{id}"));
+        let post = item.post.as_ref().unwrap();
+        let article = post.x_article.as_ref();
+        let body = article.map(|a| a.body.as_slice()).unwrap_or_default();
+        let letters: usize = body.iter().map(|b| b.text.chars().count()).sum();
+        let cover = article
+            .and_then(|a| a.cover.as_ref())
+            .and_then(|m| m.file.as_ref())
+            .is_some();
+        let media = post
+            .media
+            .iter()
+            .chain(body.iter().filter_map(|b| b.image.as_ref()));
+        let photos = media
+            .clone()
+            .filter(|m| m.kind == ClipMediaKind::Photo && m.file.is_some())
+            .count();
+        let videos = media
+            .clone()
+            .filter(|m| is_video(m) && m.file.is_some())
+            .count();
+        let posters = media.clone().filter(|m| m.poster.is_some()).count();
+        let skipped = response.skipped_video_bytes.unwrap_or_default();
+        let total_videos = media.filter(|m| is_video(m)).count();
+        println!("Video count={total_videos} skipped_bytes={skipped}");
+        println!("Saved and reloaded: post={} truncated={} cover={cover} blocks={} letters={letters} photos={photos} videos={videos} posters={posters} bytes={}",x::segments_length(&post.segments),post.truncated,body.len(),read.media_bytes);
+        for file in item.media_files() {
+            use std::io::Read;
+            let path = path.join(CLIPS_MEDIA_DIR).join(file);
+            let mut head = [0u8; 12];
+            fs::File::open(&path)
+                .unwrap()
+                .read_exact(&mut head)
+                .unwrap();
+            if path.extension().is_some_and(|s| s == "mp4") {
+                assert_eq!(&head[4..8], b"ftyp");
+                assert!(fs::metadata(&path).unwrap().len() > 1024);
+            } else {
+                assert!(
+                    head.starts_with(&[0xff, 0xd8])
+                        || head.starts_with(b"\x89PNG")
+                        || head.starts_with(b"GIF")
+                        || head.starts_with(b"RIFF")
+                        || &head[4..8] == b"ftyp"
+                );
+            }
+        }
+        if let Ok(require) = std::env::var("LL_X_EXPECT") {
+            for expected in require.split(',').filter(|s| !s.is_empty()) {
+                match expected {
+                    "article" => assert!(!body.is_empty()),
+                    "cover" => assert!(cover),
+                    "long" => assert!(!post.truncated && x::segments_length(&post.segments) > 280),
+                    "photo" => assert!(photos > 0),
+                    "photos4" => assert_eq!(photos, 4),
+                    "large" => {
+                        assert!(skipped > POST_VIDEO_LIMIT);
+                        assert_eq!(videos, 0);
+                        assert!(total_videos > 0);
+                        assert_eq!(posters, total_videos);
+                    }
+                    "video" => assert!(videos > 0 && posters > 0),
+                    _ => panic!("unknown check"),
+                }
+            }
+        }
     }
 
     /// v1.8.1 X4: the real check of an X article (it goes to X, so it only runs when asked):
@@ -1172,6 +1472,23 @@ mod tests {
     }
 
     #[test]
+    fn a_thumbnail_only_retry_does_not_discard_saved_media() {
+        let video: ClipMedia =
+            serde_json::from_str(r#"{"kind":"video","file":"movie.mp4","poster":"poster.jpg"}"#)
+                .unwrap();
+        let photo: ClipMedia =
+            serde_json::from_str(r#"{"kind":"photo","file":"picture.jpg"}"#).unwrap();
+        let post = post_with(vec![video, photo]).post.unwrap();
+        let mut retry = post.clone();
+        assert!(!loses_saved_content(&post, &retry));
+        retry.media[0].file = None;
+        assert!(loses_saved_content(&post, &retry));
+        retry.media[0].file = Some("new.mp4".into());
+        retry.media.pop();
+        assert!(loses_saved_content(&post, &retry));
+    }
+
+    #[test]
     fn saves_pictures_and_leaves_videos_over_100mb_with_their_first_frame() {
         let png = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 4\r\nConnection: close\r\n\r\nPNG!";
         let big = format!(
@@ -1229,6 +1546,63 @@ mod tests {
     }
 
     #[cfg(windows)]
+    #[cfg(windows)]
+    #[test]
+    fn article_translation_roundtrip_reimport_and_conflict() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap();
+        let roots = vec![path_for_response(&root)];
+        let entry = create_clip_collection_for_roots(&root, "TranslatedArticle", &roots).unwrap();
+        let path = PathBuf::from(entry.path);
+        let mut original = post_with(vec![]);
+        let post = original.post.as_mut().unwrap();
+        post.x_article = Some(
+            serde_json::from_value(serde_json::json!({
+                "url":"https://x.com/i/article/123","title":"Original title",
+                "body":[{"kind":"paragraph","text":"Original body"}],"bodySavedAt":"v1"
+            }))
+            .unwrap(),
+        );
+        commit_item(&path, &roots, original.clone(), false, &[]).unwrap();
+        let save = |expected: Option<&str>, value: Option<&str>, stamp: &str| {
+            let translated = |text: &str| serde_json::json!({"text":text,"title":"訳した題名"});
+            let edit=serde_json::from_value(serde_json::json!({
+                "type":"articleTranslation","id":"x-9","url":"https://x.com/i/article/123",
+                "bodySavedAt":stamp,"expected":expected.map(translated),"value":value.map(translated),
+            })).unwrap();
+            edit_clip_collection_for_roots(&path, edit, &roots)
+        };
+        assert!(save(None, Some("   "), "v1").is_err());
+        let large = "🌱".repeat(100_000);
+        assert!(save(None, Some(&format!("{large}x")), "v1").is_err());
+        save(None, Some(&large), "v1").unwrap();
+        save(Some(&large), Some("記事の訳文"), "v1").unwrap();
+        assert!(save(None, Some("古い変更"), "v1").is_err());
+        assert!(save(Some("記事の訳文"), None, "v0").is_err());
+        let mut wrong = original.clone();
+        wrong
+            .post
+            .as_mut()
+            .unwrap()
+            .x_article
+            .as_mut()
+            .unwrap()
+            .url
+            .push('4');
+        assert!(commit_item(&path, &roots, wrong, true, &[]).is_err());
+        commit_item(&path, &roots, original.clone(), true, &[]).unwrap();
+        let read = read_clip_collection_for_roots(&path, &roots).unwrap();
+        let post = read.items[0].post.as_ref().unwrap();
+        assert!(post.translation.is_none());
+        let a = post.x_article.as_ref().unwrap();
+        assert_eq!(a.translation.as_ref().unwrap().text, "記事の訳文");
+        assert_eq!(a.body[0].text, "Original body");
+        let markdown = fs::read_to_string(path.join(CLIPS_MARKDOWN)).unwrap();
+        assert!(markdown.contains("Original body") && !markdown.contains("記事の訳文"));
+        let reset = save(Some("記事の訳文"), None, "v1").unwrap();
+        assert_eq!(reset.items[0], original);
+    }
+
     #[test]
     fn translation_survives_reimport_and_only_explicit_deletion_removes_it() {
         let dir = std::env::temp_dir().join(format!(
@@ -1324,6 +1698,14 @@ mod tests {
         assert_eq!(ids, ["x-9", "x-1"]);
         assert!(read.items[1].favorite);
         assert_eq!(read.items[1].url, "https://x.com/a/status/1");
+        let mut failed = read.items[1].clone();
+        failed.kind = ClipKind::Link;
+        failed.post = None;
+        failed.failure = Some(failure_text(&FetchError::Status(403)).into());
+        assert!(failed.failure.as_deref().unwrap().contains("403"));
+        assert!(commit_item(&path, &roots, failed, true, &[]).is_err());
+        let after = read_clip_collection_for_roots(&path, &roots).unwrap();
+        assert_eq!(after.items, read.items);
         fs::remove_dir_all(root).unwrap();
     }
 }

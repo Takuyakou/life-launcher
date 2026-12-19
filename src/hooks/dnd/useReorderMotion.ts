@@ -11,7 +11,7 @@ function clearRow(node: HTMLElement) {
 // The commit and this preview both use the placement resolved by useLauncherTileReorder.
 export function useReorderMotion(
   attribute: "data-project-id" | "data-inbox-index" | "data-today-index" | "data-wishlist-group"
-    | "data-sidebar-button-id" | "data-sidebar-group-section",
+    | "data-sidebar-button-id" | "data-sidebar-group-section" | "data-library-id",
   source: string | number | undefined,
   target: string | number | undefined,
   placement: "before" | "after" | undefined,

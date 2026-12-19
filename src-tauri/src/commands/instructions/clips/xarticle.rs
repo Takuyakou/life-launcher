@@ -288,6 +288,7 @@ pub(super) fn save_clip_x_article_for_roots(
             cover: None,
             body: Vec::new(),
             body_saved_at: None,
+            translation: None,
         });
         if article.title.trim().is_empty() {
             article.title = page_title;

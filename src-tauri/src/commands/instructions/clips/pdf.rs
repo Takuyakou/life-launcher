@@ -1645,6 +1645,7 @@ mod tests {
             cover: None,
             body: vec![block(body_video), block(unsaved)],
             body_saved_at: None,
+            translation: None,
         });
         let found: Vec<&str> = saved_videos(&[&article])
             .into_iter()

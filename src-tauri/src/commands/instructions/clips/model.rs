@@ -198,6 +198,15 @@ pub struct ClipXArticle {
     pub body: Vec<ClipXArticleBlock>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body_saved_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translation: Option<ClipArticleTranslation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClipArticleTranslation {
+    #[serde(default)]
+    pub title: String,
+    pub text: String,
 }
 
 /// v1.8.1 X1: one block of an X article. `kind` is `heading`, `subheading`, `paragraph`, `item`

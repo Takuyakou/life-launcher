@@ -25,6 +25,7 @@ export type UiIconName =
   | "flag"
   | "fileWeb"
   | "folder"
+  | "folders"
   | "list"
   | "grid"
   | "grip"
@@ -190,6 +191,8 @@ export function UiIcon({ name, size = 18, className, ...props }: UiIconProps) {
         <path {...common} d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
         <path {...common} d="m4 9 5-5M20 9l-5-5M4 15l5 5M20 15l-5 5" />
       </>
+    ) : name === "folders" ? (
+      <path {...common} d="M2 8h6l2 2h9v11H2zM5 5h6l2 2h9v11" />
     ) : name === "folder" ? (
       <path
         {...common}

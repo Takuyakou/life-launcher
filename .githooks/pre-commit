@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+node scripts/check-public-safety.mjs --staged
+# The shared guard can include matching text in its diagnostics.
+bash .githooks/privacy-guard.sh staged >/dev/null 2>&1 || {
+  echo "Privacy guard blocked the commit. Check the staged changes, identity and local guard installation." >&2
+  exit 1
+}

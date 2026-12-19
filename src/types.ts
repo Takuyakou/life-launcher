@@ -440,7 +440,10 @@ export type ClipPost = {
 };
 
 /** v1.8.1 X1: an X article. `body` is its whole text, brought by the bookmark (else empty). */
+export type ClipArticleTranslation = { title: string; text: string };
+
 export type ClipXArticle = {
+  translation?: ClipArticleTranslation;
   url: string;
   title: string;
   preview: string;
@@ -532,6 +535,7 @@ export type ClipArticleDraft = {
 
 /** v1.8.0 C2: the changes the viewer asks Rust to make to clips.json. */
 export type ClipEdit =
+  | { type: "articleTranslation"; id: string; url: string; bodySavedAt: string | null; expected: ClipArticleTranslation | null; value: ClipArticleTranslation | null }
   | { type: "translation"; id: string; expected: string | null; value: string | null }
   | { type: "favorite"; id: string; value: boolean }
   | { type: "move"; id: string; toIndex: number }

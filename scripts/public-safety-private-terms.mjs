@@ -83,7 +83,7 @@ export function normalizeForSearch(text) {
  * boundaries: a Japanese word inside a Japanese sentence, or a word joined with "_", is found.
  */
 export function containsPrivateTerm(body, term) {
-  return containsNormalized(normalizeForSearch(body), normalizeForSearch(term));
+  return findPrivateTermFindings(body, [term]).length > 0;
 }
 
 function containsNormalized(haystack, needle) {
@@ -106,9 +106,13 @@ function containsNormalized(haystack, needle) {
 /** Labels for the private words found in one file: only their number in the list. */
 export function findPrivateTermFindings(body, terms) {
   const haystack = normalizeForSearch(body);
-  return terms.flatMap((term, index) =>
-    containsNormalized(haystack, normalizeForSearch(term))
-      ? [`private term #${index + 1} from the private list`]
-      : [],
-  );
+  // Check the literal too. A domain in a regex can have one or more backslashes
+  // before each dot, including when that regex is itself stored in JSON.
+  const unescaped = haystack.replace(/\\+\./g, ".");
+  return terms.flatMap((term, index) => {
+    const needle = normalizeForSearch(term);
+    const found = containsNormalized(haystack, needle)
+      || (needle.includes(".") && unescaped !== haystack && containsNormalized(unescaped, needle));
+    return found ? [`private term #${index + 1} from the private list`] : [];
+  });
 }
