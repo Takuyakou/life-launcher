@@ -184,7 +184,7 @@ type DictionaryShowOptions = {
 async function showAndFocusDictionaryWindow(
   dictionaryWindow: WebviewWindow,
   anchor: DictionaryAnchor | null = null,
-  options: DictionaryShowOptions = {},
+  options: DictionaryShowOptions & { initial?: boolean } = {},
 ) {
   const comingOut = !(await dictionaryWindow.isVisible().catch(() => true));
   // V165 PR 4a.9: only a dictionary coming out goes to the anchor; one already shown stays put.
@@ -201,7 +201,7 @@ async function showAndFocusDictionaryWindow(
   await dictionaryWindow.unminimize();
   if (comingOut) await showDictionaryTaskbarButton();
   await dictionaryWindow.setFocus();
-  await emitTo(DICTIONARY_WINDOW_LABEL, DICTIONARY_SHOWN_EVENT);
+  await emitTo(DICTIONARY_WINDOW_LABEL, DICTIONARY_SHOWN_EVENT, { initial: options.initial === true });
   await setDictionaryMainDimmed(true);
 }
 
@@ -294,7 +294,7 @@ async function openDictionaryWindowInternal(
   try {
     await Promise.all([waitForWindowCreated(dictionaryWindow), readyWaiter.promise]);
     await restoreDictionaryWindowBounds();
-    await showAndFocusDictionaryWindow(dictionaryWindow, anchor, options);
+    await showAndFocusDictionaryWindow(dictionaryWindow, anchor, { ...options, initial: true });
     return dictionaryWindow;
   } catch (error) {
     await dictionaryWindow.close().catch(() => undefined);
@@ -353,6 +353,11 @@ export async function focusDictionaryWindowIfVisible(): Promise<boolean> {
 /** Only the shortcut key toggles. A hidden dictionary goes to the cursor, a visible one stays put. */
 async function toggleDictionaryWindowInternal(): Promise<void> {
   const dictionaryWindow = await WebviewWindow.getByLabel(DICTIONARY_WINDOW_LABEL);
+  // A manual open can already have created the hidden window while its first load is pending.
+  if (openInFlight) {
+    await openInFlight;
+    return;
+  }
   if (!dictionaryWindow) {
     await openDictionaryWindow(await shortcutCursorPosition(), { instant: true });
     return;
@@ -393,8 +398,10 @@ export async function announceDictionaryReady(): Promise<void> {
   await emit(DICTIONARY_READY_EVENT);
 }
 
-export function listenForDictionaryShown(onShown: () => void): Promise<() => void> {
-  return listen(DICTIONARY_SHOWN_EVENT, onShown);
+export function listenForDictionaryShown(onShown: (initial: boolean) => void): Promise<() => void> {
+  return listen<{ initial: boolean } | null>(DICTIONARY_SHOWN_EVENT, ({ payload }) =>
+    onShown(payload?.initial === true),
+  );
 }
 
 export function listenForDictionaryHidden(onHidden: () => void): Promise<() => void> {

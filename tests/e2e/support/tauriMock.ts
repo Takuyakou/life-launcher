@@ -881,13 +881,18 @@ export async function installTauriMock(
               case "load_next_step_suggestions":
                 return ["資料を1ページ読む"];
               case "list_instruction_roots": {
-                const folders = currentConfig.settings.instructionFolders ?? [];
-                return folders.map((path) => ({
+                const settings = currentConfig.settings;
+                const folders = settings.instructionFolders ?? [];
+                const roots = folders.map((path) => ({
                   name: path.split(/[\\/]/).filter(Boolean).at(-1) ?? path,
                   path,
                   available: true,
                   readOnly: false,
                 }));
+                return {
+                  roots,
+                  hotkeys: [settings.focusHotkey, settings.launcherHotkey, settings.miniHotkey, settings.instructionHotkey],
+                };
               }
               case "list_instruction_directory": {
                 const path = String(args.path ?? "");

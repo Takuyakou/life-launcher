@@ -19,6 +19,8 @@ import { testProfileWebviewDataDir } from "./tauri";
 export const INSTRUCTION_WINDOW_LABEL = "life-launcher-instruction";
 export const INSTRUCTION_OPEN_EVENT = "instruction-open-requested";
 export const INSTRUCTION_READY_EVENT = "instruction-ready";
+export const INSTRUCTION_INITIALIZING_EVENT = "instruction-initializing";
+const FIRST_CONTENT_WAIT_MS = 400;
 export const INSTRUCTION_WINDOW_SHOW_EVENT = "instruction-window-show";
 /** v1.8.0 F5: sent to the viewer after a hidden viewer is shown, so its page fades in. */
 export const INSTRUCTION_SHOWN_EVENT = "instruction-shown";
@@ -391,24 +393,38 @@ async function createReadyWaiter(timeoutMs = 10_000): Promise<{
     resolveReady = resolve;
     rejectReady = reject;
   });
-  const timeoutId = window.setTimeout(() => {
+  // Start the short grace period here, not in the hidden viewer whose timers can
+  // be throttled. Never show a window that cannot receive open requests yet.
+  let initializing = false;
+  let timeoutId = window.setTimeout(() => {
     if (settled) return;
     settled = true;
     rejectReady(new Error("手順書ウィンドウの準備がタイムアウトしました"));
   }, timeoutMs);
-  const unlisten = await listen(INSTRUCTION_READY_EVENT, () => {
+  const finish = () => {
     if (settled) return;
     settled = true;
     window.clearTimeout(timeoutId);
     resolveReady();
-  });
-  return {
-    promise,
-    dispose: () => {
-      window.clearTimeout(timeoutId);
-      unlisten();
-    },
   };
+  const listeners: Array<() => void> = [];
+  const dispose = () => {
+    window.clearTimeout(timeoutId);
+    for (const stop of listeners) stop();
+  };
+  try {
+    listeners.push(await listen(INSTRUCTION_READY_EVENT, finish));
+    listeners.push(await listen(INSTRUCTION_INITIALIZING_EVENT, () => {
+      if (settled || initializing) return;
+      initializing = true;
+      window.clearTimeout(timeoutId);
+      timeoutId = window.setTimeout(finish, FIRST_CONTENT_WAIT_MS);
+    }));
+    return { promise, dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
 }
 
 function instructionUrl(path?: string): string {
@@ -445,9 +461,9 @@ async function openInstructionWindowInternal({
     return existing;
   }
 
-  const readyWaiter = await createReadyWaiter();
   // テスト用の起動では、WebView2 のデータもテスト用のフォルダに置く。
   const testProfileDataDir = await testProfileWebviewDataDir();
+  const readyWaiter = await createReadyWaiter();
   const instructionWindow = new WebviewWindow(INSTRUCTION_WINDOW_LABEL, {
     url: instructionUrl(path),
     title: "Life Launcher 手順書ビューアー",

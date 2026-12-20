@@ -234,7 +234,7 @@ export function useDictionaryWindowLifecycle() {
       );
       setConfigError(response.error ?? null);
     } catch (error) {
-      setConfigError(error instanceof Error ? error.message : String(error));
+      setConfigError((error instanceof Error ? error.message : String(error)) || "設定の読み込みに失敗しました");
     }
   }, []);
 
@@ -253,8 +253,6 @@ export function useDictionaryWindowLifecycle() {
       if (dictionaryVisibleRef.current) rememberBeforeHideRef.current();
       setPresence("resting");
     });
-    void announceDictionaryReady();
-
     return () => {
       disposed = true;
       void hidden.then(unlisten => unlisten()).catch(() => undefined);
@@ -309,11 +307,16 @@ export function useDictionaryWindowLifecycle() {
     };
   }, [dictionaryWindow]);
 
+  const initialLoadStarted = useRef(false);
   useEffect(() => {
     let disposed = false;
     let reloadTimer: number | null = null;
 
-    void refreshConfig();
+    // StrictMode can reinstall the listener while the first read is still running.
+    if (!initialLoadStarted.current) {
+      initialLoadStarted.current = true;
+      void refreshConfig();
+    }
     const unlistenPromise = listenForConfigChanges(() => {
       if (disposed) return;
       if (reloadTimer !== null) window.clearTimeout(reloadTimer);
@@ -326,6 +329,13 @@ export function useDictionaryWindowLifecycle() {
       void unlistenPromise.then((unlisten) => unlisten()).catch(() => undefined);
     };
   }, [refreshConfig]);
+
+  // Let the main window show the dictionary only after React has committed the tiles,
+  // empty state or error. Hidden WebViews may suspend animation frames.
+  const initialViewReady = config !== null || configError !== null;
+  useEffect(() => {
+    if (dictionaryWindow && initialViewReady) void announceDictionaryReady();
+  }, [dictionaryWindow, initialViewReady]);
 
   const queueIcon = useIconBatch(setButtonIconSources);
   // V165 PR 3.12: a save (delete, reorder, rename, ...) keeps every icon on screen. Only a new
@@ -610,7 +620,8 @@ export function useDictionaryShowAndHide({
     }
 
     let disposed = false;
-    const unlistenPromise = listenForDictionaryShown(() => {
+    const unlistenPromise = listenForDictionaryShown((initial) => {
+      if (disposed) return;
       const reopening = !dictionaryVisibleRef.current;
       dictionaryVisibleRef.current = true;
       keepOpenRef.current = "idle";
@@ -618,8 +629,9 @@ export function useDictionaryShowAndHide({
       // V163-C4: every time the dictionary comes forward, tell the main window the lock state.
       void setDictionaryMainLocked(focusLockedRef.current);
       // Restore immediately so the reload cannot clear newly typed text or interrupt IME.
-      if (!disposed && reopening) resetSearchAndFocus();
-      void refreshConfig();
+      if (reopening) resetSearchAndFocus();
+      // Only the newly created window has just read the config before it was shown.
+      if (!initial) void refreshConfig();
     });
     return () => {
       disposed = true;

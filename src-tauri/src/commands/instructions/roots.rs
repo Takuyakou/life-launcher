@@ -92,35 +92,50 @@ pub(super) fn choose_instruction_root_sta(
     }
 }
 
-#[tauri::command]
+#[derive(serde::Serialize)]
+pub struct InstructionRootListing {
+    roots: Vec<InstructionRoot>,
+    hotkeys: [Option<String>; 4],
+}
+
+// Share the settings read with the viewer's Ctrl+W check. File operations still
+// validate their own paths against the current configuration.
+#[tauri::command(async)]
 pub fn list_instruction_roots(
     app: AppHandle,
     state: State<'_, AppState>,
-) -> Result<Vec<InstructionRoot>, String> {
+) -> Result<InstructionRootListing, String> {
     let _reset_guard = state.begin_app_write()?;
     let _write_guard = state
         .config_write_lock
         .lock()
         .map_err(|_| "failed to lock config writes".to_string())?;
-    let folders = load_config_internal(&app)?
-        .config
-        .settings
+    let settings = load_config_internal(&app)?.config.settings;
+    let roots = settings
         .instruction_folders
-        .unwrap_or_default();
-    folders
+        .unwrap_or_default()
         .into_iter()
         .map(
             |configured| match validate_root_path(Path::new(&configured)) {
-                Ok(root) => Ok(available_root(root)),
-                Err(error) => Ok(InstructionRoot {
+                Ok(root) => available_root(root),
+                Err(error) => InstructionRoot {
                     name: root_name(Path::new(&configured)),
                     path: configured,
                     available: false,
                     error: Some(error),
-                }),
+                },
             },
         )
-        .collect()
+        .collect();
+    Ok(InstructionRootListing {
+        roots,
+        hotkeys: [
+            settings.focus_hotkey,
+            settings.launcher_hotkey,
+            settings.mini_hotkey,
+            settings.instruction_hotkey,
+        ],
+    })
 }
 
 pub(crate) fn normalize_instruction_folder_settings(folders: &[String]) -> Vec<String> {
