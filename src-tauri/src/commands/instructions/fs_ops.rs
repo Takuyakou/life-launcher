@@ -2,7 +2,8 @@
 
 use super::*;
 
-#[tauri::command]
+// Keep viewer reads off the window thread so slow files cannot block the first show.
+#[tauri::command(async)]
 pub fn list_instruction_directory(path: String) -> Result<Vec<InstructionEntry>, String> {
     let roots = read_configured_root_strings()?;
     let target = validate_existing_target(Path::new(&path), &roots)?;
@@ -31,7 +32,7 @@ pub fn list_instruction_directory(path: String) -> Result<Vec<InstructionEntry>,
     Ok(entries)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn search_instruction_files(query: String) -> Result<Vec<InstructionEntry>, String> {
     let query = query.trim();
     if query.is_empty() {
@@ -132,7 +133,7 @@ pub(super) fn path_matches_instruction_search(path: &Path, root: &Path, query: &
         })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_instruction(app: AppHandle, path: String) -> Result<InstructionReadResponse, String> {
     let roots = read_configured_root_strings()?;
     let target = validate_instruction_file(Path::new(&path), &roots)?;
@@ -143,14 +144,14 @@ pub fn read_instruction(app: AppHandle, path: String) -> Result<InstructionReadR
 }
 
 /// Metadata only. MHTML is read as bytes, so its content is not part of this response.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_instruction_info(path: String) -> Result<InstructionFileInfo, String> {
     let roots = read_configured_root_strings()?;
     instruction_file_info_for_roots(Path::new(&path), &roots)
 }
 
 /// MHTML is returned as raw bytes so the webview can decode the declared charsets.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_instruction_bytes(
     app: AppHandle,
     path: String,

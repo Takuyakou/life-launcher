@@ -51,10 +51,30 @@ async function open(page: Page, options: MockOptions = {}) {
 }
 
 test("V165-PR3.11 a --dictionary start opens the dictionary once", async ({ page }) => {
-  await open(page, { launchRequest: "dictionary" });
+  await open(page, { launchRequest: "dictionary", dictionaryStartsHidden: true });
   await expect.poll(() => dictionaryCreated(page)).toBe(true);
   const asked = (await calls(page)).filter((call) => call.command === "take_launch_request");
   expect(asked.length).toBeGreaterThanOrEqual(1);
+
+  // A shortcut while the first read is pending must not expose the hidden WebView.
+  await page.evaluate(() => {
+    const qa = (window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__;
+    qa.setDictionaryWindowExists(true);
+    qa.emit("launcher-shortcut-toggle");
+  });
+  const shows = async () => (await calls(page)).filter(
+    call => call.command === "plugin:window|show" && call.args.label === "dictionary",
+  ).length;
+  await page.clock.runFor(500);
+  expect(await shows()).toBe(0);
+  await page.evaluate(() =>
+    (window as Window & { __LIFE_LAUNCHER_VISUAL_QA__: QaControl }).__LIFE_LAUNCHER_VISUAL_QA__.emit("dictionary-ready"),
+  );
+  await expect.poll(shows).toBe(1);
+  const shown = (await calls(page)).filter(
+    call => call.command === "plugin:event|emit_to" && call.args.event === "dictionary-shown",
+  );
+  expect(shown.map(call => call.args.payload)).toEqual([{ initial: true }]);
 });
 
 test("V165-PR3.11 a plain start does not open the dictionary", async ({ page }) => {

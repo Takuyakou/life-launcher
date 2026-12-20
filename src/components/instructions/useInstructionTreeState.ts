@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { INSTRUCTION_RELOAD_TREE_EVENT } from "../../instructionWindow";
 import {
   listInstructionDirectory,
-  listInstructionRoots,
   searchInstructionFiles,
 } from "../../tauri";
 import type { InstructionEntry, InstructionRoot } from "../../types";
@@ -24,6 +23,7 @@ import {
 } from "./instructionTreeUtils";
 
 type InstructionTreeStateInput = {
+  loadRoots: () => Promise<InstructionRoot[]>;
   selectedPath: string | null;
   onSelectFile: (path: string) => void;
   focusToken: number;
@@ -31,6 +31,7 @@ type InstructionTreeStateInput = {
 
 /** The tree's own state: roots and folders, which folders are open, search, the saved order and focus. */
 export function useInstructionTreeState({
+  loadRoots,
   selectedPath,
   onSelectFile,
   focusToken,
@@ -95,7 +96,7 @@ export function useInstructionTreeState({
     setTreeLoading(true);
     setTreeError(null);
     try {
-      const nextRoots = await listInstructionRoots();
+      const nextRoots = await loadRoots();
       if (generation !== treeGeneration.current) return false;
       const savedFolders = Object.values(expandedRef.current).filter((path) =>
         nextRoots.some((root) => root.available && isWithinPath(path, root.path)),
@@ -135,9 +136,12 @@ export function useInstructionTreeState({
     } finally {
       if (generation === treeGeneration.current) setTreeLoading(false);
     }
-  }, []);
+  }, [loadRoots]);
 
+  const started = useRef(false);
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     void refreshTree();
   }, [refreshTree]);
 

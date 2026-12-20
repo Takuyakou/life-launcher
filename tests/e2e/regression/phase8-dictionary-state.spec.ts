@@ -62,6 +62,59 @@ async function notifyDictionary(page: Page, ...events: string[]) {
   await page.clock.runFor(150);
 }
 
+type FirstOpenWindow = Window & {
+  __TAURI_INTERNALS__: { invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown> };
+  __firstOpen: { reads: number; ready: string[]; release: () => void };
+};
+
+for (const scenario of ["items", "empty", "error"] as const) {
+  test(`Dictionary first open waits for ${scenario}, reads once and refreshes on reopen`, async ({ page }) => {
+    await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+    await installTauriMock(page, withDictionaryItems(scenario === "empty" ? 0 : 3), "dictionary");
+    await page.addInitScript((fail) => {
+      const target = window as FirstOpenWindow;
+      const probe: FirstOpenWindow["__firstOpen"] = { reads: 0, ready: [], release: () => {} };
+      target.__firstOpen = probe;
+      const gate = new Promise<void>((resolve) => { probe.release = resolve; });
+      const runtime = target.__TAURI_INTERNALS__;
+      const invoke = runtime.invoke;
+      runtime.invoke = async (command, args = {}) => {
+        if (command === "load_config") probe.reads += 1;
+        if (command === "load_config" && probe.reads === 1) {
+          await gate;
+          if (fail) throw new Error("fixture error");
+        }
+        if (command === "plugin:event|emit" && args.event === "dictionary-ready") {
+          probe.ready.push(document.querySelector(".dictionaryWindowBody")?.textContent ?? "");
+        }
+        return invoke(command, args);
+      };
+    }, scenario === "error");
+    await page.goto("/?view=dictionary");
+    const snapshot = () => page.evaluate(() => {
+      const { reads, ready } = (window as FirstOpenWindow).__firstOpen;
+      return { reads, ready };
+    });
+    await expect.poll(snapshot).toEqual({ reads: 1, ready: [] });
+    await page.evaluate(() => (window as FirstOpenWindow).__firstOpen.release());
+    const expected = scenario === "error" ? "fixture error"
+      : scenario === "empty" ? "辞書に登録" : "フォーカス項目 001";
+    await expect.poll(snapshot).toEqual({ reads: 1, ready: [expect.stringContaining(expected)] });
+    await page.evaluate(() => {
+      const qa = (window as Window & {
+        __LIFE_LAUNCHER_VISUAL_QA__: { emit: (event: string, data: unknown) => void };
+      }).__LIFE_LAUNCHER_VISUAL_QA__;
+      qa.emit("dictionary-shown", { initial: true });
+    });
+    await page.clock.runFor(300);
+    await expect(page.getByRole("searchbox")).toBeFocused();
+    expect((await snapshot()).reads).toBe(1);
+    await notifyDictionary(page, "dictionary-hidden", "dictionary-shown");
+    await expect(page.locator(".dictionaryTile")).toHaveCount(scenario === "empty" ? 0 : 3);
+    expect(await snapshot()).toEqual({ reads: 2, ready: [expect.stringContaining(expected)] });
+  });
+}
+
 test("Dictionary shortcut hide while locked snapshots the current tile, not the previous hide", async ({ page }) => {
   await prepare(page);
   await notifyDictionary(page, "dictionary-shown");

@@ -213,7 +213,7 @@ fn collection_title(dir: &Path) -> String {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_clip_collection(
     app: AppHandle,
     path: String,

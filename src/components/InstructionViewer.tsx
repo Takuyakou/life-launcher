@@ -20,6 +20,7 @@ import { springCollapse } from "../motion";
 import { WindowLockButton } from "./WindowLockButton";
 import {
   INSTRUCTION_OPEN_EVENT,
+  INSTRUCTION_INITIALIZING_EVENT,
   INSTRUCTION_READY_EVENT,
   INSTRUCTION_SHOWN_EVENT,
   hideInstructionWindow,
@@ -42,6 +43,7 @@ import {
   executeActions,
   instructionAssetBaseUrl,
   loadConfig,
+  loadInstructionRootListing,
   listenForConfigChanges,
   openInstructionFolder,
   openInstructionInDefaultEditor,
@@ -211,7 +213,11 @@ export function InstructionViewer() {
   const [presence, setPresence] = useState<"shown" | "resting" | "entering">(() =>
     typeof document !== "undefined" && document.visibilityState === "hidden" ? "resting" : "shown",
   );
+  // Opening the ZIP is synchronous on Windows. Defer that first mount until the
+  // window comes out, then keep the reader mounted across hides to retain its page.
+  const [hasAppeared, setHasAppeared] = useState(presence !== "resting");
   const enterFromRest = useCallback(() => {
+    setHasAppeared(true);
     setPresence((current) => (current === "resting" ? "entering" : current));
   }, []);
   // v1.8.0 G3 (利用者 2026-12-11「アプリ共通のトーストをサっと流せばいい」): the clip collection's and
@@ -289,32 +295,44 @@ export function InstructionViewer() {
   const dirty = Boolean(editing && instruction && draft !== instruction.content);
   dirtyRef.current = dirty;
 
+  const shortcutRevision = useRef(0);
+  const refreshShortcut = useCallback(async () => {
+    const request = ++shortcutRevision.current;
+    try {
+      const { config: { settings } } = await loadConfig();
+      if (request !== shortcutRevision.current) return;
+      setCloseShortcutDisabled([
+        settings.focusHotkey,
+        settings.launcherHotkey,
+        settings.miniHotkey,
+        settings.instructionHotkey,
+      ].some(usesCloseShortcut));
+    } catch {
+      // Keep the last known binding when a config update cannot be read.
+    }
+  }, []);
+  const loadRoots = useCallback(async () => {
+    const request = ++shortcutRevision.current;
+    try {
+      const { roots, hotkeys } = await loadInstructionRootListing();
+      if (request === shortcutRevision.current) setCloseShortcutDisabled(hotkeys.some(usesCloseShortcut));
+      return roots;
+    } catch (error) {
+      if (request === shortcutRevision.current) void refreshShortcut();
+      throw error;
+    }
+  }, [refreshShortcut]);
   useEffect(() => {
     if (!tauriRuntime) return;
-    let generation = 0;
     let disposed = false;
-    const refresh = async () => {
-      const request = ++generation;
-      try {
-        const { config: { settings } } = await loadConfig();
-        if (disposed || request !== generation) return;
-        setCloseShortcutDisabled([
-          settings.focusHotkey,
-          settings.launcherHotkey,
-          settings.miniHotkey,
-          settings.instructionHotkey,
-        ].some(usesCloseShortcut));
-      } catch {
-        // Keep the last known binding when a config update cannot be read.
-      }
-    };
-    const unlisten = listenForConfigChanges(() => void refresh());
-    void refresh();
+    const unlisten = listenForConfigChanges(() => {
+      if (!disposed) void refreshShortcut();
+    });
     return () => {
       disposed = true;
       void unlisten.then((stop) => stop()).catch(() => undefined);
     };
-  }, [tauriRuntime]);
+  }, [tauriRuntime, refreshShortcut]);
 
   const focusMainDocument = () => {
     const target =
@@ -532,6 +550,9 @@ export function InstructionViewer() {
     }
   }, []);
 
+  const [acceptingRequests, setAcceptingRequests] = useState(false);
+  const [treeReady, setTreeReady] = useState(false);
+  const onTreeReady = useCallback(() => setTreeReady(true), []);
   useEffect(() => {
     if (!tauriRuntime) return;
     let disposed = false;
@@ -543,7 +564,8 @@ export function InstructionViewer() {
         unlisten();
         return;
       }
-      void emit(INSTRUCTION_READY_EVENT);
+      void emit(INSTRUCTION_INITIALIZING_EVENT);
+      setAcceptingRequests(true);
       const path = initialInstructionPath();
       if (path) void loadDocument(path);
       return unlisten;
@@ -757,6 +779,16 @@ export function InstructionViewer() {
   }, [instruction, loading, notify, selectedPath, viewerResting]);
 
   const isMhtmlInstruction = Boolean(instruction && isMhtmlInstructionName(instruction.name));
+  // Wait for committed content (including MHTML decoding), never for media or a
+  // frame in a hidden WebView. Errors and an empty library are displayable too.
+  const documentReady = !loading && (!isMhtmlInstruction ||
+    mhtmlState.status === "ready" || mhtmlState.status === "error");
+  const announced = useRef(false);
+  useEffect(() => {
+    if (announced.current || !acceptingRequests || !treeReady || !documentReady) return;
+    announced.current = true;
+    void emit(INSTRUCTION_READY_EVENT);
+  }, [acceptingRequests, treeReady, documentReady]);
   const isRichDocument = Boolean(
     instruction && (instruction.name.toLocaleLowerCase().endsWith(".html") || isMhtmlInstruction),
   );
@@ -1599,6 +1631,8 @@ export function InstructionViewer() {
               </button>
             </div>
             <InstructionTree
+              loadRoots={loadRoots}
+              onTreeReady={onTreeReady}
               renameClipRef={renameClipRef}
               onRelated={setRelated}
               onReadFailure={(message, retry) =>
@@ -1774,11 +1808,13 @@ export function InstructionViewer() {
                 )}
               </div>
             ) : instruction && isBookInstruction ? (
-              <InstructionBook
-                key={`${instruction.path}#${bookReloadToken}`}
-                name={instruction.name}
-                path={instruction.path}
-              />
+              hasAppeared && (
+                <InstructionBook
+                  key={`${instruction.path}#${bookReloadToken}`}
+                  name={instruction.name}
+                  path={instruction.path}
+                />
+              )
             ) : instruction ? (
               <>
                 <div

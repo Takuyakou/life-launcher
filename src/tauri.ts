@@ -354,8 +354,12 @@ export async function restoreBackup(zipPath: string): Promise<LoadConfigResponse
   };
 }
 
+export function loadInstructionRootListing() {
+  return invoke<{ roots: InstructionRoot[]; hotkeys: (string | null)[] }>("list_instruction_roots");
+}
+
 export async function listInstructionRoots(): Promise<InstructionRoot[]> {
-  return invoke<InstructionRoot[]>("list_instruction_roots");
+  return (await loadInstructionRootListing()).roots;
 }
 
 export async function listInstructionDirectory(path: string): Promise<InstructionEntry[]> {

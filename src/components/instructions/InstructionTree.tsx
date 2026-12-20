@@ -77,6 +77,8 @@ import { InstructionTreeRow } from "./InstructionTreeRow";
 import { InstructionTreeDialogs } from "./InstructionTreeDialogs";
 
 type InstructionTreeProps = {
+  loadRoots: () => Promise<InstructionRoot[]>;
+  onTreeReady: () => void;
   renameClipRef: React.Ref<RenameClip>;
   selectedPath: string | null;
   onRelated: (entries: InstructionEntry[]) => void;
@@ -109,6 +111,8 @@ function MenuIcon({ name, tone }: { name: UiIconName; tone?: "folder" | "markdow
 }
 
 export function InstructionTree({
+  loadRoots,
+  onTreeReady,
   renameClipRef,
   selectedPath,
   onRelated,
@@ -159,7 +163,10 @@ export function InstructionTree({
     handleSearchKeyDown,
     focusNode,
     focusSearchField,
-  } = useInstructionTreeState({ selectedPath, onSelectFile, focusToken });
+  } = useInstructionTreeState({ loadRoots, selectedPath, onSelectFile, focusToken });
+  useEffect(() => {
+    if (!treeLoading) onTreeReady();
+  }, [treeLoading, onTreeReady]);
   const [library, setLibrary] = useState(readLibrary);
   const [opened, setOpened] = useState<SectionId[]>(["folders"]);
   const [iconMenu, setIconMenu] = useState<{

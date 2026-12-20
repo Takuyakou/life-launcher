@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createPublicFixture, FIXTURE_NOW } from "../support/fixtures";
+import { bookPages, createPublicFixture, FIXTURE_NOW } from "../support/fixtures";
 import { installTauriMock } from "../support/tauriMock";
 import { waitForBundledFonts } from "../support/bundledFonts";
 
@@ -15,6 +15,8 @@ type VisualQaWindow = Window & {
     invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>;
   };
   releaseInfo?: () => void;
+  releaseInitialRead?: () => void;
+  initialView?: string[];
   __LIFE_LAUNCHER_VISUAL_QA__: {
     invokeCalls: Array<{ command: string; args: Record<string, unknown> }>;
     emit: (event: string, payload?: unknown) => void;
@@ -54,6 +56,105 @@ async function prepareViewer(page: Page, options: { reducedMotion?: boolean } = 
   await expect(page.getByRole("heading", { name: "ようこそ" })).toBeVisible();
   await waitForBundledFonts(page);
 }
+
+for (const slow of ["list_instruction_roots", "read_instruction", "error", "empty"]) {
+  test(`first instruction show waits for committed content: ${slow}`, async ({ page }) => {
+    const fixture = createPublicFixture();
+    fixture.config.settings.instructionHotkey = "Ctrl+W";
+    if (slow === "empty") fixture.config.settings.instructionFolders = [];
+    await installTauriMock(page, fixture, "life-launcher-instruction");
+    await page.addInitScript((scenario) => {
+      const host = window as VisualQaWindow;
+      const runtime = host.__TAURI_INTERNALS__;
+      const invoke = runtime.invoke.bind(runtime);
+      const gate = new Promise<void>((resolve) => { host.releaseInitialRead = resolve; });
+      host.initialView = [];
+      runtime.invoke = async (command, args = {}) => {
+        if (command === "plugin:event|emit" && args.event === "instruction-ready") {
+          host.initialView!.push(document.querySelector(".instructionWorkspace")?.textContent ?? "");
+        }
+        const result = await invoke(command, args);
+        if (command === scenario) await gate;
+        if (scenario === "error" && command === "read_instruction") throw new Error("missing file");
+        return result;
+      };
+    }, slow);
+    const path = slow === "empty" ? "" : "&path=" + encodeURIComponent(VIEWER_DOCUMENT_PATH);
+    await page.goto("/?view=instruction" + path);
+    const snapshots = () => page.evaluate(() => (window as VisualQaWindow).initialView);
+    if (slow === "list_instruction_roots" || slow === "read_instruction") {
+      await expect.poll(() => calls(page, slow)).toBe(1);
+      if (slow === "list_instruction_roots") {
+        await expect(page.getByRole("heading", { name: "Markdown手順書" })).toBeVisible();
+      } else {
+        await expect(page.getByText("Instructions", { exact: true }).first()).toBeVisible();
+      }
+      expect(await snapshots()).toEqual([]);
+      await page.evaluate(() => (window as VisualQaWindow).releaseInitialRead!());
+    }
+    const expected = slow === "error" ? "missing file"
+      : slow === "empty" ? "手順書フォルダが未登録です" : "Markdown手順書";
+    await expect.poll(snapshots).toEqual([expect.stringContaining(expected)]);
+    expect((await snapshots())![0]).not.toContain("読み込んでいます");
+    expect(await calls(page, "list_instruction_roots")).toBe(1);
+    expect(await calls(page, "load_config")).toBe(0);
+    expect(await calls(page, "read_instruction")).toBe(slow === "empty" ? 0 : 1);
+    await page.keyboard.press("Control+w");
+    expect(await calls(page, "plugin:window|close")).toBe(0);
+    await emit(page, "instruction-shown");
+    expect(await snapshots()).toHaveLength(1);
+  });
+}
+
+test("a hidden viewer can announce readiness before opening a ZIP and keeps the reader on reopen", async ({ page }) => {
+  const fixture = createPublicFixture();
+  const path = VIEWER_DOCUMENT_PATH.replace(".md", ".zip");
+  fixture.instructionBookPages = { [path]: { pages: bookPages(3) } };
+  await installTauriMock(page, fixture, "life-launcher-instruction");
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+  });
+  await page.goto("/?view=instruction&path=" + encodeURIComponent(path));
+  await expect.poll(() => page.evaluate(() =>
+    (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(
+      call => call.command === "plugin:event|emit" && call.args.event === "instruction-ready",
+    ).length,
+  )).toBe(1);
+  expect(await calls(page, "open_instruction_book")).toBe(0);
+  await page.evaluate(() => Reflect.deleteProperty(document, "visibilityState"));
+  await emit(page, "instruction-shown");
+  await expect(page.locator(".bookPageLayer--current img").first()).toBeVisible();
+  await emit(page, "tauri://close-requested");
+  await expect(page.locator(".instructionShell")).toHaveAttribute("data-presence", "resting");
+  await emit(page, "instruction-shown");
+  await expect(page.locator(".bookPageLayer--current img").first()).toBeVisible();
+  expect(await calls(page, "open_instruction_book")).toBe(1);
+});
+
+test("first show waits for the viewer listener but gives a slow document only 400 ms", async ({ page }) => {
+  await page.clock.install({ time: new Date(FIXTURE_NOW).getTime() });
+  await installTauriMock(page, createPublicFixture(), "main");
+  await page.goto("/");
+  await waitForBundledFonts(page);
+  await page.clock.pauseAt(new Date(FIXTURE_NOW).getTime() + 60_000);
+  await emit(page, "instruction-shortcut-toggle");
+  await expect.poll(() => calls(page, "plugin:webview|create_webview_window")).toBe(1);
+  const shows = () => page.evaluate(() =>
+    (window as VisualQaWindow).__LIFE_LAUNCHER_VISUAL_QA__.invokeCalls.filter(
+      call => call.command === "plugin:window|show" && call.args.label === "life-launcher-instruction",
+    ).length,
+  );
+  await page.clock.runFor(600);
+  expect(await shows()).toBe(0);
+  await emit(page, "instruction-initializing");
+  await page.clock.runFor(399);
+  expect(await shows()).toBe(0);
+  await page.clock.runFor(1);
+  await expect.poll(shows).toBe(1);
+  await emit(page, "instruction-ready");
+  await page.clock.runFor(500);
+  expect(await shows()).toBe(1);
+});
 
 test("v1.8.0 F5 a close request hides the viewer instead of destroying it", async ({ page }) => {
   await prepareViewer(page);
